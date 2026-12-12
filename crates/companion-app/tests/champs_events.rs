@@ -17,7 +17,7 @@ use companion_core::champs_model::AugmentEntry;
 use dioxus::document::Document;
 use dioxus::html::{Code, HtmlEventConverter, Key, KeyboardData, PlatformEventData};
 use dioxus::prelude::*;
-use event_fakes::{RecordingDocument, TestKey};
+use event_fakes::{listeners_of, RecordingDocument, TestKey};
 
 /// `body!` is the one place a converter does real work: the keyboard group
 /// reads the test payload, every other event group is never delivered here.
@@ -100,15 +100,7 @@ fn press_in_the_drawer(key: Key, code: Code, shown: bool) -> (DrawerState, Drawe
         },
         (),
     );
-    let mutations = dom.rebuild_to_vec();
-    let listeners: Vec<_> = mutations
-        .edits
-        .iter()
-        .filter_map(|edit| match edit {
-            dioxus::core::Mutation::NewEventListener { name, id } if name == "keydown" => Some(*id),
-            _ => None,
-        })
-        .collect();
+    let listeners = listeners_of(&mut dom, "keydown");
     assert_eq!(
         listeners.len(),
         1,
@@ -154,12 +146,16 @@ fn the_escape_listener_is_removed_when_the_tab_surface_goes_away() {
         },
         (),
     );
+    // A teardown is the script that releases one install of the slot; the
+    // install script itself also holds a release (of the install before it).
+    let is_teardown = |script: &str| {
+        script
+            .trim_start()
+            .starts_with("if (window.__companionEscape?.id ===")
+    };
     dom.rebuild_in_place();
     assert!(
-        scripts
-            .borrow()
-            .iter()
-            .all(|script| !script.contains("abort()")),
+        scripts.borrow().iter().all(|script| !is_teardown(script)),
         "a mounted bridge keeps its listener: {:?}",
         scripts.borrow()
     );
@@ -170,7 +166,7 @@ fn the_escape_listener_is_removed_when_the_tab_surface_goes_away() {
     let teardowns: Vec<String> = scripts
         .borrow()
         .iter()
-        .filter(|script| script.contains("abort()"))
+        .filter(|script| is_teardown(script))
         .cloned()
         .collect();
     assert_eq!(
@@ -180,7 +176,7 @@ fn the_escape_listener_is_removed_when_the_tab_surface_goes_away() {
         scripts.borrow()
     );
     assert!(
-        teardowns[0].contains("window.__companionEscape"),
+        teardowns[0].contains("window.__companionEscape.release()"),
         "{}",
         teardowns[0]
     );

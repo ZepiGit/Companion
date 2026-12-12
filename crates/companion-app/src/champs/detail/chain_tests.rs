@@ -13,8 +13,9 @@ use companion_core::shell::Mode;
 use serde_json::{json, Value};
 
 use super::{fetch_recommendations, fetch_synergies, run_pro, run_rec, Page};
-use crate::champs::test_support::{wait_immediate as wait, Scripted};
+use crate::champs::test_support::Scripted;
 use crate::champs::StateCell;
+use crate::dom_tests::wait_immediate as wait;
 
 fn context(champion: i64, region: &str) -> BrowseContext {
     browse_context(

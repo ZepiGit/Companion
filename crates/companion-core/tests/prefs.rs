@@ -5,35 +5,28 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{check, load_golden};
 use companion_core::prefs::{
     hold_config_for, keys, BuildHotkeys, HoldConfig, HoldMode, LoadingCalibration, OverlayHold,
-    OverlayHoldEntry, PrefStore, RelicTrackerSettings, RemoteChange, StorageChange, WriteCommand,
-    WriteTicket, WRITE_FAILURE_MESSAGE,
+    OverlayHoldEntry, PrefStore, RemoteChange, StorageChange, WriteCommand, WriteTicket,
+    WRITE_FAILURE_MESSAGE,
 };
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 #[test]
 fn prefs_reproduce_the_storage_js_golden() {
-    let cases = load_golden("prefs");
     // Porting contract (ticket 19): snapshot load, write-through, remote
     // changes, own echoes, pending-write priority and failed-write rollback.
-    assert!(
-        cases.len() >= 12,
-        "the golden file must record at least 12 scenarios, has {}",
-        cases.len()
-    );
-    for case in &cases {
+    check(&load_golden("prefs"), 14, |case| {
         // All prefs scenarios record through the FixedDate bridge (see
         // cases/prefs.mjs).
         assert_eq!(
             case.function, "Date.__prefsOracle",
             "prefs golden cases record the oracle dispatcher"
         );
-        let actual = dispatch(case);
-        assert_json_close(&actual, &case.result);
-    }
+        dispatch(case)
+    });
 }
 
 /// Replays the scenario (config + op list) against the Rust store and builds
@@ -234,6 +227,11 @@ fn every_contract_key_exists_exactly_once() {
     // The parametric families build the exact runtime spellings.
     assert_eq!(keys::ls_field("summary"), "lsField_summary");
     assert_eq!(keys::rec_elem("builds"), "recElem_builds_v1");
+    assert_eq!(
+        companion_core::rec_model::element_key("builds"),
+        "recElem_builds_v1",
+        "the recommendation switches use the registry's key"
+    );
     assert_eq!(keys::profile_cache("puuid-1"), "profile_cache_v1_puuid-1");
 }
 
@@ -260,7 +258,7 @@ fn desktop_shell_switches_are_off_until_written() {
     let mut store = PrefStore::new("test-window");
     for key in [keys::MINIMIZE_TRAY_V1, keys::AUTO_START_V1] {
         assert_eq!(store.get_bool(key), None, "absent reads as the default");
-        let mutation = store.set_bool(key, true).expect("the switch writes");
+        let mutation = store.set_item(key, "1").expect("the switch writes");
         assert_eq!(
             mutation.write,
             WriteCommand::Set {
@@ -359,7 +357,7 @@ fn entries_list_the_visible_map_in_key_order() {
 fn typed_reads_round_trip_the_documented_shapes() {
     let mut store = PrefStore::new("test-window");
 
-    store.set_bool(keys::TIMERS_V1, true);
+    store.set_item(keys::TIMERS_V1, "1");
     assert_eq!(store.get_bool(keys::TIMERS_V1), Some(true));
     assert_eq!(store.get_bool(keys::WARDS_V1), None);
     store.set_item(keys::SKILLS_V1, "on");
@@ -381,7 +379,10 @@ fn typed_reads_round_trip_the_documented_shapes() {
         x: -12.5,
         y: 3.25,
     };
-    store.set_json(keys::LOADING_CALIBRATION_V1, &calibration);
+    store.set_item(
+        keys::LOADING_CALIBRATION_V1,
+        &serde_json::to_string(&calibration).expect("the calibration serializes"),
+    );
     assert_eq!(
         store.get_json::<LoadingCalibration>(keys::LOADING_CALIBRATION_V1),
         Some(calibration)
@@ -406,10 +407,7 @@ fn typed_reads_round_trip_the_documented_shapes() {
     // A corrupt value reads as None and the store does not mutate on read
     // (the remove-on-corrupt of readJSON stays a UI decision).
     store.set_item(keys::RELIC_TRACKER_V1, "{not json");
-    assert_eq!(
-        store.get_json::<RelicTrackerSettings>(keys::RELIC_TRACKER_V1),
-        None
-    );
+    assert_eq!(store.get_json::<Value>(keys::RELIC_TRACKER_V1), None);
     assert_eq!(store.get(keys::RELIC_TRACKER_V1), Some("{not json"));
 }
 

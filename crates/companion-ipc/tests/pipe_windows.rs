@@ -5,8 +5,9 @@
 //! The pipe cases: the session travels `Hello` and one event over a pipe
 //! whose client PID is this process, a client that connects with a PID the
 //! server does not expect is disconnected and never completes a handshake,
-//! and a client refuses a pipe that its host does not serve. Two further
-//! checks pin the pipe name and the session codec it carries.
+//! and a client refuses a pipe that its host does not serve. A further
+//! check pins the pipe name. The codec the pipe carries is pinned byte for
+//! byte in `protocol.rs` (`hello_is_exchanged_in_the_pinned_wire_form`).
 
 #![cfg(windows)]
 
@@ -16,7 +17,7 @@ mod common;
 
 use common::FixedEvents;
 use companion_ipc::pipe::{connect, listen};
-use companion_ipc::protocol::{ClientSession, Message, ServerSession, SessionError};
+use companion_ipc::protocol::{ClientSession, ServerSession, SessionError};
 use companion_ipc::{AppEvent, EventName};
 use serde_json::value::RawValue;
 use std::time::Duration;
@@ -125,7 +126,7 @@ fn a_client_with_the_wrong_pid_is_rejected() {
         // so any other value is the mismatch the server must refuse.
         let wrong = std::process::id().wrapping_add(1);
 
-        let accepted = tokio::spawn(async move {
+        let mut accepted = tokio::spawn(async move {
             tokio::time::timeout(Duration::from_secs(8), server.accept(wrong)).await
         });
 
@@ -164,12 +165,15 @@ fn a_client_with_the_wrong_pid_is_rejected() {
             }
         }
 
-        // Nothing was accepted: the wrong PID never becomes a session.
-        let outcome = accepted.await.expect("the accept task finishes");
+        // Nothing was accepted: the wrong PID never becomes a session. Half
+        // a second after the cutoff the accept is still waiting; the rest of
+        // its budget would only idle.
+        let outcome = tokio::time::timeout(Duration::from_millis(500), &mut accepted).await;
         assert!(
             outcome.is_err(),
-            "accept must still be waiting when the test budget runs out, got {outcome:?}"
+            "accept must still be waiting after the cutoff, got {outcome:?}"
         );
+        accepted.abort();
     });
 }
 
@@ -215,16 +219,4 @@ async fn the_pipe_name_is_bound_to_the_current_user() {
         sid[4..].bytes().all(|b| b.is_ascii_digit() || b == b'-'),
         "the SID tail must be digits and dashes, got {sid}"
     );
-}
-
-/// A `Hello` that is not a handshake message is refused the same way the
-/// session refuses it; this pins that the pipe does not invent its own
-/// framing on top of the codec.
-#[tokio::test]
-async fn the_pipe_carries_the_session_codec_unchanged() {
-    let encoded = companion_ipc::protocol::encode(&Message::Bye {
-        reason: "pipe framing check".to_owned(),
-    });
-    assert!(encoded.ends_with('\n'), "every pipe frame is one JSON line");
-    assert!(encoded.contains(r#""t":"bye""#));
 }

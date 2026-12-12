@@ -6,7 +6,6 @@
 //! row of the chosen runes when a tree cannot be resolved. The secondary
 //! tree and the three stat shard rows share one column.
 
-use serde::Serialize;
 use serde_json::Value;
 
 use super::js::{finite, games_text, truthy};
@@ -33,7 +32,7 @@ const TREE_TINTS: [(i64, &str); 5] = [
 ];
 
 /// One page tab of the rune header.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RuneTab {
     pub icon: Option<Img>,
     pub wr: Option<String>,
@@ -41,20 +40,20 @@ pub struct RuneTab {
 }
 
 /// One option of a slot row.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RuneOptionView {
     pub selected: bool,
     pub img: Img,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RuneSlotView {
     pub keystone: bool,
     pub options: Vec<RuneOptionView>,
 }
 
 /// The full board of one tree.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RuneBoard {
     pub primary: bool,
     /// The `--tree-tint` value, for the five known trees.
@@ -66,7 +65,7 @@ pub struct RuneBoard {
 }
 
 /// One option of a stat shard row: the icon, or the text when there is none.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ShardOption {
     pub selected: bool,
     pub img: Option<Img>,
@@ -74,8 +73,7 @@ pub struct ShardOption {
 }
 
 /// A column of the page grid.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum RuneColumn {
     Board(RuneBoard),
     /// The chosen runes only: the keystone and the row (primary), or the row
@@ -95,7 +93,7 @@ pub enum RuneColumn {
 }
 
 /// One built page.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RunePageView {
     pub columns: Vec<RuneColumn>,
 }

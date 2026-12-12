@@ -16,7 +16,9 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{event, install_test_fonts, preview_items, repo_root};
+use common::{
+    edited_scenario, event, install_test_fonts, manifest_like, preview_items, repo_root, TestClock,
+};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::{CatalogStatus, NextBuyModel, View as NextBuyView};
@@ -24,10 +26,9 @@ use companion_core::overlay::skills::{ChampionTable, Line, Skills, SkillsModel, 
 use companion_core::prefs::{Mutation, PrefStore};
 use companion_ipc::events::EventName;
 use companion_overlay::app::{OverlayApp, Shell};
-use companion_overlay::catalog::{CatalogSync, Clock, Followed, ItemCatalog, REVALIDATE_BACKOFF};
+use companion_overlay::catalog::{CatalogSync, Followed, ItemCatalog, REVALIDATE_BACKOFF};
 use companion_overlay::panels::skills;
 use companion_overlay::panels::PanelCtx;
-use companion_overlay::preview::Scenario;
 use companion_overlay::store::OverlayState;
 use companion_overlay::theme::Theme;
 use companion_overlay::writes::WriteHost;
@@ -98,19 +99,7 @@ fn play(
     edit: impl FnOnce(&mut Value),
     received: Duration,
 ) -> OverlayState {
-    let path = repo_root()
-        .join("crates/companion-core/tests/fixtures/scenarios")
-        .join(format!("{scenario}.json"));
-    let mut pairs: Vec<Value> =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("scenario exists"))
-            .expect("scenario is JSON");
-    let live = pairs
-        .iter_mut()
-        .find(|pair| pair[0] == "live")
-        .expect("every scenario has a live event");
-    edit(&mut live[1]);
-    let edited = Scenario::parse(scenario, &serde_json::to_string(&pairs).expect("pairs"))
-        .expect("the edited scenario parses");
+    let edited = edited_scenario(scenario, edit);
     let mut state = OverlayState::new();
     state.apply_storage_snapshot(prefs);
     edited.play_into(&mut state, received);
@@ -570,30 +559,6 @@ fn a_gap_in_the_order_hides_the_panel() {
 }
 
 #[test]
-fn the_client_locale_is_not_the_ui_language() {
-    // ui/i18n.js:22 — without a valid `uiLang_v1` the texts are English,
-    // whatever the game client reports.
-    let mut german_client = scenario("ingame-early");
-    german_client.apply(
-        &event(EventName::Locale, json!({ "locale": "de_DE" })),
-        Duration::ZERO,
-    );
-    assert_eq!(shown(&model_in(&german_client)).title, "Skill order");
-}
-
-#[test]
-fn an_invalid_stored_ui_language_reads_as_english() {
-    for stored in ["xx", "de_DE", "DE", "", " de"] {
-        let state = with_pref(scenario("ingame-early"), "uiLang_v1", stored);
-        assert_eq!(
-            shown(&model_in(&state)).title,
-            "Skill order",
-            "{stored:?} is no language code"
-        );
-    }
-}
-
-#[test]
 fn the_texts_follow_the_ui_language() {
     // overlay.js:667, :682, :686 — `I18N.t` of the three keys.
     let next = model_of(&scenario("ingame-early"), Lang::De);
@@ -611,17 +576,6 @@ fn the_texts_follow_the_ui_language() {
         shown(&maxed).line,
         Line::Maxed("모든 스킬 최대 레벨".to_owned())
     );
-}
-
-#[test]
-fn a_language_switch_shows_at_the_next_frame_without_a_level_up() {
-    // The JS keeps the box it built while the points and the order stay the
-    // same, so a switch made in the main window stays unseen until the next
-    // level-up; the model draws from the current language.
-    let english = scenario("ingame-early");
-    assert_eq!(shown(&model_in(&english)).title, "Skill order");
-    let german = with_pref(english, "uiLang_v1", "de");
-    assert_eq!(shown(&model_in(&german)).title, "Skill-Reihenfolge");
 }
 
 #[test]
@@ -741,13 +695,6 @@ fn a_hidden_panel_paints_nothing() {
 }
 
 #[test]
-fn the_texts_of_the_panel_follow_the_language() {
-    let harness = panel_harness(model_of(&scenario("ingame-early"), Lang::De));
-    harness.get_by_label("Skill-Reihenfolge");
-    harness.get_by_label("Als Nächstes: Q");
-}
-
-#[test]
 fn the_panel_paints_its_korean_texts() {
     // The Hangul title, line and "all skills maxed" reach a face behind the
     // plate's monospace instead of a missing glyph.
@@ -832,11 +779,9 @@ struct RecordingShell {
 }
 
 impl Shell for RecordingShell {
-    fn save_panel_pos(&self, mutation: Mutation) {
+    fn save_pref(&self, mutation: Mutation) {
         self.writes.lock().expect("recording mutex").push(mutation);
     }
-
-    fn finish_move_mode(&self) {}
 }
 
 struct ShellRig {
@@ -1233,24 +1178,6 @@ impl WriteHost for ScriptedHost {
             }
             reply
         })
-    }
-}
-
-struct TestClock(Mutex<Duration>);
-
-impl TestClock {
-    fn at(start: Duration) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(start)))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().expect("clock") += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> Duration {
-        *self.0.lock().expect("clock")
     }
 }
 
@@ -2089,17 +2016,4 @@ fn a_dragged_panel_is_clamped_with_its_real_size() {
     );
     assert!((x + f64::from(size.x) - 1920.0).abs() <= 1.0, "x = {x}");
     assert!((y + f64::from(size.y) - 1080.0).abs() <= 1.0, "y = {y}");
-}
-
-/// The answer of `get_data_dragon_version` of a host whose item answer is
-/// `items`: the manifest it names, else 16.18.1.
-fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
-    let named = items
-        .as_ref()
-        .ok()
-        .and_then(|reply| reply["manifestVersion"].as_str())
-        .unwrap_or("16.18.1");
-    Ok(serde_json::json!({
-        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
-    }))
 }

@@ -13,13 +13,13 @@
 //! price is that the strings follow the ICU release the golden was recorded
 //! with, not the one of the user's webview.
 //!
-//! The buckets are the ones of [`crate::format::time_ago`], including the
-//! dom.js quirk that a future timestamp always lands in the seconds bucket.
+//! The buckets are the ones of dom.js, including its quirk that a future
+//! timestamp always lands in the seconds bucket (its diff is negative, and
+//! `Math.floor` of a negative diff is always `< 60`).
 //! French is the baguette Easter egg: dom.js formats in English and
 //! baguettifies.
 
 use crate::builds_model::grouped_number;
-use crate::format;
 use crate::i18n::{baguettify, Lang};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,13 +41,20 @@ enum Elapsed {
     Ahead(u64),
 }
 
+/// The signed floored value in its unit, in the JS order of the buckets.
 fn elapsed(ts: f64, now: f64) -> Elapsed {
-    let (value, unit) = format::elapsed_bucket(ts, now);
-    let unit = match unit {
-        "second" => Unit::Second,
-        "minute" => Unit::Minute,
-        "hour" => Unit::Hour,
-        _ => Unit::Day,
+    let sec = ((now - ts) / 1000.0).floor();
+    let min = (sec / 60.0).floor();
+    let hour = (min / 60.0).floor();
+    let days = (hour / 24.0).floor();
+    let (value, unit) = if sec < 60.0 {
+        (-sec, Unit::Second)
+    } else if min < 60.0 {
+        (-min, Unit::Minute)
+    } else if hour < 24.0 {
+        (-hour, Unit::Hour)
+    } else {
+        (-days, Unit::Day)
     };
     let value = value as i64;
     match value {
@@ -61,8 +68,8 @@ fn elapsed(ts: f64, now: f64) -> Elapsed {
 /// UI.
 pub fn time_ago_in(ts: f64, now: f64, lang: Lang) -> String {
     match lang {
-        Lang::En => format::time_ago(ts, now),
-        Lang::Fr => baguettify(&format::time_ago(ts, now)),
+        Lang::En => english(&elapsed(ts, now)),
+        Lang::Fr => baguettify(&english(&elapsed(ts, now))),
         Lang::De => german(&elapsed(ts, now)),
         Lang::Es => spanish(&elapsed(ts, now)),
         Lang::Ko => korean(&elapsed(ts, now)),
@@ -71,6 +78,28 @@ pub fn time_ago_in(ts: f64, now: f64, lang: Lang) -> String {
 
 fn number(n: u64, lang: Lang) -> String {
     grouped_number(n as i64, lang)
+}
+
+/// The English `numeric: "auto"` strings: "now", "yesterday", the singular
+/// forms and the "{n} {unit}s ago" / "in {n} {unit}s" patterns.
+fn english(elapsed: &Elapsed) -> String {
+    let unit = |unit: Unit| match unit {
+        Unit::Second => "second",
+        Unit::Minute => "minute",
+        Unit::Hour => "hour",
+        Unit::Day => "day",
+    };
+    match *elapsed {
+        Elapsed::Now => "now".to_owned(),
+        Elapsed::Ago(Unit::Day, 1) => "yesterday".to_owned(),
+        Elapsed::Ago(u, 1) => format!("1 {} ago", unit(u)),
+        Elapsed::Ago(u, n) => format!("{} {}s ago", number(n, Lang::En), unit(u)),
+        Elapsed::Ahead(n) => format!(
+            "in {} second{}",
+            number(n, Lang::En),
+            if n == 1 { "" } else { "s" }
+        ),
+    }
 }
 
 fn german(elapsed: &Elapsed) -> String {

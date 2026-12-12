@@ -10,8 +10,9 @@ mod common;
 
 use common::{assert_case, load_golden, parse};
 use companion_core::profile::{LpPoint, MatchRow, Teammate};
+use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::accounts::{self, StringRead, StringStore};
-use companion_core::profile_overview::lp_chart::{lp_sparkline, SparkShape};
+use companion_core::profile_overview::lp_chart::lp_sparkline;
 use companion_core::profile_overview::ranks::{
     rank_card, season_stripe, RankCardModel, RankedEntry, SeasonRank,
 };
@@ -124,11 +125,11 @@ fn project_sparkline(entries: &[LpPoint]) -> Value {
         .iter()
         .map(|shape| {
             let attrs: Map<String, Value> = shape
-                .attrs()
-                .into_iter()
-                .map(|(key, value)| (key.to_owned(), Value::String(value)))
+                .attrs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), Value::String(value.clone())))
                 .collect();
-            json!({ "tag": shape.tag(), "attrs": attrs })
+            json!({ "tag": shape.tag, "attrs": attrs })
         })
         .collect();
     json!({
@@ -530,7 +531,7 @@ fn the_recap_counts_known_results_and_names_its_samples() {
         json!({ "gameId": 3, "championId": 15, "queueId": 440, "gameMode": "CLASSIC", "win": true }),
         json!({ "gameId": 4, "championId": 40, "queueId": 1700, "gameMode": "CHERRY", "win": null, "kills": 1, "deaths": 0, "assists": 1, "durationSec": 900, "cs": 90 }),
     ];
-    let recap = sidebar::recap_model(&matches);
+    let recap = sidebar::recap_model_of_rows(&HistoryRow::from_values(&matches));
     assert_eq!(recap.total, 4);
     assert_eq!(recap.results, 3);
     assert_eq!(recap.wins, 2);
@@ -565,7 +566,7 @@ fn the_recap_keeps_first_seen_order_on_equal_game_counts() {
         game(4, 15),
         game(5, 40),
     ];
-    let recap = sidebar::recap_model(&matches);
+    let recap = sidebar::recap_model_of_rows(&HistoryRow::from_values(&matches));
     let order: Vec<Option<i64>> = recap.top.iter().map(|champ| champ.champion_id).collect();
     assert_eq!(order, [Some(222), Some(15), Some(40)]);
 }
@@ -576,7 +577,7 @@ fn the_recap_summary_names_the_top_champion_only_when_it_is_known() {
         json!({ "gameId": 1, "championId": 222, "queueId": 420, "gameMode": "CLASSIC", "win": true, "kills": 4, "deaths": 2, "assists": 2 }),
         json!({ "gameId": 2, "championId": 222, "queueId": 420, "gameMode": "CLASSIC", "win": false, "kills": 4, "deaths": 2, "assists": 2 }),
     ];
-    let recap = sidebar::recap_model(&matches);
+    let recap = sidebar::recap_model_of_rows(&HistoryRow::from_values(&matches));
     let t = |key: &str| match key {
         "profile.recapSummary" => {
             "{n} games, {wr}% wins, KDA {kda}; most {champ} ({games} games, {cwr}%)".to_owned()
@@ -589,7 +590,7 @@ fn the_recap_summary_names_the_top_champion_only_when_it_is_known() {
         "2 games, 50% wins, KDA 3.00; most Jinx (2 games, 50%)"
     );
     assert_eq!(recap.summary(None, &t), "2 games, 50% wins, KDA 3.00");
-    let empty = sidebar::recap_model(&[]);
+    let empty = sidebar::recap_model_of_rows(&[]);
     assert_eq!(empty.wr, None);
     assert_eq!(empty.summary(None, &t), "0 games, –% wins, KDA –");
 }
@@ -612,9 +613,8 @@ fn spark_shapes_carry_the_view_box_geometry() {
     ]));
     let spark = lp_sparkline(&points).expect("two points draw a line");
     assert_eq!(spark.view_box, "0 0 220 44");
-    assert!(matches!(spark.shapes[0], SparkShape::Path { .. }));
-    assert!(matches!(spark.shapes[1], SparkShape::Polyline { .. }));
-    assert!(matches!(spark.shapes[2], SparkShape::Circle { .. }));
+    let tags: Vec<&str> = spark.shapes.iter().map(|shape| shape.tag).collect();
+    assert_eq!(tags, ["path", "polyline", "circle"]);
 }
 
 #[test]

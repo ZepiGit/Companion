@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{check, load_golden};
 use companion_core::assets_url::Assets;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -159,15 +159,10 @@ fn evaluate(case: &common::GoldenCase) -> Value {
 
 #[test]
 fn the_url_builders_match_the_running_js() {
-    let cases = load_golden("assets_url");
-    assert!(cases.len() >= 50, "the golden file carries the URL matrix");
-    for case in &cases {
+    check(&load_golden("assets_url"), 68, |case| {
         assert_eq!(case.function, "Date.__assetsUrlOracle");
-        let result = evaluate(case);
-        // Name the case before the comparison panics, so a red run points at it.
-        std::panic::catch_unwind(|| assert_json_close(&result, &case.result))
-            .unwrap_or_else(|_| panic!("case {} diverges from the golden", case.id));
-    }
+        evaluate(case)
+    });
 }
 
 /// The parse side of the two command responses the data layer loads: both

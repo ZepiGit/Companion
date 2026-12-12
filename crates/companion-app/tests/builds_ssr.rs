@@ -4,6 +4,8 @@
 //! reads the HTML structure, preview.spec.js drives the elements by id), and
 //! the Playwright suite of the Dioxus build keys on them too.
 
+#[path = "common/item_rows.rs"]
+mod item_rows;
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
@@ -19,34 +21,12 @@ use companion_app::AppState;
 use companion_core::assets_url::{parse_item_db, Assets, ChampionAsset, StaticMeta};
 use companion_core::builds_model::Shown;
 use companion_core::i18n::{t, Lang};
-use companion_core::items::ItemDb;
 use companion_ipc::payloads::{ProBuildsResponse, ProMatch};
 use dioxus::core::NoOpMutations;
 use dioxus::prelude::*;
+use item_rows::{item_rows, VERSION};
 use serde_json::{json, Value};
 use ssr_render::render;
-
-const VERSION: &str = "16.18.1";
-
-fn fixture() -> Value {
-    serde_json::from_str(include_str!(
-        "../../companion-core/tests/fixtures/items-16.18.1.json"
-    ))
-    .expect("the item fixture parses")
-}
-
-/// The item rows the backend answers: the fixture through `normalizeItemData`.
-fn item_rows() -> Value {
-    let fixture = fixture();
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the fixture normalizes");
-    serde_json::to_value(db.items()).expect("rows serialize")
-}
 
 fn meta() -> StaticMeta {
     let champ = |slug: &str, name: &str| ChampionAsset {

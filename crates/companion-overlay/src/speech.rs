@@ -533,11 +533,6 @@ pub fn selftest() -> Result<Selftest, String> {
     win::selftest()
 }
 
-#[cfg(not(windows))]
-pub fn selftest() -> Result<Selftest, String> {
-    Err("speech selftest requires Windows".to_owned())
-}
-
 #[cfg(windows)]
 mod win {
     use std::collections::VecDeque;

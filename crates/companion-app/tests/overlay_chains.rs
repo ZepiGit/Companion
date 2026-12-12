@@ -600,12 +600,12 @@ fn the_loading_screen_chains_reproduce_the_js_golden() {
                     })
                     .collect();
                 json!({
-                    "state": card.state, "error": card.error.to_string(), "rootBusy": null,
+                    "state": card.state, "error": card.failed.to_string(), "rootBusy": null,
                     "toggle": {
                         "checked": card.checked, "disabled": card.disabled,
                         "busy": if card.busy { json!("true") } else { Value::Null },
-                        "title": if card.failed_title { json!(t("settings.overlay.cards.failed", lang)) } else { Value::Null },
-                        "titleKey": if card.failed_title { json!("settings.overlay.cards.failed") } else { Value::Null },
+                        "title": if card.failed { json!(t("settings.overlay.cards.failed", lang)) } else { Value::Null },
+                        "titleKey": if card.failed { json!("settings.overlay.cards.failed") } else { Value::Null },
                     },
                     "status": companion_core::overlay_cards::card::status_text(&card, lang),
                     "live": switch(live.live_checked, live.live_disabled, live.live_title),
@@ -779,7 +779,7 @@ fn a_storage_switch_confirms_after_the_flush_and_never_before() {
         *flush.borrow_mut() = Some(Ok(()));
         tasks.run();
         let view = view_of(&host, ITEMS);
-        assert!(!view.busy && !view.checked && !view.error);
+        assert!(!view.busy && !view.checked && !view.failed);
         assert_eq!(status_of(&host, ITEMS), "Disabled");
     });
 }
@@ -799,7 +799,7 @@ fn a_storage_switch_whose_flush_fails_stays_confirmed_and_shows_the_failure() {
         *flush.borrow_mut() = Some(Err("disk full".to_owned()));
         tasks.run();
         let view = view_of(&host, ITEMS);
-        assert!(view.checked && view.error && !view.busy, "{view:?}");
+        assert!(view.checked && view.failed && !view.busy, "{view:?}");
         assert_eq!(
             status_of(&host, ITEMS),
             "Enabled — Could not save this setting."
@@ -839,7 +839,7 @@ fn the_augment_switch_hands_over_after_the_flush_and_takes_a_refusal_back() {
             );
             tasks.run();
             let view = view_of(&host, AUGMENTS);
-            assert!(view.error, "the refusal shows");
+            assert!(view.failed, "the refusal shows");
             if superseded {
                 assert_eq!(
                     host.stored("mayhemTier_v1").as_deref(),
@@ -887,7 +887,7 @@ fn an_augment_click_waits_for_the_startup_hand_over_and_its_failure_cannot_mark_
             let view = view_of(&host, AUGMENTS);
             assert!(view.checked, "the confirmed write shows");
             assert!(
-                !view.error,
+                !view.failed,
                 "the older failure does not mark the newer write"
             );
         }
@@ -914,7 +914,7 @@ fn the_heal_relic_switch_takes_the_snapshot_the_backend_answers_with() {
         let started = host.clone();
         tasks.spawn(async move { runtime::change_card(&*started, ARAM_HEAL, true).await });
         let view = view_of(&host, ARAM_HEAL);
-        assert!(view.checked && !view.error, "a valid reply confirms");
+        assert!(view.checked && !view.failed, "a valid reply confirms");
         for _ in 0..2 {
             let started = host.clone();
             tasks.spawn(async move { runtime::change_card(&*started, ARAM_HEAL, true).await });
@@ -923,7 +923,7 @@ fn the_heal_relic_switch_takes_the_snapshot_the_backend_answers_with() {
         // The last two replies were an invalid snapshot and a refusal: the card
         // keeps the state it confirmed and shows the failure.
         let view = view_of(&host, ARAM_HEAL);
-        assert!(view.error);
+        assert!(view.failed);
         assert!(host
             .logs
             .borrow()
@@ -967,13 +967,13 @@ fn a_hold_row_change_writes_the_document_and_a_failed_flush_marks_its_card() {
             Some(r#"{"skills":{"mode":"always","key":"X"},"panel":{"mode":"hold","key":"C"}}"#),
             "the other rows are kept"
         );
-        assert!(!view_of(&host, 0).error);
+        assert!(!view_of(&host, 0).failed);
         host.flush_fails_once();
         let started = host.clone();
         tasks
             .spawn(async move { runtime::change_hold(&*started, 0, "panel", "always", "C").await });
         assert!(
-            view_of(&host, 0).error,
+            view_of(&host, 0).failed,
             "the card the row sits in shows the failure"
         );
         assert_eq!(

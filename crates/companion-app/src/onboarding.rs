@@ -16,10 +16,11 @@
 
 use dioxus::prelude::*;
 
+use companion_core::champs_model::rec_region;
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::settings_model::{
-    focus_trap, onboarding_visible, region_or_default, trap_key, TrapKey, LANGUAGES, REGIONS,
+    focus_trap, onboarding_visible, trap_key, TrapKey, LANGUAGES, REGIONS,
 };
 
 use crate::settings::{focus_element, text};
@@ -170,7 +171,7 @@ pub fn Onboarding() -> Element {
     let region = {
         let prefs = state.prefs();
         let store = prefs.read();
-        region_or_default(store.get(PrefKeys::REC_REGION_V1)).to_owned()
+        rec_region(store.get(PrefKeys::REC_REGION_V1))
     };
     if !gate.is_open(&state) {
         return rsx! {};

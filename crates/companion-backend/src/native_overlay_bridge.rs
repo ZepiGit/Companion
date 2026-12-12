@@ -210,11 +210,10 @@ impl NativeOverlayBridge {
         data.frame.clone()
     }
 }
-fn game_client_matches(connected: bool, client: Option<u32>, game: Option<u32>) -> bool {
-    connected
-        && client
-            .filter(|pid| *pid > 0)
-            .is_some_and(|pid| game == Some(pid))
+fn game_client_matches(client: Option<u32>, game: Option<u32>) -> bool {
+    client
+        .filter(|pid| *pid > 0)
+        .is_some_and(|pid| game == Some(pid))
 }
 fn active_rect(app: &Handle, state: &AppState) -> Option<BoundRect> {
     if !state.in_game.load(Ordering::Acquire) || !app.league_game_is_foreground() {
@@ -264,14 +263,10 @@ pub(crate) fn record_live(
     }
 }
 pub fn publish_native_overlay_minimap(
-    window_label: &str,
     app: &Handle,
     bridge: &NativeOverlayBridge,
     mut frame: MinimapFrame,
 ) -> Result<(), String> {
-    if window_label != "overlay" {
-        return Err("Nur das Overlayfenster darf Timer veröffentlichen.".into());
-    }
     let state = app.backend().state;
     let rect = active_rect(app, state);
     let control = state.overlay_control.lock_recover();
@@ -377,11 +372,11 @@ fn selection_for_peer(
     mut game_pid: impl FnMut() -> Option<u32>,
     read: impl FnOnce() -> Snapshot,
 ) -> (bool, Snapshot) {
-    if !game_client_matches(true, peer, game_pid()) {
+    if !game_client_matches(peer, game_pid()) {
         return (false, idle_selection());
     }
     let selection = read();
-    if !game_client_matches(true, peer, game_pid()) {
+    if !game_client_matches(peer, game_pid()) {
         return (false, idle_selection());
     }
     (true, selection)
@@ -427,7 +422,7 @@ pub fn start(app: Handle) {
                     if *current != control {
                         continue;
                     }
-                    if peer_matched && game_client_matches(true, peer, app.league_game_pid()) {
+                    if peer_matched && game_client_matches(peer, app.league_game_pid()) {
                         bridge.frame(control, rect.as_ref(), unix_ms())
                     } else {
                         selection = idle_selection();
@@ -598,18 +593,17 @@ mod tests {
     }
 
     #[test]
-    fn game_client_match_requires_connection_and_known_equal_nonzero_pids() {
-        for (connected, client, game) in [
-            (true, None, None),
-            (true, None, Some(42)),
-            (true, Some(42), None),
-            (true, Some(42), Some(43)),
-            (false, Some(42), Some(42)),
-            (true, Some(0), Some(0)),
+    fn game_client_match_requires_known_equal_nonzero_pids() {
+        for (client, game) in [
+            (None, None),
+            (None, Some(42)),
+            (Some(42), None),
+            (Some(42), Some(43)),
+            (Some(0), Some(0)),
         ] {
-            assert!(!game_client_matches(connected, client, game));
+            assert!(!game_client_matches(client, game));
         }
-        assert!(game_client_matches(true, Some(42), Some(42)));
+        assert!(game_client_matches(Some(42), Some(42)));
     }
 
     #[test]

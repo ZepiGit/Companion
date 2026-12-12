@@ -252,7 +252,7 @@ fn a_rebuild_gives_every_image_of_the_page_a_fresh_attempt() {
         let db = item_db(&state).expect("the item table builds");
         let assets = state.data.static_data.state.peek().assets();
         with_inputs(&state, &db, &assets, |inputs| {
-            detail.write().render(rec, champ.as_ref(), inputs);
+            detail.write().render(&rec, champ.as_ref(), inputs);
         });
         answer_everything(&state, seq, &pro, &syn);
     });

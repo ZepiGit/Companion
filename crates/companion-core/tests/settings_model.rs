@@ -8,14 +8,15 @@
 mod common;
 
 use common::{assert_json_close, load_golden};
+use companion_core::champs_model::rec_region;
 use companion_core::i18n::Lang;
 use companion_core::settings_model::{
     about_build_label, apply_status, check_step, export_filename, exported_status, extra_text,
     failed_backup_status, failed_status, filter_cards, focus_trap, found_status, import_args,
     import_mode, imported_label, imported_status, js_string, onboarding_visible, push_log_line,
-    region_or_default, resolve_saved_subtab, restored_status, search_status_text,
-    subtab_key_target, trap_key, window_mode_key, BackupTone, BusyGate, CheckStep, ConfigTone,
-    ImportMode, SearchStatus, SettingsSubtab, TrapKey, LANGUAGES, REGIONS,
+    resolve_saved_subtab, restored_status, search_status_text, subtab_key_target, trap_key,
+    window_mode_key, BackupTone, BusyGate, CheckStep, ConfigTone, ImportMode, SearchStatus,
+    SettingsSubtab, TrapKey, LANGUAGES, REGIONS,
 };
 use serde_json::{json, Value};
 
@@ -517,9 +518,9 @@ fn regions_are_the_thirteen_of_the_markup() {
     assert_eq!(REGIONS.len(), 13);
     assert_eq!(REGIONS[0], ("GLOBAL", "Global (All Regions)"));
     assert_eq!(REGIONS[12], ("SG", "Singapore (SG)"));
-    assert_eq!(region_or_default(None), "GLOBAL");
-    assert_eq!(region_or_default(Some("")), "GLOBAL");
-    assert_eq!(region_or_default(Some("EUW")), "EUW");
+    assert_eq!(rec_region(None), "GLOBAL");
+    assert_eq!(rec_region(Some("")), "GLOBAL");
+    assert_eq!(rec_region(Some("EUW")), "EUW");
 }
 
 #[test]

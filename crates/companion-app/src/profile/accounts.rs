@@ -15,7 +15,7 @@ use dioxus::prelude::*;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::go_back_to_own;
-use crate::profile::{host_of, spawn_open_foreign, use_snapshot_assets};
+use crate::profile::{host_of, profile_icon_pair, spawn_open_foreign, use_snapshot_assets};
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
@@ -186,12 +186,7 @@ pub(crate) fn RecentAccounts(lang: Lang) -> Element {
                     for (account, meta) in recents.into_iter().zip(metas) {
                         {
                             let name = profile_display_name(Some(&account.game_name), Some(&account.tag_line));
-                            let (primary, fallback) = match account.profile_icon_id {
-                                Some(id) => {
-                                    (assets.profile_icon_url(id), assets.profile_icon_fallback_url(id))
-                                }
-                                None => (None, None),
-                            };
+                            let (primary, fallback) = profile_icon_pair(&assets, account.profile_icon_id);
                             let open_label = replace_tokens(&t("profile.recent.open"), &[("name", &name)]);
                             let forget_label = replace_tokens(&t("profile.recent.forgetNamed"), &[("name", &name)]);
                             let (open_state, forget_state) = (state.clone(), state.clone());

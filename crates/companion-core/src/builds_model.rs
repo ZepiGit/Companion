@@ -27,9 +27,7 @@ mod view;
 pub use catalog::item_db_from_catalog;
 pub use catalog::item_db_from_catalog_at;
 pub use champions::{champion_by_name, filter_champions, locale_compare, ChampMatch};
-#[cfg(any(test, feature = "test-support"))]
-pub use import::{export_item_set, export_text};
-pub use import::{parse_import, pro_import_ids, ImportOutcome};
+pub use import::{parse_import, pro_import_ids};
 pub use pro_load::{provider_diagnostic_text, ProLoad, ProView, Shown};
 pub use quick_pick::{
     popular_items, popularity_rows, quick_pick_empty_key, quick_pick_label_key,
@@ -188,15 +186,13 @@ impl BuildAction {
 /// position, blank name) returns the document untouched, so the caller never
 /// saves it; the container a refused action would have created is not kept.
 pub fn apply(data: BuildData, action: BuildAction) -> BuildData {
-    let Ok(Value::Object(mut root)) = serde_json::to_value(&data) else {
-        return data;
-    };
+    let mut root = data.object_copy();
     let saved =
         container_mut(&mut root, action.champion()).is_some_and(|container| run(container, action));
     if !saved {
         return data;
     }
-    serde_json::from_value(Value::Object(root)).unwrap_or(data)
+    BuildData::from_object(root)
 }
 
 /// The name `+ Build` proposes: `Build <n+1>`.

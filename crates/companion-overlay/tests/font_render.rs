@@ -167,9 +167,19 @@ fn a_damaged_latin_face_does_not_hide_the_glyphs_of_the_face_behind_it() {
     // Consolas, Consolas Bold and Arial Bold lead their families. One that
     // maps 'A' and '0' and rasterizes nothing would blank the text, although
     // the face behind it draws it.
+    // The reference renders do not depend on the damage: one each.
     let plain = |family: &str| ink_with(SystemFaces::default(), None, "A0", family);
-    for family in [CSS_MONO_FAMILY, CSS_MONO_BOLD_FAMILY, CSS_SANS_BOLD_FAMILY] {
-        assert!(plain(family) > 300, "{family}");
+    let (plain_mono, plain_mono_bold, plain_sans_bold) = (
+        plain(CSS_MONO_FAMILY),
+        plain(CSS_MONO_BOLD_FAMILY),
+        plain(CSS_SANS_BOLD_FAMILY),
+    );
+    for (family, ink) in [
+        (CSS_MONO_FAMILY, plain_mono),
+        (CSS_MONO_BOLD_FAMILY, plain_mono_bold),
+        (CSS_SANS_BOLD_FAMILY, plain_sans_bold),
+    ] {
+        assert!(ink > 300, "{family}");
     }
     // A healthy Latin face of the machine does draw, and differs from egui's.
     let healthy = ink_with(
@@ -179,7 +189,7 @@ fn a_damaged_latin_face_does_not_hide_the_glyphs_of_the_face_behind_it() {
         CSS_MONO_FAMILY,
     );
     assert!(healthy > 300);
-    assert_ne!(healthy, plain(CSS_MONO_FAMILY));
+    assert_ne!(healthy, plain_mono);
     for damage in ALL_DAMAGE {
         let damaged = damaged_latin_font(damage);
         assert_eq!(
@@ -189,7 +199,7 @@ fn a_damaged_latin_face_does_not_hide_the_glyphs_of_the_face_behind_it() {
                 "A0",
                 CSS_MONO_FAMILY
             ),
-            plain(CSS_MONO_FAMILY),
+            plain_mono,
             "Consolas, {damage:?}"
         );
         let faces = |mono_bold: bool| SystemFaces {
@@ -199,12 +209,12 @@ fn a_damaged_latin_face_does_not_hide_the_glyphs_of_the_face_behind_it() {
         };
         assert_eq!(
             ink_with(faces(true), None, "A0", CSS_MONO_BOLD_FAMILY),
-            plain(CSS_MONO_BOLD_FAMILY),
+            plain_mono_bold,
             "Consolas Bold, {damage:?}"
         );
         assert_eq!(
             ink_with(faces(false), None, "A0", CSS_SANS_BOLD_FAMILY),
-            plain(CSS_SANS_BOLD_FAMILY),
+            plain_sans_bold,
             "Arial Bold, {damage:?}"
         );
     }

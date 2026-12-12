@@ -9,8 +9,9 @@
 
 mod common;
 
-use common::{assert_case, assert_json_close, load_golden, parse};
+use common::{assert_case, assert_json_close, parse};
 use companion_core::assets_url::{Assets, StaticMeta};
+use companion_core::champs_model::rec_region;
 use companion_core::profile::ProfileAccount;
 use companion_core::profile_history::cache::InsertionCache;
 use companion_core::profile_history::data::{
@@ -29,8 +30,8 @@ use companion_core::profile_history::runes::{
 };
 use companion_core::profile_history::skills::{full_skill_order, skill_panel};
 use companion_core::profile_history::source::{
-    backfill_outcome, backfill_region, select_history, stored_region, sync_outcome, HistoryNote,
-    SyncAnswer, HISTORY_FILTERS, HISTORY_LIMIT,
+    backfill_outcome, backfill_region, select_history, sync_outcome, HistoryNote, SyncAnswer,
+    HISTORY_FILTERS, HISTORY_LIMIT,
 };
 use companion_core::profile_history::{Icon, SvgShape};
 use companion_core::rune_trees::parse_rune_trees;
@@ -47,20 +48,13 @@ const ORACLE_NOW_MS: f64 = 1_700_000_000_000.0;
 struct Oracle {
     assets: Assets,
     templates: BTreeMap<String, String>,
-    cases: Vec<common::GoldenCase>,
+    cases: &'static [common::GoldenCase],
 }
 
 impl Oracle {
     fn load() -> Self {
-        let cases = load_golden("profile_history");
-        let by_id = |id: &str| {
-            cases
-                .iter()
-                .find(|case| case.id == id)
-                .unwrap_or_else(|| panic!("the golden file records `{id}`"))
-                .result
-                .clone()
-        };
+        let cases = common::golden("profile_history");
+        let by_id = |id: &str| common::case(cases, id).result.clone();
         let templates = parse(&by_id("templates"));
         let catalog = by_id("catalog");
         let version = catalog["version"].as_str().expect("a version").to_owned();
@@ -1087,7 +1081,7 @@ fn the_sync_and_backfill_notes_reproduce_the_js_golden() {
                     .and_then(Value::as_str);
                 assert_eq!(
                     calls[0]["args"]["region"],
-                    json!(stored_region(region)),
+                    json!(rec_region(region)),
                     "{id}"
                 );
                 assert_eq!(calls[0]["args"]["count"], json!(100), "{id}");

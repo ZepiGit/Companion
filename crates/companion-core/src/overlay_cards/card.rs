@@ -39,20 +39,17 @@ pub struct CardRecord {
 pub struct CardView {
     /// `data-state`: `busy`, `enabled`, `disabled` or `unknown`.
     pub state: &'static str,
-    /// `data-error`.
-    pub error: bool,
     /// The switch is checked. Meaningless for an external card, whose binder
     /// owns it.
     pub checked: bool,
     /// The switch is disabled: unknown or busy.
     pub disabled: bool,
     pub busy: bool,
-    /// The switch carries the failure as its title.
-    pub failed_title: bool,
     /// The status line is the busy, state and failure texts.
     pub state_key: &'static str,
+    /// The save failed: `data-error`, the switch's failure title and the
+    /// failure part of the status line.
     pub failed: bool,
-    pub external: bool,
 }
 
 impl CardRecord {
@@ -123,14 +120,11 @@ impl CardRecord {
         };
         CardView {
             state: if busy { "busy" } else { state_key },
-            error: failed,
             checked: self.confirmed == Some(true),
             disabled: self.confirmed.is_none() || busy,
             busy,
-            failed_title: failed,
             state_key,
             failed,
-            external: external.is_some(),
         }
     }
 }

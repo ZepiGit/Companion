@@ -14,7 +14,7 @@ use serde_json::Value;
 #[test]
 fn overlay_jungle_route_reproduces_the_js_golden() {
     let cases = load_golden("overlay_jungle_route");
-    check(&cases, 100, |case| {
+    check(&cases, 110, |case| {
         assert_eq!(case.function, "Date.__jungleRouteOracle");
         companion_core::overlay::jungle_route::dispatch(&case.args)
     });
@@ -23,7 +23,7 @@ fn overlay_jungle_route_reproduces_the_js_golden() {
 #[test]
 fn overlay_jungler_reproduces_the_js_golden() {
     let cases = load_golden("overlay_jungler");
-    check(&cases, 100, |case| {
+    check(&cases, 109, |case| {
         assert_eq!(case.function, "Date.__junglerOracle");
         companion_core::overlay::jungler::dispatch(&case.args)
     });
@@ -32,7 +32,7 @@ fn overlay_jungler_reproduces_the_js_golden() {
 #[test]
 fn overlay_augments_reproduces_the_js_golden() {
     let cases = load_golden("overlay_augments");
-    check(&cases, 20, |case| {
+    check(&cases, 23, |case| {
         assert_eq!(case.function, "Date.__augmentOracle");
         companion_core::overlay::augments::dispatch(&case.args)
     });
@@ -41,7 +41,7 @@ fn overlay_augments_reproduces_the_js_golden() {
 #[test]
 fn overlay_panels_reproduces_the_js_golden() {
     let cases = load_golden("overlay_panels");
-    check(&cases, 20, |case| {
+    check(&cases, 26, |case| {
         companion_core::overlay::panels::dispatch(&case.function, &case.args)
     });
 }

@@ -10,7 +10,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_json_close, case, load_golden, preview_fixture, GoldenCase};
 use companion_core::assets_url::{parse_item_db, Assets, ChampionAsset, StaticMeta};
 use companion_core::build::BuildData;
 use companion_core::builds_model::apply;
@@ -34,11 +34,6 @@ fn golden() -> Vec<GoldenCase> {
     load_golden("rec_model")
 }
 
-fn fixture() -> Value {
-    serde_json::from_str(include_str!("fixtures/items-preview-16.18.1.json"))
-        .expect("the preview item fixture parses")
-}
-
 /// The catalog the oracle page holds: the recorded `catalog` case.
 struct Catalog {
     assets: Assets,
@@ -47,18 +42,14 @@ struct Catalog {
 }
 
 fn catalog(cases: &[GoldenCase]) -> Catalog {
-    let recorded = &cases
-        .iter()
-        .find(|case| case.id == "catalog")
-        .expect("the golden file records the catalog")
-        .result;
+    let recorded = &case(cases, "catalog").result;
     let meta = StaticMeta::from_value(recorded).expect("the recorded catalog parses");
     let slugs: BTreeMap<i64, String> = meta
         .champions
         .iter()
         .map(|(id, champ)| (*id, champ.slug.clone()))
         .collect();
-    let fixture = fixture();
+    let fixture = preview_fixture();
     let db = ItemDb::from_data_dragon(
         &fixture["dataDragon"],
         Some(&fixture["evidence"]),
@@ -665,7 +656,7 @@ fn run_render(spec: &Value, catalog: &Catalog) -> Value {
     page.detail.last_rec = Some(rec.clone());
     let champ = champ_or_unknown(&page, catalog);
     page.with_inputs(catalog, |detail, inputs| {
-        detail.render(rec.clone(), Some(&champ), inputs)
+        detail.render(&rec, Some(&champ), inputs)
     });
     out.push(json!({ "step": "render", "page": project_page(&page.detail, page.lang) }));
     for (index, step) in spec["steps"].as_array().into_iter().flatten().enumerate() {
@@ -690,7 +681,7 @@ fn run_render(spec: &Value, catalog: &Catalog) -> Value {
                 page.detail.last_rec = Some(rec.clone());
                 let champ = champ_or_unknown(&page, catalog);
                 page.with_inputs(catalog, |detail, inputs| {
-                    detail.render(rec, Some(&champ), inputs)
+                    detail.render(&rec, Some(&champ), inputs)
                 });
             }
             "lang" => {

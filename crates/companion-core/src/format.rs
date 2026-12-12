@@ -1,13 +1,8 @@
 //! Number, time and percent formatters from `ui/dom.js`, shared by every
 //! window (main, overlay, loadscreen).
 //!
-//! No I/O, no clock: `time_ago` takes `now` as an explicit parameter (the JS
-//! reads `Date.now()`). `RelativeTimeFormat` is locale-bound ICU the crate
-//! cannot depend on; the oracle sandbox has no I18N, so dom.js always falls
-//! back to `"en"` with `numeric: "auto"` — `time_ago` reproduces exactly that
-//! English output, including the dom.js quirk that a future timestamp always
-//! lands in the seconds bucket (its diff is negative, and `Math.floor` of a
-//! negative diff is always `< 60`).
+//! No I/O, no clock. `timeAgo` lives in [`crate::relative_time`], in every UI
+//! language.
 
 /// ui/dom.js `pct`: `(x * 100).toFixed(1) + "%"`. The multiplication runs
 /// first, in the same order as the JS, so the golden values hit exactly.
@@ -20,65 +15,6 @@ pub fn fmt_time(seconds: f64) -> String {
     let m = (seconds / 60.0).floor();
     let s = (seconds % 60.0).floor();
     format!("{m}:{:02}", s as i64)
-}
-
-/// The elapsed bucket of `timeAgo`: the signed floored value in its unit
-/// ("second", "minute", "hour" or "day"). The buckets keep the JS order: a
-/// negative (future) diff always lands in the seconds bucket because it is
-/// always < 60.
-pub(crate) fn elapsed_bucket(ts: f64, now: f64) -> (f64, &'static str) {
-    let diff = now - ts;
-    let sec = (diff / 1000.0).floor();
-    let min = (sec / 60.0).floor();
-    let hour = (min / 60.0).floor();
-    let days = (hour / 24.0).floor();
-    if sec < 60.0 {
-        (-sec, "second")
-    } else if min < 60.0 {
-        (-min, "minute")
-    } else if hour < 24.0 {
-        (-hour, "hour")
-    } else {
-        (-days, "day")
-    }
-}
-
-/// ui/dom.js `timeAgo(ts)` with `Date.now()` replaced by `now`. Buckets are
-/// seconds/minutes/hours/days by the floored elapsed time; the English
-/// `numeric: "auto"` strings are "now", "yesterday"/"tomorrow", the singular
-/// forms and the "{n} {unit}s ago" / "in {n} {unit}s" patterns, with the en
-/// thousands separator (`in 3,600 seconds`).
-pub fn time_ago(ts: f64, now: f64) -> String {
-    let (value, unit) = elapsed_bucket(ts, now);
-    let n = value as i64;
-    let magnitude = n.unsigned_abs();
-    if n == 0 {
-        return "now".to_string();
-    }
-    match (unit, n < 0) {
-        ("day", true) if magnitude == 1 => "yesterday".to_string(),
-        ("day", false) if magnitude == 1 => "tomorrow".to_string(),
-        (unit, true) if magnitude == 1 => format!("1 {unit} ago"),
-        (unit, true) => format!("{} {unit}s ago", grouped(magnitude)),
-        (unit, false) => format!(
-            "in {} {unit}{}",
-            grouped(magnitude),
-            if magnitude == 1 { "" } else { "s" }
-        ),
-    }
-}
-
-/// Thousands-separated integer, the en grouping of RelativeTimeFormat.
-fn grouped(n: u64) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }
 
 /// JS `Number.prototype.toFixed(digits)` on a double (values below 1e21): the

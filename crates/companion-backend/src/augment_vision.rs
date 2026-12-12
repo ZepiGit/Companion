@@ -374,19 +374,6 @@ pub fn same_layout(a: &[Rect], b: &[Rect]) -> bool {
             .all(|(x, y)| x.center_x().abs_diff(y.center_x()) <= u64::from(x.width / 4))
 }
 
-/// Historical filter from the September diagnostic, which used the global
-/// CommunityDragon catalog at the time. It is not a current mode definition:
-/// Arena now also uses IDs from 1000 on. The runtime therefore uses only
-/// `catalog_from_mode_metadata` with an explicit mode and patch.
-#[cfg(test)]
-pub fn augment_in_mode(id: i64, arena: bool) -> bool {
-    if arena {
-        (1..1000).contains(&id)
-    } else {
-        id >= 1000
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogName {
     pub id: i64,
@@ -408,20 +395,6 @@ pub fn catalog_from_mode_metadata(
             name,
         })
         .collect()
-}
-
-#[cfg(test)]
-pub fn catalog_for_mode(
-    entries: impl IntoIterator<Item = (i64, String)>,
-    arena: bool,
-) -> Vec<CatalogName> {
-    // augment_in_mode already implies id > 0 (1..1000 arena, >=1000 mayhem),
-    // so the metadata catalog's own id/empty-name filter stays equivalent.
-    catalog_from_mode_metadata(
-        entries
-            .into_iter()
-            .filter(|(id, _name)| augment_in_mode(*id, arena)),
-    )
 }
 
 /// Exact name match against OCR output. Long names can wrap, so two adjacent
@@ -629,31 +602,17 @@ mod tests {
     }
 
     #[test]
-    fn mode_split_resolves_recorded_duplicate_names() {
-        let arena = catalog_for_mode(catalog(), true);
-        let mayhem = catalog_for_mode(catalog(), false);
-        let lines = vec!["Goliath".to_string()];
-        assert_eq!(match_card(&lines, &arena).map(|e| e.id), Some(41));
-        assert_eq!(match_card(&lines, &mayhem).map(|e| e.id), Some(1041));
-        assert!(match_card(&["Porcupine".to_string()], &arena).is_none());
-        assert_eq!(
-            match_card(&["Porcupine".to_string()], &mayhem).map(|e| e.id),
-            Some(2139)
-        );
-    }
-
-    #[test]
     fn wrapped_titles_match_across_two_lines_but_noise_does_not() {
-        let mayhem = catalog_for_mode(catalog(), false);
+        let names = catalog_from_mode_metadata(catalog());
         let wrapped = vec!["From Beginning".to_string(), "To End".to_string()];
-        assert_eq!(match_card(&wrapped, &mayhem).map(|e| e.id), Some(1038));
-        assert!(match_card(&["Stacking Health".to_string()], &mayhem).is_none());
-        assert!(match_card(&[], &mayhem).is_none());
+        assert_eq!(match_card(&wrapped, &names).map(|e| e.id), Some(1038));
+        assert!(match_card(&["Stacking Health".to_string()], &names).is_none());
+        assert!(match_card(&[], &names).is_none());
     }
 
     #[test]
     fn two_different_ids_for_one_card_stay_unresolved() {
-        let names = catalog_for_mode(vec![(5, "Twin".into()), (6, "Twin".into())], true);
+        let names = catalog_from_mode_metadata(vec![(5, "Twin".into()), (6, "Twin".into())]);
         assert!(match_card(&["Twin".to_string()], &names).is_none());
     }
 

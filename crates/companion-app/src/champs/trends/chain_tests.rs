@@ -13,8 +13,9 @@ use companion_core::trends::{TrendsChamp, TrendsNext};
 use serde_json::{json, Value};
 
 use super::{fetch_trends, run_fetch};
-use crate::champs::test_support::{wait_immediate as wait, Scripted};
+use crate::champs::test_support::Scripted;
 use crate::champs::StateCell;
+use crate::dom_tests::wait_immediate as wait;
 
 fn champs() -> BTreeMap<i64, TrendsChamp> {
     BTreeMap::from([

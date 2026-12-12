@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{preview_fixture, preview_items};
+use common::{preview_fixture, preview_item_db, preview_items, TestClock};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -21,8 +21,7 @@ use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::next_buy::{item_db_from_replies, CatalogStatus, NextBuyModel, View};
 use companion_core::prefs::PrefStore;
 use companion_overlay::catalog::{
-    asset_versions_of, load_item_db, CatalogSync, Clock, Followed, ItemCatalog, LoadTicket,
-    SystemClock,
+    CatalogSync, Clock, Followed, ItemCatalog, LoadTicket, SystemClock,
 };
 use companion_overlay::writes::WriteHost;
 use serde_json::{json, Value};
@@ -123,6 +122,25 @@ fn knowing_at(version: &str, now: Duration) -> ItemCatalog {
         now,
     );
     catalog
+}
+
+/// The backoff and the six-hour recheck are deadlines on the clock
+/// [`CatalogSync::new`] reads. That clock counts from the process, not from
+/// the Unix epoch, so a wall-clock step (an NTP correction, a manual change)
+/// cannot move a deadline: a step back would otherwise stall every retry
+/// until the wall clock caught up.
+#[test]
+fn the_backoff_clock_is_monotonic_and_not_the_wall_clock() {
+    let first = SystemClock.now();
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch");
+    let second = SystemClock.now();
+    assert!(second >= first, "the clock never goes back");
+    assert!(
+        first < wall / 2,
+        "the clock counts from the process ({first:?}), not from the Unix epoch ({wall:?})"
+    );
 }
 
 /// [`knowing_at`] the time of the clock [`CatalogSync::new`] reads.
@@ -252,37 +270,6 @@ fn target_name(catalog: &ItemCatalog) -> String {
     db.item(6653).expect("Liandry's").name.clone()
 }
 
-#[tokio::test]
-async fn the_loader_asks_for_the_items_and_the_champions_of_the_locale() {
-    let host = FakeHost::new();
-    host.answers("de_DE", german_items());
-    load_item_db(&*host, Some("de_DE")).await.expect("loads");
-    let mut calls = host.calls();
-    calls.sort_by(|a, b| a.0.cmp(&b.0));
-    assert_eq!(
-        calls,
-        vec![
-            (
-                "get_item_db".to_owned(),
-                json!({ "locale": "de_DE", "withStatus": true })
-            ),
-            (
-                "get_static_meta".to_owned(),
-                json!({ "locale": "de_DE", "withStatus": true })
-            ),
-        ]
-    );
-
-    let host = FakeHost::new();
-    load_item_db(&*host, None).await.expect("loads");
-    assert!(
-        host.calls()
-            .iter()
-            .all(|(_, args)| args == &json!({ "withStatus": true })),
-        "without a locale the host picks its own"
-    );
-}
-
 /// A prefs store whose default build is the single item 3089.
 fn rabadon_build() -> PrefStore {
     PrefStore::with_snapshot(
@@ -298,72 +285,42 @@ fn rabadon_build() -> PrefStore {
     )
 }
 
-fn live_of(champion_id: i64, champion: &str) -> Value {
-    json!({
-        "inGame": true, "mode": "RIFT", "gameMode": "CLASSIC", "queueId": 420, "mapId": 11,
-        "championId": champion_id, "champion": champion, "gold": 900, "items": [], "gameTime": 360,
-    })
-}
-
 fn view_of(db: &ItemDb, live: &Value) -> View {
     NextBuyModel::build(Some(live), Some(db), &rabadon_build()).view
 }
 
 #[tokio::test]
-async fn a_champion_bound_item_is_legal_for_its_champion_only() {
-    // shared.js:706-708 — `requiredChampion` is compared with the slug of the
-    // live champion in `LolData.champs`, which the overlay takes from
-    // `get_static_meta`.
+async fn without_a_locale_the_host_picks_its_own() {
     let host = FakeHost::new();
-    let mut items = preview_items();
-    items["3089"]["requiredChampion"] = json!("Ahri");
-    host.answers("", items);
-    let loaded = load_item_db(&*host, None).await.expect("loads");
-    assert_eq!(loaded.meta_error, None);
-
-    match view_of(&loaded.db, &live_of(103, "Ahri")) {
-        View::Rows { target, .. } => assert_eq!(target.name, "Rabadon's Deathcap"),
-        other => panic!("Ahri may buy her item, got {other:?}"),
+    let sync = CatalogSync::new(ItemCatalog::new(), host.clone());
+    sync.follow(None).await.expect("loads");
+    let calls = host.calls();
+    assert_eq!(calls.len(), 3);
+    for (name, args) in &calls[1..] {
+        assert_eq!(
+            args,
+            &json!({ "withStatus": true, "version": "16.18.1" }),
+            "{name}: no locale key"
+        );
     }
-    match view_of(&loaded.db, &live_of(222, "Jinx")) {
-        View::Note(text) => assert!(
-            text.ends_with("saved build: item data not verified"),
-            "{text}"
-        ),
-        other => panic!("Jinx may not buy it, got {other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn without_the_champion_table_bound_items_stay_illegal_and_the_loader_says_why() {
-    let host = FakeHost::new();
-    let mut items = preview_items();
-    items["3089"]["requiredChampion"] = json!("Ahri");
-    host.answers("", items);
-    *host.meta.lock().expect("meta") = Some(Err("meta unavailable".to_owned()));
-    let loaded = load_item_db(&*host, None)
-        .await
-        .expect("the items still load");
-    assert_eq!(loaded.meta_error.as_deref(), Some("meta unavailable"));
-    assert!(matches!(
-        view_of(&loaded.db, &live_of(103, "Ahri")),
-        View::Note(_)
-    ));
-    // Everything else is priced as usual.
-    assert!(loaded.db.item(6653).is_some());
 }
 
 #[tokio::test]
 async fn the_champion_patch_of_the_meta_reply_reaches_the_asset_versions() {
     // shared.js:645 — portraits are named after `metaVersion || version`; the
     // champion snapshot can be older than the item one.
-    let host = FakeHost::new();
-    *host.meta.lock().expect("meta") = Some(Ok(json!({
-        "version": "16.17.9", "champions": { "103": { "slug": "Ahri" } }, "runes": {}, "spells": {}
-    })));
-    let loaded = load_item_db(&*host, None).await.expect("loads");
+    let versions_with = |meta: Result<Value, String>| async move {
+        let host = FakeHost::new();
+        *host.meta.lock().expect("meta") = Some(meta);
+        let sync = CatalogSync::new(ItemCatalog::new(), host);
+        sync.follow(None).await.expect("the items load");
+        sync.catalog().asset_versions()
+    };
     assert_eq!(
-        asset_versions_of(&loaded.db),
+        versions_with(Ok(json!({
+            "version": "16.17.9", "champions": { "103": { "slug": "Ahri" } }, "runes": {}, "spells": {}
+        })))
+        .await,
         AssetVersions {
             item_version: Some("16.18.1".to_owned()),
             version: Some("16.18.1".to_owned()),
@@ -372,17 +329,14 @@ async fn the_champion_patch_of_the_meta_reply_reaches_the_asset_versions() {
     );
 
     // No meta reply, no champion patch; the other two stay.
-    *host.meta.lock().expect("meta") = Some(Err("meta unavailable".to_owned()));
-    let loaded = load_item_db(&*host, None).await.expect("loads");
-    let versions = asset_versions_of(&loaded.db);
+    let versions = versions_with(Err("meta unavailable".to_owned())).await;
     assert_eq!(versions.meta_version, None);
     assert_eq!(versions.version.as_deref(), Some("16.18.1"));
 
     // A reply without a usable version names no patch either.
     for version in [json!(""), json!(null), json!(16)] {
-        *host.meta.lock().expect("meta") = Some(Ok(json!({ "version": version, "champions": {} })));
-        let loaded = load_item_db(&*host, None).await.expect("loads");
-        assert_eq!(asset_versions_of(&loaded.db).meta_version, None);
+        let versions = versions_with(Ok(json!({ "version": version, "champions": {} }))).await;
+        assert_eq!(versions.meta_version, None, "{version}");
     }
 }
 
@@ -418,12 +372,7 @@ async fn an_installed_table_tells_the_catalog_its_patches() {
 
     // A table set by hand is no different.
     let catalog = ItemCatalog::new();
-    catalog.set(
-        load_item_db(&*FakeHost::new(), None)
-            .await
-            .expect("loads")
-            .db,
-    );
+    catalog.set(preview_item_db(None).with_meta_version(Some("16.18.1".to_owned())));
     assert_eq!(
         catalog.asset_versions(),
         patches("16.18.1", "16.18.1", "16.18.1")
@@ -564,18 +513,6 @@ fn a_patch_told_by_hand_is_kept_and_an_empty_one_tells_nothing() {
 }
 
 #[tokio::test]
-async fn a_failing_item_table_is_an_error() {
-    let host = FakeHost::new();
-    host.items.lock().expect("items").clear();
-    assert!(load_item_db(&*host, None).await.is_err());
-    host.answers("", json!({}));
-    assert!(
-        load_item_db(&*host, None).await.is_err(),
-        "an empty table is no catalog"
-    );
-}
-
-#[tokio::test]
 async fn a_new_locale_replaces_the_table() {
     let host = FakeHost::new();
     host.answers("de_DE", german_items());
@@ -681,16 +618,8 @@ async fn a_table_set_by_hand_outdates_the_loads_in_flight() {
     let ticket = catalog
         .request(None, Duration::ZERO)
         .expect("the first request loads");
-    catalog.set(
-        load_item_db(&*FakeHost::new(), None)
-            .await
-            .expect("loads")
-            .db,
-    );
-    let late = load_item_db(&*FakeHost::new(), None)
-        .await
-        .expect("loads")
-        .db;
+    catalog.set(preview_item_db(None));
+    let late = preview_item_db(None);
     assert!(!catalog.finish_load(&ticket, late, Duration::ZERO));
 
     // The locale of a hand-set table is unknown, so the same request loads
@@ -698,10 +627,7 @@ async fn a_table_set_by_hand_outdates_the_loads_in_flight() {
     let ticket = catalog
         .request(None, Duration::ZERO)
         .expect("a table set by hand forgets what was requested");
-    let fresh = load_item_db(&*FakeHost::new(), None)
-        .await
-        .expect("loads")
-        .db;
+    let fresh = preview_item_db(None);
     assert!(catalog.finish_load(&ticket, fresh, Duration::ZERO));
 }
 
@@ -985,25 +911,6 @@ async fn an_outdated_failure_does_not_forget_the_newer_request() {
         sync.load(&newest).await,
         Ok(Followed::Installed { meta_error: None })
     );
-}
-
-/// The clock the retry backoff reads, moved by the test.
-struct TestClock(Mutex<Duration>);
-
-impl TestClock {
-    fn at(start: Duration) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(start)))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().expect("clock") += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> Duration {
-        *self.0.lock().expect("clock")
-    }
 }
 
 const BACKOFF: Duration = Duration::from_secs(60);

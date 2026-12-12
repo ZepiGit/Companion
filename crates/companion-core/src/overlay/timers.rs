@@ -434,10 +434,14 @@ pub struct Target {
     pub point: Option<Point>,
 }
 
+/// One locator row: name, camp label, side, world x and z.
+pub(crate) type Locator = (&'static str, &'static str, Option<&'static str>, f64, f64);
+
 /// Riot's locators, published via CommunityDragon 16.20:
 /// `/game/data/maps/shipping/map11/map11.bin.json`, MapLocatorArray
-/// `{a250382e}`. Name, camp label, side, world x and z.
-const SR_LOCATORS: [(&str, &str, Option<&str>, f64, f64); 14] = [
+/// `{a250382e}`. The twelve camps come first; `jungle_route` reads their
+/// positions from here too.
+pub(crate) const SR_LOCATORS: [Locator; 14] = [
     (
         "OrderBlueBuff1",
         "blueBuff",

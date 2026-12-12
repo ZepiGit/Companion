@@ -35,7 +35,6 @@ use serde_json::Value;
 #[cfg(not(test))]
 use dioxus::core::spawn_forever;
 
-use crate::i18n_ctx;
 use crate::settings::log::DiagLog;
 use crate::state::{AppBackend, AppState};
 
@@ -83,13 +82,8 @@ struct Inputs {
 
 impl Inputs {
     fn of(state: &AppState, board: &LiveBoardHandle) -> Self {
-        // The shared catalogs; copied only when the item version the page
-        // names differs from the one they carry.
-        let version = crate::champs::detail::asset_version(state);
-        let mut assets = state.data.static_data.assets();
-        if assets.item_version != version {
-            Rc::make_mut(&mut assets).item_version = version;
-        }
+        // The shared catalogs with the item version the page names.
+        let assets = state.data.static_data.page_assets();
         let prefs = state.prefs();
         let prefs = prefs.peek();
         let (browse_rec, browse_champion, browse_syn) = {
@@ -100,7 +94,7 @@ impl Inputs {
         Self {
             assets,
             db: board.db.borrow().clone(),
-            lang: i18n_ctx::lang_of(&prefs),
+            lang: companion_core::i18n::ui_lang(&prefs),
             mode: normalize_mode(prefs.get(PrefKeys::MODE_V1)),
             rec_pos: state.data.champs.rec_pos.peek().clone(),
             region: rec_region(prefs.get(PrefKeys::REC_REGION_V1)),
@@ -410,19 +404,9 @@ impl LiveBoardHandle {
     /// The `live` event: the whole listener over the session and the board.
     /// An identical snapshot writes the board and the store without waking
     /// their readers; a snapshot that moves what the board paints, or a
-    /// storage write, publishes after those silent guards are gone. The
-    /// wide form exists for the match-context integration test only.
-    #[cfg(not(any(test, feature = "test-support")))]
-    pub(crate) fn live(&self, state: &AppState, payload: &Value) {
-        self.live_inner(state, payload)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
+    /// storage write, publishes after those silent guards are gone. Public
+    /// for the match-context integration test.
     pub fn live(&self, state: &AppState, payload: &Value) {
-        self.live_inner(state, payload)
-    }
-
-    fn live_inner(&self, state: &AppState, payload: &Value) {
         let inputs = Inputs::of(state, self);
         let env = inputs.env();
         // `write_silent` is the only guard that mutates without subscribing

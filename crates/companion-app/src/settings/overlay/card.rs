@@ -39,7 +39,7 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
     });
 
     let busy_attr = view.busy.then_some("true");
-    let error = view.error.to_string();
+    let error = view.failed.to_string();
     let title_id = def.title_id();
     let description_id = def.description_id();
     let status_id = def.status_id();
@@ -100,8 +100,8 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
                         aria_describedby: "{described_by}",
                         aria_labelledby: "{title_id}",
                         aria_busy: if def.external { None } else { busy_attr },
-                        title: if !def.external && view.failed_title { Some(label(&format!("{PREFIX}failed"), lang).into_owned()) } else { None },
-                        "data-i18n-title": if !def.external && view.failed_title { Some(format!("{PREFIX}failed")) } else { None },
+                        title: if !def.external && view.failed { Some(label(&format!("{PREFIX}failed"), lang).into_owned()) } else { None },
+                        "data-i18n-title": if !def.external && view.failed { Some(format!("{PREFIX}failed")) } else { None },
                         checked,
                         disabled,
                         onchange: toggle,
@@ -286,12 +286,8 @@ fn ItemsDetails(lang: Lang, bound: bool) -> Element {
 
 /// The action of the timers card's entry: the Companion's own move mode, so the
 /// entry moves and saves the Companion overlay and never a control of the
-/// game's minimap. Crate-internal in the shipped build; the integration
-/// test that pins its wire form reaches it through `test-support`.
-#[cfg(any(test, feature = "test-support"))]
+/// game's minimap. Public for the integration test that pins its wire form.
 pub const TIMER_ENTRY: ActionKind = ActionKind::Move;
-#[cfg(not(any(test, feature = "test-support")))]
-pub(crate) const TIMER_ENTRY: ActionKind = ActionKind::Move;
 
 #[component]
 fn TimersDetails(lang: Lang, bound: bool) -> Element {
@@ -299,7 +295,7 @@ fn TimersDetails(lang: Lang, bound: bool) -> Element {
     let host = use_host();
     let disabled = bound
         && read_overlay(&state, |model: &OverlayModel, _, ctx| {
-            !model.control.can_change(TIMER_ENTRY, ctx.in_game)
+            model.control.view(ctx.in_game).minimap_disabled
         });
     rsx! {
         button {

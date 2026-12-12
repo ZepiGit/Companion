@@ -615,182 +615,14 @@
     confidence: 0.91,
   });
 
-  // Deterministic draw fixtures for item diff, wards, inhibitor and relic timers. There is no
-  // running clock: the scenarios below build their payloads with these builders, and JS specs
-  // drive state through previewRuntime.emit / relic.set. The Rust overlay suite builds its
-  // negative probes by mutating the recorded scenario payloads. Live builders always set
-  // mapNumber === mapId, a positive gameId, a non-empty sessionKey, mapTerrain "Default", a
-  // valid HUD and observedAtUnixMs. Scenario entries that are functions ({nowMs}) => payload are
-  // called by the mock at emit time, so timestamps stay fresh. All relic snapshots are synthetic
-  // and claim nothing about real screen recognition (WGC).
-  const W2_HUD_MAP11 = Object.freeze({
-    gameClientRectPx: Object.freeze({ x: 0, y: 0, width: 1920, height: 1080 }),
-    gameForeground: true, flipMinimap: false, minimapScaleMilli: 1000, globalScaleMilli: 1000,
-  });
-  // Measured Map12 profile (MinimapGeometry.MAP12_MEASURED_PROFILE, key 12:Default:2560:1440:1470:550:0).
-  // Geometry without user calibration.
-  const W2_HUD_MAP12_MEASURED = Object.freeze({
-    gameClientRectPx: Object.freeze({ x: 0, y: 0, width: 2560, height: 1440 }),
-    gameForeground: true, flipMinimap: false, minimapScaleMilli: 1470, globalScaleMilli: 550,
-  });
-  // Explicitly old epoch time (2023-11-14T22:13:20Z) for stale probes.
-  const W2_STALE_OBSERVED_AT_UNIX_MS = 1700000000000;
-  const W2_CONTEXT = Object.freeze({
-    sr: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900031, sessionKey: "preview-w2-sr-a", hud: W2_HUD_MAP11 }),
-    wardsA: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900032, sessionKey: "preview-w2-wards-a", hud: W2_HUD_MAP11 }),
-    aram: Object.freeze({ mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12, gameId: 900034, sessionKey: "preview-w2-aram-a", hud: W2_HUD_MAP12_MEASURED }),
-    relic: Object.freeze({ mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12, gameId: 900035, sessionKey: "preview-w2-relic-a", hud: W2_HUD_MAP12_MEASURED }),
-  });
-  // Stable player keys per team. The own player is ORDER slot 3 (Ahri, MID).
-  const W2_PLAYERS = Object.freeze({
-    ORDER: Object.freeze([["W2Ally1#EUW", "Garen", "TOP"], ["W2Ally2#EUW", "LeeSin", "JUNGLE"], ["Zeptarus#EUW", "Ahri", "MID"],
-      ["W2Ally4#EUW", "Ezreal", "ADC"], ["W2Ally5#EUW", "Janna", "SUPPORT"]]),
-    CHAOS: Object.freeze([["W2Enemy1#EUW", "Jax", "TOP"], ["W2Enemy2#EUW", "Hecarim", "JUNGLE"], ["W2Enemy3#EUW", "Yasuo", "MID"],
-      ["W2Enemy4#EUW", "Caitlyn", "ADC"], ["W2Enemy5#EUW", "Lulu", "SUPPORT"]]),
-  });
-  const W2_ME_KEY = "Zeptarus#EUW";
-  const inv = (...entries) => entries.map(([id, count, slot]) => ({ id, count, slot }));
-
-  // Ten players in the ActiveLiveSnapshot.players shape, ORDER 1..5 then CHAOS 1..5.
-  // `items[key]` is the inventory, or null when unknown. `kills[key]` overrides kills.
-  function w2Players({ items = {}, kills = {}, rift = true, gameTime = 900 } = {}) {
-    const level = Math.max(1, Math.min(18, Math.floor(gameTime / 60)));
-    const rows = ["ORDER", "CHAOS"].flatMap((team, teamIndex) => W2_PLAYERS[team].map(([key, champion, role], slot) => {
-      const index = teamIndex * 5 + slot;
-      const own = Object.prototype.hasOwnProperty.call(items, key) ? items[key] : [];
-      return {
-        champion, team, position: rift ? role : null, level, respawn: 0,
-        itemGold: 0, key, isMe: key === W2_ME_KEY, championKey: champion,
-        kills: Object.prototype.hasOwnProperty.call(kills, key) ? kills[key] : index % 4,
-        deaths: (index + 1) % 3, assists: index % 5, wardScore: 10 + index,
-        spells: [rawSpell("Flash"), rawSpell(role === "JUNGLE" ? "Smite" : "Heal")],
-        items: own === null ? null : own.map((item) => ({ ...item })),
-      };
-    }));
-    return rows;
-  }
-
-  // Shared live shape for the overlay draw fixtures: livePayload base, overlay context, HUD and freshness. Remaining options
-  // override the result last (negative probes). `hud` is merged field by field over the context
-  // HUD; `hud: null` removes it.
-  function w2Live(context, { gameTime = 900, players = null, events = [], observedAtUnixMs = Date.now(), hud = undefined, ...overrides } = {}) {
-    const roster = players || w2Players({ rift: context.mode === "RIFT", gameTime });
-    const me = roster.find((row) => row && row.isMe);
-    const ownItems = me && Array.isArray(me.items) ? me.items.map((item) => item.id) : [];
-    const base = livePayload(103, "Ahri", 1200, ownItems, gameTime, {
-      mode: context.mode, gameMode: context.gameMode, queueId: context.queueId, mapId: context.mapId, mapNumber: context.mapId,
-      gameId: context.gameId, sessionKey: context.sessionKey, role: context.mode === "RIFT" ? "MID" : null,
-      position: context.mode === "RIFT" ? "MID" : null, skipRoster: true,
-    });
-    return {
-      ...base,
-      mapTerrain: "Default",
-      hud: hud === null ? null : { ...context.hud, gameClientRectPx: { ...context.hud.gameClientRectPx }, ...(hud || {}) },
-      inventory: me && Array.isArray(me.items) ? me.items.map(({ id, count }) => ({ id, count })) : [],
-      players: roster,
-      events: events.map((event) => ({ ...event })),
-      observedAtUnixMs,
-      runes: [],
-      ...overrides,
-    };
-  }
-
-  // Item diff: team totals (ORDER 16200, CHAOS 16100 by DD gold.total of the 16.18.1
-  // preview catalog) stay equal in the base inventories below.
-  const W2_ITEMS_BASE = Object.freeze({
-    "W2Ally1#EUW": inv([3006, 1, 0], [1055, 1, 1]),
-    "W2Ally2#EUW": inv([6653, 1, 0], [1029, 2, 1]),
-    [W2_ME_KEY]: inv([3089, 1, 0], [3020, 1, 1], [1052, 1, 2]),
-    "W2Ally4#EUW": inv([3031, 1, 0], [1038, 1, 1]),
-    "W2Ally5#EUW": inv([3108, 1, 0], [1028, 1, 1]),
-    "W2Enemy1#EUW": inv([3074, 1, 0]),
-    "W2Enemy2#EUW": inv([6631, 1, 0], [1036, 1, 1]),
-    "W2Enemy3#EUW": inv([3031, 1, 0], [3006, 1, 1]),
-    "W2Enemy4#EUW": inv([3032, 1, 0], [1055, 1, 1]),
-    "W2Enemy5#EUW": inv([3067, 1, 0], [1006, 1, 1]),
-  });
-  const W2_KILLS_BASE = Object.freeze({ "W2Ally1#EUW": 3, "W2Ally2#EUW": 1, [W2_ME_KEY]: 4, "W2Ally4#EUW": 2, "W2Ally5#EUW": 0,
-    "W2Enemy1#EUW": 2, "W2Enemy2#EUW": 3, "W2Enemy3#EUW": 1, "W2Enemy4#EUW": 4, "W2Enemy5#EUW": 0 });
-  // items({...w2Live options})
-  function w2Items({ ...options } = {}) {
-    const players = w2Players({ items: W2_ITEMS_BASE, kills: W2_KILLS_BASE, gameTime: 900 });
-    return w2Live(W2_CONTEXT.sr, { gameTime: 900, players, ...options });
-  }
-
-  // Wards: session A with stable keys. The own player carries 2055 with `controlWards`
-  // (2→1→0), or null when the inventory is unknown. Ally1 holds 3868 (NOT a support item) and
-  // stays countable; Ally5 holds 3865 (a support item).
-  // wards({controlWards: 2|1|0|null, ...w2Live options})
-  function w2Wards({ controlWards = 2, ...options } = {}) {
-    const items = {
-      "W2Ally1#EUW": inv([3868, 1, 0], [2055, 1, 1]),
-      "W2Ally2#EUW": inv([6653, 1, 0], [2055, 1, 3]),
-      [W2_ME_KEY]: controlWards === null ? null : inv([3089, 1, 0], [3020, 1, 1], ...(controlWards > 0 ? [[2055, controlWards, 2]] : [])),
-      "W2Ally4#EUW": inv([3031, 1, 0]),
-      "W2Ally5#EUW": inv([3865, 1, 0], [2055, 1, 1]),
-      "W2Enemy1#EUW": inv([3074, 1, 0], [2055, 2, 1]),
-    };
-    const context = W2_CONTEXT.wardsA;
-    return w2Live(context, { gameTime: 600, players: w2Players({ items, gameTime: 600 }), ...options });
-  }
-
-  // Normalized inhibitor events as live_client.rs minimap_events emits them: inhibTeam is the
-  // building's team, inhibLane top|mid|bot. At gameTime 900: CHAOS top is active until 1000,
-  // ORDER bot until 950, CHAOS mid kill and respawn at the same time (the respawn wins), ORDER
-  // mid killed at 300 and respawns at 600.
-  function w2InhibSrEvents() {
-    return [
-      minimapEvent(1, "DragonKill", 420, "Infernal", "", "ORDER", null, null),
-      minimapEvent(2, "InhibKilled", 300, "", "Barracks_T1_C1", "CHAOS", "ORDER", "mid"),
-      minimapEvent(3, "InhibRespawned", 600, "", "Barracks_T1_C1", null, "ORDER", "mid"),
-      minimapEvent(4, "InhibKilled", 650, "", "Barracks_T1_R1", "CHAOS", "ORDER", "bot"),
-      minimapEvent(5, "InhibKilled", 700, "", "Barracks_T2_L1", "ORDER", "CHAOS", "top"),
-      minimapEvent(6, "InhibKilled", 800, "", "Barracks_T2_C1", "ORDER", "CHAOS", "mid"),
-      minimapEvent(7, "InhibRespawned", 800, "", "Barracks_T2_C1", null, "CHAOS", "mid"),
-    ];
-  }
-  // inhibSr({gameTime, events, ...w2Live options})
-  function w2InhibSr({ gameTime = 900, events = w2InhibSrEvents(), ...options } = {}) {
-    return w2Live(W2_CONTEXT.sr, { gameTime, events, players: w2Players({ items: W2_ITEMS_BASE, gameTime }), ...options });
-  }
-
-  // ARAM/Mayhem: mid inhibitors only. At gameTime 500, CHAOS mid is active until 700;
-  // ORDER mid was killed and respawns.
-  function w2InhibAramEvents() {
-    return [
-      minimapEvent(1, "InhibKilled", 120, "", "Barracks_T1_C1", "CHAOS", "ORDER", "mid"),
-      minimapEvent(2, "InhibRespawned", 420, "", "Barracks_T1_C1", null, "ORDER", "mid"),
-      minimapEvent(3, "InhibKilled", 400, "", "Barracks_T2_C1", "ORDER", "CHAOS", "mid"),
-    ];
-  }
-  // inhibAram({gameMode:'ARAM'|'KIWI', queueId:450|720|2400|3270, gameTime, events, ...w2Live options})
-  function w2InhibAram({ gameMode = "ARAM", queueId = gameMode === "KIWI" ? 2400 : 450, gameTime = 500, events = w2InhibAramEvents(), ...options } = {}) {
-    const context = { ...W2_CONTEXT.aram, gameMode, queueId, mode: gameMode === "KIWI" ? "MAYHEM" : "ARAM" };
-    return w2Live(context, { gameTime, events, players: w2Players({ rift: false, gameTime }), ...options });
-  }
-
-  // Heal relic rows (relic_tracker.rs RelicTimer). countdown: heal:1 has an observed
-  // present→absent edge at 110, so nextSpawn = 110 + 2.5 + 90 = 202.5. unknown: the same slot
-  // became uncertain and the number disappears.
-  function w2RelicRows(variant = "countdown") {
-    const row = (id, state, pickupGameTime = null, nextSpawnGameTime = null, assumption = null) => ({ id, state, pickupGameTime, nextSpawnGameTime, assumption });
-    const first = variant === "unknown" ? row("heal:1", "unknown") : row("heal:1", "absent", 110, 202.5, "wiki-beam-2.5s");
-    return [first, row("heal:2", "present"), row("heal:3", "present"), row("heal:4", "unknown")];
-  }
-  // relicSnapshot({revision, sessionKey, status, reason, relics, observedAtUnixMs})
-  // Exact RelicTimersSnapshot shape, with no extra fields.
-  function w2RelicSnapshot({ revision = 2, sessionKey = W2_CONTEXT.relic.sessionKey, status = "tracking", reason = null, relics = w2RelicRows("countdown"), observedAtUnixMs = Date.now() } = {}) {
-    return { schemaVersion: 1, sessionKey, revision, status, reason, relics: relics.map((relic) => ({ ...relic })), observedAtUnixMs };
-  }
-  // Default snapshot, as RelicTimersSnapshot::default (off, revision 0).
+  // Default heal relic snapshot, as RelicTimersSnapshot::default (off, revision 0), in the
+  // exact RelicTimersSnapshot shape with no extra fields. It is synthetic and claims nothing
+  // about real screen recognition (WGC); JS specs drive later states through
+  // previewRuntime.emit / relic.set.
   function w2RelicDefault() {
-    return w2RelicSnapshot({ revision: 0, sessionKey: null, status: "off", relics: w2RelicRows("unknown").map(({ id }) => ({ id, state: "unknown", pickupGameTime: null, nextSpawnGameTime: null, assumption: null })), observedAtUnixMs: null });
+    const relics = ["heal:1", "heal:2", "heal:3", "heal:4"].map((id) => ({ id, state: "unknown", pickupGameTime: null, nextSpawnGameTime: null, assumption: null }));
+    return { schemaVersion: 1, sessionKey: null, revision: 0, status: "off", reason: null, relics, observedAtUnixMs: null };
   }
-  // relicLive({gameTime, ...w2Live options}); at gameTime 150, heal:1 is still 52.5 s away.
-  function w2RelicLive({ gameTime = 150, ...options } = {}) {
-    return w2Live(W2_CONTEXT.relic, { gameTime, players: w2Players({ rift: false, gameTime }), ...options });
-  }
-
   // get_jungle_route answers keyed exactly by championKey and side (Rust camelCase shape).
   // Steps are the public Blitz junglePaths example (spec-jungle-route.md:58-95).
   // fetchedAtUnixMs is an explicitly SYNTHETIC fixture time, not proof of a run, patch, or
@@ -806,34 +638,6 @@
       red: jungleRouteResponse([[10, 105], [9, 119], [14, 152]]),
     }),
   });
-  const JUNGLE_ROUTE_CONTEXT = Object.freeze({
-    blue: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900041, sessionKey: "preview-jungle-route-blue", hud: W2_HUD_MAP11 }),
-    red: Object.freeze({ mode: "RIFT", gameMode: "CLASSIC", queueId: 420, mapId: 11, gameId: 900042, sessionKey: "preview-jungle-route-red", hud: W2_HUD_MAP11 }),
-  });
-  // Ten players, exactly one isMe: the own LeeSin in the JUNGLE slot of the side's team
-  // (ORDER = blue, CHAOS = red), with raw spell keys Flash + Smite.
-  function jungleRoutePlayers(side, gameTime) {
-    const ownTeam = side === "red" ? "CHAOS" : "ORDER";
-    return w2Players({ gameTime }).map((row) => {
-      const own = row.team === ownTeam && row.position === "JUNGLE";
-      if (row.isMe) return { ...row, isMe: false, key: "W2Ally3#EUW" };
-      // Red side: the blue-side jungler LeeSin swaps places with Hecarim, so no champion is picked twice.
-      if (side === "red" && row.team === "ORDER" && row.position === "JUNGLE") return { ...row, champion: "Hecarim", championKey: "Hecarim" };
-      if (!own) return row;
-      return { ...row, key: W2_ME_KEY, isMe: true, champion: "LeeSin", championKey: "LeeSin",
-        spells: [rawSpell("Flash"), rawSpell("Smite")] };
-    });
-  }
-  // routeLive({side:'blue'|'red', gameTime, ...w2Live options}). Negative probes change one
-  // precondition, e.g. routeLive({ mapNumber: "11" }).
-  function jungleRouteLive({ side = "blue", gameTime = 100, ...options } = {}) {
-    return w2Live(JUNGLE_ROUTE_CONTEXT[side], {
-      gameTime, players: jungleRoutePlayers(side, gameTime),
-      championId: 64, champion: "LeeSin", team: side === "red" ? "CHAOS" : "ORDER", role: "JUNGLE", position: "JUNGLE",
-      ...options,
-    });
-  }
-
   const w2 = Object.freeze({
     ARENA_PICK_RATE,
     relicDefault: w2RelicDefault,
@@ -883,10 +687,6 @@
       zeptarusIdentity(),
       ["live", livePayload(103, "Ahri", 1800, [6653], 1500, { events: true })],
     ],
-    "ingame-late": [
-      zeptarusIdentity(),
-      ["live", livePayload(103, "Ahri", 2400, [6653, 3020], 2400, { events: true })],
-    ],
     "ingame-gold-short": [
       zeptarusIdentity(),
       ["live", livePayload(103, "Ahri", 2800, [], 960)],
@@ -894,10 +694,6 @@
     "ingame-full-build": [
       zeptarusIdentity(),
       ["live", livePayload(103, "Ahri", 1200, [6653, 3020, 3089], 2100)],
-    ],
-    "overlay-visible": [
-      zeptarusIdentity(),
-      ["live", livePayload(103, "Ahri", 900, [], 360)],
     ],
     "overlay-hidden": [["live", { inGame: false }]],
     // Enemy jungler: rift game at 15:00. The mock replaces the null placeholder with a fresh
@@ -911,58 +707,6 @@
         mapTerrain: "Default",
         hud: { gameClientRectPx: { ...JUNGLE_GEOMETRY.gameClientRectPx }, minimapScaleMilli: 1000, globalScaleMilli: 1000, flipMinimap: false } }],
       ["jungle-tracker", null],
-    ],
-    // Overlay draw scenarios: function entries are built by the mock only at emit time
-    // ({nowMs, revision}), so observedAtUnixMs is fresh against the wall clock and every
-    // relic-timers row carries the next mock revision. Tests move through event sequences
-    // with previewRuntime (and w2.relicDefault for the default snapshot).
-    "overlay-w2-items": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2Items({ observedAtUnixMs: nowMs })],
-    ],
-    "overlay-w2-wards": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2Wards({ controlWards: 2, observedAtUnixMs: nowMs })],
-    ],
-    "overlay-w2-inhib-sr": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2InhibSr({ observedAtUnixMs: nowMs })],
-    ],
-    "overlay-w2-inhib-aram": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2InhibAram({ observedAtUnixMs: nowMs })],
-    ],
-    // Synthetic tracking snapshot (no real WGC detection): heal:1 picked up at 110, next spawn
-    // at 202.5 under the wiki assumption; live at 150.
-    "overlay-w2-relic": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2RelicLive({ observedAtUnixMs: nowMs })],
-      ["relic-timers", ({ nowMs, revision }) => w2RelicSnapshot({ revision, observedAtUnixMs: nowMs })],
-    ],
-    // The earlier countdown turns unknown: first the countdown, then a higher revision with
-    // heal:1 unknown. The mock assigns revisions in ascending order.
-    "overlay-w2-relic-unknown": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2RelicLive({ observedAtUnixMs: nowMs })],
-      ["relic-timers", ({ nowMs, revision }) => w2RelicSnapshot({ revision, observedAtUnixMs: nowMs })],
-      ["relic-timers", ({ nowMs, revision }) => w2RelicSnapshot({ revision, relics: w2RelicRows("unknown"), observedAtUnixMs: nowMs })],
-    ],
-    // Higher revision with an explicitly old epoch time: must draw nothing.
-    "overlay-w2-relic-stale": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs }) => w2RelicLive({ observedAtUnixMs: nowMs })],
-      ["relic-timers", ({ revision }) => w2RelicSnapshot({ revision, observedAtUnixMs: W2_STALE_OBSERVED_AT_UNIX_MS })],
-    ],
-    // Jungle route: opt-in only through storageSeeds for these two scenarios. The mock ticks
-    // live on the existing 1 s path (gameTime+1, fresh observation, stable session); ?liveFrozen
-    // holds it still for the TTL probe.
-    "ingame-jungle-route": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs, gameTime }) => jungleRouteLive({ side: "blue", gameTime, observedAtUnixMs: nowMs })],
-    ],
-    "ingame-jungle-route-red": [
-      zeptarusIdentity(),
-      ["live", ({ nowMs, gameTime }) => jungleRouteLive({ side: "red", gameTime, observedAtUnixMs: nowMs })],
     ],
     "ingame-aram-mayhem": [
       zeptarusIdentity(),
@@ -1407,14 +1151,6 @@
     };
   }
 
-  function jungleRouteSeed() {
-    return {
-      jungleRoute_v1: "1",
-      overlayHold_v1: JSON.stringify({ panel: HOLD_ALWAYS, skills: HOLD_ALWAYS, itemdiff: HOLD_ALWAYS, wards: HOLD_ALWAYS, timers: HOLD_ALWAYS,
-        inhibitors: HOLD_ALWAYS, jungler: HOLD_ALWAYS, mayhem: HOLD_ALWAYS, "jungle-route": HOLD_ALWAYS }),
-    };
-  }
-
   window.__LOLCOMPANION_PREVIEW_FIXTURES__ = Object.freeze({
     scenarios,
     jungleSnapshot,
@@ -1433,50 +1169,20 @@
     // Relic default snapshot and arena pick rate for the mock and the overlay specs.
     w2,
     holdAlways: HOLD_ALWAYS,
-    // Jungle route: answers per championKey and side, plus the live builder (see above).
+    // Jungle route: get_jungle_route answers per championKey and side.
     jungleRouteResponses,
     // AppStorage seeds per scenario (the mock bootstrap plays them in before boot).
-    // relicTracker_v1 is backend-owned. The seed stands for an opt-in saved earlier, which the mock
-    // reads at startup the way load_config does.
     storageSeeds: Object.freeze({
       "saved-profile": Object.freeze(savedProfileStorageFixture()),
-      // Wards opt-in, plus the existing always-hold seeds (seedStorage), with wards also set to
-      // always so the panel can be checked without holding a key.
-      "overlay-w2-wards": Object.freeze({
-        wards_v1: "1",
-        overlayHold_v1: JSON.stringify({
-          panel: HOLD_ALWAYS, skills: HOLD_ALWAYS,
-          itemdiff: HOLD_ALWAYS, timers: HOLD_ALWAYS,
-          inhibitors: HOLD_ALWAYS,
-          jungler: HOLD_ALWAYS, mayhem: HOLD_ALWAYS,
-          wards: HOLD_ALWAYS,
-        }),
-      }),
-      // Route opt-in only here. The dashboard and all other scenarios stay off. No tracker opt-in:
-      // jungleTracker_v1 is left untouched.
-      "ingame-jungle-route": Object.freeze(jungleRouteSeed()),
-      "ingame-jungle-route-red": Object.freeze(jungleRouteSeed()),
-      "overlay-w2-relic": Object.freeze({ relicTracker_v1: JSON.stringify({ enabled: true }) }),
-      "overlay-w2-relic-unknown": Object.freeze({ relicTracker_v1: JSON.stringify({ enabled: true }) }),
-      "overlay-w2-relic-stale": Object.freeze({ relicTracker_v1: JSON.stringify({ enabled: true }) }),
     }),
     seeds: Object.freeze({
       "ingame-early": AHRI_SEED,
       "ingame-augment-choice": AHRI_SEED,
       "ingame-mid": AHRI_SEED,
-      "ingame-late": AHRI_SEED,
       "ingame-gold-short": AHRI_SEED,
       "ingame-full-build": AHRI_SEED,
-      "overlay-visible": AHRI_SEED,
     "ingame-jungler": AHRI_SEED,
       "ingame-jinx": { championId: 222, champion: "Jinx", items: [3032, 3006, 3031, 3085] },
-      "overlay-w2-items": AHRI_SEED,
-      "overlay-w2-wards": AHRI_SEED,
-      "overlay-w2-inhib-sr": AHRI_SEED,
-      "overlay-w2-inhib-aram": AHRI_SEED,
-      "overlay-w2-relic": AHRI_SEED,
-      "overlay-w2-relic-unknown": AHRI_SEED,
-      "overlay-w2-relic-stale": AHRI_SEED,
     }),
     // Commands that fail on purpose in this scenario. This makes the UI's error path testable
     // without making the mock unreliable everywhere. Unlike unknown commands, this is an expected

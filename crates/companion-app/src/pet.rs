@@ -273,7 +273,7 @@ impl PageTick {
 /// touching; only its sprite stands still (`tick` of `ui/pet.js:698-701`
 /// leaves the frame loop unless the mode is `normal`).
 pub fn walks(settings: &pet::Settings, page: PageTick) -> bool {
-    pet::drawing(settings, page.anim, page.reduced).mode == "normal"
+    pet::drawing(settings, page.anim, page.reduced) == "normal"
 }
 
 /// The page timer both shell clocks read: one message per interval with the
@@ -284,12 +284,22 @@ pub fn walks(settings: &pet::Settings, page: PageTick) -> bool {
 /// a remount starts one timer and never a second beside it. While the pet is
 /// switched off (`window.__companionPetOn`, pushed by the host) a tick reports
 /// nothing: neither clock has anything to do then, and each report costs a
-/// serialisation, a message and a parse in the shell.
-fn page_timer(ms: u64, with_preview: bool) -> String {
+/// serialisation, a message and a parse in the shell. The walk timer also
+/// skips its report in a match (`window.__companionMatch`, pushed by the host)
+/// and on a hidden page, the ticks its loop drops anyway; the presence clock
+/// keeps reporting there, because its loop resets the presence on the match
+/// edge and resumes on the first tick after it.
+fn page_timer(ms: u64, walk: bool) -> String {
+    let walk_gate = if walk {
+        "if (window.__companionMatch === true || document.hidden) return;"
+    } else {
+        ""
+    };
     // Only the walk tick carries a settings preview: it reads and clears the
     // request in the same tick, so the presence clock beside it can neither
-    // spend the request nor repeat it.
-    let preview_read = if with_preview {
+    // spend the request nor repeat it. A skipped walk tick leaves the request
+    // for the next tick that reports.
+    let preview_read = if walk {
         "const preview = window.__companionPetPreview || null;\n               window.__companionPetPreview = null;"
     } else {
         "const preview = null;"
@@ -298,6 +308,7 @@ fn page_timer(ms: u64, with_preview: bool) -> String {
         r#"return await new Promise((resolve) => {{
              const timer = setInterval(() => {{
                if (window.__companionPetOn === false) return;
+               {walk_gate}
                {preview_read}
                dioxus.send(JSON.stringify({{
                  hidden: document.hidden,
@@ -815,23 +826,10 @@ fn query() -> String {
 }
 
 #[cfg(test)]
-pub use pet::{anim_restored_keeps_reduce, grass_after, hour_override};
-
-#[cfg(test)]
 pub fn settings_store(settings: &pet::Settings) -> String {
     // The one writer of the stored form lives with the settings card that
     // toggles the pet; this test seam only forwards to it.
     crate::settings::appearance::settings_json(settings)
-}
-
-#[cfg(test)]
-pub fn presentation(settings: &pet::Settings, anim_on: bool, reduced_motion: bool) -> pet::Drawing {
-    pet::drawing(settings, anim_on, reduced_motion)
-}
-
-#[cfg(test)]
-pub fn meals_after_two_offers(last_meal: f64) -> pet::Tufts {
-    pet::second_offer(10.0, last_meal, 0, 1)
 }
 
 #[cfg(test)]
@@ -2794,8 +2792,8 @@ mod tests {
         assert_eq!(free.random, 0.9, "the page's own draw reaches the loop");
         // Both shell clocks report the same five fields, the two drawing
         // inputs included.
-        for ms in [WALK_MS, 1000] {
-            let timer = page_timer(ms, ms == WALK_MS);
+        for (ms, walk) in [(WALK_MS, true), (1000, false)] {
+            let timer = page_timer(ms, walk);
             assert!(
                 timer.contains("window.__companionPetBusy?.() === true"),
                 "{timer}"
@@ -3501,7 +3499,10 @@ mod tests {
     #[test]
     fn both_machines_read_the_milestone_table_from_core() {
         let rules = pet::milestone_rules_js();
-        for script in [hook_script(0, false, true), hook_script_native(0, false, true)] {
+        for script in [
+            hook_script(0, false, true),
+            hook_script_native(0, false, true),
+        ] {
             assert!(script.contains(&rules), "the core rules ride the machine");
             assert!(
                 script.contains("value.mealsAccepted <= 4294967295"),
@@ -3509,7 +3510,9 @@ mod tests {
             );
             assert!(script.contains("candidate.milestones = deriveMilestones(candidate);"));
             assert!(script.contains("const fresh = highestFresh(bond, next);"));
-            let connected = pet::milestone_by_id("connectedBond").expect("a milestone").meals;
+            let connected = pet::milestone_by_id("connectedBond")
+                .expect("a milestone")
+                .meals;
             assert!(
                 script.contains(&format!(
                     "bond.mealsAccepted >= {connected} && bond.firstTouch ? \"connected\""
@@ -3527,10 +3530,14 @@ mod tests {
                     .find("fresh ? fresh.key")
                     .expect("the milestone line");
             let invite_at = announce + script[announce..].find("\"pet.invite\"").expect("invite");
-            let memory_at =
-                announce + script[announce..].find("\"pet.memoryOnly\"").expect("memory");
+            let memory_at = announce
+                + script[announce..]
+                    .find("\"pet.memoryOnly\"")
+                    .expect("memory");
             assert!(invite_at < fresh_at && memory_at < fresh_at, "{script}");
-            let kept = script.find("if (await save(next)) {").expect("the kept write");
+            let kept = script
+                .find("if (await save(next)) {")
+                .expect("the kept write");
             assert!(kept < announce, "a rollback announces nothing");
         }
     }
@@ -3565,13 +3572,19 @@ mod tests {
     #[test]
     fn a_preview_rides_the_walk_tick_and_parses_by_milestone() {
         let tame = PageTick::read(r#"{"hidden":false,"preview":"tameMeals"}"#);
-        assert_eq!(tame.preview, Some(PreviewRequest::Gesture(pet::Gesture::InspectSpot)));
+        assert_eq!(
+            tame.preview,
+            Some(PreviewRequest::Gesture(pet::Gesture::InspectSpot))
+        );
         let happy = PageTick::read(r#"{"preview":"sharedMeals50"}"#);
         assert_eq!(happy.preview, Some(PreviewRequest::Pose("happy")));
         let curious = PageTick::read(r#"{"preview":"familiarMeals"}"#);
         assert_eq!(curious.preview, Some(PreviewRequest::Pose("curious")));
         assert_eq!(PageTick::read(r#"{"preview":"firstMeal"}"#).preview, None);
-        assert_eq!(PageTick::read(r#"{"preview":"noSuchMilestone"}"#).preview, None);
+        assert_eq!(
+            PageTick::read(r#"{"preview":"noSuchMilestone"}"#).preview,
+            None
+        );
         assert_eq!(PageTick::read(r#"{}"#).preview, None);
         assert_eq!(PageTick::read("nonsense").preview, None);
 
@@ -3580,7 +3593,10 @@ mod tests {
             walk.contains("const preview = window.__companionPetPreview || null;"),
             "{walk}"
         );
-        assert!(walk.contains("window.__companionPetPreview = null;"), "{walk}");
+        assert!(
+            walk.contains("window.__companionPetPreview = null;"),
+            "{walk}"
+        );
         assert!(walk.contains("preview: preview,"), "{walk}");
         let presence = page_timer(1000, false);
         assert!(presence.contains("const preview = null;"), "{presence}");
@@ -3594,13 +3610,21 @@ mod tests {
         // only the standing frame shows. A match gates the same way in the
         // loop head (`in_game_peek` continues before the stand branch).
         let settings = pet::Settings::read(None);
-        let reduced =
-            PageTick::read(r#"{"hidden":false,"busy":false,"anim":true,"reduced":true,"preview":"tameMeals"}"#);
+        let reduced = PageTick::read(
+            r#"{"hidden":false,"busy":false,"anim":true,"reduced":true,"preview":"tameMeals"}"#,
+        );
         assert!(reduced.preview.is_some());
-        assert!(!walks(&settings, reduced), "reduced motion spends no preview");
-        let quiet =
-            PageTick::read(r#"{"hidden":false,"busy":false,"anim":false,"reduced":false,"preview":"tameMeals"}"#);
-        assert!(!walks(&settings, quiet), "UI animations off spends no preview");
+        assert!(
+            !walks(&settings, reduced),
+            "reduced motion spends no preview"
+        );
+        let quiet = PageTick::read(
+            r#"{"hidden":false,"busy":false,"anim":false,"reduced":false,"preview":"tameMeals"}"#,
+        );
+        assert!(
+            !walks(&settings, quiet),
+            "UI animations off spends no preview"
+        );
     }
 
     /// The bond decides whether a preview may play: earned by its counts
@@ -3622,7 +3646,10 @@ mod tests {
 
         let greet = PreviewRequest::Gesture(pet::Gesture::Greet);
         let touchless = pet::bond_progress(50, false, &std::collections::BTreeMap::new());
-        assert!(!preview_earned(&touchless, greet), "greet needs the touch too");
+        assert!(
+            !preview_earned(&touchless, greet),
+            "greet needs the touch too"
+        );
         let touched = pet::bond_progress(12, true, &std::collections::BTreeMap::new());
         assert!(preview_earned(&touched, greet));
 
@@ -3791,67 +3818,16 @@ mod tests {
         );
     }
 
-    /// The frequency radios write `petSettings_v1`. Reduced motion and the
-    /// five decorative switches change what is drawn. Turning animations back
-    /// on does not clear an explicit reduce.
+    /// The frequency radios write `petSettings_v1`. Reduced motion and
+    /// animations off change what is drawn.
     #[test]
     fn settings_write_the_store_and_change_the_drawing() {
         let mut settings = pet::Settings::read(None);
         settings.freq = "rare".to_owned();
         let stored = settings_store(&settings);
         assert!(stored.contains("\"freq\":\"rare\""), "{stored}");
-        let reduced = presentation(&settings, true, true);
-        assert_eq!(reduced.mode, "static");
-        let quiet = presentation(&settings, false, false);
-        assert_eq!(quiet.mode, "static-quiet");
-        let drawn = presentation(
-            &pet::Settings {
-                bubbles: false,
-                e1: false,
-                e4: false,
-                e6: false,
-                horizon: false,
-                ..settings.clone()
-            },
-            true,
-            false,
-        );
-        assert!(!drawn.bubbles && !drawn.e1 && !drawn.e4 && !drawn.e6 && !drawn.horizon);
-        let resumed = settings_store(&pet::Settings {
-            reduce: "on".to_owned(),
-            ..settings
-        });
-        assert!(
-            anim_restored_keeps_reduce(&resumed),
-            "restoring animations must not write reduce off"
-        );
-    }
-
-    /// Grass grows only while the pet is visible, and a second offer inside
-    /// the cooldown keeps the first tuft.
-    #[test]
-    fn grass_regrows_while_visible_and_the_cooldown_keeps_the_tuft() {
-        let hidden = grass_after(true, 150.0, 1);
-        assert_eq!(hidden, 1, "hidden time grows nothing");
-        let grown = grass_after(false, 60.0, 1);
-        assert_eq!(grown, 2);
-        let cooled = meals_after_two_offers(0.0);
-        assert_eq!(
-            cooled.meals, 0,
-            "the second offer inside 30 s does not count"
-        );
-        assert_eq!(
-            cooled.count, 1,
-            "the second offer inside 30 s keeps the tuft"
-        );
-    }
-
-    /// `pethour` is a parameter, not a substring of another parameter.
-    #[test]
-    fn pethour_is_a_query_parameter() {
-        assert!(hour_override("?preview=dashboard&pethour=12"));
-        assert!(!hour_override("?preview=dashboard&notpethour=12"));
-        assert!(!hour_override("?preview=dashboard"));
+        assert_eq!(pet::drawing(&settings, true, true), "static");
+        assert_eq!(pet::drawing(&settings, false, false), "static-quiet");
     }
 
     /// A refused write is the storage verdict, not only a returned tuft: the
@@ -4171,8 +4147,8 @@ mod tests {
     /// so the shell is not woken nine times a second for frames nobody paints.
     #[test]
     fn an_off_pet_sends_no_page_tick() {
-        for ms in [WALK_MS, 1000] {
-            let timer = page_timer(ms, ms == WALK_MS);
+        for (ms, walk) in [(WALK_MS, true), (1000, false)] {
+            let timer = page_timer(ms, walk);
             let gate = timer
                 .find("if (window.__companionPetOn === false) return;")
                 .expect("the switch gates the tick");
@@ -4181,6 +4157,23 @@ mod tests {
                 .expect("the report");
             assert!(gate < report, "the gate comes first: {timer}");
         }
+    }
+
+    /// The walk timer skips its report in a match and on a hidden page, the
+    /// ticks the walk loop drops anyway. The 1 s presence clock keeps
+    /// reporting there: its loop needs the in-match tick to reset the
+    /// presence and the first tick after it to resume.
+    #[test]
+    fn the_walk_sends_no_tick_in_a_match_or_on_a_hidden_page() {
+        let gate = "if (window.__companionMatch === true || document.hidden) return;";
+        let walk = page_timer(WALK_MS, true);
+        let skip = walk.find(gate).expect("the walk gates its tick");
+        let report = walk
+            .find("dioxus.send(JSON.stringify(")
+            .expect("the report");
+        assert!(skip < report, "the gate comes first: {walk}");
+        let clock = page_timer(1000, false);
+        assert!(!clock.contains(gate), "the clock keeps reporting: {clock}");
     }
 
     /// The host over a fresh state; the probe counts its renders from here.

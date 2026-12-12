@@ -156,11 +156,7 @@ impl Inputs {
     pub(crate) fn of(state: &AppState) -> Self {
         // `LolData.itemVersion`: the snapshot version of the loaded rows,
         // shared with the other surfaces unless it differs from theirs.
-        let version = crate::champs::detail::asset_version(state);
-        let mut assets = state.data.static_data.assets();
-        if assets.item_version != version {
-            Rc::make_mut(&mut assets).item_version = version;
-        }
+        let assets = state.data.static_data.page_assets();
         let prefs = state.prefs();
         let prefs = prefs.peek();
         let (browse_synergies, browse_position) = {
@@ -406,13 +402,12 @@ impl DraftHandle {
                 }
                 Effect::SkillOrder { champion_id, data } => {
                     state.with_store(|store| {
-                        crate::data::builds::set_skill_order(store, Some(champion_id), Some(&data))
+                        crate::data::builds::set_skill_order(store, champion_id, &data)
                     });
                 }
                 Effect::MatchContext => self.publish_context(state),
             }
         }
-        self.sync_selection(state);
         for request in outcome.requests {
             self.issue(state, request);
         }
@@ -431,21 +426,6 @@ impl DraftHandle {
         state
             .overlay
             .set_facts(|facts| facts.match_context = context);
-    }
-
-    /// The champion selection's view of the champ select (`match_context`),
-    /// moved only when it changed.
-    fn sync_selection(&self, state: &AppState) {
-        let context = self
-            .session
-            .peek()
-            .context()
-            .map(|context| context.champion_id());
-        let selection = &state.data.champion;
-        if *selection.match_context.peek() != context {
-            let mut signal = selection.match_context;
-            signal.set(context);
-        }
     }
 
     fn issue(&self, state: &AppState, request: Request) {
@@ -570,8 +550,9 @@ impl DraftHandle {
             let state = state.clone();
             spawn_forever(async move {
                 loop {
-                    crate::image::sleep_ms(1000).await;
-                    if !this.session.peek().timer_running() {
+                    // A failed wait ends the clock rather than ticking
+                    // without pause.
+                    if !crate::image::sleep_ms(1000).await || !this.session.peek().timer_running() {
                         break;
                     }
                     this.call_unit(&state, |session, env| session.tick(env));

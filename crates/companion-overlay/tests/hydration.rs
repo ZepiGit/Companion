@@ -28,7 +28,7 @@ use common::{event, install_test_fonts, preview_runtime};
 use companion_ipc::events::EventName;
 use companion_ipc::protocol::session::{ClientSession, EventStream};
 use companion_overlay::app::{commit_call, connect_consumers, receive_event, OverlayApp, Shell};
-use companion_overlay::backend_pipe::PipeBackend;
+use companion_overlay::backend_pipe::startup_into;
 use companion_overlay::hydration::{send, Call, OpenCalls, Snapshot};
 use companion_overlay::store::{millis, OverlayState};
 use egui_kittest::Harness;
@@ -114,9 +114,8 @@ async fn hydrate(
         &open,
         Call::Snapshot(request),
     );
-    // The host has answered by the time the loop looks: everything it sent
-    // is in the queue.
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // The loop meets whatever the host sent in wire order and waits for the
+    // answer of the open call, so it needs no head start.
     late();
     let state = RefCell::new(state);
     play_queue(
@@ -170,8 +169,7 @@ async fn the_storage_written_before_the_start_reaches_the_store_without_an_event
     )]))
     .await;
     let mut state = Clock::new().state();
-    PipeBackend::new(session)
-        .startup_into(&mut state)
+    startup_into(&session, &mut state)
         .await
         .expect("the start runs");
 
@@ -188,8 +186,7 @@ async fn a_master_switch_set_before_the_start_is_known_without_an_event() {
     .await;
     let mut state = Clock::new().state();
     assert!(!state.overlays_allowed(), "unknown until the snapshot");
-    PipeBackend::new(session)
-        .startup_into(&mut state)
+    startup_into(&session, &mut state)
         .await
         .expect("the start runs");
 
@@ -213,8 +210,7 @@ async fn a_loading_screen_running_before_the_start_is_replayed_and_laid_out() {
     let shell = Calls::default();
     let mut events = session.events().expect("the event stream");
     let mut state = Clock::new().state();
-    PipeBackend::new(session.clone())
-        .startup_into(&mut state)
+    startup_into(&session, &mut state)
         .await
         .expect("the start runs");
     take_published(&mut events, &mut state, &shell).await;
@@ -236,8 +232,7 @@ async fn the_client_language_set_before_the_start_is_replayed() {
     let shell = Calls::default();
     let mut events = session.events().expect("the event stream");
     let mut state = Clock::new().state();
-    PipeBackend::new(session.clone())
-        .startup_into(&mut state)
+    startup_into(&session, &mut state)
         .await
         .expect("the start runs");
     take_published(&mut events, &mut state, &shell).await;

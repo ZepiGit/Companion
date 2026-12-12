@@ -100,17 +100,12 @@ fn commit_rows(view: &mut MayhemView, rows: Vec<MayhemRow>) {
     }
 }
 
-/// `renderPickedAugments(picks)` for the game `observed`.
-pub(crate) fn picked(
-    view: &mut MayhemView,
-    picks: &Value,
-    observed: Option<i64>,
-    lang: Lang,
-) -> Shown {
-    let players = picks.get("players").and_then(Value::as_array);
-    let same_game = observed.is_some_and(|observed| {
-        let game = picks.get("gameId");
-        let shown = match game {
+/// A payload of the game `observed`: its `gameId` printed the way JS
+/// `String()` prints it equals the observed id. Nothing is the same game
+/// while no game was observed.
+pub(crate) fn same_game(payload: &Value, observed: Option<i64>) -> bool {
+    observed.is_some_and(|observed| {
+        let shown = match payload.get("gameId") {
             Some(Value::String(text)) => text.clone(),
             Some(Value::Number(number)) => number
                 .as_f64()
@@ -120,8 +115,18 @@ pub(crate) fn picked(
             None => "undefined".to_owned(),
         };
         shown == observed.to_string()
-    });
-    if players.is_none_or(Vec::is_empty) || !same_game {
+    })
+}
+
+/// `renderPickedAugments(picks)` for the game `observed`.
+pub(crate) fn picked(
+    view: &mut MayhemView,
+    picks: &Value,
+    observed: Option<i64>,
+    lang: Lang,
+) -> Shown {
+    let players = picks.get("players").and_then(Value::as_array);
+    if players.is_none_or(Vec::is_empty) || !same_game(picks, observed) {
         return Shown::Hidden;
     }
     let Some(local) = players
@@ -181,6 +186,10 @@ pub(crate) struct OfferInputs<'a> {
 
 /// `renderLiveMayhem(p)` for a running game: the offer of this game.
 pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>) -> Shown {
+    // Both gates hide the offer on their own; checked before the payload copy.
+    if !input.enabled || !input.selection.is_open() {
+        return Shown::Hidden;
+    }
     let mut payload = live.clone();
     let id = number_simple_opt(live.get("championId"));
     let champion_id = if id != 0.0 && !id.is_nan() {

@@ -146,10 +146,6 @@ pub fn entry_of(fly_in: Option<&FlyIn>, track: &Track, now: f64) -> Entry {
 /// native window lives on for the host's next `Window` message.
 #[derive(Debug)]
 pub struct LoadscreenWindow {
-    /// Polled each frame: the user can flip the system's animation switch
-    /// while the process runs. `None` reads the answer the frame already
-    /// stored (`OverlayState::system_reduced_motion`).
-    reduced_motion: Option<fn() -> bool>,
     /// The size the hidden window measured when it last painted; the next
     /// frame hands it to the store like a frame of the shown window does.
     hidden_size: Arc<Mutex<Option<(f64, f64)>>>,
@@ -165,16 +161,8 @@ impl LoadscreenWindow {
     /// A window that follows the system's motion preference.
     pub fn new() -> Self {
         Self {
-            reduced_motion: None,
             hidden_size: Arc::default(),
         }
-    }
-
-    /// Replaces the motion preference source, for tests and hosts that know
-    /// better than the system query.
-    pub fn with_motion_source(mut self, source: fn() -> bool) -> Self {
-        self.reduced_motion = Some(source);
-        self
     }
 
     fn viewport_id() -> egui::ViewportId {
@@ -224,10 +212,9 @@ impl LoadscreenWindow {
         if !state.loadscreen_shown() {
             return self.keep_hidden(ctx, state, hidden_size);
         }
-        let reduced_motion = match self.reduced_motion {
-            Some(source) => source(),
-            None => state.system_reduced_motion(),
-        };
+        // Read each frame: the user can flip the system's animation switch
+        // while the process runs, and the frame stores the answer first.
+        let reduced_motion = state.system_reduced_motion();
         let mut size = (0.0, 0.0);
         ctx.show_viewport_immediate(
             Self::viewport_id(),

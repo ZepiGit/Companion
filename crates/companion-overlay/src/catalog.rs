@@ -92,11 +92,10 @@ use companion_core::overlay::next_buy::item_db_from_replies;
 #[cfg(any(test, feature = "test-support"))]
 use companion_core::overlay::next_buy::CatalogStatus;
 use companion_core::overlay::skills::ChampionTable;
-#[cfg(any(test, feature = "test-support"))]
-use companion_ipc::payloads::catalog::status_args;
 use companion_ipc::payloads::catalog::{
     load_args, manifest_answer_of, ItemDbPayload, MetaStatus, StaticLoadFailure,
 };
+use companion_ipc::CommandName;
 use serde_json::Value;
 
 use crate::writes::WriteHost;
@@ -105,21 +104,23 @@ use crate::writes::WriteHost;
 /// (`LolData.REVALIDATE_BACKOFF_MS`); a server's longer `Retry-After` wins.
 pub use companion_core::overlay::next_buy::REVALIDATE_BACKOFF;
 
-/// The clock the backoff reads. The shell uses the wall clock; a test moves
+/// The clock the backoff reads. The shell uses [`SystemClock`]; a test moves
 /// its own.
 pub trait Clock: Send + Sync {
     /// Time since an arbitrary fixed origin that never goes backwards.
     fn now(&self) -> Duration;
 }
 
-/// `Date.now()`: the time since the Unix epoch.
+/// The monotonic time since the first read in the process. The JS read
+/// `Date.now()`, but every deadline here is relative (a backoff, a
+/// `Retry-After`, the six-hour recheck), so a wall-clock step must not move
+/// them.
 pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now(&self) -> Duration {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed()
     }
 }
 
@@ -170,17 +171,11 @@ impl Default for ItemCatalog {
     }
 }
 
-/// The item half of a ticket: a load begun, or a request that waits for the
-/// manifest.
+/// One half of a ticket: a load begun, or a request that waits for the
+/// manifest. The item half counts generations; the champion half counts in
+/// the chain of its epoch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ItemPart {
-    Load(u64),
-    Waiting(u64),
-}
-
-/// The champion half of a ticket, in the chain of its epoch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum MetaPart {
+enum Part {
     Load(u64),
     Waiting(u64),
 }
@@ -191,9 +186,9 @@ enum MetaPart {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LoadTicket {
     locale: Locale,
-    items: Option<ItemPart>,
+    items: Option<Part>,
     /// The epoch of the champion chain and the champion part.
-    meta: Option<(u64, MetaPart)>,
+    meta: Option<(u64, Part)>,
     /// The order of the manifest call its waiting parts are decided by.
     manifest: Option<u64>,
 }
@@ -396,20 +391,20 @@ impl Inner {
         let mut call = None;
         let mut waits = false;
         let items = match items {
-            Some(ItemStep::Ready(ItemAsk::Begin(generation))) => Some(ItemPart::Load(generation)),
+            Some(ItemStep::Ready(ItemAsk::Begin(generation))) => Some(Part::Load(generation)),
             Some(ItemStep::Waiting { number, call: own }) => {
                 call = call.or(own);
                 waits = true;
-                Some(ItemPart::Waiting(number))
+                Some(Part::Waiting(number))
             }
             _ => None,
         };
         let meta = match meta {
-            Some(MetaStep::Ready(open)) => open.began.map(MetaPart::Load),
+            Some(MetaStep::Ready(open)) => open.began.map(Part::Load),
             Some(MetaStep::Waiting { attempt, call: own }) => {
                 call = call.or(own);
                 waits = true;
-                Some(MetaPart::Waiting(attempt))
+                Some(Part::Waiting(attempt))
             }
             None => None,
         }
@@ -542,7 +537,7 @@ impl ItemCatalog {
     /// ticket does not ask for the items, still waits for the manifest, or a
     /// newer request or table has outdated it.
     pub fn claim(&self, ticket: &LoadTicket) -> Option<Claim<'_>> {
-        let Some(ItemPart::Load(generation)) = ticket.items else {
+        let Some(Part::Load(generation)) = ticket.items else {
             return None;
         };
         let inner = self.lock();
@@ -557,7 +552,7 @@ impl ItemCatalog {
     /// does not ask for the champions, still waits for the manifest, or a
     /// table set by hand started a new chain since.
     pub fn claim_champions(&self, ticket: &LoadTicket) -> Option<ChampionClaim<'_>> {
-        let (epoch, MetaPart::Load(chain)) = ticket.meta? else {
+        let (epoch, Part::Load(chain)) = ticket.meta? else {
             return None;
         };
         let inner = self.lock();
@@ -622,10 +617,8 @@ impl ItemCatalog {
         let mut failure = None;
         let mut overtaken = false;
         let items = match ticket.items {
-            Some(ItemPart::Waiting(number)) => match inner.loads.take_items(number) {
-                Some(ItemStep::Ready(ItemAsk::Begin(generation))) => {
-                    Some(ItemPart::Load(generation))
-                }
+            Some(Part::Waiting(number)) => match inner.loads.take_items(number) {
+                Some(ItemStep::Ready(ItemAsk::Begin(generation))) => Some(Part::Load(generation)),
                 Some(ItemStep::Failed(error)) => {
                     failure = Some(error);
                     None
@@ -639,13 +632,13 @@ impl ItemCatalog {
             part => part,
         };
         let meta = match ticket.meta {
-            Some((epoch, MetaPart::Waiting(attempt))) => {
+            Some((epoch, Part::Waiting(attempt))) => {
                 let chain = inner.loads.take_meta(attempt).flatten();
                 // `if (loc !== this.requestedLocale()) return;`
                 if chain.is_none() && inner.loads.items().requested() != Some(&ticket.locale) {
                     overtaken = true;
                 }
-                chain.map(|chain| (epoch, MetaPart::Load(chain)))
+                chain.map(|chain| (epoch, Part::Load(chain)))
             }
             part => part,
         };
@@ -794,37 +787,6 @@ pub(crate) fn item_db_of_reply(
     Ok((db.with_versions(latest, installed), report))
 }
 
-/// What a finished load brought: the table, and why the champion table is
-/// missing when it is. Items bound to a champion are never legal without it,
-/// the rest of the table works.
-#[cfg(any(test, feature = "test-support"))]
-pub struct Loaded {
-    pub db: ItemDb,
-    pub meta_error: Option<String>,
-}
-
-/// Asks the host for the item table and the champion slugs of `locale` (the
-/// host reads its stored locale when none is given). The host call is the
-/// shell's generic command seam, which is why a `WriteHost` is enough.
-#[cfg(any(test, feature = "test-support"))]
-pub async fn load_item_db(host: &dyn WriteHost, locale: Option<&str>) -> Result<Loaded, String> {
-    let (items, meta) = tokio::join!(
-        host.invoke("get_item_db", status_args(locale)),
-        host.invoke("get_static_meta", status_args(locale))
-    );
-    let items = items.map_err(|text| StaticLoadFailure::from_error_text(&text).error)?;
-    let heard = asset_versions_of_replies(meta.as_ref().ok());
-    let (meta, meta_error) = match meta {
-        Ok(meta) => (Some(meta), None),
-        Err(text) => (None, Some(StaticLoadFailure::from_error_text(&text).error)),
-    };
-    let (db, _) = item_db_of_reply(items, meta.as_ref())?;
-    Ok(Loaded {
-        db: db.with_meta_version(heard.meta_version),
-        meta_error,
-    })
-}
-
 /// What [`CatalogSync::follow`] did with a locale.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Followed {
@@ -934,7 +896,10 @@ impl CatalogSync {
             if self.catalog.makes_manifest_call(call) {
                 let answer = self
                     .host
-                    .invoke("get_data_dragon_version", serde_json::json!({}))
+                    .invoke(
+                        CommandName::GetDataDragonVersion.as_str(),
+                        serde_json::json!({}),
+                    )
                     .await;
                 self.catalog
                     .manifest_call_answered(call, answer, self.clock.now());
@@ -959,11 +924,14 @@ impl CatalogSync {
     /// The item side of a load: `None` when the ticket does not ask for it,
     /// else whether the table installed, or why it failed.
     async fn load_items(&self, ticket: &LoadTicket) -> Option<Result<bool, String>> {
-        let Some(ItemPart::Load(generation)) = ticket.items else {
+        let Some(Part::Load(generation)) = ticket.items else {
             return None;
         };
         let args = self.catalog.item_load_args(ticket.locale(), generation);
-        let reply = self.host.invoke("get_item_db", args).await;
+        let reply = self
+            .host
+            .invoke(CommandName::GetItemDb.as_str(), args)
+            .await;
         let now = self.clock.now();
         let fallback_error = reply
             .as_ref()
@@ -1001,11 +969,14 @@ impl CatalogSync {
     /// The champion side of a load: `None` when the ticket does not ask for
     /// it, else whether the table installed, or why `get_static_meta` failed.
     async fn load_champions(&self, ticket: &LoadTicket) -> Option<Result<bool, String>> {
-        let Some((_, MetaPart::Load(chain))) = ticket.meta else {
+        let Some((_, Part::Load(chain))) = ticket.meta else {
             return None;
         };
         let args = self.catalog.meta_load_args(ticket.locale(), chain);
-        let reply = self.host.invoke("get_static_meta", args).await;
+        let reply = self
+            .host
+            .invoke(CommandName::GetStaticMeta.as_str(), args)
+            .await;
         let retry_after_ms = reply.as_ref().err().and_then(|error| {
             StaticLoadFailure::from_error_text(error)
                 .retry_after_ms

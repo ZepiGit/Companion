@@ -494,12 +494,8 @@ impl Consumer {
 async fn run_case(case: &Value) -> Vec<Value> {
     let spec = &case["args"][1];
     let network = Arc::new(Network::new(spec["network"].clone(), preview_fixture()));
-    let dir = std::env::temp_dir().join(format!(
-        "companion-item-freshness-{}-{}",
-        case["id"].as_str().expect("id"),
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let dir = tmp.path();
     static_data::clear_version_cache();
     static_data::clear_evidence_cache();
     let clock = TestClock::new();
@@ -510,11 +506,11 @@ async fn run_case(case: &Value) -> Vec<Value> {
         let op = step["op"].as_str().expect("op");
         match op {
             "load" => {
-                consumer.start(&network, &dir, &clock, &locale).await;
+                consumer.start(&network, dir, &clock, &locale).await;
                 consumer.finish(None, &clock).await;
             }
             "start" => {
-                consumer.start(&network, &dir, &clock, &locale).await;
+                consumer.start(&network, dir, &clock, &locale).await;
                 // Like the oracle's flush: the load runs until it waits for
                 // a held answer.
                 tokio::time::sleep(Duration::from_millis(100)).await;
@@ -523,7 +519,7 @@ async fn run_case(case: &Value) -> Vec<Value> {
                 let key = step["key"].as_str().expect("key");
                 network.release(key);
                 if key == "versions" {
-                    consumer.manifest_answered(&network, &dir, &clock).await;
+                    consumer.manifest_answered(&network, dir, &clock).await;
                 }
                 consumer.settle(&clock).await;
             }
@@ -559,7 +555,6 @@ async fn run_case(case: &Value) -> Vec<Value> {
         }
         out.push(record);
     }
-    let _ = std::fs::remove_dir_all(&dir);
     out
 }
 

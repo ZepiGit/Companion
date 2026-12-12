@@ -2,10 +2,8 @@
 //! CommunityDragon catalog is still used only for historical picks.
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
-
-use crate::lock_ext::LockExt;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogEntry {
@@ -89,7 +87,7 @@ pub async fn mode_entries(mode: &str, patch: &str, locale: Option<&str>) -> Opti
         return Some(catalog.clone());
     }
     let url = format!("https://utils.iesdev.com/static/json/lol/{path}/{patch}/augments_{locale}");
-    let mut response = CLIENT
+    let response = CLIENT
         .as_ref()?
         .get(&url)
         .send()
@@ -97,20 +95,10 @@ pub async fn mode_entries(mode: &str, patch: &str, locale: Option<&str>) -> Opti
         .ok()?
         .error_for_status()
         .ok()?;
-    if response.url().as_str() != url
-        || response
-            .content_length()
-            .is_some_and(|size| size > 4_000_000)
-    {
+    if response.url().as_str() != url {
         return None;
     }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.ok()? {
-        if bytes.len().saturating_add(chunk.len()) > 4_000_000 {
-            return None;
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = crate::http::read_bounded(response, 4_000_000).await.ok()?;
     let body: Value = serde_json::from_slice(&bytes).ok()?;
     let catalog = Arc::new(parse_mode_metadata(&body)?);
     let mut cache = CACHE.lock().await;
@@ -175,24 +163,19 @@ pub async fn entries() -> Option<Catalog> {
     if let Some(catalog) = CACHE.lock().await.get(&folder) {
         return Some(catalog.clone());
     }
-    // In flight per folder: the same download runs only once at a time. Different
-    // locales no longer serialize on the CACHE mutex.
-    static IN_FLIGHT: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-    let gate = IN_FLIGHT
-        .lock_recover()
-        .entry(folder.clone())
-        .or_default()
-        .clone();
-    let _guard = gate.lock().await;
+    // One download at a time; a caller that waited here finds the catalog the
+    // first one stored.
+    static IN_FLIGHT: LazyLock<tokio::sync::Mutex<()>> =
+        LazyLock::new(|| tokio::sync::Mutex::new(()));
+    let _guard = IN_FLIGHT.lock().await;
     if let Some(catalog) = CACHE.lock().await.get(&folder) {
         return Some(catalog.clone());
     }
     let url = format!(
         "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/{folder}/v1/cherry-augments.json"
     );
-    // Download and parse run without holding the CACHE lock. Holding it would
-    // block every other locale lookup for the length of the request.
+    // Download and parse run without holding the CACHE lock, so a cached read
+    // never waits for the request.
     let body: Value = CLIENT
         .as_ref()?
         .get(url)

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { projectName, selectNextRuns, titleRegExp } from "./scripts/next-parity.cjs";
+import { projectName, selectNextRuns } from "./scripts/next-parity.cjs";
 
 // Dioxus web build on its own port, so parallel workers on 5173 stay untouched.
 // One port for both ends: the server below listens where Playwright waits and
@@ -13,15 +13,11 @@ const appBaseURL = process.env.NEXT_BASE_URL || `http://127.0.0.1:${process.env.
 // The preview server speaks plain http, whose default port URL drops.
 const appPort = new URL(appBaseURL).port || "80";
 
-// The "app" project family runs exactly the specs registered against the
+// The "app" project family runs exactly the spec files registered against the
 // Dioxus build in tests/preview/next-parity.json. Each manifest entry becomes
-// one "app:<file>" project that selects its file via testMatch and — for
-// title lists — the fully anchored title regex (fixed project/file prefix at
-// the front, the title at the back) via grep; an "all" entry without a title
-// regex runs in full, an empty list selects nothing. File and titles must be
-// selected together: a global union grep over all entries would truncate the
-// "all" file, and dropping the filter globally would run unregistered tests.
-// The runner calls (scripts/next-test.mjs) list the family projects explicitly.
+// one "app:<file>" project that selects its file via testMatch; the project
+// name is part of every snapshot file name. The runner call
+// (scripts/next-test.mjs) lists the family projects explicitly.
 // Playwright transpiles this config to CJS, where import.meta is invalid, so
 // the manifest path runs through the call site (npm scripts run at the repo root).
 const manifest = JSON.parse(readFileSync(resolve("tests/preview/next-parity.json"), "utf8"));
@@ -42,8 +38,7 @@ export default defineConfig({
   // their gate is the local `npm run verify`, where a forgotten test.only would
   // run one test and pass. Focus a test with `--grep` or `<file>:<line>`.
   forbidOnly: true,
-  retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["line"], ["html", { open: "never" }]] : "line",
+  reporter: "line",
   use: {
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
@@ -61,26 +56,15 @@ export default defineConfig({
           },
         ]
       : []),
-    ...selectNextRuns(manifest.specs).map(({ file, titles }) => ({
+    ...selectNextRuns(manifest.specs).map((file) => ({
       name: projectName(file),
       testMatch: [new RegExp(`tests/preview/${file.replace(/\./g, "\\.")}$`)],
-      grep: titles ? titleRegExp(file, titles) : undefined,
       use: {
         ...devices["Desktop Chrome"],
         launchOptions,
         baseURL: appBaseURL,
       },
     })),
-    // The single-file artifact of `npm run standalone`, opened over file://.
-    // It is not part of the manifest — the artifact is gitignored, so the gate
-    // of the app suite must not depend on it — and runs as its own project
-    // after the build step: `npm run test:standalone` selects it through
-    // playwright.standalone.config.js, which starts no web server.
-    {
-      name: "standalone",
-      testMatch: /standalone\.spec\.js$/,
-      use: { ...devices["Desktop Chrome"], launchOptions },
-    },
   ],
   webServer: process.env.NATIVE_CDP_URL
     ? undefined

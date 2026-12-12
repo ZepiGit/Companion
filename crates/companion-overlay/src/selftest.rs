@@ -13,8 +13,9 @@
 //! show and hide without activation, and click-through that survives
 //! `interactive: true`. Prints a JSON
 //! report and exits 0 on success, 1 on failure. The Linux build machine only
-//! cross-compiles this; the Windows CI runs `companion-overlay.exe
-//! --selftest` with both renderers.
+//! cross-compiles this (elsewhere `--selftest` prints that it requires
+//! Windows); the Windows CI runs `lol-companion.exe overlay --selftest` with
+//! both renderers.
 //!
 //! The report names the renderer that actually ran and whether it can deliver
 //! per-pixel alpha. Only `glow` can; `wgpu`'s HWND surface is a DXGI flip swap
@@ -27,69 +28,19 @@
 /// The selftest window's title in the string form `window::hwnd_by_title`
 /// takes: one literal feeds every viewport builder and probe below, so the
 /// two cannot drift apart.
+#[cfg(windows)]
 const OVERLAY_TITLE_NAME: &str = "Companion Selftest Overlay";
 
 pub fn run(renderer: crate::cli::RendererChoice) -> i32 {
     imp::run(renderer)
 }
 
-/// Non-Windows: the Win32 checks cannot run, but the start path under test is
-/// the overlay's, so this reports which renderer starts and where a glow
-/// fallback ends. A machine without a display starts neither.
+/// Non-Windows: the checks are Win32 checks, so there is nothing to probe.
 #[cfg(not(windows))]
 mod imp {
-    use eframe::egui;
-
-    use crate::cli::{run_native_with_fallback, RendererChoice};
-
-    /// Closes on its first frame: this run only probes the renderer.
-    struct StartProbe;
-
-    impl eframe::App for StartProbe {
-        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-    }
-
-    pub fn run(requested: RendererChoice) -> i32 {
-        let options = eframe::NativeOptions {
-            viewport: crate::cli::overlay_builder(super::OVERLAY_TITLE_NAME)
-                .with_position(egui::pos2(100.0, 100.0))
-                .with_inner_size(egui::vec2(400.0, 300.0)),
-            ..Default::default()
-        };
-        let (result, renderer) = run_native_with_fallback(
-            "companion-overlay-selftest",
-            options,
-            requested,
-            StartProbe,
-            &|_| {},
-            None,
-        );
-        let report = match &result {
-            Ok(()) => serde_json::json!({
-                "renderer_requested": requested.name(),
-                "renderer": renderer.name(),
-                "alpha_supported": renderer == RendererChoice::Glow,
-                "checks": "windows-only",
-            }),
-            Err(error) => serde_json::json!({
-                "renderer_requested": requested.name(),
-                "renderer": serde_json::Value::Null,
-                "alpha_supported": false,
-                "checks": "windows-only",
-                "error": error.to_string(),
-            }),
-        };
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).expect("json report shape is static")
-        );
-        if result.is_ok() {
-            0
-        } else {
-            1
-        }
+    pub fn run(_renderer: crate::cli::RendererChoice) -> i32 {
+        println!("selftest requires Windows");
+        0
     }
 }
 

@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use super::js::truthy;
-use super::visibility::mode_hides_runes;
+use super::visibility::is_alt_game_mode;
 use crate::assets_url::Assets;
 use crate::shell::Mode;
 
@@ -166,7 +166,9 @@ pub fn auto_import(
                 None => rec_pos,
                 Some(position) => position.as_str().unwrap_or_default(),
             };
-            if !mode_hides_runes(mode, position) {
+            // `modeHidesRunes`: the alternate modes use the rune area for
+            // the build variants.
+            if !is_alt_game_mode(mode, position) {
                 log = Some(RUNES_INCOMPLETE_LOG);
                 incomplete = true;
             }

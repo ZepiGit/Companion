@@ -37,10 +37,10 @@ fn i18n_reproduces_the_js_golden() {
     let cases = load_golden("i18n");
     // Porting contract (ticket 19): 60 keys x 5 languages plus the unknown
     // key, the missing-language fallbacks, baguettify and the count case.
-    assert!(
-        cases.len() >= 300,
-        "the golden file must record at least 300 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        322,
+        "the golden file is frozen: exactly 322 cases"
     );
     let dict = oracle_dictionary();
     for case in &cases {

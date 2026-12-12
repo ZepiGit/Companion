@@ -429,15 +429,19 @@ pub(crate) fn run_native_with_fallback<A: eframe::App + 'static>(
 /// the engine reports no installed voice, 1 on any error. Without Windows
 /// there is nothing to probe.
 fn selftest_speech() -> i32 {
-    if !cfg!(windows) {
+    #[cfg(not(windows))]
+    {
         println!("selftest requires Windows");
-        return 0;
+        0
     }
-    let (lines, code) = crate::speech::selftest_output(crate::speech::selftest());
-    for line in lines {
-        println!("{line}");
+    #[cfg(windows)]
+    {
+        let (lines, code) = crate::speech::selftest_output(crate::speech::selftest());
+        for line in lines {
+            println!("{line}");
+        }
+        code
     }
-    code
 }
 
 /// Development path: the recorded scenarios are test fixtures of
@@ -531,7 +535,7 @@ struct PipeShell {
 
 #[cfg(windows)]
 impl Shell for PipeShell {
-    fn save_panel_pos(&self, mutation: Mutation) {
+    fn save_pref(&self, mutation: Mutation) {
         let (cmd, args) = match &mutation.write {
             WriteCommand::Set { key, value } => (
                 mutation.write.command(),
@@ -556,7 +560,7 @@ impl Shell for PipeShell {
             args,
             ticket: mutation.ticket,
         }) {
-            // No rollback here: every caller of `save_panel_pos`/`save_pref`
+            // No rollback here: every caller of `save_pref`
             // already holds the store lock (`shared`) when it reaches this
             // shell, and `Mutex` is not re-entrant, so locking it again
             // would hang the frame thread. The push only fails while the
@@ -649,9 +653,9 @@ struct LateShell {
 
 #[cfg(windows)]
 impl Shell for LateShell {
-    fn save_panel_pos(&self, mutation: Mutation) {
+    fn save_pref(&self, mutation: Mutation) {
         if let Some(shell) = self.inner.get() {
-            shell.save_panel_pos(mutation);
+            shell.save_pref(mutation);
         }
     }
 
@@ -831,8 +835,8 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             };
             // Handshake only. The startup commands need the store, and they
             // must run exactly once.
-            let backend = match crate::backend_pipe::PipeBackend::connect(pipe).await {
-                Ok(backend) => backend,
+            let session = match ClientSession::new(pipe).await {
+                Ok(session) => session,
                 Err(error) => {
                     eprintln!("{}", pipe_record("disconnected"));
                     eprintln!("pipe session failed: {error}");
@@ -850,7 +854,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             // store: success settles the queue, failure rolls the value back.
             let (write_chain, write_receiver) = crate::writes::WriteChain::new();
             let write_host = Arc::new(SessionWriteHost {
-                session: backend.session().clone(),
+                session: session.clone(),
             });
             // Icons and the item table ride the same session. The table loads
             // on its own task: the first fetch can take seconds, and the event
@@ -881,7 +885,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             // same frame again, as the page's `.catch` does.
             let shared_for_minimap = Arc::clone(&shared);
             let minimap_tx =
-                crate::bridge_frame::spawn_sender(backend.session().clone(), move || {
+                crate::bridge_frame::spawn_sender(session.clone(), move || {
                     shared_for_minimap
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -891,7 +895,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             let open_calls = crate::hydration::OpenCalls::default();
             let _ = shell_for_pipe.inner.set(Arc::new(PipeShell {
                 writes: write_chain,
-                session: backend.session().clone(),
+                session: session.clone(),
                 runtime: handle,
                 minimap: minimap_tx,
                 shared: Arc::clone(&shared),
@@ -903,7 +907,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             let shell: &dyn Shell = &*shell_for_pipe;
             // The await stays outside the lock: the host's reply can take the
             // invoke timeout, and a held guard would stall the frame thread.
-            match backend.startup_snapshots().await {
+            match crate::backend_pipe::startup_snapshots(&session).await {
                 Ok(snapshots) => {
                     let mut state = shared
                         .lock()
@@ -915,7 +919,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             // Both streams are taken here, together: a missing one means the
             // session already ended, and a stream left untaken would end the
             // session on its first message.
-            let (mut events, mut windows) = match (backend.session().events(), backend.windows()) {
+            let (mut events, mut windows) = match (session.events(), session.windows()) {
                 (Some(events), Some(windows)) => (events, windows),
                 _ => {
                     eprintln!("{}", pipe_record("disconnected"));

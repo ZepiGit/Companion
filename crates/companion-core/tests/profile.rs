@@ -8,10 +8,13 @@
 mod common;
 
 use common::{assert_case, assert_json_close, load_golden, parse};
+use companion_core::assets_url::Assets;
 use companion_core::format;
 use companion_core::layout;
 use companion_core::overlay_control::OverlayControl;
 use companion_core::profile;
+use companion_core::profile_history::data::HistoryRow;
+use companion_core::profile_pool::{pool_detail, ChampionPerformance, PoolEnv};
 use companion_core::trends::{self, TrendsController, TrendsNext};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -41,9 +44,10 @@ fn format_reproduces_the_js_golden() {
             )),
             "timeAgo" => {
                 // The JS read Date.now(); the port takes the pinned clock.
-                Value::String(format::time_ago(
+                Value::String(companion_core::relative_time::time_ago_in(
                     args[1].as_f64().expect("timeAgo takes a timestamp"),
                     ORACLE_NOW_MS as f64,
+                    companion_core::i18n::Lang::En,
                 ))
             }
             other => panic!("case {}: no Rust port dispatches {other}", case.id),
@@ -852,12 +856,20 @@ fn pool_matches_filter_queues_and_modes() {
         .collect();
     all.push(cherry);
     all.push(mayhem);
-    let rows: Vec<profile::MatchRow> = parse(&json!(all));
-    let picked = profile::pool_matches(103, &rows);
-    let kills: Vec<f64> = picked.iter().filter_map(|m| m.kills).collect();
+    // The list the pool detail panel shows (`pool_detail`, the product path).
+    let rows = HistoryRow::from_values(&all);
+    let perf: ChampionPerformance = parse(&json!({ "championId": 103 }));
+    let assets = Assets::default();
+    let env = PoolEnv {
+        assets: &assets,
+        lang: "en",
+        now_ms: 0.0,
+    };
+    let detail = pool_detail(&perf, &[], &rows, &env, &|key: &str| key.to_owned());
+    let kdas: Vec<&str> = detail.matches.iter().map(|m| m.kda.as_str()).collect();
     assert_eq!(
-        kills,
-        [1.0, 2.0, 3.0, 4.0, 5.0],
+        kdas,
+        ["1/1/1", "2/1/1", "3/1/1", "4/1/1", "5/1/1"],
         "only eligible queues, five at most"
     );
 }
@@ -1111,9 +1123,6 @@ fn trends_context_validation_matches_the_js() {
         tier: Some("diamond".to_string()),
         region: Some("euw".to_string()),
         name: None,
-        game_mode: None,
-        map_id: None,
-        queue_id: None,
     };
     let ctx =
         trends::normalize_context(&next, Some(&champs[&266]), None, None).expect("valid context");
@@ -1131,9 +1140,6 @@ fn trends_context_validation_matches_the_js() {
         tier: Some("wood".to_string()),
         region: None,
         name: None,
-        game_mode: None,
-        map_id: None,
-        queue_id: None,
     };
     let ctx = trends::normalize_context(&next, Some(&champs[&266]), None, None).unwrap();
     assert_eq!(ctx.tier.as_deref(), Some("emerald"));
@@ -1145,9 +1151,6 @@ fn trends_context_validation_matches_the_js() {
             tier: None,
             region: None,
             name: None,
-            game_mode: None,
-            map_id: None,
-            queue_id: None,
         },
         None,
         None,
@@ -1161,9 +1164,6 @@ fn trends_context_validation_matches_the_js() {
         tier: None,
         region: None,
         name: None,
-        game_mode: None,
-        map_id: None,
-        queue_id: None,
     };
     let ctx = trends::normalize_context(&next, Some(&champs[&266]), None, None).unwrap();
     assert_eq!(ctx.mode, "ARAM");

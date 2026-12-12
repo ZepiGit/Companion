@@ -18,15 +18,14 @@ use companion_core::builds_model::{
 };
 use companion_core::i18n::Lang;
 use companion_core::relative_time::time_ago_in;
-use companion_ipc::backend::Backend;
-use companion_ipc::payloads::{ProBuildsResponse, ProMatch, KEYSTONE_SLOT};
-use companion_ipc::CommandName;
+use companion_ipc::payloads::{ProMatch, KEYSTONE_SLOT};
 use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 use super::{icon_fallback, item_version, show_toast, BuildsCtx, Shared};
-use crate::data::static_data::CatalogState;
+use crate::champs::detail::fetch_probuilds;
+use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state_card::StateCard;
@@ -138,7 +137,7 @@ pub(crate) fn use_pro_loader(ctx: &BuildsCtx) {
         let ctx = ctx.clone();
         use_memo(move || {
             let champion = ctx.scope.read().as_ref().map(|pick| pick.id)?;
-            slug_of(&ctx, champion)
+            slug_of(&ctx.state.data.static_data.state.read(), champion)
         })
     };
     // The language as a value: the store carries every other key as well.
@@ -189,8 +188,7 @@ pub(crate) fn slug_in(
 }
 
 /// The Data Dragon slug of `champion` in the loaded names.
-fn slug_of(ctx: &BuildsCtx, champion: i64) -> Option<String> {
-    let loaded = ctx.state.data.static_data.state.read();
+fn slug_of(loaded: &StaticDataState, champion: i64) -> Option<String> {
     match &loaded.meta {
         CatalogState::Ready(meta) => slug_in(&meta.champions, champion),
         _ => None,
@@ -202,31 +200,18 @@ fn start_waiting(ctx: &BuildsCtx, mut waiting: Signal<Option<(u64, i64)>>) {
     let Some((seq, champion)) = *waiting.peek() else {
         return;
     };
-    let slug = {
-        let loaded = ctx.state.data.static_data.state.peek();
-        match &loaded.meta {
-            CatalogState::Ready(meta) => slug_in(&meta.champions, champion),
-            _ => None,
-        }
-    };
+    let slug = slug_of(&ctx.state.data.static_data.state.peek(), champion);
     let Some(slug) = slug else {
         return;
     };
     waiting.set(None);
     let ctx = ctx.clone();
     spawn(async move {
-        let result = ctx
-            .state
-            .backend()
-            .invoke(
-                CommandName::FetchProbuilds,
-                json!({ "slug": slug, "championId": champion }),
-            )
-            .await
-            .and_then(|value| {
-                serde_json::from_value::<ProBuildsResponse>(value)
-                    .map_err(|error| error.to_string())
-            });
+        let result = fetch_probuilds(
+            ctx.state.backend_ref(),
+            json!({ "slug": slug, "championId": champion }),
+        )
+        .await;
         let shown = Shown {
             champion: ctx.scope.peek().as_ref().map(|pick| pick.id),
             rift: *ctx.rift.peek(),

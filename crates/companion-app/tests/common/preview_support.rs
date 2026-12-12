@@ -19,27 +19,12 @@ use companion_app::settings::overlay::preview::use_preview_page;
 use companion_app::settings::overlay::runtime;
 use companion_app::AppState;
 use companion_core::assets_url::{parse_item_db, ChampionAsset, StaticMeta};
-use companion_core::items::ItemDb;
 use companion_core::overlay_cards::preview::Body;
 use dioxus::prelude::*;
-use serde_json::Value;
 
-const VERSION: &str = "16.18.1";
-
-fn item_rows() -> Value {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../companion-core/tests/fixtures/items-16.18.1.json"
-    ))
-    .expect("the item fixture parses");
-    let db = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        VERSION,
-        "en_US",
-    )
-    .expect("the fixture normalizes");
-    serde_json::to_value(db.items()).expect("rows serialize")
-}
+#[path = "item_rows.rs"]
+mod item_rows;
+use item_rows::{item_rows, VERSION};
 
 fn meta() -> StaticMeta {
     StaticMeta {

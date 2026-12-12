@@ -38,7 +38,7 @@ pub trait WriteHost: Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + Send>>;
 }
 
-/// The FIFO write chain. `push` is what `Shell::save_panel_pos` calls on the
+/// The FIFO write chain. `push` is what `Shell::save_pref` calls on the
 /// UI thread; `run` drives the queue from one background task.
 pub struct WriteChain {
     sender: UnboundedSender<QueuedWrite>,

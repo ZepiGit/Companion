@@ -241,7 +241,7 @@ pub async fn fetch_champion_trends(
         let fetched = if position == "MAYHEM" {
             Ok(unavailable_trends("MAYHEM", "mode-trends-unavailable"))
         } else if position == "ARENA" {
-            crate::lolalytics_direct::trends(&slug, &position, reg, Some(champion_id)).await
+            crate::lolalytics_direct::trends(&slug, reg, champion_id).await
         } else if let Some(trends) = build_trends(cache, champion_id, &position, tier, reg).await {
             Ok(trends)
         } else {

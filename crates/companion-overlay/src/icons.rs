@@ -9,8 +9,10 @@
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use base64::Engine;
+use companion_ipc::CommandName;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -20,6 +22,12 @@ use crate::writes::WriteHost;
 /// and refusing it up front keeps a wrong reply from allocating megabytes.
 const MAX_EDGE: u32 = 512;
 
+/// How long a URL the host failed to fetch waits before a look asks for it
+/// again: the page's rows build new `img` elements that load once more, and
+/// a moment of CDN or pipe trouble must not leave the item name in place of
+/// its icon for the rest of the overlay process.
+const RETRY_AFTER: Duration = Duration::from_secs(60);
+
 /// What a panel gets for a URL right now.
 #[derive(Clone)]
 pub enum Icon {
@@ -27,7 +35,8 @@ pub enum Icon {
     Pending,
     Ready(egui::TextureHandle),
     /// The host refused or the bytes were no usable PNG. The panel falls back
-    /// to the item name, like the `error` handler of the JS `img`.
+    /// to the item name, like the `error` handler of the JS `img`. A refusal
+    /// is asked for again after a back-off; bytes that are no icon are not.
     Failed,
 }
 
@@ -47,7 +56,11 @@ enum Slot {
     /// Decoded off the UI thread, waiting for its texture upload.
     Decoded(egui::ColorImage),
     Texture(egui::TextureHandle),
-    Failed,
+    /// `retry_at` is when a look may ask the host again; `None` for an
+    /// answer that asking again would only repeat.
+    Failed {
+        retry_at: Option<Instant>,
+    },
 }
 
 #[derive(Default)]
@@ -62,6 +75,7 @@ struct Inner {
 pub struct IconCache {
     inner: Arc<Mutex<Inner>>,
     requests: Option<UnboundedSender<String>>,
+    retry_after: Duration,
 }
 
 impl IconCache {
@@ -73,6 +87,7 @@ impl IconCache {
             Self {
                 inner: Arc::default(),
                 requests: Some(sender),
+                retry_after: RETRY_AFTER,
             },
             receiver,
         )
@@ -84,11 +99,19 @@ impl IconCache {
         Self {
             inner: Arc::default(),
             requests: None,
+            retry_after: RETRY_AFTER,
         }
     }
 
+    /// The same cache with another back-off for failed fetches.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_retry_after(mut self, retry_after: Duration) -> Self {
+        self.retry_after = retry_after;
+        self
+    }
+
     /// The icon for `url`. The first look queues the request; later looks do
-    /// not repeat it.
+    /// not repeat it, except the first look after a failed fetch's back-off.
     pub fn icon(&self, ctx: &egui::Context, url: &str) -> Icon {
         let mut inner = self
             .inner
@@ -108,7 +131,18 @@ impl IconCache {
         };
         match slot {
             Slot::Pending => Icon::Pending,
-            Slot::Failed => Icon::Failed,
+            Slot::Failed {
+                retry_at: Some(retry_at),
+            } if Instant::now() >= *retry_at => match &self.requests {
+                Some(requests) => {
+                    *slot = Slot::Pending;
+                    let _ = requests.send(url.to_owned());
+                    Icon::Pending
+                }
+                // Nobody could answer a second request.
+                None => Icon::Failed,
+            },
+            Slot::Failed { .. } => Icon::Failed,
             Slot::Texture(handle) => Icon::Ready(handle.clone()),
             Slot::Decoded(image) => {
                 let handle = ctx.load_texture(
@@ -124,9 +158,14 @@ impl IconCache {
 
     /// Stores the host's answer for `url`: base64 PNG, or the error text.
     pub fn deliver(&self, url: &str, reply: Result<String, String>) {
-        let slot = match reply.and_then(|text| decode_reply(&text)) {
-            Ok(image) => Slot::Decoded(image),
-            Err(_) => Slot::Failed,
+        let slot = match reply {
+            Err(_) => Slot::Failed {
+                retry_at: Some(Instant::now() + self.retry_after),
+            },
+            Ok(text) => match decode_reply(&text) {
+                Ok(image) => Slot::Decoded(image),
+                Err(_) => Slot::Failed { retry_at: None },
+            },
         };
         let mut inner = self
             .inner
@@ -142,11 +181,12 @@ impl IconCache {
     /// The host call is the generic storage-and-command seam of the shell, so
     /// the loop needs no pipe types of its own. Over the pipe the session
     /// waits for `get_image` as long as the host's own fetch takes, so a slow
-    /// CDN delays an icon instead of failing it for the rest of the session.
+    /// CDN delays an icon instead of failing it; a failed fetch is asked for
+    /// again after the back-off.
     pub async fn serve(self, mut requests: UnboundedReceiver<String>, host: Arc<dyn WriteHost>) {
         while let Some(url) = requests.recv().await {
             let reply = host
-                .invoke("get_image", json!({ "url": url }))
+                .invoke(CommandName::GetImage.as_str(), json!({ "url": url }))
                 .await
                 .and_then(|value| match value {
                     Value::String(text) => Ok(text),

@@ -13,8 +13,7 @@ use std::collections::BTreeMap;
 
 use common::{assert_json_close, load_golden};
 use companion_core::trends::chart::{
-    ChartSpec, LINE_WIDTH, PADDING_LEFT, PADDING_RIGHT, POINT_HOVER_RADIUS, POINT_RADIUS, TENSION,
-    VIEW_HEIGHT, VIEW_WIDTH,
+    ChartSpec, PADDING_LEFT, PADDING_RIGHT, POINT_RADIUS, TENSION, VIEW_HEIGHT, VIEW_WIDTH,
 };
 use companion_core::trends::page::{Content, Diagnostic, Env, Request, Settled, Step, TrendsPage};
 use companion_core::trends::route::parse_deep_link;
@@ -269,9 +268,10 @@ fn described(spec: &ChartSpec, widths: &[f64]) -> Value {
         "datasetLabel": spec.dataset_label,
         "borderColor": spec.style.fallback,
         "backgroundColor": format!("{}20", spec.style.fallback),
-        "borderWidth": LINE_WIDTH,
+        // The retired Chart.js options the SVG chart does not read.
+        "borderWidth": 2.0,
         "pointRadius": POINT_RADIUS,
-        "pointHoverRadius": POINT_HOVER_RADIUS,
+        "pointHoverRadius": 5.5,
         "fill": true,
         "tension": TENSION,
         "layoutPadding": { "top": spec.padding_top, "right": PADDING_RIGHT, "left": PADDING_LEFT },

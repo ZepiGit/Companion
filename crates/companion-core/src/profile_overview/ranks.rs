@@ -280,7 +280,7 @@ impl SeasonRank {
             .map(|rows| {
                 rows.iter()
                     .filter(|row| row.is_object())
-                    .filter_map(|row| serde_json::from_value(row.clone()).ok())
+                    .filter_map(|row| serde::Deserialize::deserialize(row).ok())
                     .collect()
             })
             .unwrap_or_default()

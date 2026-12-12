@@ -105,31 +105,20 @@ impl Host {
     }
 }
 
-pub fn cases() -> Vec<Case> {
-    helpers::golden_cases(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../companion-core/tests/golden/overlay_jungler_panel.json"),
-        "overlay_jungler_panel",
-    )
+/// The cases of the golden, read and parsed once per test binary.
+pub fn cases() -> &'static [Case] {
+    static CACHE: std::sync::LazyLock<Vec<Case>> = std::sync::LazyLock::new(|| {
+        helpers::golden_cases(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../companion-core/tests/golden/overlay_jungler_panel.json"),
+            "overlay_jungler_panel",
+        )
+    });
+    &CACHE
 }
 
 pub fn case(id: &str) -> Case {
     helpers::golden_case(cases(), id)
-}
-
-/// The window's place on the desktop: at the corner unless the case says
-/// otherwise; a coordinate the oracle could not write (NaN) reads as null.
-fn origin_of(setup: &Value) -> Origin {
-    let coordinate = |value: &Value| value.as_f64().unwrap_or(f64::NAN);
-    let (x, y) = match setup.get("origin") {
-        Some(origin) => (coordinate(&origin["x"]), coordinate(&origin["y"])),
-        None => (0.0, 0.0),
-    };
-    Origin {
-        x,
-        y,
-        scale: setup["dpr"].as_f64().unwrap_or(1.0),
-    }
 }
 
 /// The store of a case's setup: both clocks by hand, the master switch on,
@@ -205,7 +194,7 @@ impl Run {
     /// A run on clocks the caller set.
     pub fn with_clock(setup: &Value, clock: Clock) -> Self {
         let mut state = state_of(setup, &clock);
-        let origin = origin_of(setup);
+        let origin = helpers::origin_of(setup);
         // The catalogue knows every champion once the case says so.
         if setup["icons"].as_bool().unwrap_or(false) {
             state.set_icon_lookup(IconLookup::new(|id| Some(format!("champ:{id}"))));
@@ -600,7 +589,7 @@ impl Rig {
         // The tracker listens at once, like the process does when its streams
         // are taken; its request leaves with the first frame.
         state.connect_jungler();
-        let origin = origin_of(setup);
+        let origin = helpers::origin_of(setup);
         let shared = Arc::new(std::sync::Mutex::new(state.clone()));
         let host = Arc::new(Host::default());
         let icons = companion_overlay::icons::IconCache::detached();

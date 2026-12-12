@@ -3,8 +3,7 @@
 //! that drives a future to completion without a runtime.
 
 use std::cell::{Cell, RefCell};
-use std::future::Future;
-use std::task::{Context, Poll, Waker};
+use std::task::Poll;
 
 use companion_ipc::backend::Backend;
 use companion_ipc::{AppEvent, CommandName};
@@ -58,16 +57,5 @@ impl Backend for Scripted {
 
     fn subscribe(&self) -> impl Stream<Item = AppEvent> {
         futures_util::stream::empty()
-    }
-}
-
-/// Polls `future` with a noop waker until it completes.
-pub(crate) fn wait_immediate<F: Future>(future: F) -> F::Output {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-            return output;
-        }
     }
 }

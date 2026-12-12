@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{assert_json_close, assets_of, case, lang_of, load_golden, GoldenCase};
+use common::{assert_json_close, assets_of, case, golden, lang_of, GoldenCase};
 use companion_core::assets_url::Assets;
 use companion_core::i18n::{t, Lang};
 use companion_core::profile_history::data::HistoryRow;
@@ -188,10 +188,10 @@ fn check_view(oracle: &Value, golden: &GoldenCase, expected_expand: &[i64]) {
 
 #[test]
 fn the_pool_reproduces_the_js_golden() {
-    let cases = load_golden("profile_pool");
-    let oracle = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_pool");
+    let oracle = case(cases, "catalog").result.clone();
     let mut checked = 0;
-    for golden in &cases {
+    for golden in cases {
         if golden.args[0] != "view" {
             continue;
         }
@@ -223,9 +223,9 @@ fn toggling_a_row_only_changes_its_own_panel_state() {
     // The expanded state is the component's; the model hands out the same
     // panel for the same row whenever it is asked, so a close and a reopen
     // show the same numbers. The recorded JS agrees: its panel is built once.
-    let cases = load_golden("profile_pool");
-    let oracle = case(&cases, "catalog").result.clone();
-    let golden = case(&cases, "fixture-stats-toggle");
+    let cases = golden("profile_pool");
+    let oracle = case(cases, "catalog").result.clone();
+    let golden = case(cases, "fixture-stats-toggle");
     let spec = &golden.args[1];
     let opened = rendered(&oracle, spec, &[222]);
     let again = rendered(&oracle, spec, &[222]);
@@ -273,8 +273,8 @@ fn toggling_a_row_only_changes_its_own_panel_state() {
 
 #[test]
 fn the_keys_that_open_a_row_are_enter_and_space_without_repeat() {
-    let cases = load_golden("profile_pool");
-    let recorded = case(&cases, "keys-enter-space-repeat")
+    let cases = golden("profile_pool");
+    let recorded = case(cases, "keys-enter-space-repeat")
         .result
         .as_array()
         .expect("five presses")
@@ -307,10 +307,10 @@ fn the_keys_that_open_a_row_are_enter_and_space_without_repeat() {
 
 #[test]
 fn the_builds_shortcut_selects_the_champion_with_its_name_or_an_empty_one() {
-    let cases = load_golden("profile_pool");
-    let oracle = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_pool");
+    let oracle = case(cases, "catalog").result.clone();
     for id in ["builds-shortcut", "builds-shortcut-unknown-name"] {
-        let golden = case(&cases, id);
+        let golden = case(cases, id);
         let spec = &golden.args[1];
         let lang = lang_of(spec);
         let tr = |key: &str| t(key, lang).into_owned();

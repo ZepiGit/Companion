@@ -519,13 +519,6 @@ pub const LANGUAGES: [(&str, &str); 5] = [
     ("es", "🇪🇸 Español"),
 ];
 
-/// `recRegion()`: the stored region or GLOBAL.
-pub fn region_or_default(stored: Option<&str>) -> &str {
-    stored
-        .filter(|region| !region.is_empty())
-        .unwrap_or("GLOBAL")
-}
-
 /// The build number of the About line: shown only when the build set one.
 pub fn about_build_label(build_number: Option<&str>) -> Option<String> {
     let number = build_number

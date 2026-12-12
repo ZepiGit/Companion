@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::{assert_json_close, lang_of_or_en, load_golden, GoldenCase};
+use common::{check, lang_of_or_en, load_golden, GoldenCase};
 use companion_core::build::BuildData;
 use companion_core::builds_model::{
     apply, champion_by_name, chip_views, default_new_name, filter_champions, grouped_number,
@@ -498,22 +498,7 @@ fn tags_projection(spec: &Value) -> Value {
 
 #[test]
 fn every_golden_case_is_reproduced() {
-    let cases = load_golden("builds_model");
-    assert!(
-        cases.len() >= 150,
-        "the golden file shrank: {}",
-        cases.len()
-    );
-    for case in &cases {
-        let actual = dispatch(case);
-        let outcome = std::panic::catch_unwind(|| assert_json_close(&actual, &case.result));
-        assert!(
-            outcome.is_ok(),
-            "case {} differs\n  rust: {actual}\n  js:   {}",
-            case.id,
-            case.result
-        );
-    }
+    check(&load_golden("builds_model"), 178, dispatch);
 }
 
 /// Op families the golden file must keep covering, so a refactor of the case

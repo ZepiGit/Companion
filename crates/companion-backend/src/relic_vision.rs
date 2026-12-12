@@ -30,7 +30,7 @@ pub(crate) enum Observation {
     Unknown,
 }
 
-fn finite(value: &Value) -> Option<f64> {
+pub(crate) fn finite(value: &Value) -> Option<f64> {
     value.as_f64().filter(|number| number.is_finite())
 }
 fn positive_integer(value: &Value) -> Option<f64> {
@@ -435,10 +435,9 @@ pub(crate) struct Detector {
     regions: [Option<Region>; 4],
 }
 impl Detector {
-    pub(crate) fn new(geometry: &RelicGeometry, crop: Rect) -> Option<Self> {
-        if capture_bounds(geometry)? != crop {
-            return None;
-        }
+    /// The detector for frames cropped to `capture_bounds(geometry)`.
+    pub(crate) fn new(geometry: &RelicGeometry) -> Option<Self> {
+        let crop = capture_bounds(geometry)?;
         let width = usize::try_from(crop.width).ok()?;
         let height = usize::try_from(crop.height).ok()?;
         width.checked_mul(height)?.checked_mul(4)?;
@@ -533,7 +532,7 @@ mod tests {
         }
     }
     fn detector(geometry: &RelicGeometry) -> Detector {
-        Detector::new(geometry, capture_bounds(geometry).unwrap()).unwrap()
+        Detector::new(geometry).unwrap()
     }
     fn establish(detector: &mut Detector, frame: &[u8]) {
         for _ in 0..3 {
@@ -566,8 +565,7 @@ mod tests {
         }
         live["hud"]["gameClientRectPx"]["x"] = json!(-1920);
         assert_eq!(resolve_geometry(&live, None).unwrap(), g);
-        let native_crop = capture_bounds(&g).unwrap();
-        let native_detector = Detector::new(&g, native_crop).unwrap();
+        let native_detector = Detector::new(&g).unwrap();
         assert_eq!(native_detector.regions[1].as_ref().unwrap().center.y, 225.5);
         let mut float = g.clone();
         float.rect.x += 0.25;
@@ -582,7 +580,7 @@ mod tests {
                 height: 384
             }
         );
-        let d = Detector::new(&float, crop).unwrap();
+        let d = Detector::new(&float).unwrap();
         assert_eq!(d.regions[1].as_ref().unwrap().center.y, 226.0);
     }
     #[test]

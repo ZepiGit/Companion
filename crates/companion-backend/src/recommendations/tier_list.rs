@@ -6,6 +6,91 @@ use crate::lock_ext::RwLockExt;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+/// The cache key of one source's tier list for one role.
+fn tier_source_key(
+    source: &str,
+    queue: &str,
+    role: Option<&str>,
+    tier: &str,
+    region: &str,
+) -> String {
+    format!(
+        "{AUTO_EPOCH}:tier-source:{source}:{queue}:{}:{tier}:{region}",
+        role.unwrap_or("ALL")
+    )
+}
+
+/// The roles a Rift tier list is asked for: all roles together, then each one.
+const SR_TIER_ROLES: [Option<&str>; 6] = [
+    None,
+    Some("TOP"),
+    Some("JUNGLE"),
+    Some("MID"),
+    Some("ADC"),
+    Some("SUPPORT"),
+];
+
+/// Checks a source's normalized tier list against the request and stamps its
+/// context and fetch time. `None` when the answer does not fit the request.
+fn accepted_tier_list(
+    mut value: Value,
+    source: &str,
+    queue: &str,
+    role: Option<&str>,
+    tier: &str,
+    region: &str,
+) -> Option<Value> {
+    let valid = value["queue"] == queue
+        && value["champions"].as_array().is_some_and(|rows| {
+            !rows.is_empty()
+                && rows
+                    .iter()
+                    .all(|row| row["championId"].as_i64().is_some_and(|id| id > 0))
+        })
+        && role.is_none_or(|role| value["position"] == role);
+    if !valid {
+        return None;
+    }
+    value["context"] = source_context(
+        &value,
+        source,
+        if queue == "SR" {
+            role.unwrap_or("AUTO")
+        } else {
+            queue
+        },
+        tier,
+        region,
+    );
+    value["fetchedAt"] = json!(now_secs());
+    value["stale"] = json!(false);
+    Some(value)
+}
+
+/// The op.gg Rift document holds every role (the URL has none), so one
+/// download fills the other roles' entries too instead of being fetched again
+/// for each role the user opens.
+fn cache_opgg_sibling_roles(
+    cache: &RecCache,
+    raw: &Value,
+    requested: Option<&str>,
+    tier: &str,
+    region: &str,
+) {
+    for role in SR_TIER_ROLES.into_iter().filter(|role| *role != requested) {
+        let accepted = normalize_tier_list(raw, "SR", role)
+            .ok()
+            .and_then(|value| accepted_tier_list(value, "opgg", "SR", role, tier, region));
+        if let Some(value) = accepted {
+            cache_put(
+                cache,
+                tier_source_key("opgg", "SR", role, tier, region),
+                value,
+            );
+        }
+    }
+}
+
 /// Tier lists keep the full population. No row from another region or patch
 /// bucket is mixed in.
 async fn tier_candidate(
@@ -17,10 +102,7 @@ async fn tier_candidate(
     region: &str,
     champions: &HashMap<i64, crate::data_dragon::ChampInfo>,
 ) -> Option<Value> {
-    let key = format!(
-        "{AUTO_EPOCH}:tier-source:{source}:{queue}:{}:{tier}:{region}",
-        role.unwrap_or("ALL")
-    );
+    let key = tier_source_key(source, queue, role, tier, region);
     if let Some(value) = cache_get(cache, &key) {
         if candidate_fresh(&value) {
             return Some(value);
@@ -47,34 +129,17 @@ async fn tier_candidate(
                 } else {
                     format!("{url}?tier={}", opgg_tier(tier))
                 };
-                normalize_tier_list(&get_json(&url).await?, queue, role)
+                let raw = get_json(&url).await?;
+                if queue == "SR" {
+                    cache_opgg_sibling_roles(cache, &raw, role, tier, region);
+                }
+                normalize_tier_list(&raw, queue, role)
             }
             _ => anyhow::bail!("unbekannte interne Tier-Quelle"),
         }
     };
-    if let Ok(Ok(mut value)) = tokio::time::timeout(SOURCE_TIMEOUT, fetch).await {
-        let valid = value["queue"] == queue
-            && value["champions"].as_array().is_some_and(|rows| {
-                !rows.is_empty()
-                    && rows
-                        .iter()
-                        .all(|row| row["championId"].as_i64().is_some_and(|id| id > 0))
-            })
-            && role.is_none_or(|role| value["position"] == role);
-        if valid {
-            value["context"] = source_context(
-                &value,
-                source,
-                if queue == "SR" {
-                    role.unwrap_or("AUTO")
-                } else {
-                    queue
-                },
-                tier,
-                region,
-            );
-            value["fetchedAt"] = json!(now_secs());
-            value["stale"] = json!(false);
+    if let Ok(Ok(value)) = tokio::time::timeout(SOURCE_TIMEOUT, fetch).await {
+        if let Some(value) = accepted_tier_list(value, source, queue, role, tier, region) {
             cache_put(cache, key, value.clone());
             return Some(value);
         }
@@ -264,6 +329,77 @@ fn normalize_tier_list(raw: &Value, queue: &str, role: Option<&str>) -> anyhow::
 mod tests {
     use super::*;
     use serde_json::{json, Value};
+
+    /// One op.gg Rift download serves every role: after the TOP list was
+    /// fetched, the ADC list comes from the cache without a second download.
+    #[tokio::test]
+    async fn one_opgg_rift_download_serves_the_other_roles_from_the_cache() {
+        let raw = json!({
+            "data": [
+                {
+                    "id": 222,
+                    "is_rip": false,
+                    "average_stats": { "play": 9999, "win_rate": 0.5, "pick_rate": 0.1, "tier": 1, "rank": 1 },
+                    "positions": [
+                        { "name": "TOP", "stats": { "play": 10, "win_rate": 0.1, "pick_rate": 0.01, "tier_data": { "tier": 5, "rank": 50 } } },
+                        { "name": "ADC", "stats": { "play": 800, "win_rate": 0.53, "pick_rate": 0.12, "tier_data": { "tier": 1, "rank": 2 } } }
+                    ]
+                }
+            ],
+            "meta": { "version": "16.15", "cached_at": "2026-08-01 17:02:33" }
+        });
+        let cache = RecCache::default();
+        cache_opgg_sibling_roles(&cache, &raw, Some("TOP"), "emerald", "EUW");
+        // The requested role is the caller's own entry; it is not written here.
+        assert!(cache_get(
+            &cache,
+            &tier_source_key("opgg", "SR", Some("TOP"), "emerald", "EUW")
+        )
+        .is_none());
+        // A role without rows in the document gets no entry.
+        assert!(cache_get(
+            &cache,
+            &tier_source_key("opgg", "SR", Some("MID"), "emerald", "EUW")
+        )
+        .is_none());
+        let value = tier_candidate(
+            &cache,
+            "opgg",
+            "SR",
+            Some("ADC"),
+            "emerald",
+            "EUW",
+            &HashMap::new(),
+        )
+        .await
+        .expect("served from the cache");
+        assert_eq!(value["position"], "ADC");
+        assert_eq!(value["stale"], false);
+        assert_eq!(value["champions"][0]["winRate"], 0.53);
+        assert_eq!(
+            value,
+            accepted_tier_list(
+                normalize_tier_list(&raw, "SR", Some("ADC")).unwrap(),
+                "opgg",
+                "SR",
+                Some("ADC"),
+                "emerald",
+                "EUW"
+            )
+            .map(|mut fresh| {
+                fresh["fetchedAt"] = value["fetchedAt"].clone();
+                fresh
+            })
+            .unwrap()
+        );
+        let all = cache_get(
+            &cache,
+            &tier_source_key("opgg", "SR", None, "emerald", "EUW"),
+        )
+        .expect("all roles");
+        assert!(all["position"].is_null());
+        assert_eq!(all["champions"][0]["winRate"], 0.5);
+    }
 
     #[test]
     fn tier_list_ranked_uses_only_the_selected_role_stats() {

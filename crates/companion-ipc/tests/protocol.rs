@@ -565,68 +565,64 @@ async fn server_events_reach_the_client_stream() {
 }
 
 /// Case 4: two requests in flight, answered in the opposite order — the
-/// client matches `Response` to `Request` by id, not by arrival order.
+/// client matches `Response` to `Request` by id, not by arrival order. The
+/// peer holds both requests, so the reorder is the test's doing, not the
+/// scheduler's.
 #[tokio::test]
 async fn responses_are_matched_by_id_even_when_reordered() {
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
-    tokio::spawn(async move {
-        let session = ServerSession::new(server_io)
-            .await
-            .expect("the server handshake succeeds");
-        session
-            .serve(
-                |cmd: String, _args: Value| async move {
-                    match cmd.as_str() {
-                        // Slow enough that the fast answer overtakes it.
-                        "get_jungle_route" => {
-                            tokio::time::sleep(Duration::from_millis(150)).await;
-                            Ok(json!({ "which": "slow" }))
-                        }
-                        "get_relic_timers_snapshot" => Ok(json!({ "which": "fast" })),
-                        other => Err(format!("unknown command: {other}")),
-                    }
-                },
-                FixedEvents(VecDeque::new()),
-            )
-            .await
-    });
+    let (_peer, mut seen, write) = peer_holding_ordered_requests(server_io);
     let client = std::sync::Arc::new(
         ClientSession::new(client_io)
             .await
             .expect("the client handshake succeeds"),
     );
+    let invoke = |cmd: &'static str| {
+        let client = std::sync::Arc::clone(&client);
+        tokio::spawn(async move { client.invoke(cmd, json!({})).await })
+    };
+    // The peer reads one request at a time, so the second leaves only once
+    // the first has arrived.
+    let slow = invoke("get_jungle_route");
+    let (slow_id, slow_cmd) = seen.recv().await.expect("the peer sees the first request");
+    assert_eq!(slow_cmd, "get_jungle_route");
+    let fast = invoke("get_relic_timers_snapshot");
+    let (fast_id, fast_cmd) = seen.recv().await.expect("the peer sees the second request");
+    assert_eq!(fast_cmd, "get_relic_timers_snapshot");
+    assert_ne!(slow_id, fast_id);
 
-    let (tx, mut rx) = mpsc::channel(2);
-    let fast_tx = tx.clone();
-    let slow_client = std::sync::Arc::clone(&client);
-    let slow = tokio::spawn(async move {
-        let value = slow_client
-            .invoke("get_jungle_route", json!({ "championId": 234 }))
-            .await
-            .expect("the slow invoke succeeds");
-        tx.send(("slow", value)).await.expect("the receiver lives");
-    });
-    // Give the slow request a head start so it is written first.
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    let fast_client = std::sync::Arc::clone(&client);
-    let fast = tokio::spawn(async move {
-        let value = fast_client
-            .invoke("get_relic_timers_snapshot", json!({}))
-            .await
-            .expect("the fast invoke succeeds");
-        fast_tx
-            .send(("fast", value))
-            .await
-            .expect("the receiver lives");
-    });
-    let _ = tokio::join!(slow, fast);
+    // The request written last is answered first.
+    write
+        .send(ordered_response(fast_id, json!({ "which": "fast" })))
+        .expect("the peer lives");
+    let value = tokio::time::timeout(Duration::from_secs(5), fast)
+        .await
+        .expect("the answered request completes")
+        .expect("the invoke task does not panic")
+        .expect("the invoke succeeds");
+    assert_eq!(
+        value,
+        json!({ "which": "fast" }),
+        "the answer reaches its own waiter"
+    );
+    assert!(
+        !slow.is_finished(),
+        "the request written first is still unanswered"
+    );
 
-    let (first_kind, first_value) = rx.recv().await.expect("the first invoke completes");
-    assert_eq!(first_kind, "fast", "the fast answer overtakes the slow one");
-    assert_eq!(first_value, json!({ "which": "fast" }));
-    let (second_kind, second_value) = rx.recv().await.expect("the second invoke completes");
-    assert_eq!(second_kind, "slow");
-    assert_eq!(second_value, json!({ "which": "slow" }));
+    write
+        .send(ordered_response(slow_id, json!({ "which": "slow" })))
+        .expect("the peer lives");
+    let value = tokio::time::timeout(Duration::from_secs(5), slow)
+        .await
+        .expect("the answered request completes")
+        .expect("the invoke task does not panic")
+        .expect("the invoke succeeds");
+    assert_eq!(
+        value,
+        json!({ "which": "slow" }),
+        "the answer reaches its own waiter"
+    );
 }
 
 /// Case 5: an invoke whose response never comes gives up after the 5 s
@@ -1235,6 +1231,50 @@ async fn a_handler_that_panics_still_answers_its_request() {
     assert!(
         matches!(&answered, Err(SessionError::Command(message)) if message.contains("the storage handler broke")),
         "got {answered:?}"
+    );
+    let next = client
+        .invoke("get_overlay_control", json!({}))
+        .await
+        .expect("the session is still up");
+    assert_eq!(next, json!({ "answered": "get_overlay_control" }));
+}
+
+/// A reply longer than the client's line limit would end the whole session
+/// at the client's reader; the server answers that one request with an error
+/// instead, and the session carries on.
+#[tokio::test]
+async fn a_reply_beyond_the_line_limit_fails_only_its_own_request() {
+    let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |cmd: String, _args: Value| async move {
+                    if cmd == "get_image" {
+                        Ok::<Value, String>(Value::String("A".repeat(MAX_LINE_BYTES)))
+                    } else {
+                        Ok(json!({ "answered": cmd }))
+                    }
+                },
+                FixedEvents(VecDeque::new()),
+            )
+            .await
+    });
+    let client = ClientSession::new(client_io)
+        .await
+        .expect("the client handshake succeeds");
+
+    let oversized = tokio::time::timeout(
+        Duration::from_secs(30),
+        client.invoke("get_image", json!({})),
+    )
+    .await
+    .expect("the oversized request is answered");
+    assert!(
+        matches!(&oversized, Err(SessionError::Command(message)) if message.contains("exceeds")),
+        "got {oversized:?}"
     );
     let next = client
         .invoke("get_overlay_control", json!({}))

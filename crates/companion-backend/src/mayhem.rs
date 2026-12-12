@@ -397,7 +397,7 @@ fn http() -> &'static reqwest::Client {
 /// Fetch one mode and parse the current Svelte SSR cards. An empty parse is an
 /// error, never a valid replacement for a previously cached pool.
 async fn fetch_pool(url: &str) -> anyhow::Result<FetchedPool> {
-    let mut response = http()
+    let response = http()
         .get(url)
         .send()
         .await
@@ -411,20 +411,12 @@ async fn fetch_pool(url: &str) -> anyhow::Result<FetchedPool> {
         "augment_source_context_mismatch"
     );
     const MAX_BODY: usize = 4_000_000;
-    anyhow::ensure!(
-        !response
-            .content_length()
-            .is_some_and(|n| n > MAX_BODY as u64),
-        "augment_source_too_large"
-    );
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        anyhow::ensure!(
-            bytes.len().saturating_add(chunk.len()) <= MAX_BODY,
-            "augment_source_too_large"
-        );
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = crate::http::read_bounded(response, MAX_BODY)
+        .await
+        .map_err(|error| match error {
+            crate::http::BodyError::TooLarge => anyhow::anyhow!("augment_source_too_large"),
+            crate::http::BodyError::Transport(error) => error.into(),
+        })?;
     let html = String::from_utf8(bytes)?;
     let augments = parse_svelte_cards(&html);
     anyhow::ensure!(

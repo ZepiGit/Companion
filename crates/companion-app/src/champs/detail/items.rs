@@ -5,29 +5,12 @@
 use companion_core::i18n::Lang;
 use companion_core::rec_model::{HostView, IconPart, Img, OptionRow, Stat, TiersView};
 use dioxus::prelude::*;
-use serde_json::{json, Map, Value};
 
 use super::{CardPaint, HideButton};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::remount::Remount;
 use crate::state::AppState;
-
-/// An image of a view as a node of the web hooks' DOM builder.
-pub fn img_json(img: &Img) -> Value {
-    let mut attrs = Map::new();
-    if let Some(cls) = &img.cls {
-        attrs.insert("class".to_owned(), json!(cls));
-    }
-    if let Some(title) = &img.title {
-        attrs.insert("title".to_owned(), json!(title));
-    }
-    attrs.insert("alt".to_owned(), json!(img.alt()));
-    if let Some(src) = &img.src {
-        attrs.insert("src".to_owned(), json!(src));
-    }
-    json!({ "tag": "img", "attrs": attrs, "text": null, "children": [] })
-}
 
 /// One image of a view as the shared fallback image.
 #[component]

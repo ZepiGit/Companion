@@ -3,18 +3,16 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden};
+use common::{check, load_golden};
 use companion_core::pet::{self, Rect};
 use serde_json::{json, Value};
 
 #[test]
 fn pet_reproduces_the_js_golden() {
-    let cases = load_golden("pet");
-    assert!(cases.len() >= 11, "the pet golden file is incomplete");
-    for case in &cases {
+    check(&load_golden("pet"), 17, |case| {
         assert_eq!(case.function, "Date.__petOracle", "case {}", case.id);
-        assert_json_close(&dispatch(case), &case.result);
-    }
+        dispatch(case)
+    });
 }
 
 fn dispatch(case: &common::GoldenCase) -> Value {
@@ -139,55 +137,46 @@ fn path(width: &Value, height: &Value, hard: &Value, from: &Value, to: &Value) -
 
 /// The appearance switches paint and nothing else. `pet-bond.test.mjs` turns a
 /// switch while food is offered and the pet stands still; the port keeps that
-/// separation by construction, since the pose loop and `grass_after` take no
-/// presentation value at all.
+/// separation by construction, since the pose loop takes no presentation value
+/// at all.
 #[test]
 fn the_presentation_switches_change_only_the_drawing() {
     let base = pet::Settings::read(None);
-    let normal = pet::drawing(&base, true, false);
     assert_eq!(
-        normal.mode, "normal",
+        pet::drawing(&base, true, false),
+        "normal",
         "the defaults paint the animated pose"
     );
 
-    let mut settings = base.clone();
-    settings.bubbles = false;
-    let drawn = pet::drawing(&settings, true, false);
-    assert!(!drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
-    assert_eq!(drawn.mode, "normal", "bubbles must not change the mode");
-
-    let mut settings = base.clone();
-    settings.e1 = false;
-    let drawn = pet::drawing(&settings, true, false);
-    assert!(drawn.bubbles && !drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
-    assert_eq!(drawn.mode, "normal", "e1 must not change the mode");
-
-    let mut settings = base.clone();
-    settings.e4 = false;
-    let drawn = pet::drawing(&settings, true, false);
-    assert!(drawn.bubbles && drawn.e1 && !drawn.e4 && drawn.e6 && drawn.horizon);
-    assert_eq!(drawn.mode, "normal", "e4 must not change the mode");
-
-    let mut settings = base.clone();
-    settings.e6 = false;
-    let drawn = pet::drawing(&settings, true, false);
-    assert!(drawn.bubbles && drawn.e1 && drawn.e4 && !drawn.e6 && drawn.horizon);
-    assert_eq!(drawn.mode, "normal", "e6 must not change the mode");
-
-    let mut settings = base.clone();
-    settings.horizon = false;
-    let drawn = pet::drawing(&settings, true, false);
-    assert!(drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && !drawn.horizon);
-    assert_eq!(drawn.mode, "normal", "horizon must not change the mode");
+    for (name, switch) in [
+        (
+            "bubbles",
+            (|s: &mut pet::Settings| s.bubbles = false) as fn(&mut pet::Settings),
+        ),
+        ("e1", |s| s.e1 = false),
+        ("e4", |s| s.e4 = false),
+        ("e6", |s| s.e6 = false),
+        ("horizon", |s| s.horizon = false),
+    ] {
+        let mut settings = base.clone();
+        switch(&mut settings);
+        assert_eq!(
+            pet::drawing(&settings, true, false),
+            "normal",
+            "{name} must not change the mode"
+        );
+    }
 
     let mut settings = base.clone();
     settings.reduce = "on".to_owned();
-    let drawn = pet::drawing(&settings, true, false);
-    assert_eq!(drawn.mode, "static", "reduce owns the mode");
-    assert!(drawn.bubbles && drawn.e1 && drawn.e4 && drawn.e6 && drawn.horizon);
+    assert_eq!(
+        pet::drawing(&settings, true, false),
+        "static",
+        "reduce owns the mode"
+    );
 
     // Every combination of the six switches paints the same picture: the pose
-    // loop, the coverage decision and the tuft never read a presentation value.
+    // loop and the coverage decision never read a presentation value.
     let pose = pet::Pose {
         x: 40.0,
         y: 60.0,
@@ -219,18 +208,12 @@ fn the_presentation_switches_change_only_the_drawing() {
             pet::Cover::Free,
             "{presentation:?} must not cover the pose"
         );
-        outcomes.push((
-            keys,
-            pet::grass_after(true, 150.0, 1),
-            pet::grass_after(false, 60.0, 1),
-        ));
+        outcomes.push(keys);
     }
     assert!(
         outcomes[1..].iter().all(|outcome| outcome == &outcomes[0]),
-        "presentation must not reach the pose loop or grass_after"
+        "presentation must not reach the pose loop"
     );
-    assert_eq!(outcomes[0].1, 1, "hidden time grows nothing");
-    assert_eq!(outcomes[0].2, 2, "visible time grows the second tuft");
 }
 
 /// A page is mostly walkable: the text runs are thin, and a tall viewport

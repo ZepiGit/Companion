@@ -22,27 +22,14 @@
 //!   not app state, and moving them would only make them harder to reach.
 
 use crate::lock_ext::LockExt;
-use serde::Serialize;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 /// Ties the enabled flag and its revision together, so readers never see a new
-/// switch value with an old revision.
-#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
-pub struct OverlayControl {
-    pub enabled: bool,
-    pub revision: u64,
-}
-
-impl Default for OverlayControl {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            revision: 0,
-        }
-    }
-}
+/// switch value with an old revision. The wire type of `overlay-control` is
+/// this state itself.
+pub type OverlayControl = companion_ipc::OverlayControlPayload;
 
 /// LCU credentials: port and auth token from the League client lockfile. Kept
 /// here rather than in `game_watcher` so that `state` depends on no other module.

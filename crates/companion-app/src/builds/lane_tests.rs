@@ -4,12 +4,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use companion_core::assets_url::parse_item_db;
 use dioxus::prelude::*;
 
-use super::{test_item_rows, test_meta, use_builds_ctx_with_clock};
-use crate::data::champion::SelectOptions;
-use crate::data::static_data::{CatalogState, StaticDataState};
+use super::{seed_test_catalogs, use_builds_ctx_with_clock};
 use crate::dom_tests::Page;
 use crate::state::AppState;
 
@@ -26,17 +23,7 @@ fn probe(holder: Rc<RefCell<Option<AppState>>>) -> Page {
             let state = state.clone();
             let holder = holder.clone();
             move || {
-                let mut catalogs = state.data.static_data.state;
-                let mut loaded = StaticDataState::default();
-                let rows = test_item_rows(VERSION);
-                loaded.items = CatalogState::Ready(parse_item_db(&rows).expect("rows parse"));
-                loaded.item_rows = Some(rows);
-                loaded.meta = CatalogState::Ready(test_meta(VERSION));
-                catalogs.set(loaded);
-                state
-                    .data
-                    .champion
-                    .select(&state, 131, "Diana", SelectOptions::default());
+                seed_test_catalogs(&state, VERSION);
                 *holder.borrow_mut() = Some(state);
             }
         });

@@ -226,21 +226,14 @@ pub struct SyncAnswer {
     pub error: Field<String>,
 }
 
-/// The stored region (`recRegion_v1`), `GLOBAL` while none is chosen.
-pub fn stored_region(region: Option<&str>) -> &str {
-    region
-        .filter(|region| !region.is_empty())
-        .unwrap_or("GLOBAL")
-}
-
 /// The region the backfill asks for, when the backfill is offered: a Riot
 /// key is set and the region is a Riot one (`GLOBAL` is not a Riot concept).
 /// Only the presence of the key matters here; it never leaves the device
 /// except towards the Riot API, from the backend.
 pub fn backfill_region(key: Option<&str>, region: Option<&str>) -> Option<String> {
-    let region = stored_region(region);
+    let region = crate::champs_model::rec_region(region);
     let has_key = key.is_some_and(|key| !crate::profile_overview::js_trim(key).is_empty());
-    (has_key && region != "GLOBAL").then(|| region.to_owned())
+    (has_key && region != "GLOBAL").then_some(region)
 }
 
 #[cfg(test)]

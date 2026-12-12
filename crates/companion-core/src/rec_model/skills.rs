@@ -2,7 +2,6 @@
 //! and the priority sentence in the section header, the max-priority chain as
 //! ability tiles, and the 18 × 4 grid with the ability icon as row header.
 
-use serde::Serialize;
 use serde_json::Value;
 
 use super::js::{finite, games_text, truthy};
@@ -17,7 +16,7 @@ use crate::profile_history::skills::full_skill_order;
 const LEVELS: i64 = 18;
 
 /// The header of the section: the chip and the sentence.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SkillHead {
     /// `(win rate, games)` when either is known.
     pub chip: Option<(Option<String>, Option<String>)>,
@@ -25,8 +24,7 @@ pub struct SkillHead {
 }
 
 /// One entry of the priority chain.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PrioItem {
     Sep,
     /// An ability face with its corner badge.
@@ -41,7 +39,7 @@ pub enum PrioItem {
 }
 
 /// One row of the grid: the header and the 18 levels.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SkillGridRow {
     /// The header image (ability or champion) or, without one, `None`.
     pub head: Option<Img>,
@@ -55,7 +53,7 @@ pub struct SkillGridRow {
 }
 
 /// The skill section of a recommendation with a priority.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SkillsView {
     pub head: SkillHead,
     pub prio_aria: String,

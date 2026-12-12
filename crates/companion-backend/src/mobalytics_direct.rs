@@ -640,7 +640,7 @@ pub(crate) async fn build(
 
     let (role, game_mode, queue, rank) = match pos.as_str() {
         "ARAM" => (None, "ARAM", "ARAM", None),
-        "ARENA" | "CHERRY" => (None, "ARENA", "ARENA", None),
+        "ARENA" => (None, "ARENA", "ARENA", None),
         "MAYHEM" => bail!("unsupported: Mobalytics MAYHEM"),
         "AUTO" => {
             // Resolve the primary role from the tier population of the same rank
@@ -741,7 +741,7 @@ pub(crate) async fn tier_list(
             let data = gql_data(&response)?;
             normalize_sr_tier(&data["lol"], role, rank, region_actual, champions)
         }
-        "ARENA" | "CHERRY" => {
+        "ARENA" => {
             let response = post_gql(ARENA_TIER_QUERY)
                 .await
                 .context("Mobalytics Arena-Tier-Liste")?;
@@ -751,9 +751,6 @@ pub(crate) async fn tier_list(
         "ARAM" => Err(anyhow!(
             "Mobalytics liefert keine ARAM-Tier-Liste (die ARAM-Kennzahlen des \
              Widgets spiegeln nachweislich die SR-Population wider)"
-        )),
-        "MAYHEM" => Err(anyhow!(
-            "Mobalytics unterstützt ARAM-Mayhem nicht (kein GameMode im Widget)"
         )),
         other => Err(anyhow!("Mobalytics: unbekannter Modus {other}")),
     }

@@ -5,6 +5,7 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use base64::Engine;
 use companion_overlay::icons::{decode_png, Icon, IconCache};
@@ -136,6 +137,62 @@ fn a_broken_reply_marks_the_icon_failed() {
             "{label} must fail"
         );
     }
+}
+
+#[test]
+fn a_host_error_is_asked_for_again_after_the_back_off() {
+    // A transient failure (the CDN down for a moment, a host timeout) must not
+    // turn the icon into its text for the rest of the overlay process.
+    let ctx = egui::Context::default();
+    let (cache, mut requests) = IconCache::new();
+    cache.icon(&ctx, URL);
+    assert_eq!(requests.try_recv().as_deref(), Ok(URL));
+    cache.deliver(URL, Err("timeout".to_owned()));
+    assert!(matches!(cache.icon(&ctx, URL), Icon::Failed));
+    assert!(
+        requests.try_recv().is_err(),
+        "not asked again inside the back-off"
+    );
+
+    let (cache, mut requests) = IconCache::new();
+    let cache = cache.with_retry_after(Duration::ZERO);
+    cache.icon(&ctx, URL);
+    assert_eq!(requests.try_recv().as_deref(), Ok(URL));
+    cache.deliver(URL, Err("timeout".to_owned()));
+    assert!(
+        matches!(cache.icon(&ctx, URL), Icon::Pending),
+        "after the back-off the look asks again"
+    );
+    assert_eq!(requests.try_recv().as_deref(), Ok(URL));
+    assert!(matches!(cache.icon(&ctx, URL), Icon::Pending));
+    assert!(requests.try_recv().is_err(), "asked once per failure");
+    cache.deliver(URL, Ok(rgba_png(8, 8)));
+    assert!(matches!(cache.icon(&ctx, URL), Icon::Ready(_)));
+}
+
+#[test]
+fn bytes_that_are_no_icon_are_not_asked_for_again() {
+    // The host answered; asking again would bring the same bytes.
+    let ctx = egui::Context::default();
+    let (cache, mut requests) = IconCache::new();
+    let cache = cache.with_retry_after(Duration::ZERO);
+    cache.icon(&ctx, URL);
+    assert_eq!(requests.try_recv().as_deref(), Ok(URL));
+    cache.deliver(URL, Ok(base64_of(b"plain text, no image")));
+    assert!(matches!(cache.icon(&ctx, URL), Icon::Failed));
+    assert!(matches!(cache.icon(&ctx, URL), Icon::Failed));
+    assert!(requests.try_recv().is_err());
+}
+
+#[test]
+fn a_detached_cache_keeps_a_host_error_failed() {
+    // Nobody could answer a second request: the panel keeps the item name
+    // instead of a placeholder that never fills.
+    let ctx = egui::Context::default();
+    let cache = IconCache::detached().with_retry_after(Duration::ZERO);
+    cache.icon(&ctx, URL);
+    cache.deliver(URL, Err("refused".to_owned()));
+    assert!(matches!(cache.icon(&ctx, URL), Icon::Failed));
 }
 
 #[test]

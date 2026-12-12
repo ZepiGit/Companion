@@ -134,7 +134,7 @@ struct RecordingShell {
 }
 
 impl companion_overlay::app::Shell for RecordingShell {
-    fn save_panel_pos(&self, mutation: companion_core::prefs::Mutation) {
+    fn save_pref(&self, mutation: companion_core::prefs::Mutation) {
         match &mutation.write {
             companion_core::prefs::WriteCommand::Set { key, value } => {
                 self.saved

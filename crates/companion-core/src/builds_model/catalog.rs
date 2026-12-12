@@ -10,6 +10,7 @@
 
 use crate::context::normalize;
 use crate::items::{Acquisition, Item, ItemDb, Provenance};
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,7 +63,7 @@ pub fn item_db_from_catalog_at(
     let mut items = BTreeMap::new();
     for (id, row) in parsed {
         let item = if row.get("acquisition").is_some() {
-            serde_json::from_value::<Item>(row.clone()).ok()
+            Item::deserialize(row).ok()
         } else {
             narrow(row, version, builds_into.contains(&id))
         };

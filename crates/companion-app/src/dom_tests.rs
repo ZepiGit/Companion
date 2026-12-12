@@ -17,6 +17,22 @@ use dioxus::html::{
 };
 use dioxus::prelude::*;
 
+/// Polls a future whose awaits all resolve within a few polls (the fakes
+/// never wait for a waker, so no runtime is needed) until it completes. A
+/// future still pending after the budget fails the test instead of spinning
+/// the test binary until the job times out.
+pub(crate) fn wait_immediate<F: std::future::Future>(future: F) -> F::Output {
+    const POLL_BUDGET: u32 = 10_000;
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let mut future = std::pin::pin!(future);
+    for _ in 0..POLL_BUDGET {
+        if let std::task::Poll::Ready(output) = future.as_mut().poll(&mut cx) {
+            return output;
+        }
+    }
+    panic!("the future did not complete within {POLL_BUDGET} polls");
+}
+
 /// What the page fires: an image event. Load and error travel as the event
 /// name; no component reads `load_error`, so it stays `false`, as it always
 /// was when the page fired these events.

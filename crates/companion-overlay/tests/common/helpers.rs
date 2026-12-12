@@ -11,15 +11,17 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use companion_core::items::ItemDb;
+use companion_core::overlay::minimap_layer::Origin;
 use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::panels::PanelPos;
 use companion_ipc::events::{AppEvent, EventName};
-use companion_overlay::preview::{FixturesDir, PreviewRuntime};
+use companion_overlay::preview::{FixturesDir, PreviewRuntime, Scenario};
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
+use companion_overlay::theme::{install_overlay_fonts_from, SystemFaces};
 use serde_json::Value;
 
 /// The repository root, from the overlay crate's manifest.
@@ -65,6 +67,7 @@ pub fn assert_close(actual: &Value, expected: &Value, path: &str) {
 
 /// One golden case: its setup, the ops that play it and the snapshots
 /// the oracle recorded after each op.
+#[derive(Clone)]
 pub struct Case {
     pub id: String,
     pub setup: Value,
@@ -93,11 +96,12 @@ pub fn golden_cases(path: PathBuf, module: &str) -> Vec<Case> {
         .collect()
 }
 
-/// One case by its id.
-pub fn golden_case(cases: Vec<Case>, id: &str) -> Case {
+/// One case by its id, copied out of the cached cases.
+pub fn golden_case(cases: &[Case], id: &str) -> Case {
     cases
-        .into_iter()
+        .iter()
         .find(|case| case.id == id)
+        .cloned()
         .unwrap_or_else(|| panic!("no golden case {id}"))
 }
 
@@ -174,6 +178,12 @@ impl HandClock {
         self.advance_unix(by.as_millis() as u64);
     }
 
+    /// The wall clock steps back (a clock correction); the monotonic one
+    /// does not.
+    pub fn step_wall_back(&self, ms: u64) {
+        self.unix_ms.fetch_sub(ms, Ordering::SeqCst);
+    }
+
     pub fn unix_now(&self) -> u64 {
         self.unix_ms.load(Ordering::SeqCst)
     }
@@ -233,22 +243,23 @@ impl MicrosClock {
     }
 }
 
-/// The fonts the panel tests install, with the Hangul face behind them
-/// as on Windows.
+/// The fonts the panel tests install: the product's embedded faces, with
+/// the Hangul face behind them as on Windows.
 pub fn install_test_fonts(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    super::hangul_font::install_fonts(ctx, regular, bold);
+    install_overlay_fonts_from(
+        ctx,
+        None,
+        SystemFaces {
+            hangul: Some(super::hangul_font::hangul_test_font().into()),
+            ..SystemFaces::default()
+        },
+    );
 }
 
-/// The bundled faces only, without the Hangul face: the rigs that test
+/// The embedded faces only, without the Hangul face: the rigs that test
 /// evidence ages and the loadscreen, which never painted Hangul.
 pub fn install_test_fonts_plain(ctx: &egui::Context) {
-    let dir = repo_root().join("crates/companion-app/assets/fonts");
-    let regular = std::fs::read(dir.join("JetBrainsMono-Regular.ttf")).expect("regular font");
-    let bold = std::fs::read(dir.join("JetBrainsMono-Bold.ttf")).expect("bold font");
-    companion_overlay::theme::install_fonts(ctx, regular, bold);
+    install_overlay_fonts_from(ctx, None, SystemFaces::default());
 }
 
 /// The preview catalog of `crates/companion-core/tests/fixtures`.
@@ -279,12 +290,16 @@ pub fn preview_item_db(meta: Option<&Value>) -> ItemDb {
     item_db_from_replies(&reply, meta).expect("the reply is an item table")
 }
 
-/// The recorded preview runtime of the browser scenarios.
-pub fn preview_runtime() -> PreviewRuntime {
-    PreviewRuntime::load(&FixturesDir::new(
-        repo_root().join("crates/companion-core/tests/fixtures/scenarios"),
-    ))
-    .expect("the preview runtime is recorded")
+/// The recorded preview runtime of the browser scenarios, read and parsed
+/// once per test binary.
+pub fn preview_runtime() -> &'static PreviewRuntime {
+    static RUNTIME: std::sync::LazyLock<PreviewRuntime> = std::sync::LazyLock::new(|| {
+        PreviewRuntime::load(&FixturesDir::new(
+            repo_root().join("crates/companion-core/tests/fixtures/scenarios"),
+        ))
+        .expect("the preview runtime is recorded")
+    });
+    &RUNTIME
 }
 
 /// The JS fallback panel size (overlay.js:174-175).
@@ -293,4 +308,97 @@ pub const VIEW: (f64, f64) = (1920.0, 1080.0);
 
 pub fn pos(x: f64, y: f64) -> PanelPos {
     PanelPos { x, y }
+}
+
+/// The clock the catalog's retry backoff reads, moved by the test.
+pub struct TestClock(Mutex<Duration>);
+
+impl TestClock {
+    pub fn at(start: Duration) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(start)))
+    }
+
+    pub fn advance(&self, by: Duration) {
+        *self.0.lock().expect("clock") += by;
+    }
+}
+
+impl companion_overlay::catalog::Clock for TestClock {
+    fn now(&self) -> Duration {
+        *self.0.lock().expect("clock")
+    }
+}
+
+/// The answer of `get_data_dragon_version` of a host whose item answer is
+/// `items`: the manifest it names, else 16.18.1.
+pub fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
+    let named = items
+        .as_ref()
+        .ok()
+        .and_then(|reply| reply["manifestVersion"].as_str())
+        .unwrap_or("16.18.1");
+    Ok(serde_json::json!({
+        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
+    }))
+}
+
+/// A square PNG of one colour inside a 2 px dark border, base64, the way
+/// `get_image` answers.
+pub fn png_of(edge: u32, color: [u8; 4]) -> String {
+    use base64::Engine;
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, edge, edge);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().expect("png header");
+        let pixels: Vec<u8> = (0..edge * edge)
+            .flat_map(|index| {
+                let (x, y) = (index % edge, index / edge);
+                if x < 2 || y < 2 || x + 2 >= edge || y + 2 >= edge {
+                    [0x2a, 0x2a, 0x2a, 0xff]
+                } else {
+                    color
+                }
+            })
+            .collect();
+        writer.write_image_data(&pixels).expect("png data");
+    }
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// The dark game square the minimap snapshots paint under the layer.
+pub const GAME: &str = "#1d2a24";
+
+/// The window's place on the desktop in a jungler or jungle-route case: at
+/// the corner unless the case says otherwise; a coordinate the oracle could
+/// not write (NaN) reads as null.
+pub fn origin_of(setup: &Value) -> Origin {
+    let coordinate = |value: &Value| value.as_f64().unwrap_or(f64::NAN);
+    let (x, y) = match setup.get("origin") {
+        Some(origin) => (coordinate(&origin["x"]), coordinate(&origin["y"])),
+        None => (0.0, 0.0),
+    };
+    Origin {
+        x,
+        y,
+        scale: setup["dpr"].as_f64().unwrap_or(1.0),
+    }
+}
+
+/// A preview scenario with its `live` payload edited by `edit`.
+pub fn edited_scenario(scenario: &str, edit: impl FnOnce(&mut Value)) -> Scenario {
+    let path = repo_root()
+        .join("crates/companion-core/tests/fixtures/scenarios")
+        .join(format!("{scenario}.json"));
+    let mut pairs: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("scenario exists"))
+            .expect("scenario is JSON");
+    let live = pairs
+        .iter_mut()
+        .find(|pair| pair[0] == "live")
+        .expect("every scenario has a live event");
+    edit(&mut live[1]);
+    Scenario::parse(scenario, &serde_json::to_string(&pairs).expect("pairs"))
+        .expect("the edited scenario parses")
 }

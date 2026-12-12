@@ -140,7 +140,6 @@ fn halo() -> Color32 {
     Color32::from_rgba_unmultiplied(1, 10, 19, 217)
 }
 const SHADOW: Color32 = Color32::from_black_alpha(179);
-const GOLD: Color32 = Color32::from_rgb(0xC8, 0xAA, 0x6E);
 const ALLY: Color32 = Color32::from_rgb(0x51, 0xA2, 0xE6);
 const ENEMY: Color32 = Color32::from_rgb(0xF0, 0x55, 0x4A);
 const UNKNOWN: Color32 = Color32::from_rgb(0x8C, 0x88, 0x7C);
@@ -293,6 +292,7 @@ fn difference(
     }
 }
 
+/// `gold` is the theme's `--gold`, the colour of a known value.
 #[allow(clippy::too_many_arguments)] // One frame's inputs: data, geometry, the two origins and the per-frame prefs
 pub fn paint(
     ui: &egui::Ui,
@@ -304,6 +304,7 @@ pub fn paint(
     visible: bool,
     language: &str,
     background: &str,
+    gold: Color32,
 ) -> bool {
     if !visible {
         return false;
@@ -337,7 +338,7 @@ pub fn paint(
                     &label,
                     15.0 * place.unit,
                     if player.value.raw.is_some() {
-                        GOLD
+                        gold
                     } else {
                         UNKNOWN
                     },

@@ -1,21 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "./live-suite.fixture.js";
+import { axeScan, expect, test } from "./live-suite.fixture.js";
 import { interactionManifest } from "./interaction-manifest.js";
-
-// The boot loader (#app-loading-screen, storage.js) fades out 600 ms after the last
-// entry script. If axe scans during that window, it composites the half-transparent loader
-// over every background and reports false contrast failures. Wait first, then measure.
-async function waitForBoot(page) {
-  await page.waitForFunction(() => !document.getElementById("app-loading-screen"));
-}
-
-async function axeViolations(page) {
-  await waitForBoot(page);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-    .analyze();
-  return results.violations;
-}
 
 test("every shipped main-window touchpoint is classified", async ({ page }) => {
   await page.goto("/?preview=dashboard");
@@ -133,8 +117,12 @@ test("Deep-Dive-Drawer: Beschreibung, Close-Knopf, Karten-Toggle, Escape", async
   await expect(page.locator("#deep-dive-content .deep-dive-name")).toHaveText("Blunt Force");
 
   // Scan the new surface with axe: the MAYHEM view with the drawer open and the tier scroll
-  // port. The default run does not cover this state.
-  const violations = await axeViolations(page);
+  // port. The default run does not cover this state. The boot loader
+  // (#app-loading-screen, storage.js) fades out 600 ms after the last entry
+  // script; a scan in that window composites the half-transparent loader over
+  // every background and reports false contrast failures, so wait it out first.
+  await page.waitForFunction(() => !document.getElementById("app-loading-screen"));
+  const violations = await axeScan(page);
   for (const v of violations) {
     console.log(`VIOLATION: ${v.id}:`);
     for (const n of v.nodes) console.log(`  Target: ${n.target.join(", ")} | ${n.failureSummary}`);

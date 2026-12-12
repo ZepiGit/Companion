@@ -41,12 +41,9 @@ fn every_token_of_the_theme_is_the_computed_value_of_the_overlay_document() {
         ("--card", theme.card),
         ("--text", theme.text),
         ("--muted", theme.muted),
-        ("--off", theme.off),
         ("--accent", theme.accent),
         ("--accent2", theme.accent2),
-        ("--ok", theme.ok),
         ("--warn", theme.warn),
-        ("--danger", theme.danger),
         ("--gold", theme.gold),
         ("--line", theme.line),
     ];
@@ -106,7 +103,6 @@ fn radii_and_type_scale_match_the_tokens() {
     let theme = Theme::overlay();
     assert!(tokens.contains("--r-sm: 6px"));
     assert!(tokens.contains("--fs-sm: 12px"));
-    assert_eq!(theme.radius_sm, 6.0);
     assert_eq!(theme.font_size_sm, 12.0);
     // ui/overlay.html:65-66 — the overlay plate paints 12px monospace in #e6e6e6.
     assert_eq!(theme.plate_font_px, 12.0);

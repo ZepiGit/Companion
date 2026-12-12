@@ -38,11 +38,6 @@ serde_json = "1"
 # StreamExt drives the event pump over `Backend::subscribe`; futures-util is
 # already in this crate's lock through dioxus.
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
-# `Date.now()` for the profile tab (account recency, snapshot time, the season
-# year): std's SystemTime panics on wasm32-unknown-unknown, web-time reads the
-# JS clock there and is std on every other target. Already in this crate's lock
-# through dioxus.
-web-time = "1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 dioxus = { version = "0.7", default-features = false, features = ["web"] }
@@ -70,9 +65,9 @@ companion-win = { path = "../companion-win" }
 # `overlay` subcommand to companion-overlay's CLI instead of spawning a
 # second binary beside it.
 companion-overlay = { path = "../companion-overlay" }
-# The shell names these types itself: the runtime it builds, and the mutex,
-# the Run key and the show pipe. Neither crate re-exports them.
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "process", "io-util"] }
+# The shell names these types itself: the runtime it builds, its timers and
+# the child process whose output it reads. Neither crate re-exports them.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "io-util"] }
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_IO",

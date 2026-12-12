@@ -20,6 +20,7 @@
 //! NULL, never made up.
 
 use crate::backend::Backend;
+use crate::lcu_client::DetailFetch;
 use crate::lock_ext::LockExt;
 use crate::storage::Storage;
 use companion_core::profile_history::source::filter_queues;
@@ -29,18 +30,6 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
-
-/// Result of a match detail fetch for backfill cooling. Only `Permanent` may
-/// set the 24 h block.
-pub(crate) enum DetailFetch {
-    Available(Value),
-    /// The endpoint answered and does not know the match (404). Permanent,
-    /// because old LCU details never come back.
-    Permanent,
-    /// Transport, server, or JSON error, or the client is not connected. Says
-    /// nothing about the match itself; the next sync retries.
-    Transient,
-}
 
 /// Read access to the League client for the sync. The sync takes it as a
 /// parameter and never holds credentials.
@@ -984,14 +973,6 @@ pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value,
     Ok(
         json!({ "synced": synced, "total": count_for(state, &puuid)?, "detailBackfilled": detail_backfilled }),
     )
-}
-
-/// Command: pulls match history from the LCU through `lcu`.
-pub(crate) async fn sync_match_history(
-    backend: &Backend<'_>,
-    lcu: &impl LcuReader,
-) -> Result<Value, String> {
-    sync(backend.storage, lcu).await
 }
 
 /// Command: reads filtered history from the DB, newest first. `queue_id = None`

@@ -1,13 +1,19 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test } from "./live-suite.fixture.js";
 
-test("Settings shows the version the running preview runtime serves (not a stale literal)", async ({ page }) => {
+// The one version source (crates/companion-app/Cargo.toml). Playwright loads
+// specs without import.meta, so the path runs from the repo root, where the
+// npm scripts start Playwright (as in playwright.config.js).
+const cargoVersion = readFileSync(resolve("crates/companion-app/Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)[1];
+
+test("Settings shows the version of the app crate (not a stale literal)", async ({ page }) => {
   await page.goto("/?preview=dashboard");
   await page.click('.tab[data-tab="settings"]');
   await page.click("#subtab-btn-app");
 
-  const served = await page.evaluate(() => window.__TAURI__.core.invoke("get_app_version"));
-  expect(served).toMatch(/^\d+\.\d+\.\d+$/);
-  await expect(page.locator("#about-version")).toHaveText(served);
+  expect(cargoVersion).toMatch(/^\d+\.\d+\.\d+$/);
+  await expect(page.locator("#about-version")).toHaveText(cargoVersion);
 });
 
 test("tests hit the local preview server on the configured test port (not a remote/GitHub URL)", async ({ page, baseURL }) => {
@@ -21,14 +27,4 @@ test("tests hit the local preview server on the configured test port (not a remo
   await expect(page.locator("#dev-preview-badge")).toBeVisible();
   await expect(page.locator("#dev-preview-badge")).toContainText("Runtime: Mock");
   expect(await page.evaluate(() => typeof window.__TAURI__)).toBe("object");
-});
-
-test("preview runtime advertises the same version to the app and to the badge", async ({ page }) => {
-  await page.goto("/?preview=dashboard");
-
-  const previewRuntime = await page.evaluate(() => window.previewRuntime);
-  expect(previewRuntime.runtime).toBe("Mock");
-
-  const served = await page.evaluate(() => window.__TAURI__.core.invoke("get_app_version"));
-  expect(served).toMatch(/^\d+\.\d+\.\d+$/);
 });

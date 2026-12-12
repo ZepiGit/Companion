@@ -19,6 +19,7 @@ use dioxus::prelude::*;
 
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
+use companion_core::profile_overview::js_trim;
 use companion_core::sequence::LoadSequence;
 use companion_core::settings_model::{
     extra_text, filter_cards, resolve_saved_subtab, search_status_text, subtab_key_target,
@@ -230,28 +231,35 @@ pub fn SettingsTab() -> Element {
     #[cfg(target_arch = "wasm32")]
     hook::use_storage_hook(&state);
 
-    let ctx = CardCtx {
-        lang,
-        config_status: signals.config_status.read().render(lang),
-        backup_status: signals
-            .backup_status
-            .read()
-            .as_ref()
-            .map(|status| status.text.clone())
-            .unwrap_or_default(),
-        layout_reset_notice: if *signals.layout_reset_done.read() {
-            text(lang, "customize.resetToast").into_owned()
-        } else {
-            String::new()
-        },
-        log: log.text(),
-    };
-    let texts = match active {
-        SettingsSubtab::Overlay => overlay::card_texts(&state, &ctx.config_status),
-        SettingsSubtab::Appear => appearance::card_texts(&ctx),
-        SettingsSubtab::App => app::card_texts(&ctx),
-    };
     let query = signals.query.read().clone();
+    // An empty query hides no card and reads no card text: the texts, and the
+    // subscriptions their build takes (overlay facts, log, status lines),
+    // are taken only while a search runs.
+    let texts = if js_trim(&query).is_empty() {
+        Vec::new()
+    } else {
+        let ctx = CardCtx {
+            lang,
+            config_status: signals.config_status.read().render(lang),
+            backup_status: signals
+                .backup_status
+                .read()
+                .as_ref()
+                .map(|status| status.text.clone())
+                .unwrap_or_default(),
+            layout_reset_notice: if *signals.layout_reset_done.read() {
+                text(lang, "customize.resetToast").into_owned()
+            } else {
+                String::new()
+            },
+            log: log.text(),
+        };
+        match active {
+            SettingsSubtab::Overlay => overlay::card_texts(&state, &ctx.config_status),
+            SettingsSubtab::Appear => appearance::card_texts(&ctx),
+            SettingsSubtab::App => app::card_texts(&ctx),
+        }
+    };
     let outcome = filter_cards(&query, &texts);
     let status_text = search_status_text(outcome.status, lang);
     let flags_for = |tab: SettingsSubtab| {

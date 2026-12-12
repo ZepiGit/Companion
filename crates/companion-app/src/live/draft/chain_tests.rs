@@ -19,7 +19,8 @@ use serde_json::{json, Value};
 
 use super::{fetch, DraftHandle, ItemWait};
 use crate::builds::in_runtime;
-use crate::champs::test_support::{wait_immediate as wait, Scripted};
+use crate::champs::test_support::Scripted;
+use crate::dom_tests::wait_immediate as wait;
 use crate::state::AppState;
 
 fn jinx(allies: Value) -> Value {
@@ -242,6 +243,14 @@ fn a_late_suggestion_after_the_pick_is_dropped_and_a_click_selects_the_champion(
             Some(103)
         );
         assert_eq!(*state.active_tab.peek(), companion_core::shell::TabId::Recs);
+        assert_eq!(
+            state
+                .prefs()
+                .peek()
+                .get(companion_core::prefs::keys::CURRENT_CHAMP),
+            None,
+            "a running champ select keeps `currentChamp` (activeMatchContext)"
+        );
 
         // The own pick hides the advisor; the late answers of the old request
         // stay out, success or failure.

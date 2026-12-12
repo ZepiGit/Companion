@@ -11,23 +11,14 @@
 use serde_json::{json, Map, Value};
 
 use crate::builds_model::js_ordered;
-use crate::i18n::{t, Lang};
+use crate::i18n::Lang;
 use crate::overlay::jungler::{build_config, validate_snapshot};
+use crate::overlay::jungler_page::{tr, GAME_STALE_MS, LIVE_STATUSES};
 use crate::rec_model::finite;
-
-/// A game counts as live while its clock moved at most this long ago.
-const GAME_STALE_MS: f64 = 15_000.0;
 
 /// The slider covers 10 to 30 s in steps of 5; the backend accepts 10 to 300.
 const LOST_AFTER_MIN: f64 = 10.0;
 const LOST_AFTER_MAX: f64 = 30.0;
-
-const LIVE_STATUSES: [&str; 4] = [
-    "unsupported",
-    "needs_calibration",
-    "loading_icons",
-    "tracking",
-];
 
 /// The tracker controls; no minute limit means the whole game.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -468,46 +459,6 @@ pub struct Inputs<'a> {
     pub speech: bool,
     pub now_ms: f64,
     pub lang: Lang,
-}
-
-/// `format()` of ui/jungle-tracker.js: `{name}` is replaced when a value is
-/// given, otherwise it stays.
-fn format(text: &str, vars: &[(&str, String)]) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find('{') {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 1..];
-        match after.find('}') {
-            Some(end)
-                if !after[..end].is_empty()
-                    && after[..end]
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_') =>
-            {
-                let name = &after[..end];
-                match vars.iter().find(|(key, _)| *key == name) {
-                    Some((_, value)) => out.push_str(value),
-                    None => {
-                        out.push('{');
-                        out.push_str(name);
-                        out.push('}');
-                    }
-                }
-                rest = &after[end + 1..];
-            }
-            _ => {
-                out.push('{');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-fn tr(lang: Lang, key: &str, vars: &[(&str, String)]) -> String {
-    format(&t(key, lang), vars)
 }
 
 /// What the jungler details paint.

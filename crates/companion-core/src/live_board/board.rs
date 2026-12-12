@@ -13,7 +13,7 @@ use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb};
 use crate::js_value::truthy_opt;
 use crate::overlay::augments::Controller;
-use crate::overlay::next_buy::{active_build, resolve_target};
+use crate::overlay::next_buy::{active_build, flex_target, manual_mode, resolve_target};
 use crate::prefs::{keys, Mutation, PrefStore};
 use crate::rec_model::{
     browse_context, item_context, matchups_view_for_role, runes_view, MatchupsView, RenderCtx,
@@ -589,9 +589,8 @@ impl LiveBoard {
         let Some(db) = env.db else {
             return out;
         };
-        if store.get(keys::TARGET_MODE_V1) == Some("manual") {
-            let manual: Option<i64> = store.get_json(keys::FLEX_TARGET_V1);
-            let Some(manual) = manual else {
+        if manual_mode(store) {
+            let Some(manual) = flex_target(store) else {
                 return out;
             };
             out.mutations.extend(back_to_build_order(store));
@@ -710,20 +709,7 @@ impl LiveBoard {
         let mut out = Outcome::default();
         // A payload of another game is dropped (`ui/main.js`): the listener
         // returns before it replaces the picks of the game the board observed.
-        let same = self.observed_game.is_some_and(|observed| {
-            let game = payload.get("gameId");
-            let text = match game {
-                Some(Value::String(text)) => text.clone(),
-                Some(Value::Number(number)) => number
-                    .as_f64()
-                    .map_or_else(|| number.to_string(), crate::format::js_number_string),
-                Some(Value::Null) => "null".to_owned(),
-                Some(other) => other.to_string(),
-                None => "undefined".to_owned(),
-            };
-            text == observed.to_string()
-        });
-        if !same {
+        if !mayhem::same_game(payload, self.observed_game) {
             return out;
         }
         self.picks = Some(payload.clone());
@@ -898,13 +884,18 @@ pub fn live_event(
     let mut event = LiveEvent::default();
     let before = TickStamp::of(board);
     let in_game = truthy_opt(payload.get("inGame"));
-    // `lastLive = p`, and the banner of the snapshot.
-    session.live_snapshot(payload, draft_env);
+    // `lastLive = p`, and the banner of the snapshot. A running game's banner
+    // is refreshed by its match context below.
+    if in_game {
+        session.keep_live(payload);
+    } else {
+        session.live_snapshot(payload, draft_env);
+    }
     if env.live_tab_visible {
         board.render_matchups(store, session, env, &mut event.board);
     }
     board.set_runtime(store, "live-card", in_game, &mut event.board);
-    let draft_visible = session.view(draft_env.lang).visible;
+    let draft_visible = session.visible();
     board.empty_hidden = in_game || !board.dashboard.board_hidden || draft_visible;
     if env.live_tab_visible {
         board.render_mayhem(store, session.live(), env, &mut event.board);
@@ -976,9 +967,8 @@ pub fn live_event(
             .unwrap_or_default();
         // A manual target that was bought returns the target to the build
         // order; owning a finished item counts its recipe tree.
-        if store.get(keys::TARGET_MODE_V1) == Some("manual") {
-            let flex: Option<i64> = store.get_json(keys::FLEX_TARGET_V1);
-            if let (Some(flex), Some(db)) = (flex, env.db) {
+        if manual_mode(store) {
+            if let (Some(flex), Some(db)) = (flex_target(store), env.db) {
                 let counts = progress_counts(db, &board.owned);
                 if counts.get(&flex).copied().unwrap_or(0) > 0 {
                     event.board.mutations.extend(back_to_build_order(store));
@@ -1192,6 +1182,38 @@ mod tests {
         });
         let third = live_event(&mut session, &mut board, &mut store, &moved, &draft, &env);
         assert!(third.board_changed, "gold and the clock paint again");
+    }
+
+    #[test]
+    fn an_in_game_snapshot_refreshes_the_banner_once() {
+        let assets = Assets::default();
+        let (draft, env) = bare(&assets);
+        let mut session = DraftSession::new();
+        let mut board = LiveBoard::new();
+        let mut store = PrefStore::with_snapshot("main", std::iter::empty::<(&str, &str)>());
+        let payload = json!({"inGame": true, "champion": "Ahri", "gold": 500, "gameTime": 10, "items": [], "gameId": 7});
+        let mut twice = DraftSession::new();
+        twice.live_snapshot(&payload, &draft);
+        twice.live_start();
+        twice.live_context(&payload, &draft);
+        let (refreshes, _) = session.banner_epochs();
+        live_event(&mut session, &mut board, &mut store, &payload, &draft, &env);
+        assert_eq!(session.banner_epochs().0, refreshes + 1);
+        assert_eq!(
+            session.banner(),
+            twice.banner(),
+            "the same banner as with both refreshes"
+        );
+        assert_eq!(session.banner_icon(), twice.banner_icon());
+        assert_eq!(session.live(), Some(&payload));
+        let idle = json!({"inGame": false});
+        let (refreshes, _) = session.banner_epochs();
+        live_event(&mut session, &mut board, &mut store, &idle, &draft, &env);
+        assert_eq!(
+            session.banner_epochs().0,
+            refreshes + 1,
+            "a snapshot without a game still refreshes"
+        );
     }
 
     #[test]

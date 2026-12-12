@@ -288,6 +288,20 @@ fn cached_payload(host: &impl ProfileHost, puuid: &str) -> Option<ProfilePayload
         .and_then(|value| serde_json::from_value::<ProfilePayload>(value).ok())
 }
 
+/// The season rows the account last had: the own profile in memory, else its
+/// stored snapshot.
+fn previous_season_ranks(host: &impl ProfileHost, puuid: Option<&str>) -> Option<Vec<Value>> {
+    let puuid = puuid?;
+    host.with_state(|state| {
+        state
+            .own_data
+            .as_ref()
+            .filter(|own| own.puuid.as_deref() == Some(puuid))
+            .and_then(|own| own.season_ranks.clone())
+    })
+    .or_else(|| cached_payload(host, puuid).and_then(|cached| cached.season_ranks))
+}
+
 /// Stores a profile as the snapshot its account falls back to, stamped with
 /// the host's clock.
 fn cache_snapshot(host: &impl ProfileHost, data: &ProfilePayload) {
@@ -369,7 +383,7 @@ pub async fn load_own(host: &impl ProfileHost, backend: &impl Backend) {
     if !host.with_state(|state| state.session.is_current(session)) {
         return;
     }
-    let Ok(Some(data)) = answer else {
+    let Ok(Some(mut data)) = answer else {
         if !restore_own_profile(host) {
             host.with_state(ProfileState::show_welcome);
         }
@@ -379,7 +393,17 @@ pub async fn load_own(host: &impl ProfileHost, backend: &impl Backend) {
     host.with_store(|store| {
         accounts::remember_own_profile(store, &identity);
     });
+    // A fresh answer never carries the season rows (they arrive by their own
+    // request): the snapshot keeps the previous rows until an answer that
+    // names a season replaces them. What is shown stays the answer as it came.
+    let carried = data.season_ranks.is_none() && {
+        data.season_ranks = previous_season_ranks(host, data.puuid.as_deref());
+        data.season_ranks.is_some()
+    };
     cache_snapshot(host, &data);
+    if carried {
+        data.season_ranks = None;
+    }
     let shown = host.with_state(|state| {
         state.summoner = Some(identity);
         state.own_data = Some(data.clone());

@@ -42,7 +42,7 @@ use companion_ipc::payloads::{GlobalKeyPayload, LocalePayload, MoveModePayload};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::gate::{Panel, PanelGate};
+use crate::gate::{self, Panel};
 use crate::hydration::Snapshot;
 use crate::speech::{Silent, Speaker, SpeakerHandle};
 use crate::window::LOADSCREEN_INITIAL_SIZE;
@@ -87,10 +87,6 @@ pub struct Parsed<T> {
     pub raw: Arc<Value>,
     pub locale: Option<String>,
     pub on: Option<bool>,
-    pub key: Option<String>,
-    pub down: Option<bool>,
-    pub enabled: Option<bool>,
-    pub revision: Option<u64>,
     marker: PhantomData<T>,
 }
 
@@ -100,10 +96,6 @@ impl<T> Parsed<T> {
             raw: Arc::new(raw),
             locale: None,
             on: None,
-            key: None,
-            down: None,
-            enabled: None,
-            revision: None,
             marker: PhantomData,
         }
     }
@@ -129,30 +121,9 @@ impl Parsed<MoveModePayload> {
     }
 }
 
-impl Parsed<GlobalKeyPayload> {
-    fn parse(raw: Value) -> Self {
-        let mut parsed = Self::blank(raw);
-        if let Ok(payload) = GlobalKeyPayload::deserialize(parsed.raw.as_ref()) {
-            parsed.key = Some(payload.key);
-            parsed.down = Some(payload.down);
-        }
-        parsed
-    }
-}
-
 impl Parsed<RawPayload> {
     fn parse(raw: Value) -> Self {
-        let key = raw.get("key").and_then(Value::as_str).map(str::to_owned);
-        Self {
-            raw: Arc::new(raw),
-            locale: None,
-            on: None,
-            key,
-            down: None,
-            enabled: None,
-            revision: None,
-            marker: PhantomData,
-        }
+        Self::blank(raw)
     }
 }
 
@@ -372,7 +343,8 @@ pub struct OverlayState {
     /// event arrives, so it is kept with the payload and not recomputed from
     /// whatever two payloads a frame happens to see.
     live_clock_backwards: bool,
-    prefs: PrefStore,
+    /// Shared with the frame copies; written through `Arc::make_mut`.
+    prefs: Arc<PrefStore>,
     control: OverlayControl,
     /// The loadscreen page: generation/revision rule, last accepted snapshot
     /// and the renders its events cause.
@@ -409,7 +381,7 @@ pub struct OverlayState {
     route_requests: Vec<RouteRequest>,
     /// The enemy jungler: the tracker's snapshots, the card and the layer
     /// the page keeps, rendered at the page's own moments.
-    jungler: JunglerPage,
+    jungler: Arc<JunglerPage>,
     /// Where the window sits on the desktop, as the frames report it.
     window_origin: Option<Origin>,
     /// The system asks for reduced motion.
@@ -461,7 +433,7 @@ impl OverlayState {
             host_eof: false,
             move_mode: None,
             live_clock_backwards: false,
-            prefs: PrefStore::new("overlay"),
+            prefs: Arc::new(PrefStore::new("overlay")),
             control: OverlayControl::new(),
             loadscreen: Arc::new(LoadscreenController::new()),
             loadscreen_view: None,
@@ -476,7 +448,7 @@ impl OverlayState {
             minimap_expiry: None,
             jungle_route: Arc::new(RouteController::new()),
             route_requests: Vec::new(),
-            jungler: JunglerPage::new(),
+            jungler: Arc::new(JunglerPage::new()),
             window_origin: None,
             system_reduced_motion: false,
             callouts: Callouts::new(true),
@@ -603,7 +575,7 @@ impl OverlayState {
                 // page renders for it (`controller.onChange(renderJungle)`).
                 let env = self.jungler_env();
                 let clocks = self.jungler_clocks(now);
-                if self.jungler.accept(&raw, &env, clocks) {
+                if Arc::make_mut(&mut self.jungler).accept(&raw, &env, clocks) {
                     // `controller.onSnapshot`: the speech considers every
                     // snapshot the controller takes.
                     self.consider_callout(JunglerSource::Event, now);
@@ -629,7 +601,7 @@ impl OverlayState {
                 // every panel again (ui/overlay.js:244-277).
                 self.render_jungler(now);
             }
-            EventName::OverlayControl => self.apply_overlay_control(raw, now),
+            EventName::OverlayControl => self.apply_overlay_control(raw),
             EventName::GlobalKey => writes = self.apply_global_key(raw, now, items),
             EventName::LoadingScreen => {
                 // The revision rule decides what the window paints. An
@@ -688,11 +660,11 @@ impl OverlayState {
     /// the panel's hold (`data-holdhidden`), move mode, the window's origin,
     /// whether animations run and the speech engine.
     fn jungler_env(&self) -> JunglerEnv {
-        let config = PanelGate::hold_for(&self.hold(), Panel::Jungler);
+        let config = gate::hold_for(&self.hold(), Panel::Jungler);
         JunglerEnv {
             lang: companion_core::i18n::ui_lang(&self.prefs),
             allowed: self.overlays_allowed(),
-            hold_open: PanelGate::hold_allows(&config, &self.down_keys),
+            hold_open: gate::hold_allows(&config, &self.down_keys),
             moving: self.moving(),
             origin: self.window_origin,
             animates: self.animates(),
@@ -719,7 +691,7 @@ impl OverlayState {
     fn render_jungler(&mut self, now: Duration) {
         let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
-        self.jungler.render(&env, clocks);
+        Arc::make_mut(&mut self.jungler).render(&env, clocks);
     }
 
     /// `junglePanel.render()`, which `applyHoldVisibility` calls and the
@@ -727,7 +699,7 @@ impl OverlayState {
     fn render_jungler_panel(&mut self, now: Duration) {
         let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
-        self.jungler.render_panel(&env, clocks);
+        Arc::make_mut(&mut self.jungler).render_panel(&env, clocks);
     }
 
     /// The enemy jungler as the page keeps it.
@@ -744,11 +716,11 @@ impl OverlayState {
         if due(self.jungler.next_timer_ms()) {
             self.touch();
             let env = self.jungler_env();
-            self.jungler.run_timers(&env, clocks);
+            Arc::make_mut(&mut self.jungler).run_timers(&env, clocks);
         }
         if due(self.jungler.next_frame_ms(clocks.mono_ms)) {
             self.touch();
-            self.jungler.frame(clocks.mono_ms);
+            Arc::make_mut(&mut self.jungler).frame(clocks.mono_ms);
         }
     }
 
@@ -782,13 +754,16 @@ impl OverlayState {
     /// The tracker starts listening and wants its snapshot from the host.
     pub fn connect_jungler(&mut self) {
         self.touch();
-        self.jungler.connect();
+        Arc::make_mut(&mut self.jungler).connect();
     }
 
     /// The snapshot requests the tracker wants sent, oldest first.
     #[must_use = "a request that is not sent leaves the tracker without a snapshot"]
     pub fn take_jungler_requests(&mut self) -> Vec<HydrationId> {
-        let requests: Vec<HydrationId> = self.jungler.take_request().into_iter().collect();
+        let requests: Vec<HydrationId> = Arc::make_mut(&mut self.jungler)
+            .take_request()
+            .into_iter()
+            .collect();
         if !requests.is_empty() {
             self.touch();
         }
@@ -801,10 +776,12 @@ impl OverlayState {
         let now = self.evidence_now();
         let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
-        if self
-            .jungler
-            .hydrated(id, answer.as_ref().map_err(|_| ()), &env, clocks)
-        {
+        if Arc::make_mut(&mut self.jungler).hydrated(
+            id,
+            answer.as_ref().map_err(|_| ()),
+            &env,
+            clocks,
+        ) {
             // The start snapshot is remembered and never spoken.
             self.consider_callout(JunglerSource::Snapshot, now);
         }
@@ -903,14 +880,14 @@ impl OverlayState {
     #[cfg(any(test, feature = "test-support"))]
     pub fn jungler_record(&mut self, on: bool) {
         self.touch();
-        self.jungler.record(on);
+        Arc::make_mut(&mut self.jungler).record(on);
     }
 
     /// The canvas commands recorded since the last call, oldest first.
     #[cfg(any(test, feature = "test-support"))]
     pub fn jungler_take_draws(&mut self) -> Vec<companion_core::overlay::jungler_page::Draw> {
         self.touch();
-        self.jungler.take_draws()
+        Arc::make_mut(&mut self.jungler).take_draws()
     }
 
     /// The window moved or changed its scale: the page reads its origin again
@@ -1048,7 +1025,7 @@ impl OverlayState {
         V: Into<String>,
     {
         self.touch();
-        self.prefs = PrefStore::with_snapshot("overlay", snapshot);
+        self.prefs = Arc::new(PrefStore::with_snapshot("overlay", snapshot));
         // The duration input takes the stored value once, when the view is
         // created after the storage is loaded (minimap-timers.js:184).
         self.minimap_tool
@@ -1175,7 +1152,7 @@ impl OverlayState {
         self.relic_timers = Some(received(Parsed::<RawPayload>::parse(raw), now));
     }
 
-    fn apply_overlay_control(&mut self, raw: Value, _now: Duration) {
+    fn apply_overlay_control(&mut self, raw: Value) {
         // The revision rule lives in companion_core; a stale reply is
         // dropped there.
         self.accept_control(&raw);
@@ -1187,10 +1164,9 @@ impl OverlayState {
         now: Duration,
         items: Option<&ItemDb>,
     ) -> Vec<Mutation> {
-        let parsed = Parsed::<GlobalKeyPayload>::parse(raw);
         let mut writes = Vec::new();
         // ui/overlay.js:214 — an edge without a key is ignored.
-        if let (Some(key), Some(down)) = (parsed.key.clone(), parsed.down) {
+        if let Ok(GlobalKeyPayload { key, down }) = GlobalKeyPayload::deserialize(&raw) {
             if key.is_empty() {
                 return writes;
             }
@@ -1200,7 +1176,7 @@ impl OverlayState {
                 // are at this event, and saves before the next event is
                 // handled; the live payload is the latest one received.
                 writes = press_build_hotkey(
-                    &mut self.prefs,
+                    Arc::make_mut(&mut self.prefs),
                     items,
                     self.live.as_ref().map(|live| live.value.raw.as_ref()),
                     &key,
@@ -1225,7 +1201,7 @@ impl OverlayState {
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
             // ui/loadscreen.js:171-173 — the page re-renders for every visible
             // change of these keys, whether or not the effective value moved.
-            let changed = self.prefs.apply_remote_change(&change);
+            let changed = Arc::make_mut(&mut self.prefs).apply_remote_change(&change);
             let renders = changed
                 .as_ref()
                 .is_some_and(|changed| renders_loadscreen(&changed.key));
@@ -1480,7 +1456,7 @@ impl OverlayState {
     /// mutation's ticket with `write_succeeded`/`write_failed`.
     pub fn prefs_mut(&mut self) -> &mut PrefStore {
         self.touch();
-        &mut self.prefs
+        Arc::make_mut(&mut self.prefs)
     }
 
     pub fn down_keys(&self) -> &BTreeSet<String> {
@@ -1545,8 +1521,6 @@ pub fn millis(at: Duration) -> f64 {
     at.as_secs_f64() * 1000.0
 }
 
-/// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.
-const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 const RELIC_KEYS: [&str; 7] = [
     "schemaVersion",
     "sessionKey",
@@ -1583,7 +1557,7 @@ fn accepted_relic_revision(snapshot: &Value) -> Option<u64> {
         return None;
     }
     let revision = object["revision"].as_f64().filter(|revision| {
-        revision.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(revision)
+        revision.fract() == 0.0 && (0.0..=gate::MAX_SAFE_INTEGER).contains(revision)
     })?;
     let nullable_number = |value: &Value| value.is_null() || value.as_f64().is_some();
     let nullable_string = |value: &Value| value.is_null() || value.is_string();
@@ -1641,6 +1615,15 @@ mod snapshot_tests {
         assert!(Arc::ptr_eq(&state.jungle_route, &snapshot.jungle_route));
         assert!(Arc::ptr_eq(&state.augments, &snapshot.augments));
         assert!(Arc::ptr_eq(&state.loadscreen, &snapshot.loadscreen));
+        // The app storage and the jungler page are copied on write only.
+        assert!(Arc::ptr_eq(&state.prefs, &snapshot.prefs));
+        assert!(Arc::ptr_eq(&state.jungler, &snapshot.jungler));
+        state.prefs_mut();
+        assert!(!Arc::ptr_eq(&state.prefs, &snapshot.prefs));
+        assert_eq!(
+            state.prefs().get(keys::UI_LANG_V1),
+            snapshot.prefs().get(keys::UI_LANG_V1)
+        );
         state.apply(&event, Duration::from_millis(100));
         assert!(!Arc::ptr_eq(
             &state.live().expect("live").value.raw,

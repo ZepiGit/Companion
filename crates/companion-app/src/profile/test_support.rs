@@ -6,9 +6,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::future::Future;
 use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
+use std::task::Poll;
 
 use companion_core::assets_url::{Assets, ChampionAsset};
 use companion_core::prefs::PrefStore;
@@ -24,6 +23,35 @@ use super::state::{ProfileHost, ProfileState, Shown};
 use crate::data::StoreAccess;
 
 pub(super) const NOW: i64 = 1_750_050_000_000;
+
+/// The one Ahri skin both the collection and the lifecycle tests load.
+pub(super) fn ahri_page() -> Value {
+    serde_json::json!({ "skins": [
+        { "skinId": 103014, "championId": 103, "num": 14, "name": "Star Guardian Ahri", "rarity": "epic" }
+    ] })
+}
+
+/// The recorded answers of the running JS for the match history.
+const HISTORY_GOLDEN: &str =
+    include_str!("../../../companion-core/tests/golden/profile_history.json");
+
+/// The match-history golden file, parsed once per test binary.
+pub(super) fn history_golden() -> &'static Value {
+    static FILE: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(HISTORY_GOLDEN).expect("the golden file parses")
+    });
+    &FILE
+}
+
+/// The recorded case `id` of the match-history golden file.
+pub(super) fn history_golden_case(id: &str) -> &'static Value {
+    history_golden()["cases"]
+        .as_array()
+        .expect("cases")
+        .iter()
+        .find(|case| case["id"] == id)
+        .unwrap_or_else(|| panic!("the golden file records `{id}`"))
+}
 
 /// One scripted answer; a parked one stays pending for exactly one poll.
 pub(super) enum Answer {
@@ -90,17 +118,6 @@ async fn park_once() {
         }
     })
     .await;
-}
-
-/// Drives a future whose awaits all resolve within a few polls.
-pub(super) fn wait_immediate<F: Future>(future: F) -> F::Output {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-            return output;
-        }
-    }
 }
 
 pub(super) struct FakeHost {

@@ -2,9 +2,9 @@
 //! default build plus one container per champion), `skips_v1` (steps marked
 //! done), `skillOrder_v1` (the saved skill order per champion) and
 //! `flexTarget_v1` (the manual gold target). The functions port the
-//! `LolData` helpers of ui/shared.js (`getBuilds`/`saveBuilds`,
-//! `scopeContainer`, the favorite helpers, `getSkips`/`addSkip`/`clearSkips`,
-//! `getSkillOrder`/`setSkillOrder`, `getFlexTarget`/`setFlexTarget`).
+//! `LolData` helpers of ui/shared.js (`getBuilds`/`saveBuilds`, `getSkips`,
+//! `setSkillOrder`, `getFlexTarget`/`setFlexTarget`); the favorites and the
+//! skip writes are `companion_core::builds_model` and `live_board`.
 //!
 //! The documents stay `serde_json::Value`s on purpose: the JSON forms are a
 //! byte-level contract with the old UI and the overlays, and fields this
@@ -18,30 +18,12 @@
 use companion_core::builds_model::js_ordered;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::prefs::PrefStore;
+use companion_core::truthy;
 use dioxus::prelude::ReadableExt;
 use serde_json::{json, Map, Value};
 
 use crate::data::{JsonRead, Peek, StoreAccess};
 use crate::state::AppState;
-
-/// Which container of `builds_v2` a call addresses (`scopeContainer`).
-#[cfg(test)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scope {
-    Default,
-    Champ(i64),
-}
-
-/// JS truthiness of a parsed JSON value (`if (v2)`, `items || []`).
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(flag) => *flag,
-        Value::Number(number) => number.as_f64().is_some_and(|number| number != 0.0),
-        Value::String(text) => !text.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
 
 fn items_or_empty(value: Option<&Value>) -> Value {
     match value {
@@ -122,75 +104,6 @@ pub(crate) fn save_builds(store: &mut StoreAccess<'_>, builds: &Value) {
     store.write_json(PrefKeys::BUILDS_V2, builds);
 }
 
-/// `scopeContainer`: the scope's container (`builds[]` + `active`), created
-/// when a champion has none yet. `None` only for a document that lacks the
-/// `default`/`perChamp` objects the JS would throw on.
-#[cfg(test)]
-pub fn scope_container(builds: &mut Value, scope: Scope) -> Option<&mut Value> {
-    match scope {
-        Scope::Default => builds.get_mut("default"),
-        Scope::Champ(id) => {
-            let per_champ = builds.get_mut("perChamp")?.as_object_mut()?;
-            let key = id.to_string();
-            if !per_champ.get(&key).is_some_and(truthy) {
-                per_champ.insert(key.clone(), container("Build 1", None, None));
-                *per_champ = js_ordered(std::mem::take(per_champ));
-            }
-            per_champ.get_mut(&key)
-        }
-    }
-}
-
-/// `getFavoriteBuild`: the index of the champion's favorite build (at most
-/// one build per champion carries the flag).
-#[cfg(test)]
-pub fn favorite_index(builds: &Value, champion_id: i64) -> Option<usize> {
-    let container = builds
-        .get("perChamp")?
-        .get(champion_id.to_string())
-        .filter(|container| truthy(container))?;
-    container
-        .get("builds")?
-        .as_array()?
-        .iter()
-        .position(|build| build.get("fav").is_some_and(truthy))
-}
-
-/// `setFavorite`: the build at `index` becomes the exclusive favorite and the
-/// active one; `None` clears the favorite of the champion.
-#[cfg(test)]
-pub fn set_favorite(store: &mut StoreAccess<'_>, champion_id: i64, index: Option<usize>) {
-    let mut builds = get_builds(store);
-    if let Some(container) = scope_container(&mut builds, Scope::Champ(champion_id)) {
-        if let Some(list) = container.get_mut("builds").and_then(Value::as_array_mut) {
-            for (position, build) in list.iter_mut().enumerate() {
-                if let Some(build) = build.as_object_mut() {
-                    build.insert("fav".to_owned(), Value::Bool(Some(position) == index));
-                }
-            }
-        }
-        if let (Some(index), Some(container)) = (index, container.as_object_mut()) {
-            container.insert("active".to_owned(), json!(index));
-        }
-    }
-    save_builds(store, &builds);
-}
-
-/// `toggleFavorite`: clears the favorite when `index` already is it.
-#[cfg(test)]
-pub fn toggle_favorite(store: &mut StoreAccess<'_>, champion_id: i64, index: usize) {
-    let current = favorite_index(&get_builds(store), champion_id);
-    set_favorite(
-        store,
-        champion_id,
-        if current == Some(index) {
-            None
-        } else {
-            Some(index)
-        },
-    );
-}
-
 /// `getSkips`: the build steps marked as done for the running match.
 pub(crate) fn skips(store: &mut impl JsonRead) -> Vec<Value> {
     match store.read_json(PrefKeys::SKIPS_V1) {
@@ -199,29 +112,11 @@ pub(crate) fn skips(store: &mut impl JsonRead) -> Vec<Value> {
     }
 }
 
-/// `addSkip`.
-#[cfg(test)]
-pub fn add_skip(store: &mut StoreAccess<'_>, id: i64) {
-    let mut all = skips(store);
-    all.push(json!(id));
-    store.write_json(PrefKeys::SKIPS_V1, &Value::Array(all));
-}
-
-/// `clearSkips`.
-#[cfg(test)]
-pub fn clear_skips(store: &mut StoreAccess<'_>) {
-    store.remove_item(PrefKeys::SKIPS_V1);
-}
-
 /// `setSkillOrder`: stores the entry for one champion, keeping the others.
-pub(crate) fn set_skill_order(
-    store: &mut StoreAccess<'_>,
-    champion_id: Option<i64>,
-    data: Option<&Value>,
-) {
-    let (Some(champion_id), Some(data)) = (champion_id, data.filter(|data| truthy(data))) else {
+pub(crate) fn set_skill_order(store: &mut StoreAccess<'_>, champion_id: i64, data: &Value) {
+    if !truthy(data) {
         return;
-    };
+    }
     let mut all = match store.read_json(PrefKeys::SKILL_ORDER_V1) {
         Some(Value::Object(all)) => all,
         _ => Map::new(),
@@ -363,40 +258,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_champion_container_lands_in_js_key_order() {
-        // Champion 7 is added after 15 and 131; JSON.stringify would list
-        // the integer-like keys ascending: 7, 15, 131.
-        let doc = BUILDS_V2.replace(r"\u00e4", "\u{e4}");
-        let mut store = store_with(&[("builds_v2", &doc)]);
-        let mut access = StoreAccess::new(&mut store);
-        let mut builds = get_builds(&mut access);
-        assert!(scope_container(&mut builds, Scope::Champ(7)).is_some());
-        save_builds(&mut access, &builds);
-        let written = writes(access).remove(0).1.expect("a set");
-        let at = |needle: &str| written.find(needle).expect("key present");
-        assert!(
-            at(r#""7":{"#) < at(r#""15":{"#) && at(r#""15":{"#) < at(r#""131":{"#),
-            "integer-like keys list ascending: {written}"
-        );
-        assert!(
-            written
-                .contains(r#""7":{"builds":[{"name":"Build 1","items":[],"off":[]}],"active":0}"#),
-            "the created container has the scopeContainer shape: {written}"
-        );
-    }
-
-    #[test]
-    fn the_default_scope_is_the_default_container() {
-        let mut builds = json!({ "default": { "builds": [], "active": 0 }, "perChamp": {} });
-        assert_eq!(
-            scope_container(&mut builds, Scope::Default),
-            Some(&mut json!({ "builds": [], "active": 0 }))
-        );
-        let mut broken = json!({});
-        assert!(scope_container(&mut broken, Scope::Champ(1)).is_none());
-    }
-
-    #[test]
     fn missing_v2_migrates_from_v1() {
         let v1 = r#"{"default":["3074"],"offDefault":[0],"perChamp":{"131":[3157,3158]},"offPerChamp":{"131":[1]}}"#;
         let mut store = store_with(&[("builds_v1", v1)]);
@@ -444,66 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn favorites_are_exclusive_and_activate_the_build() {
-        let mut store = store_with(&[("builds_v2", BUILDS_V2)]);
-        let mut access = StoreAccess::new(&mut store);
-        set_favorite(&mut access, 131, Some(1));
-        let saved = writes(access).remove(0).1.expect("a set");
-        let builds: Value = serde_json::from_str(&saved).expect("valid JSON");
-        let container = &builds["perChamp"]["131"];
-        assert_eq!(container["active"], 1);
-        // Every build carries the flag after setFavorite (b.fav = i === index).
-        assert_eq!(container["builds"][0]["fav"], false);
-        assert_eq!(container["builds"][1]["fav"], true);
-        assert_eq!(favorite_index(&builds, 131), Some(1));
-        // The other champion is untouched.
-        assert_eq!(builds["perChamp"]["15"]["builds"][0]["fav"], true);
-    }
-
-    #[test]
-    fn toggling_the_favorite_twice_clears_it_and_keeps_active() {
-        let mut store = store_with(&[("builds_v2", BUILDS_V2)]);
-        let mut access = StoreAccess::new(&mut store);
-        toggle_favorite(&mut access, 131, 0);
-        toggle_favorite(&mut access, 131, 0);
-        let _ = writes(access);
-        let builds = get_builds(&mut StoreAccess::new(&mut store));
-        assert_eq!(favorite_index(&builds, 131), None);
-        // `setFavorite(..., -1)` leaves `active` where the first toggle put it.
-        assert_eq!(builds["perChamp"]["131"]["active"], 0);
-        assert_eq!(builds["perChamp"]["131"]["builds"][0]["fav"], false);
-    }
-
-    #[test]
-    fn a_favorite_for_a_new_champion_creates_its_container() {
-        let mut store = store_with(&[]);
-        let mut access = StoreAccess::new(&mut store);
-        set_favorite(&mut access, 222, Some(0));
-        let _ = writes(access);
-        let builds = get_builds(&mut StoreAccess::new(&mut store));
-        assert_eq!(
-            builds["perChamp"]["222"],
-            json!({ "builds": [{ "name": "Build 1", "items": [], "off": [], "fav": true }], "active": 0 })
-        );
-    }
-
-    #[test]
-    fn skips_append_and_clear_in_the_stored_form() {
-        let mut store = store_with(&[]);
-        let mut access = StoreAccess::new(&mut store);
-        add_skip(&mut access, 1001);
-        add_skip(&mut access, 3006);
-        clear_skips(&mut access);
-        assert_eq!(
-            writes(access),
-            [
-                ("skips_v1".to_owned(), Some("[1001]".to_owned())),
-                ("skips_v1".to_owned(), Some("[1001,3006]".to_owned())),
-                ("skips_v1".to_owned(), None),
-            ]
-        );
-        assert_eq!(store.get("skips_v1"), None);
-        // A non-array value reads as no skips.
+    fn a_non_array_skip_value_reads_as_no_skips() {
         let mut store = store_with(&[("skips_v1", r#"{"a":1}"#)]);
         assert!(skips(&mut StoreAccess::new(&mut store)).is_empty());
     }
@@ -517,9 +319,9 @@ mod tests {
         });
         let mut store = store_with(&[]);
         let mut access = StoreAccess::new(&mut store);
-        set_skill_order(&mut access, Some(131), Some(&entry));
+        set_skill_order(&mut access, 131, &entry);
         // A lower champion id is added later: JSON.stringify lists it first.
-        set_skill_order(&mut access, Some(15), Some(&json!({ "order": [] })));
+        set_skill_order(&mut access, 15, &json!({ "order": [] }));
         let written = writes(access);
         assert_eq!(
             written[1].1.as_deref(),
@@ -530,35 +332,20 @@ mod tests {
     }
 
     #[test]
-    fn set_skill_order_ignores_a_missing_champion_or_data() {
+    fn set_skill_order_ignores_missing_data() {
         let mut store = store_with(&[]);
         let mut access = StoreAccess::new(&mut store);
-        set_skill_order(&mut access, None, Some(&json!({ "order": [] })));
-        set_skill_order(&mut access, Some(1), None);
-        set_skill_order(&mut access, Some(1), Some(&Value::Null));
+        set_skill_order(&mut access, 1, &Value::Null);
         assert!(writes(access).is_empty());
     }
 
     #[test]
     fn keys_added_to_a_stored_map_land_in_the_order_json_stringify_writes() {
-        // A container for champion 7 joins {"200", "tag"}: integer-like keys
-        // come first and ascending, which the stored text must show.
-        let mut doc = json!({
-            "default": container("Standard", None, None),
-            "perChamp": { "200": container("Build 1", None, None), "tag": {} },
-        });
-        scope_container(&mut doc, Scope::Champ(7)).expect("the container is created");
-        let keys: Vec<&str> = doc["perChamp"]
-            .as_object()
-            .expect("an object")
-            .keys()
-            .map(String::as_str)
-            .collect();
-        assert_eq!(keys, ["7", "200", "tag"]);
-
+        // An entry for champion 7 joins {"200", "x"}: integer-like keys come
+        // first and ascending, which the stored text must show.
         let mut store = store_with(&[("skillOrder_v1", r#"{"200":{"order":["Q"]},"x":{}}"#)]);
         let mut access = StoreAccess::new(&mut store);
-        set_skill_order(&mut access, Some(7), Some(&json!({ "order": ["W"] })));
+        set_skill_order(&mut access, 7, &json!({ "order": ["W"] }));
         let written = writes(access);
         let text = written[0].1.as_deref().expect("a set");
         assert!(

@@ -17,8 +17,8 @@ pub mod hangul_font;
 pub mod helpers;
 
 pub use helpers::{
-    event, install_test_fonts, install_test_fonts_plain, preview_fixture, preview_item_db,
-    preview_items, preview_runtime, repo_root,
+    edited_scenario, event, install_test_fonts, install_test_fonts_plain, manifest_like, png_of,
+    preview_fixture, preview_item_db, preview_items, preview_runtime, repo_root, TestClock, GAME,
 };
 
 /// A shell that sends nothing: the trait's defaults already save and

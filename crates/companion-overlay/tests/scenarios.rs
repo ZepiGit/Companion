@@ -60,7 +60,7 @@ impl ManualClock {
 /// The preview of `name`, built, then advanced two seconds before the harness
 /// reads the production clock.
 fn built(name: &str, size: (f32, f32)) -> (Harness<'static, OverlayApp>, ManualClock) {
-    built_from(Some(&preview_runtime()), name, size)
+    built_from(Some(preview_runtime()), name, size)
 }
 
 /// Same construction as [`built`], with an optional recorded runtime.

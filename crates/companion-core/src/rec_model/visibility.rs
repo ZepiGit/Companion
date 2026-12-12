@@ -22,9 +22,9 @@ pub const ELEMENTS: [&str; 8] = [
 /// tab).
 pub const LEGACY_ITEMS_KEY: &str = "recElem_items_v1";
 
-/// The storage key of an element's switch.
+/// The storage key of an element's switch (`recElem_<elem>_v1`).
 pub fn element_key(elem: &str) -> String {
-    format!("recElem_{elem}_v1")
+    crate::prefs::keys::rec_elem(elem)
 }
 
 /// `recElementOn`: only an explicit `"0"` turns an element off.
@@ -54,13 +54,6 @@ fn alt_position(position: &str) -> bool {
 /// Mayhem.
 pub fn is_alt_game_mode(mode: Mode, rec_pos: &str) -> bool {
     mode != Mode::Rift || alt_position(rec_pos)
-}
-
-/// `modeHidesRunes(position)`: the alternate modes use the rune area for the
-/// build variants. This is the same alternate-mode test as
-/// [`is_alt_game_mode`], kept under the name the rune area reads.
-pub fn mode_hides_runes(mode: Mode, position: &str) -> bool {
-    is_alt_game_mode(mode, position)
 }
 
 /// What `applyElementVisibility` reads besides the switches.

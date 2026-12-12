@@ -7,10 +7,11 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
+use companion_core::champs_model::rec_region;
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::settings_model::{
-    about_build_label, region_or_default, BusyGate, ConfigStatus, LANGUAGES, REGIONS,
+    about_build_label, BusyGate, ConfigStatus, LANGUAGES, REGIONS,
 };
 use companion_ipc::backend::Backend;
 
@@ -150,7 +151,7 @@ fn RegionCard(hidden: bool) -> Element {
     let current = {
         let prefs = state.prefs();
         let store = prefs.read();
-        region_or_default(store.get(PrefKeys::REC_REGION_V1)).to_owned()
+        rec_region(store.get(PrefKeys::REC_REGION_V1))
     };
     rsx! {
         Card { hidden,

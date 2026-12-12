@@ -1,6 +1,6 @@
 //! Translation lookup, ported from the `I18N` global of `ui/i18n.js`.
 //!
-//! The dictionary of 1.020 keys (en/de/es/ko) is embedded at compile time via
+//! The dictionary (`assets/i18n.json`, en/de/es/ko) is embedded at compile time via
 //! `include_str!` and parsed once on first use — no I/O, no clock, no network.
 //! The Rust lookup takes the language explicitly: the JS side reads it from
 //! `AppStorage("uiLang_v1")` (with English as default), which is the storage
@@ -101,9 +101,9 @@ pub struct Dictionary {
 }
 
 impl Dictionary {
-    /// Parses the exported catalog shape. A non-string, non-null translation
-    /// cannot happen: export-i18n.mjs rejects it, so the embedded file only
-    /// holds strings or null.
+    /// Parses the catalog shape. The embedded file holds only strings or null
+    /// as translations (it is edited by hand; the i18n tests parse it, so a
+    /// wrong value fails there first).
     pub fn from_export(json: &str) -> Self {
         let value: Value = serde_json::from_str(json).expect("the i18n export parses");
         let entries = value

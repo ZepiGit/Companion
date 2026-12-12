@@ -126,3 +126,16 @@ impl Document for RecordingDocument {
         Eval::new(owner.insert(evaluator))
     }
 }
+
+/// The elements that listen for one event, by the id the runtime dispatches
+/// to: the `NewEventListener` edits of a first render.
+pub fn listeners_of(dom: &mut VirtualDom, event: &str) -> Vec<dioxus::core::ElementId> {
+    dom.rebuild_to_vec()
+        .edits
+        .iter()
+        .filter_map(|edit| match edit {
+            dioxus::core::Mutation::NewEventListener { name, id } if name == event => Some(*id),
+            _ => None,
+        })
+        .collect()
+}

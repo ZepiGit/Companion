@@ -2,7 +2,6 @@
 //! favored opponents and counters of the active lane, at most four per side,
 //! with the role and the rank as the tag.
 
-use serde::Serialize;
 use serde_json::Value;
 
 use super::head::{rank_label, role_key};
@@ -17,7 +16,7 @@ use crate::js_value::number_simple_opt;
 /// Opponents a side shows at most.
 pub(crate) const SIDE_ROWS: usize = 4;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchupRow {
     pub img: Img,
     pub name: String,
@@ -25,7 +24,7 @@ pub struct MatchupRow {
     pub wr: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchupSide {
     pub rows: Vec<MatchupRow>,
     /// The column hides without entries.
@@ -33,7 +32,7 @@ pub struct MatchupSide {
 }
 
 /// One mounted matchup card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MatchupsView {
     pub meta: String,
     pub favored: MatchupSide,

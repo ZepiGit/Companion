@@ -1041,7 +1041,7 @@ fn every_golden_case_is_reproduced() {
             .join("\n"),
         diverging[0]
     );
-    assert!(count >= 200, "the whole golden file ran ({count} cases)");
+    assert_eq!(count, 650, "the whole golden file ran");
 }
 
 #[test]

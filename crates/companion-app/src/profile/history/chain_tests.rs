@@ -19,27 +19,11 @@ use super::state::{
     ensure_timeline, ensure_timeline_v5, fill_history, load_detail, on_match_history, HistoryBody,
     PanelLoad, SyncKind, TimelineView,
 };
+use crate::dom_tests::wait_immediate;
 use crate::profile::state::{ProfileHost, ProfileView};
-use crate::profile::test_support::{err, ok, wait_immediate, Answer, FakeHost, Script};
-
-const GOLDEN: &str = include_str!("../../../../companion-core/tests/golden/profile_history.json");
-
-/// The golden file, parsed once.
-fn golden_file() -> &'static Value {
-    static FILE: std::sync::LazyLock<Value> =
-        std::sync::LazyLock::new(|| serde_json::from_str(GOLDEN).expect("the golden file parses"));
-    &FILE
-}
-
-/// The recorded case `id`.
-fn golden_case(id: &str) -> &'static Value {
-    golden_file()["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("the golden file records `{id}`"))
-}
+use crate::profile::test_support::{
+    err, history_golden, history_golden_case as golden_case, ok, Answer, FakeHost, Script,
+};
 
 /// The recorded result of one golden case.
 fn golden(id: &str) -> Value {
@@ -325,9 +309,8 @@ fn replay_run(id: &str, riot: bool) {
 
 #[test]
 fn every_recorded_sync_run_ends_the_same_way() {
-    let file: Value = serde_json::from_str(GOLDEN).expect("the golden file parses");
     let mut checked = 0;
-    for case in file["cases"].as_array().expect("cases") {
+    for case in history_golden()["cases"].as_array().expect("cases") {
         let op = case["args"][0].as_str().unwrap_or_default();
         if op == "sync" || op == "backfill" {
             replay_run(case["id"].as_str().expect("an id"), op == "backfill");
@@ -449,9 +432,8 @@ fn recorded_panel(result: &Value) -> Vec<String> {
 
 #[test]
 fn every_recorded_detail_outcome_ends_the_same_way() {
-    let file: Value = serde_json::from_str(GOLDEN).expect("the golden file parses");
     let mut checked = 0;
-    for case in file["cases"].as_array().expect("cases") {
+    for case in history_golden()["cases"].as_array().expect("cases") {
         if case["args"][0] != "detailOutcome" {
             continue;
         }

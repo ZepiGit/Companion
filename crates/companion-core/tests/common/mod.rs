@@ -13,13 +13,17 @@ use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::prefs::PrefStore;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+
+mod json_close;
+pub use json_close::assert_json_close;
 
 /// One recorded case from `tests/golden/<module>.json`
 /// (`node tools/oracle/run.mjs` writes id, fn, args, result in this order).
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct GoldenCase {
     pub id: String,
     #[serde(rename = "fn")]
@@ -50,42 +54,17 @@ pub fn load_golden(module: &str) -> Vec<GoldenCase> {
     file.cases
 }
 
-/// Golden equality: numbers match within 1e-9 (the JS oracle prints doubles),
-/// everything else — strings, bools, null, structure, object key sets — exact.
-pub fn assert_json_close(actual: &Value, expected: &Value) {
-    match (actual, expected) {
-        (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (
-                a.as_f64().expect("finite JSON number"),
-                b.as_f64().expect("finite JSON number"),
-            );
-            assert!((a - b).abs() <= 1e-9, "number differs: {a} vs {b}");
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            assert_eq!(
-                a.len(),
-                b.len(),
-                "array length differs: {actual} vs {expected}"
-            );
-            for (x, y) in a.iter().zip(b) {
-                assert_json_close(x, y);
-            }
-        }
-        (Value::Object(a), Value::Object(b)) => {
-            assert_eq!(
-                a.len(),
-                b.len(),
-                "object key set differs: {actual} vs {expected}"
-            );
-            for (key, x) in a {
-                let y = b
-                    .get(key)
-                    .unwrap_or_else(|| panic!("object key {key} missing on the expected side"));
-                assert_json_close(x, y);
-            }
-        }
-        _ => assert_eq!(actual, expected, "JSON values differ"),
-    }
+/// [`load_golden`] parsed once per test binary: the large golden files are
+/// read by many tests, and they are frozen, so every test can share one copy.
+pub fn golden(module: &'static str) -> &'static [GoldenCase] {
+    static CACHE: OnceLock<Mutex<HashMap<&'static str, &'static [GoldenCase]>>> = OnceLock::new();
+    let mut cache = CACHE
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache
+        .entry(module)
+        .or_insert_with(|| Vec::leak(load_golden(module)))
 }
 
 /// Golden equality with the case id in the message, so a red run names its
@@ -106,11 +85,13 @@ pub fn assert_case(case_id: &str, actual: &Value, expected: &Value) {
 
 /// Runs every recorded case through the port and compares it with the golden;
 /// the case id reaches the panic message through `assert_case`.
-pub fn check(cases: &[GoldenCase], minimum: usize, run: impl Fn(&GoldenCase) -> Value) {
-    assert!(
-        cases.len() >= minimum,
-        "the golden file must record at least {minimum} cases, has {}",
-        cases.len()
+/// The golden files are frozen, so the count is exact: a case lost in a bad
+/// merge fails here instead of shrinking the replay silently.
+pub fn check(cases: &[GoldenCase], expected: usize, run: impl Fn(&GoldenCase) -> Value) {
+    assert_eq!(
+        cases.len(),
+        expected,
+        "the golden file must record exactly {expected} cases"
     );
     for case in cases {
         assert_case(&case.id, &run(case), &case.result);
@@ -220,15 +201,21 @@ pub fn champion_meta_of(spec: &Value) -> Option<Value> {
 /// The preview catalog of a case: the fixture normalized, the case's edits
 /// applied, reached through the same constructor the host replies use.
 pub fn preview_item_db(edits: &Value, meta: Option<&Value>) -> ItemDb {
-    let fixture = preview_fixture();
-    let normalized = ItemDb::from_data_dragon(
-        &fixture["dataDragon"],
-        Some(&fixture["evidence"]),
-        "16.18.1",
-        "en_US",
-    )
-    .expect("the preview catalog normalizes");
-    let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
+    // The normalization is pure, so it runs once per test binary.
+    static NORMALIZED: OnceLock<Value> = OnceLock::new();
+    let mut items = NORMALIZED
+        .get_or_init(|| {
+            let fixture = preview_fixture();
+            let normalized = ItemDb::from_data_dragon(
+                &fixture["dataDragon"],
+                Some(&fixture["evidence"]),
+                "16.18.1",
+                "en_US",
+            )
+            .expect("the preview catalog normalizes");
+            serde_json::to_value(normalized.items()).expect("items serialize")
+        })
+        .clone();
     apply_edits(&mut items, edits);
     item_db_from_replies(&items, meta).expect("the edited table is a catalog")
 }
@@ -240,31 +227,39 @@ pub fn parse<T: serde::de::DeserializeOwned>(value: &Value) -> T {
 
 /// The preview item catalog the overlay oracle cases run against.
 pub fn preview_fixture() -> Value {
-    let path =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/items-preview-16.18.1.json");
-    serde_json::from_str(&fs::read_to_string(path).expect("preview catalog exists"))
-        .expect("preview catalog is JSON")
+    static FIXTURE: OnceLock<Value> = OnceLock::new();
+    FIXTURE
+        .get_or_init(|| {
+            let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/items-preview-16.18.1.json");
+            serde_json::from_str(&fs::read_to_string(path).expect("preview catalog exists"))
+                .expect("preview catalog is JSON")
+        })
+        .clone()
 }
 
-/// `{ path, set } | { path, delete: true }` on dotted paths, the edit list of
-/// the oracle cases. Every parent along the path is an object.
+/// `{ path, set } | { path, delete: true } | { path, copy }` on dotted (or
+/// bare) paths, the edit list of the oracle cases. Every parent along the path
+/// is an object; `copy` names a sibling of the last path segment and puts a
+/// deep copy of it there.
 pub fn apply_edits(root: &mut Value, edits: &Value) {
     for edit in edits.as_array().into_iter().flatten() {
         let path = edit["path"].as_str().expect("edit path");
-        let (parent_path, last) = path.rsplit_once('.').expect("a dotted edit path");
+        let mut keys: Vec<&str> = path.split('.').collect();
+        let last = keys.pop().expect("a path");
         let mut parent = &mut *root;
-        for key in parent_path.split('.') {
+        for key in keys {
             parent = &mut parent[key];
         }
         let map = parent.as_object_mut().expect("an object to edit");
-        match edit.get("set") {
-            Some(value) => {
-                map.insert(last.to_owned(), value.clone());
-            }
-            None => {
-                assert_eq!(edit["delete"], json!(true), "unknown edit {edit}");
-                map.remove(last);
-            }
+        if let Some(value) = edit.get("set") {
+            map.insert(last.to_owned(), value.clone());
+        } else if let Some(sibling) = edit.get("copy").and_then(Value::as_str) {
+            let copy = map[sibling].clone();
+            map.insert(last.to_owned(), copy);
+        } else {
+            assert_eq!(edit["delete"], json!(true), "unknown edit {edit}");
+            map.remove(last);
         }
     }
 }

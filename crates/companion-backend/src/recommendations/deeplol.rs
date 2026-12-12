@@ -252,7 +252,7 @@ fn deeplol_normalize(v: &Value, position: &str, ver: &str, tier: &str) -> anyhow
         "boots": boots,
         "core": core,
         "late": late,
-        "matchupData": deeplol_matchups(&v["match_up"], position),
+        "matchupData": deeplol_matchups(&v["match_up"]),
     });
     value["metadata"] = json!({"region_actual":"KR", "tier_actual": actual_deeplol_tier, "queue_actual":"SR", "population": lanes_sum});
     Ok(value)
@@ -267,7 +267,7 @@ const DEEPLOL_MIN_MATCHUP_GAMES: i64 = 150;
 /// weak, and matchups the full deduplicated list sorted by games descending.
 /// Synergy partners come as numeric IDs; the consumer joins them via the ChampMap
 /// and drops IDs it cannot map. Pure and testable with fixtures.
-fn deeplol_matchups(match_up: &Value, _position: &str) -> Value {
+fn deeplol_matchups(match_up: &Value) -> Value {
     let entry = |row: &Value| {
         json!({
             "championId": row["enemy_champion_id"],
@@ -474,7 +474,7 @@ mod tests {
                 { "teams": 0, "lane": "Top", "games": 900, "win_rate": 0.55, "pick_rate": 0.1, "synergy": 0.02 }
             ]
         });
-        let out = deeplol_matchups(&payload, "MID");
+        let out = deeplol_matchups(&payload);
         let ids = |key: &str| {
             out[key]
                 .as_array()
@@ -491,7 +491,7 @@ mod tests {
         assert_eq!(ids("synergies"), vec![5]);
         assert_eq!(out["synergies"][0]["position"], "ADC");
         // ARAM always has an empty match_up, so no rows may be invented.
-        let aram = deeplol_matchups(&json!({}), "ARAM");
+        let aram = deeplol_matchups(&json!({}));
         assert_eq!(aram["matchups"], json!([]));
     }
 

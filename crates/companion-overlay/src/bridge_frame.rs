@@ -23,13 +23,10 @@ use serde_json::Value;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 
-use crate::app::{gate_input_for, Shell};
-use crate::gate::{Bound, Freshness, Panel, PanelGate};
+use crate::app::{gate_input_for, whole_ms, Shell, EXPIRY_MARGIN};
+use crate::gate::{self, Bound, Freshness, Panel};
 use crate::minimap;
 use crate::store::OverlayState;
-
-/// The `+ 1` of overlay.js:976: the boundary itself is still fresh.
-const EXPIRY_MARGIN: Duration = Duration::from_millis(1);
 
 /// A render point of the page: the read of `minimapCalibration_v1` (an
 /// unreadable value is removed, as `LolData.readJSON` removes it), the
@@ -59,25 +56,15 @@ pub fn on_frame(state: &mut OverlayState, now: Duration, shell: &dyn Shell) -> b
     true
 }
 
-/// The frame of this moment in the bridge's JSON, or `None` without an
-/// evidence binding.
-pub fn payload(state: &OverlayState, now: Duration) -> Option<Value> {
-    bridge_payload(
-        &minimap::peek_frame(state, now),
-        state.live().map(|live| live.value.raw.as_ref()),
-    )
-}
-
 /// `scheduleEvidenceExpiry`: the earlier of the two streams' remaining
 /// freshness (both halves, the boundary included), whole milliseconds,
 /// plus one; nothing while neither is fresh.
 fn next_expiry(state: &OverlayState, now: Duration) -> Option<Duration> {
-    let gate = PanelGate::new();
     let rule = Freshness::Both(Bound::Inclusive);
-    let live = gate.evidence_left(rule, &gate_input_for(state, Panel::Live, now));
-    let relic = gate.evidence_left(rule, &gate_input_for(state, Panel::Relics, now));
+    let live = gate::remaining(rule, &gate_input_for(state, Panel::Live, now));
+    let relic = gate::remaining(rule, &gate_input_for(state, Panel::Relics, now));
     let left = [live, relic].into_iter().flatten().min()?;
-    Some(now + Duration::from_millis(left.as_millis() as u64) + EXPIRY_MARGIN)
+    Some(now + whole_ms(left) + EXPIRY_MARGIN)
 }
 
 /// The task that carries the frames to the host:

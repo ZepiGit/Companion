@@ -148,9 +148,6 @@ pub struct ChampionSelection {
     /// A champion another tab hands to the builds tab (`uiScope`), like the
     /// champion page's "Save as build" does.
     pub scope_request: Signal<Option<ChampRef>>,
-    /// The running match (`activeMatchContext`, written by the live tab's
-    /// session): `None` without one, `Some(None)` before the own pick.
-    pub match_context: Signal<Option<Option<i64>>>,
 }
 
 impl ChampionSelection {
@@ -159,7 +156,6 @@ impl ChampionSelection {
             current: Signal::new(None),
             picks: Signal::new((0, false)),
             scope_request: Signal::new(None),
-            match_context: Signal::new(None),
         }
     }
 
@@ -199,7 +195,9 @@ impl ChampionSelection {
         show_build: bool,
     ) {
         let options = SelectOptions {
-            match_active: options.match_active || self.match_context.peek().is_some(),
+            // The running match (`activeMatchContext`) of the live tab's
+            // session keeps `currentChamp`.
+            match_active: options.match_active || state.live.session.peek().context().is_some(),
             ..options
         };
         let pick = state.with_store(|store| select_champion(store, id, name, options));

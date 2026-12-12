@@ -224,7 +224,6 @@ mod imp_native {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use companion_ipc::EventName;
     use std::task::{Context, Poll, Waker};
 
     /// The stub is the non-wasm implementor: its stream ends immediately and
@@ -239,12 +238,5 @@ mod tests {
             matches!(stream.as_mut().poll_next(&mut cx), Poll::Ready(None)),
             "the stub stream ends right away"
         );
-    }
-
-    #[test]
-    fn the_contract_event_list_has_19_entries() {
-        // The registration script is built from EventName::ALL; this pins
-        // the contract count it mirrors (also pinned in companion-ipc).
-        assert_eq!(EventName::ALL.len(), 19);
     }
 }

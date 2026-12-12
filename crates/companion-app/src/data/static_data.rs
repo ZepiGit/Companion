@@ -978,6 +978,9 @@ struct HeldCatalogs {
     /// check. The rows behind the item table change only with a completed
     /// load, or together with the narrow table the assets comparison sees.
     rows: (u64, bool),
+    /// [`StaticData::page_assets`] while the page names another item version
+    /// than `assets` carries; dropped together with `assets`.
+    page_assets: Option<Rc<Assets>>,
 }
 
 impl SharedCatalogs {
@@ -1035,6 +1038,33 @@ impl StaticData {
         Rc::clone(&self.shared.held.borrow().assets)
     }
 
+    /// [`Self::assets`] with the item version the pages name
+    /// ([`crate::champs::detail::asset_version`]): the shared `Rc` itself
+    /// when the versions agree, else one copy carrying the page's version.
+    /// The versions differ while no item table is in (before the first item
+    /// load, after a failed one); the copy is then built once and kept until
+    /// the catalogs change, not made again on every live tick.
+    pub fn page_assets(&self) -> Rc<Assets> {
+        self.refresh_shared();
+        let version = crate::champs::detail::asset_version_of(&self.state.peek());
+        let mut held = self.shared.held.borrow_mut();
+        if held.assets.item_version == version {
+            return Rc::clone(&held.assets);
+        }
+        if let Some(page) = held
+            .page_assets
+            .as_ref()
+            .filter(|page| page.item_version == version)
+        {
+            return Rc::clone(page);
+        }
+        let mut page = (*held.assets).clone();
+        page.item_version = version;
+        let page = Rc::new(page);
+        held.page_assets = Some(Rc::clone(&page));
+        page
+    }
+
     /// [`Self::assets`] for a render, a memo or an effect that follows the
     /// catalogs: it is subscribed to the state, so it runs again after every
     /// write, and gets the same `Rc` back until the catalogs changed.
@@ -1075,6 +1105,7 @@ impl StaticData {
         if !state.matches_assets(&held.assets) {
             held.assets = Rc::new(state.assets());
             held.item_db = None;
+            held.page_assets = None;
         } else if held.rows != rows {
             held.item_db = None;
         }
@@ -1255,6 +1286,7 @@ pub fn use_catalog_loader(state: &AppState) {
 mod tests {
     use super::*;
     use crate::builds::in_runtime;
+    use crate::dom_tests::wait_immediate;
     use companion_core::meta_chain::FAILURE_LOCK_MS;
     use companion_ipc::AppEvent;
     use futures_util::stream::Stream;
@@ -1412,18 +1444,6 @@ mod tests {
         .await;
     }
 
-    /// Drives a future whose awaits all resolve within a few polls — the
-    /// fakes never wait for a waker, so no runtime is needed.
-    fn wait_immediate<F: Future>(future: F) -> F::Output {
-        let mut cx = Context::from_waker(Waker::noop());
-        let mut future = std::pin::pin!(future);
-        loop {
-            if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-                return output;
-            }
-        }
-    }
-
     fn backend_items() -> Value {
         serde_json::json!({
             "3074": {
@@ -1486,6 +1506,58 @@ mod tests {
             assert!(!Rc::ptr_eq(&assets, &renamed), "a new catalog");
             assert_eq!(*renamed, cell.peek().assets());
             assert!(!Rc::ptr_eq(&db, &data.item_db().expect("the table")));
+        });
+    }
+
+    /// With the meta in and the item load failed, the page names the newest
+    /// patch while the shared catalogs carry no item version: the copy the
+    /// live board and the draft read is built once and shared until the
+    /// catalogs change, not copied on every read.
+    #[test]
+    fn the_page_assets_are_shared_while_the_item_table_is_missing() {
+        in_runtime(|| {
+            let data = StaticData::new(Rc::new(AppBackend::new()));
+            let backend = FakeBackend::new(Err("CDN HTTP 404".to_owned()), Ok(backend_meta()));
+            wait_immediate(reload(&data.state, &backend, &clock(), "en_US"));
+            let version = crate::champs::detail::asset_version_of(&data.state.peek());
+            assert!(version.is_some(), "the meta names a patch");
+            assert_ne!(data.assets().item_version, version, "the versions differ");
+
+            let page = data.page_assets();
+            assert_eq!(page.item_version, version);
+            let mut expected = (*data.assets()).clone();
+            expected.item_version = version.clone();
+            assert_eq!(*page, expected, "only the item version differs");
+            assert!(Rc::ptr_eq(&page, &data.page_assets()), "built once");
+
+            let CatalogState::Ready(mut meta) = data.state.peek().meta.clone() else {
+                panic!("a meta");
+            };
+            meta.champions
+                .get_mut(&131)
+                .expect("Diana")
+                .name
+                .push_str(" (de)");
+            let mut cell = data.state;
+            cell.write().meta = CatalogState::Ready(meta);
+            let renamed = data.page_assets();
+            assert!(!Rc::ptr_eq(&page, &renamed), "built anew with the catalogs");
+            assert_eq!(
+                renamed.champs.as_ref().expect("champions")[&131].name,
+                "Diana (de)"
+            );
+        });
+    }
+
+    /// Without a version difference the page reads the shared catalogs as
+    /// they are.
+    #[test]
+    fn the_page_assets_are_the_shared_ones_when_the_versions_agree() {
+        in_runtime(|| {
+            let data = StaticData::new(Rc::new(AppBackend::new()));
+            let backend = FakeBackend::new(Ok(backend_items()), Ok(backend_meta()));
+            wait_immediate(reload(&data.state, &backend, &clock(), "en_US"));
+            assert!(Rc::ptr_eq(&data.assets(), &data.page_assets()));
         });
     }
 

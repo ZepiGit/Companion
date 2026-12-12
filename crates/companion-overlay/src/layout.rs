@@ -21,37 +21,13 @@ use crate::gate::Panel;
 /// have no measured size yet, so the shell uses the same default.
 pub(crate) const DEFAULT_PANEL_SIZE: (f64, f64) = (160.0, 60.0);
 
-/// Old stack geometry (overlay.js:97, 132-133): start at 62% of the viewport
-/// width, 8px from the top, with the 4px gap of the old vertical stack.
+/// Old stack geometry (overlay.js:132-133): start at 62% of the viewport
+/// width, 8px from the top. The JS moves each further stacked panel down by
+/// its height plus a 4px gap (overlay.js:97, 147); of the movable panels only
+/// the jungle route has no anchor, so it is the one panel on the stack and
+/// always takes its first slot.
 const STACK_START_FX: f64 = 0.62;
 const STACK_TOP: f64 = 8.0;
-const PANEL_GAP: f64 = 4.0;
-
-/// The running stack position for panels without an anchor. The JS keeps one
-/// `stackY` per `applyPanelPositions` call; the shell keeps one per frame.
-#[derive(Clone, Copy, Debug)]
-pub struct Stack {
-    /// The x every stacked panel takes (overlay.js:132, `startX`).
-    pub x: f64,
-    /// The y the next stacked panel takes (overlay.js:133, `stackY`).
-    pub y: f64,
-}
-
-impl Stack {
-    /// The stack of one `applyPanelPositions` call for a viewport width.
-    pub fn new(view_w: f64) -> Self {
-        Self {
-            x: js_round(view_w * STACK_START_FX),
-            y: STACK_TOP,
-        }
-    }
-
-    /// overlay.js:147 — a panel that took a stack slot moves the next one
-    /// down by its height plus the gap.
-    pub fn advance(&mut self, panel_h: f64) {
-        self.y += panel_h + PANEL_GAP;
-    }
-}
 
 /// The `PANEL_ANCHOR` entry of a panel, as fractions of the 1920x1080
 /// reference (overlay.js:117-126). `hold_id` is the JS table's key.
@@ -67,8 +43,7 @@ pub fn anchor_of(panel: Panel) -> Option<(f64, f64)> {
 }
 
 /// One decision of `applyPanelPositions` (overlay.js:134-151): saved wins,
-/// then the anchor, then the stack. The stack only advances when a panel
-/// actually took a stack slot (no saved position, no anchor).
+/// then the anchor, then the first slot of the old stack.
 ///
 /// `size` is the panel size in CSS px; the shell passes
 /// [`DEFAULT_PANEL_SIZE`] until the panel tickets measure real sizes.
@@ -77,16 +52,16 @@ pub fn position(
     saved: Option<PanelPos>,
     size: (f64, f64),
     view: (f64, f64),
-    stack: &mut Stack,
 ) -> PanelPos {
-    let anchor = anchor_of(panel);
-    let pos = place_panel(
-        saved, anchor, size.0, size.1, view.0, view.1, stack.x, stack.y,
-    );
-    // overlay.js:147 — the stack advances only for its own slots. A saved or
-    // anchored panel leaves the next stacked panel where it is.
-    if saved.is_none() && anchor.is_none() {
-        stack.advance(size.1);
-    }
-    pos
+    let stack_x = js_round(view.0 * STACK_START_FX);
+    place_panel(
+        saved,
+        anchor_of(panel),
+        size.0,
+        size.1,
+        view.0,
+        view.1,
+        stack_x,
+        STACK_TOP,
+    )
 }

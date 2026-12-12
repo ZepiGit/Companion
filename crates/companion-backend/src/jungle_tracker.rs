@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const EVENT: EventName = EventName::JungleTracker;
-const CONFIG_KEY: &str = "jungleTracker_v1";
+const CONFIG_KEY: &str = companion_core::prefs::keys::JUNGLE_TRACKER_V1;
 const LIVE_TTL: Duration = crate::live_client::TRACKER_LIVE_TTL;
 const FRAME_TTL: Duration = Duration::from_millis(3500);
 const CLOCK_TTL: Duration = Duration::from_secs(15);
@@ -27,7 +27,6 @@ const HUD_LISTING_MAX_BYTES: usize = 1_000_000;
 const ASSET_RETRY_DELAY: Duration = Duration::from_secs(15);
 const REF_TOO_LARGE: &str = "Öffentliche Referenzdatei ist zu groß";
 
-#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CaptureOutcome {
     None,
@@ -35,7 +34,6 @@ enum CaptureOutcome {
     Failed,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CaptureAction {
     Keep,
@@ -44,7 +42,6 @@ enum CaptureAction {
     Idle,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Default)]
 struct CaptureLifecycle {
     active: bool,
@@ -54,7 +51,6 @@ struct CaptureLifecycle {
     delay_seconds: u64,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
 impl CaptureLifecycle {
     fn step(
         &mut self,
@@ -172,7 +168,7 @@ impl Default for Config {
 }
 impl Config {
     fn validate(&self) -> Result<(), String> {
-        if !(10..=300).contains(&self.lost_after_seconds) {
+        if !companion_core::overlay::jungler::LOST_AFTER_RANGE.contains(&self.lost_after_seconds) {
             return Err("lostAfterSeconds muss zwischen 10 und 300 liegen".into());
         }
         if self.active_until_minute.is_some_and(|minute| {
@@ -636,8 +632,22 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
     if !control.enabled || context["overlayRevision"].as_u64() != Some(control.revision) {
         return;
     }
-    let calibration = prepare_calibration(raw, context).ok();
-    let prepared = prepare_live(app, raw, context);
+    // Header and HUD geometry are evaluated once and feed both paths. The
+    // live path keeps its own error order: header, roster, then geometry.
+    let (calibration, prepared) = match rift_header(raw, context) {
+        Err(error) => (None, Err(error)),
+        Ok(header) => {
+            let geometry = hud_geometry(raw, context);
+            let calibration = geometry
+                .as_ref()
+                .ok()
+                .and_then(|geometry| prepare_calibration(header, geometry, context).ok());
+            (
+                calibration,
+                prepare_live(app, raw, context, header, geometry),
+            )
+        }
+    };
     let snapshot = {
         let mut inner = tracker.inner.lock_recover();
         if !inner.snapshot.config.enabled
@@ -764,9 +774,10 @@ fn prepare_live(
     app: &Handle,
     raw: &Arc<Value>,
     context: &Value,
+    (key, game_time): (&str, f64),
+    geometry: Result<HudGeometry, (&'static str, String)>,
 ) -> Result<Live, (&'static str, String)> {
     let unavailable = |reason: &str| ("unavailable", reason.to_string());
-    let (key, game_time) = rift_header(raw, context)?;
     let own_team = crate::live_client::active_player(raw)
         .and_then(|player| player["team"].as_str())
         .filter(|team| matches!(*team, "ORDER" | "CHAOS"))
@@ -819,7 +830,7 @@ fn prepare_live(
     }
     let jungler = roster[junglers[0]].clone();
     drop(map);
-    let (client, layout, _, _, _) = hud_geometry(raw, context)?;
+    let (client, layout, _, _) = geometry?;
     let calibrations = read_value(
         app.backend().storage,
         companion_core::prefs::keys::MINIMAP_CALIBRATION_V1,
@@ -890,7 +901,8 @@ fn rift_header<'a>(
 }
 
 /// HUD geometry and layout key shared by the live and calibration paths.
-/// Returns `(client, layout, minimap_scale_milli, global_scale_milli, flip)`.
+/// Returns `(client, layout, minimap_scale_milli, flip)`; the global scale
+/// only enters the layout key.
 fn hud_geometry(raw: &Value, context: &Value) -> Result<HudGeometry, (&'static str, String)> {
     let unavailable = |reason: &str| ("unavailable", reason.to_string());
     let hud = &context["hud"];
@@ -920,19 +932,20 @@ fn hud_geometry(raw: &Value, context: &Value) -> Result<HudGeometry, (&'static s
         client.height,
         u8::from(flip)
     );
-    Ok((client, layout, minimap_scale, global_scale, flip))
+    Ok((client, layout, minimap_scale, flip))
 }
-fn prepare_calibration(raw: &Value, context: &Value) -> Result<CalibrationContext, String> {
-    let (key, game_time) = rift_header(raw, context).map_err(|(_, reason)| reason)?;
-    let (client, layout, minimap_scale, _, flip) =
-        hud_geometry(raw, context).map_err(|(_, reason)| reason)?;
+fn prepare_calibration(
+    (key, game_time): (&str, f64),
+    (client, layout, minimap_scale, flip): &HudGeometry,
+    context: &Value,
+) -> Result<CalibrationContext, String> {
     let now = Instant::now();
     Ok(CalibrationContext {
         key: key.into(),
-        layout,
-        client,
-        flip,
-        scale: minimap_scale as f64 / 1000.0,
+        layout: layout.clone(),
+        client: *client,
+        flip: *flip,
+        scale: *minimap_scale as f64 / 1000.0,
         game_time,
         received: now,
         clock_changed: now,
@@ -987,7 +1000,7 @@ fn valid_minimap(rect: Rect, client: Rect) -> bool {
 type Assets = (std::collections::HashMap<i64, i64>, Detector);
 
 /// `(client, layout, minimap_scale_milli, global_scale_milli, flip)`.
-type HudGeometry = (Rect, String, u64, u64, bool);
+type HudGeometry = (Rect, String, u64, bool);
 
 struct PendingAssets {
     receiver: std::sync::mpsc::Receiver<Result<Assets, String>>,
@@ -1296,20 +1309,11 @@ async fn fetch_optional_bytes(
     response = response
         .error_for_status()
         .map_err(|error| error.to_string())?;
-    if response
-        .content_length()
-        .is_some_and(|length| length > max_bytes as u64)
-    {
-        return Err(REF_TOO_LARGE.into());
+    match crate::http::read_bounded(response, max_bytes).await {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(crate::http::BodyError::TooLarge) => Err(REF_TOO_LARGE.into()),
+        Err(crate::http::BodyError::Transport(error)) => Err(error.to_string()),
     }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
-        if bytes.len().saturating_add(chunk.len()) > max_bytes {
-            return Err(REF_TOO_LARGE.into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(Some(bytes))
 }
 
 fn spawn_observer(app: Handle) {
@@ -1567,8 +1571,8 @@ fn observe_loop(app: Handle) {
     let origin = Instant::now();
     let mut generation = None;
     let mut pending: Option<PendingAssets> = None;
-    let mut item_prices: Option<std::collections::HashMap<i64, i64>> = None;
-    let mut detector: Option<Detector> = None;
+    // The price catalog and the detector are loaded, kept and dropped together.
+    let mut assets: Option<Assets> = None;
     let mut view: Option<View> = None;
     let mut estimator = Estimator::new(0.0);
     let mut observations = Observations::default();
@@ -1599,8 +1603,7 @@ fn observe_loop(app: Handle) {
         let Some((live, config)) = active.filter(|(live, _)| current(&app, live.epoch)) else {
             lifecycle.step(started, false, false, CaptureOutcome::None);
             stop_capture(&mut view, "Beobachtung nicht angefordert");
-            detector = None;
-            item_prices = None;
+            assets = None;
             pending = None;
             device = capture::CaptureDevice::default();
             winrt = None;
@@ -1651,8 +1654,7 @@ fn observe_loop(app: Handle) {
         if generation != Some(live.epoch) {
             lifecycle.step(started, false, false, CaptureOutcome::None);
             stop_capture(&mut view, "Live-Bindung geändert");
-            detector = None;
-            item_prices = None;
+            assets = None;
             pending = None;
             estimator = Estimator::new(origin.elapsed().as_secs_f64());
             observations = Observations::default();
@@ -1661,7 +1663,7 @@ fn observe_loop(app: Handle) {
             generation = Some(live.epoch);
             next_retry = Instant::now();
         }
-        if item_prices.is_none() && pending.is_none() && Instant::now() >= next_retry {
+        if assets.is_none() && pending.is_none() && Instant::now() >= next_retry {
             pending = Some(start_assets(&app, &live));
             set_status(&app, live.epoch, "loading_icons", None);
         }
@@ -1673,9 +1675,7 @@ fn observe_loop(app: Handle) {
                 // which drops the set with everything else. A received set is never
                 // left behind: the emptied channel would read as a failed load.
                 Ok(Ok(ready)) => {
-                    let (prices, loaded) = ready;
-                    detector = Some(loaded);
-                    item_prices = Some(prices);
+                    assets = Some(ready);
                     pending = None;
                 }
                 Ok(Err(error)) => {
@@ -1698,7 +1698,7 @@ fn observe_loop(app: Handle) {
         }
         let mut paused = false;
         let result = (|| -> Result<CaptureOutcome, String> {
-            let Some(prices) = item_prices.as_ref() else {
+            let Some((prices, detector)) = assets.as_mut() else {
                 return Ok(CaptureOutcome::None);
             };
             if lifecycle
@@ -1723,9 +1723,6 @@ fn observe_loop(app: Handle) {
                 .is_some_and(|view| view.window != window || view.geometry != geometry)
             {
                 return Err("Spielfenster oder Aufnahmegeometrie geändert".into());
-            }
-            if detector.is_none() {
-                return Err("Vorbereiteter Championdetektor fehlt".into());
             }
             if !current(&app, live.epoch) {
                 return Ok(CaptureOutcome::None);
@@ -1762,22 +1759,20 @@ fn observe_loop(app: Handle) {
             let mut sighting = None;
             if new_frame {
                 frame_at = Some(Instant::now());
-                if let Some(detector) = detector.as_mut() {
-                    sighting = detector
-                        .detect(&view.pixels, timestamp)
-                        .into_iter()
-                        .filter(|sighting| {
-                            sighting.champion == live.jungler.name
-                                && sighting.confidence.is_finite()
-                                && sighting.confidence
-                                    >= crate::jungle_vision::MIN_CLASSIFICATION_CONFIDENCE
-                                && sighting.x.is_finite()
-                                && sighting.y.is_finite()
-                                && (0.0..=1.0).contains(&sighting.x)
-                                && (0.0..=1.0).contains(&sighting.y)
-                        })
-                        .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
-                }
+                sighting = detector
+                    .detect(&view.pixels, timestamp)
+                    .into_iter()
+                    .filter(|sighting| {
+                        sighting.champion == live.jungler.name
+                            && sighting.confidence.is_finite()
+                            && sighting.confidence
+                                >= crate::jungle_vision::MIN_CLASSIFICATION_CONFIDENCE
+                            && sighting.x.is_finite()
+                            && sighting.y.is_finite()
+                            && (0.0..=1.0).contains(&sighting.x)
+                            && (0.0..=1.0).contains(&sighting.y)
+                    })
+                    .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
             }
             // Facts depend only on the immutable live response and the price
             // catalog, so do not re-derive them on every ~6 Hz tick.

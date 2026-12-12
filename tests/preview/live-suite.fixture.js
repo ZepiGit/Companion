@@ -275,7 +275,7 @@ export async function openOverlaySettings(page, url = "/?preview=dashboard&pet=o
 
 export const VIEWPORTS = [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }];
 
-export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 // One axe scan. `settle` waits out fonts and finite animations first, the
 // way the specs whose panels fade in at scan time need it; `selector`

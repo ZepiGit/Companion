@@ -54,6 +54,7 @@ use super::trends::TrendsContent;
 use super::StateCell;
 use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
+use crate::live::use_language_changed;
 use crate::remount::Remount;
 use crate::state::{log_info, AppBackend, AppState};
 
@@ -150,7 +151,7 @@ pub fn with_inputs<R>(
     let inputs = PageInputs {
         assets,
         db,
-        lang: i18n_ctx::lang_of(&store),
+        lang: companion_core::i18n::ui_lang(&store),
         mode: companion_core::shell::normalize_mode(store.get(PrefKeys::MODE_V1)),
         rec_pos: &rec_pos,
         rec_tier: &tier,
@@ -162,7 +163,7 @@ pub fn with_inputs<R>(
 
 /// One provider answer, checked against its wire type; the page then reads
 /// the JSON the backend sent, so the checked value travels on unchanged.
-async fn fetch_checked(
+pub(crate) async fn fetch_checked(
     backend: &impl Backend,
     command: CommandName,
     args: Value,
@@ -265,7 +266,8 @@ impl DetailHandle {
     }
 
     /// A control of the page asks for a new load of the shown champion (the
-    /// lane tabs, the rank, the region, the mode chip).
+    /// lane tabs, the rank, the region, the mode chip, the retry of the error
+    /// and unavailable cards).
     pub(crate) fn reload(&self, state: &AppState) {
         let champion = self.page.peek().champion;
         if let Some(champion) = champion {
@@ -545,11 +547,6 @@ impl DetailHandle {
     pub(crate) fn language_changed(&self, state: &AppState) {
         self.with_page_inputs(state, |page, inputs| page.language_changed(inputs));
     }
-
-    /// The retry of the error and unavailable cards.
-    pub(crate) fn retry(&self, state: &AppState) {
-        self.reload(state);
-    }
 }
 
 /// The right column: `.champs-right` of ui/index.html.
@@ -594,19 +591,8 @@ pub fn DetailColumn() -> Element {
     // A language switch redraws what `onI18nApply` redraws. The first run is
     // the mount.
     {
-        let state = state.clone();
         let detail = detail.clone();
-        let previous = use_hook(|| Rc::new(RefCell::new(None::<Lang>)));
-        use_effect(move || {
-            let lang = state.lang();
-            let changed = previous
-                .borrow_mut()
-                .replace(lang)
-                .is_some_and(|old| old != lang);
-            if changed {
-                detail.language_changed(&state);
-            }
-        });
+        use_language_changed(&state, move |state| detail.language_changed(state));
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
@@ -797,7 +783,7 @@ fn EmptyBoxView(empty: EmptyBox, hidden: bool, lang: Lang) -> Element {
                     CardPaint {
                         card,
                         lang,
-                        on_action: move |_| retry_state.data.champs.detail.retry(&retry_state),
+                        on_action: move |_| retry_state.data.champs.detail.reload(&retry_state),
                     }
                     for diagnostic in diagnostics {
                         DiagnosticDetails { diagnostic }

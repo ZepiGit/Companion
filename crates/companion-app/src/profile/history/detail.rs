@@ -92,20 +92,22 @@ fn DetailBody(
     let app = use_context::<AppState>();
     let assets = use_snapshot_assets();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    // The displayed account is not necessarily the logged-in account.
-    let account = app
-        .profile
-        .state
-        .read()
-        .displayed
-        .as_ref()
-        .map(|displayed| ProfileAccount {
-            puuid: displayed.data.puuid.clone(),
-            game_name: displayed.data.game_name.clone(),
-            tag_line: displayed.data.tag_line.clone(),
-        });
+    // The displayed account is not necessarily the logged-in account. A memo:
+    // the panel follows an account change, not every write to the tab state.
+    let account = use_memo(move || {
+        app.profile
+            .state
+            .read()
+            .displayed
+            .as_ref()
+            .map(|displayed| ProfileAccount {
+                puuid: displayed.data.puuid.clone(),
+                game_name: displayed.data.game_name.clone(),
+                tag_line: displayed.data.tag_line.clone(),
+            })
+    });
     let participants = participants_of(&detail);
-    let me = find_self(participants, &row, account.as_ref());
+    let me = find_self(participants, &row, account.read().as_ref());
     let context = detail_context(&row, &detail);
     let me_part = me.map(|index| &participants[index]);
     let board = context

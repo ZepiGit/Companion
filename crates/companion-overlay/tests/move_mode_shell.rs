@@ -115,11 +115,9 @@ struct RecordingShell {
 }
 
 impl Shell for RecordingShell {
-    fn save_panel_pos(&self, mutation: Mutation) {
+    fn save_pref(&self, mutation: Mutation) {
         self.writes.lock().expect("recording mutex").push(mutation);
     }
-
-    fn finish_move_mode(&self) {}
 }
 
 struct Rig {

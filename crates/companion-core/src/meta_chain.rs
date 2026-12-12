@@ -69,6 +69,8 @@ impl MetaKey {
 }
 
 /// A key of a language without a known patch.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 impl From<&str> for MetaKey {
     fn from(locale: &str) -> Self {
         Self::new(None, locale)
@@ -148,6 +150,8 @@ pub enum MetaResult {
     },
 }
 
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 impl From<Result<(), String>> for MetaResult {
     fn from(result: Result<(), String>) -> Self {
         match result {
@@ -380,10 +384,15 @@ impl MetaChain {
     }
 
     /// The load `chain` is done with `result` at `now_ms`, without the
-    /// version guard; see [`complete_result`](Self::complete_result).
+    /// version guard (the load's own patch counts as the newest); see
+    /// [`complete_result`](Self::complete_result).
     #[cfg(any(test, feature = "test-support"))]
     pub fn complete(&mut self, chain: u64, result: Result<(), String>, now_ms: u64) -> Applied {
-        self.complete_with(chain, result.into(), None, now_ms)
+        let version = self
+            .loads
+            .get(&chain)
+            .and_then(|load| load.key.version.clone());
+        self.complete_with(chain, result.into(), version.as_deref(), now_ms)
     }
 
     /// The load `chain` is done with `result` at `now_ms`, `version_now`
@@ -402,7 +411,7 @@ impl MetaChain {
         version_now: Option<&str>,
         now_ms: u64,
     ) -> Applied {
-        self.complete_with(chain, result, Some(version_now), now_ms)
+        self.complete_with(chain, result, version_now, now_ms)
     }
 
     /// Whether the load `chain` passed the guards when it completed.
@@ -452,7 +461,7 @@ impl MetaChain {
         &mut self,
         chain: u64,
         result: MetaResult,
-        version_now: Option<Option<&str>>,
+        version_now: Option<&str>,
         now_ms: u64,
     ) -> Applied {
         let Some(load) = self.loads.get(&chain) else {
@@ -463,8 +472,7 @@ impl MetaChain {
         }
         let key = load.key.clone();
         let cold = load.cold;
-        let newest_patch =
-            version_now.is_none_or(|version_now| version_now == key.version.as_deref());
+        let newest_patch = version_now == key.version.as_deref();
         let counts = self.desired.as_ref() == Some(&key)
             && self.requested.as_deref() == Some(key.locale.as_str())
             && newest_patch;

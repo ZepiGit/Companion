@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{assert_case, assets_of, case, lang_of, load_golden, GoldenCase};
+use common::{assert_case, assets_of, case, golden, lang_of, GoldenCase};
 use companion_core::assets_url::Assets;
 use companion_core::i18n::{t, Lang};
 use companion_core::profile_collection::view::{allowed_image_url, ShowAll};
@@ -27,8 +27,8 @@ const DATA_URI: &str = "data:image/png;base64,iVBORw0KGgo=";
 
 #[test]
 fn the_rarity_of_a_skin_reproduces_the_js_golden() {
-    let cases = load_golden("profile_collection");
-    let golden = case(&cases, "rarity-buckets");
+    let cases = golden("profile_collection");
+    let golden = case(cases, "rarity-buckets");
     let skins: Vec<SkinEntry> = golden.args[1]["skins"]
         .as_array()
         .expect("skins")
@@ -51,9 +51,9 @@ fn the_rarity_of_a_skin_reproduces_the_js_golden() {
 
 #[test]
 fn the_splash_url_reproduces_the_js_golden() {
-    let cases = load_golden("profile_collection");
-    let catalog = case(&cases, "catalog").result.clone();
-    let golden = case(&cases, "splash-urls");
+    let cases = golden("profile_collection");
+    let catalog = case(cases, "catalog").result.clone();
+    let golden = case(cases, "splash-urls");
     let assets = assets_of(&catalog, None);
     let pairs = golden.args[1]["pairs"].as_array().expect("pairs");
     let recorded = golden.result.as_array().expect("urls");
@@ -61,7 +61,7 @@ fn the_splash_url_reproduces_the_js_golden() {
         let url = skin_splash_url(&assets, pair[0].as_i64(), pair[1].as_i64());
         assert_eq!(json!(url), *expected, "{pair}");
     }
-    let bare = case(&cases, "splash-no-catalog");
+    let bare = case(cases, "splash-no-catalog");
     let none = assets_of(&catalog, Some(&json!({})));
     assert_eq!(
         json!(skin_splash_url(&none, Some(103), Some(14))),
@@ -365,8 +365,8 @@ fn replayable(spec: &Value) -> bool {
 
 #[test]
 fn the_page_reproduces_the_js_golden_for_every_state_of_its_controls() {
-    let cases = load_golden("profile_collection");
-    let catalog = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_collection");
+    let catalog = case(cases, "catalog").result.clone();
     let mut checked = 0;
     for golden in cases.iter().filter(|golden| golden.args[0] == "page") {
         assert_eq!(golden.function, "Date.__profileCollectionOracle");
@@ -377,7 +377,7 @@ fn the_page_reproduces_the_js_golden_for_every_state_of_its_controls() {
         let owned = spec.get("owned").cloned().unwrap_or_else(|| json!(null));
         let owned_json = if owned.is_null() {
             // The oracle's default: the preview fixture.
-            serde_json::to_value(preview_collection(&cases)).expect("the fixture")
+            serde_json::to_value(preview_collection(cases)).expect("the fixture")
         } else {
             owned
         };
@@ -385,7 +385,7 @@ fn the_page_reproduces_the_js_golden_for_every_state_of_its_controls() {
             state: ViewState::default(),
             data: serde_json::from_value(owned_json).expect("a collection"),
             catalog_answer: spec.get("catalog").cloned().unwrap_or_else(|| {
-                serde_json::to_value(preview_collection(&cases)).expect("the fixture")
+                serde_json::to_value(preview_collection(cases)).expect("the fixture")
             }),
             catalog: None,
             pending_query: None,
@@ -428,8 +428,8 @@ fn preview_collection(cases: &[GoldenCase]) -> Collection {
 
 #[test]
 fn the_lightbox_reproduces_the_js_golden() {
-    let cases = load_golden("profile_collection");
-    let catalog = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_collection");
+    let catalog = case(cases, "catalog").result.clone();
     let mut checked = 0;
     for golden in cases.iter().filter(|golden| golden.args[0] == "lightbox") {
         let spec = &golden.args[1];
@@ -437,7 +437,7 @@ fn the_lightbox_reproduces_the_js_golden() {
         let tr = |key: &str| t(key, lang).into_owned();
         let assets = assets_of(&catalog, spec.get("champs"));
         let owned = spec.get("owned").cloned().unwrap_or_else(|| {
-            serde_json::to_value(preview_collection(&cases)).expect("the fixture")
+            serde_json::to_value(preview_collection(cases)).expect("the fixture")
         });
         let mut state = ViewState::default();
         let data: Collection = serde_json::from_value(owned).expect("a collection");
@@ -448,7 +448,7 @@ fn the_lightbox_reproduces_the_js_golden() {
                     state.toggle_show_all(false);
                     state.catalog_loading = false;
                     catalog_rows = Some(
-                        preview_collection(&cases)
+                        preview_collection(cases)
                             .catalog
                             .value()
                             .cloned()
@@ -630,11 +630,11 @@ fn the_content_and_the_champion_picker_read_their_own_catalog() {
     // `renderContent` and `renderChampGrid` build at different moments: the
     // cards take the splash and the names of the content's snapshot, the
     // picker its portraits and names from its own.
-    let cases = load_golden("profile_collection");
-    let catalog = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_collection");
+    let catalog = case(cases, "catalog").result.clone();
     let full = assets_of(&catalog, None);
     let early = Assets::default();
-    let data = preview_collection(&cases);
+    let data = preview_collection(cases);
     let tr = |key: &str| key.to_owned();
     let collator = Collator::root();
     let view_of = |assets: &Assets, picker_assets: &Assets| {
@@ -705,11 +705,11 @@ fn the_content_and_the_champion_picker_read_their_own_catalog() {
 #[test]
 fn the_sorted_names_cover_the_names_of_both_catalog_snapshots() {
     use companion_core::profile_collection::collation_names;
-    let cases = load_golden("profile_collection");
-    let catalog = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_collection");
+    let catalog = case(cases, "catalog").result.clone();
     let full = assets_of(&catalog, None);
     let early = Assets::default();
-    let data = preview_collection(&cases);
+    let data = preview_collection(cases);
     let both = collation_names(&data, None, &early, &full);
     let content_only = collation_names(&data, None, &full, &early);
     for name in ["Ahri", "Jinx", "Garen", "Star Guardian Ahri", "#103"] {
@@ -766,8 +766,8 @@ fn only_the_hosts_of_the_content_security_policy_pass_as_image_sources() {
 
 #[test]
 fn an_image_from_a_foreign_host_never_becomes_a_source() {
-    let cases = load_golden("profile_collection");
-    let catalog = case(&cases, "catalog").result.clone();
+    let cases = golden("profile_collection");
+    let catalog = case(cases, "catalog").result.clone();
     let assets = assets_of(&catalog, None);
     let data: Collection = serde_json::from_value(json!({
         "icons": [{"id": 29, "img": "https://example.com/29.jpg"}],

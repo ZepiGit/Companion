@@ -4,16 +4,19 @@
 //! does not: which URL the webview may open, where the files land, what a
 //! second start is, what closing does, and the exact string the Run key gets.
 
+#[path = "../../companion-backend/tests/common/env_lock.rs"]
+mod env_lock;
+
 use companion_app::desktop::{
-    close_action, instance_names, is_show_request, navigation_allowed, overlay_process_wanted,
+    instance_names, is_show_request, navigation_allowed, overlay_process_wanted,
     pipe_missing_or_busy, registry_value, respawn_pause, restore_steps, retry_show,
-    stored_after_click, tray_action, webview_data_dir, win32_error_code, win32_io_error,
-    CloseAction, ShowStep, TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW, MINIMIZE_TRAY_ON,
-    RUN_KEY_NAME, SHOW_MESSAGE,
+    stored_after_click, tray_action, webview_data_dir, win32_error_code, win32_io_error, ShowStep,
+    TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW, RUN_KEY_NAME, SHOW_MESSAGE,
 };
 use companion_app::settings::app;
+use companion_core::prefs::{keys, PrefStore};
+use env_lock::{lock_env, temp_root};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 #[test]
@@ -155,27 +158,6 @@ fn shutdown_blocks_overlay_restarts_without_advancing_crash_counters() {
     }
 }
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-fn lock_env() -> MutexGuard<'static, ()> {
-    ENV_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "companion-app-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
-    root
-}
-
 #[test]
 fn only_the_app_origin_may_navigate() {
     assert_eq!(APP_ORIGIN, "dioxus://");
@@ -237,13 +219,23 @@ fn a_webview_path_that_is_a_file_is_a_start_error() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The close rule both close paths read: `minimizeTray_v1` through
+/// `get_bool(..).unwrap_or(false)`, so only the stored `"1"` hides.
 #[test]
 fn closing_quits_unless_the_tray_switch_is_exactly_on() {
-    assert_eq!(close_action(None), CloseAction::Quit);
-    assert_eq!(close_action(Some("0")), CloseAction::Quit);
-    assert_eq!(close_action(Some("")), CloseAction::Quit);
-    assert_eq!(close_action(Some("true")), CloseAction::Quit);
-    assert_eq!(close_action(Some(MINIMIZE_TRAY_ON)), CloseAction::Hide);
+    let hides = |stored: Option<&'static str>| {
+        let entries = stored
+            .map(|value| vec![(keys::MINIMIZE_TRAY_V1, value)])
+            .unwrap_or_default();
+        PrefStore::with_snapshot("main", entries)
+            .get_bool(keys::MINIMIZE_TRAY_V1)
+            .unwrap_or(false)
+    };
+    assert!(!hides(None));
+    assert!(!hides(Some("0")));
+    assert!(!hides(Some("")));
+    assert!(!hides(Some("true")));
+    assert!(hides(Some("1")));
 }
 
 #[test]

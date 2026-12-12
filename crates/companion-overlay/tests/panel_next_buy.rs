@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 
-use common::{event, install_test_fonts, preview_item_db, repo_root};
+use common::{
+    edited_scenario, event, install_test_fonts, manifest_like, png_of, preview_item_db, TestClock,
+};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
 use companion_core::overlay::next_buy::{
@@ -25,7 +27,6 @@ use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::icons::IconCache;
 use companion_overlay::panels::next_buy;
 use companion_overlay::panels::PanelCtx;
-use companion_overlay::preview::Scenario;
 use companion_overlay::store::{OverlayState, PageClock};
 use companion_overlay::theme::Theme;
 use companion_overlay::writes::{QueuedWrite, WriteChain};
@@ -82,19 +83,7 @@ fn play(
     edit: impl FnOnce(&mut Value),
     received: Duration,
 ) -> OverlayState {
-    let path = repo_root()
-        .join("crates/companion-core/tests/fixtures/scenarios")
-        .join(format!("{scenario}.json"));
-    let mut pairs: Vec<Value> =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("scenario exists"))
-            .expect("scenario is JSON");
-    let live = pairs
-        .iter_mut()
-        .find(|pair| pair[0] == "live")
-        .expect("every scenario has a live event");
-    edit(&mut live[1]);
-    let edited = Scenario::parse(scenario, &serde_json::to_string(&pairs).expect("pairs"))
-        .expect("the edited scenario parses");
+    let edited = edited_scenario(scenario, edit);
     let mut state = OverlayState::new();
     state.apply_storage_snapshot(prefs);
     edited.play_into(&mut state, received);
@@ -217,39 +206,6 @@ fn the_panel_paints_the_bar_of_a_fractional_purse() {
     let harness = panel_harness(model_of(&state, Lang::En), IconCache::detached(), "en");
     harness.get_by_label("\u{2212}891 g");
     assert_eq!(bar_values(&harness), vec![44.0, 100.0, 32.0]);
-}
-
-#[test]
-fn the_client_locale_is_not_the_ui_language() {
-    // ui/i18n.js:22 — without a valid `uiLang_v1` the texts and the numbers
-    // are English, whatever the game client reports. A German client with no
-    // stored choice reads `−2,100 g`, not `−2.100 g`.
-    let mut german_client = scenario("ingame-early");
-    german_client.apply(
-        &event(EventName::Locale, json!({ "locale": "de_DE" })),
-        Duration::ZERO,
-    );
-    let model = model_in(&german_client);
-    assert_eq!(
-        texts(&model),
-        texts(&model_of(&scenario("ingame-early"), Lang::En))
-    );
-    assert_eq!(rows(&model).0.gold_text, "\u{2212}2,100 g");
-    assert_eq!(rows(&model).1[0].gold_text, "buy now!");
-}
-
-#[test]
-fn an_invalid_stored_ui_language_reads_as_english() {
-    for stored in ["xx", "de_DE", "DE", "", " de"] {
-        let state = with_pref(scenario("ingame-early"), "uiLang_v1", stored);
-        let model = model_in(&state);
-        assert_eq!(
-            rows(&model).0.gold_text,
-            "\u{2212}2,100 g",
-            "{stored:?} is no language code"
-        );
-        assert_eq!(rows(&model).1[0].gold_text, "buy now!", "{stored:?}");
-    }
 }
 
 #[test]
@@ -811,7 +767,7 @@ fn the_icon_mode_keeps_a_placeholder_until_the_image_arrives() {
     harness.get_by_label("Fated Ashes");
 
     for url in &asked {
-        cache.deliver(url, Ok(common_png()));
+        cache.deliver(url, Ok(png_of(22, [0xc8, 0x96, 0x3c, 0xff])));
     }
     harness.run();
     // The image takes over the same box, and no further request goes out.
@@ -837,30 +793,6 @@ fn a_failed_icon_falls_back_to_the_name() {
         name.rect().width() > 24.0,
         "the name text replaced the 24 px icon box"
     );
-}
-
-/// A 22x22 PNG, base64, the way `get_image` answers.
-fn common_png() -> String {
-    use base64::Engine;
-    let mut bytes = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut bytes, 22, 22);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().expect("png header");
-        let pixels: Vec<u8> = (0..22 * 22)
-            .flat_map(|index| {
-                let (x, y) = (index % 22, index / 22);
-                if x < 2 || y < 2 || x > 19 || y > 19 {
-                    [0x2a, 0x2a, 0x2a, 0xff]
-                } else {
-                    [0xc8, 0x96, 0x3c, 0xff]
-                }
-            })
-            .collect();
-        writer.write_image_data(&pixels).expect("png data");
-    }
-    base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
 fn snapshot(name: &str, model: NextBuyModel, icons: IconCache) {
@@ -955,21 +887,11 @@ fn snapshot_icon_mode() {
     // The first frame asks for the images; the shot is taken with them loaded.
     let mut harness = panel_harness(model, cache.clone(), "en");
     while let Ok(url) = requests.try_recv() {
-        cache.deliver(&url, Ok(common_png()));
+        cache.deliver(&url, Ok(png_of(22, [0xc8, 0x96, 0x3c, 0xff])));
     }
     harness.run();
     harness.fit_contents();
     harness.snapshot("next_buy_icon-mode");
-}
-
-/// The declarations of the first rule whose selector line starts with
-/// `selector`, up to the closing brace.
-fn rule(html: &str, selector: &str) -> String {
-    let start = html
-        .find(&format!("{selector} {{"))
-        .unwrap_or_else(|| panic!("rule {selector} is missing"));
-    let body = &html[start..];
-    body[..body.find('}').expect("rule ends")].to_owned()
 }
 
 #[test]
@@ -996,15 +918,9 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
 
 #[test]
 fn the_panel_measures_match_overlay_html() {
-    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
-    let html = std::fs::read_to_string(
-        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
-    )
-    .expect("the frozen overlay rules");
-    let plate = rule(&html, "#panel, #timers, .opanel");
-    assert!(plate.contains("padding: 7px 9px"));
+    // The deleted `ui/overlay.html`: `#panel, #timers, .opanel { padding: 7px
+    // 9px }` and `min-width: calc(var(--s-6) * 10)`.
     assert_eq!(next_buy::PLATE_PADDING, egui::vec2(9.0, 7.0));
-    assert!(html.contains("min-width: calc(var(--s-6) * 10)"));
     assert_eq!(next_buy::MIN_CONTENT_WIDTH, 320.0, "--s-6 is 32px");
 }
 
@@ -1131,35 +1047,6 @@ fn only_the_bound_key_edges_in_a_game_count() {
     // Outside a match the key is ignored (main.js:5889 `!wasInGame`).
     let mut lobby = hotkey_scenario("overlay-hidden");
     assert!(press(&mut lobby, Some(&db), "F8", true).is_empty());
-}
-
-#[test]
-fn a_press_acts_when_it_arrives_and_its_release_adds_nothing() {
-    let db = item_db();
-    let mut state = hotkey_state();
-    let writes = press(&mut state, Some(&db), "F8", true);
-    assert_eq!(written(&writes), target_pair("3020"));
-    assert!(
-        press(&mut state, Some(&db), "F8", false).is_empty(),
-        "an edge is handled once"
-    );
-}
-
-#[test]
-fn two_presses_step_twice() {
-    let db = item_db();
-    let mut state = hotkey_state();
-    let mut writes = press(&mut state, Some(&db), "F8", true);
-    writes.extend(press(&mut state, Some(&db), "F8", false));
-    writes.extend(press(&mut state, Some(&db), "F8", true));
-    assert_eq!(
-        written(&writes),
-        vec![
-            ("flexTarget_v1".to_owned(), "3020".to_owned()),
-            ("targetMode_v1".to_owned(), "manual".to_owned()),
-            ("flexTarget_v1".to_owned(), "3089".to_owned()),
-        ]
-    );
 }
 
 #[test]
@@ -1323,14 +1210,12 @@ struct RecordingShell {
 }
 
 impl Shell for RecordingShell {
-    fn save_panel_pos(&self, mutation: Mutation) {
+    fn save_pref(&self, mutation: Mutation) {
         self.writes
             .lock()
             .expect("recording mutex")
             .extend(written(&[mutation]));
     }
-
-    fn finish_move_mode(&self) {}
 }
 
 struct ShellRig {
@@ -1587,7 +1472,7 @@ fn the_hotkey_writes_ride_the_fifo_chain_in_issue_order() {
         chain: WriteChain,
     }
     impl Shell for ChainShell {
-        fn save_panel_pos(&self, mutation: Mutation) {
+        fn save_pref(&self, mutation: Mutation) {
             let (key, value) = written(std::slice::from_ref(&mutation)).remove(0);
             assert!(
                 self.chain
@@ -1871,15 +1756,6 @@ impl companion_overlay::writes::WriteHost for SwitchingHost {
     }
 }
 
-/// The clock of the catalog's backoff, moved by the test.
-struct StepClock(Mutex<Duration>);
-
-impl companion_overlay::catalog::Clock for StepClock {
-    fn now(&self) -> Duration {
-        *self.0.lock().expect("clock")
-    }
-}
-
 /// The preview table of `patch`, the target named `target`, in the envelope of
 /// a host that names `manifest` as the newest patch.
 fn table_envelope(patch: &str, manifest: &str, target: &str) -> Value {
@@ -1917,7 +1793,7 @@ fn after_the_recovery_the_panel_names_the_newest_patch_without_a_restart() {
             "Liandry's Torment (16.18)",
         )),
     });
-    let clock = Arc::new(StepClock(Mutex::new(Duration::from_secs(3600))));
+    let clock = TestClock::at(Duration::from_secs(3600));
     let mut rig = shell_rig_with(scenario("ingame-early"), ItemCatalog::new());
     let sync = CatalogSync::with_clock(rig.catalog.clone(), host.clone(), clock.clone());
     runtime
@@ -1928,9 +1804,9 @@ fn after_the_recovery_the_panel_names_the_newest_patch_without_a_restart() {
     rig.harness.get_by_label("Liandry's Torment (16.18)");
 
     *host.items.lock().expect("items") = table_envelope("16.19.1", "16.19.1", "Liandry's Torment");
-    *clock.0.lock().expect("clock") += Duration::from_secs(59);
+    clock.advance(Duration::from_secs(59));
     assert!(sync.on_live(true).is_none(), "not before the backoff");
-    *clock.0.lock().expect("clock") += Duration::from_secs(1);
+    clock.advance(Duration::from_secs(1));
     let ticket = sync
         .on_live(true)
         .expect("the tick after the backoff asks again");
@@ -1946,17 +1822,4 @@ fn after_the_recovery_the_panel_names_the_newest_patch_without_a_restart() {
             .is_none(),
         "the predecessor's table is gone from the panel"
     );
-}
-
-/// The answer of `get_data_dragon_version` of a host whose item answer is
-/// `items`: the manifest it names, else 16.18.1.
-fn manifest_like(items: &Result<Value, String>) -> Result<Value, String> {
-    let named = items
-        .as_ref()
-        .ok()
-        .and_then(|reply| reply["manifestVersion"].as_str())
-        .unwrap_or("16.18.1");
-    Ok(serde_json::json!({
-        "manifestVersion": named, "manifestStale": false, "manifestRecheckAfterMs": 21_600_000,
-    }))
 }

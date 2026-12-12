@@ -5,7 +5,10 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**.md"]
+    # Only the archive and the research notes: other Markdown is a test input
+    # (mapping-check reads docs/APP_TESTS.md, docs/OVERLAY_TESTS.md and
+    # docs/mapping/; names.rs reads README.md).
+    paths-ignore: ["docs/archive/**", "docs/research/**"]
   workflow_dispatch:
 
 permissions:
@@ -30,10 +33,10 @@ jobs:
           node-version: 24
           cache: npm
       - name: Install Rust
-        # Warm-cache only: rust-toolchain.toml at the repo root decides which
-        # toolchain cargo actually uses for the workspace (rustup auto-installs
-        # on drift).
-        run: rustup toolchain install --profile minimal --component clippy,rustfmt 1.99.1
+        # Without an argument rustup installs the toolchain that
+        # rust-toolchain.toml at the repo root names, with its profile and
+        # components; that file is the one place the version is written.
+        run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # The root workspace only; companion-app keeps its own lockfile and is
@@ -69,8 +72,8 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test Rust
         if: ${{ !cancelled() && steps.clippy.outcome == 'success' }}
-        # Without debug info: the same lever that saved the Linux linker cuts
-        # the codegen of every test binary, which took 2h24 on this runner
+        # Without debug info: the lever that cuts the codegen of every test
+        # binary, which took 2h24 on this runner
         # (run 45957480490, `Test Rust` 07:23→09:47 before the timeout).
         # companion-app is not part of this workspace (own lockfile, see the
         # root Cargo.toml); windows-app lints and tests it on this platform.
@@ -85,9 +88,8 @@ jobs:
   # companion-app picks its backend by target: Windows compiles DesktopBackend
   # and the desktop shell (host with the overlay supervision, chrome, smoke,
   # the Windows branches of settings and titlebar), every other target the
-  # stub. linux-core lints and tests the stub build, and native-smoke only
-  # builds the release exe, so the Windows code gets its clippy and its unit
-  # tests here. Like native-smoke, the crate is built from its own directory,
+  # stub. native-smoke only builds the release exe, so the app gets its
+  # formatting check, its clippy and its unit tests here. Like native-smoke, the crate is built from its own directory,
   # where its .cargo/config.toml points the target dir at the repo root.
   windows-app:
     runs-on: windows-latest
@@ -101,52 +103,22 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Rust
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
+        run: rustup toolchain install
       # After the toolchain install: the cache key includes the active rustc version.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: crates/companion-app -> ../../target
+      # The root workspace's formatting is checked in the windows job; the app
+      # is its own workspace, so `cargo fmt --all` there does not reach it.
+      - name: Check the app's formatting
+        working-directory: crates/companion-app
+        run: cargo fmt --check
       - name: Lint the app for Windows
         working-directory: crates/companion-app
         run: cargo clippy --locked --target x86_64-pc-windows-msvc --all-targets -- -D warnings
       - name: Test the app on Windows
         working-directory: crates/companion-app
         run: cargo test --locked --target x86_64-pc-windows-msvc
-
-  # Ticket 04: the platform-neutral crates (companion-core, companion-overlay,
-  # companion-ipc) are gated on Linux exactly as scripts/gates.sh rust runs them
-  # locally. The Windows job above keeps the full workspace check.
-  linux-core:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      # egui_kittest pulls wgpu, whose default backend probes Vulkan at build
-      # time; the headless runner has no GPU, so the software driver stands in.
-      - name: Install Vulkan software driver
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
-      - name: Install Rust
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
-      # After the toolchain install: the cache key includes the active rustc version.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Gate the platform-neutral crates
-        # `ld` dies with SIGBUS while linking the egui/wgpu test binaries (runs
-        # 45877901297, 45889525678, 45897886003) — the classic sign of the
-        # linker running out of room on its output mapping. Without debug info
-        # the objects shrink by an order of magnitude; `-fuse-ld=lld` did not
-        # take effect on this image, so the profile is the lever. The local gate
-        # keeps its own debug info.
-        env:
-          CARGO_BUILD_JOBS: "1"
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_PROFILE_TEST_DEBUG: "0"
-          # The runner's software Vulkan driver dies with SIGSEGV when several
-          # wgpu devices are created at once: `font_render` and then
-          # `panel_item_diff` did, and a dozen overlay test binaries render. One
-          # test thread at a time makes the driver's life single-device; the
-          # local gate keeps the parallel run.
-          RUST_TEST_THREADS: "1"
-        run: scripts/gates.sh rust
 
   # Ticket 04: release-build the one shipped Windows executable and run the
   # self-tests from tickets 08 and 09 — through the same exe the product uses,
@@ -162,15 +134,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Rust
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
+        run: rustup toolchain install
       # After the toolchain install: the cache key includes the active rustc version.
-      # Two workspaces: the repo root, and companion-app which is excluded from
-      # it and whose .cargo/config.toml points its target dir back at the root.
+      # Only companion-app is built here; it is excluded from the root
+      # workspace and its .cargo/config.toml points its target dir back at the
+      # root.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: |
-            . -> target
-            crates/companion-app -> ../../target
+          workspaces: crates/companion-app -> ../../target
       - name: Build the app
         # companion-app is excluded from the workspace, so -p cannot see it.
         # Like stage_rust/stage_win in gates.sh it is built from its own
@@ -224,9 +195,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # No browser download: the spec takes no browser fixture and attaches to
+      # the exe's WebView2 with chromium.connectOverCDP.
       - run: npm ci
-      - name: Install Playwright
-        run: npx playwright install chromium
       - name: Desktop CDP smoke
         # Not with `--smoke`: that ends the process five seconds after the first
         # render, so the port can close between the readiness probe and
@@ -266,15 +237,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Rust
-        run: rustup toolchain install --profile minimal --component clippy,rustfmt 1.99.1
+        run: rustup toolchain install
       # After the toolchain install: the cache key includes the active rustc version.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install cargo-deny and cargo-audit
+      - name: Install cargo-deny
         uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:
-          tool: cargo-deny,cargo-audit
-      - name: Check dependencies (advisories, licenses, bans, sources) and audit advisories
-        # Same stage as locally: `scripts/gates.sh supply`. It carries the
-        # ignore list that `cargo audit` cannot read from the repository
-        # (`.cargo/` is excluded), so CI and a local run judge a finding once.
+          tool: cargo-deny
+      - name: Check dependencies (advisories, licenses, bans, sources)
+        # Same stage as locally: `scripts/gates.sh supply`, both lockfiles,
+        # deny.toml as the one ignore list.
         run: scripts/gates.sh supply

@@ -84,16 +84,15 @@ fn riot_by_riot_id_path(game_name: &str, tag_line: &str) -> String {
     )
 }
 
-/// One raw app_state value; a read error reads as absent, as both callers did
-/// with their inline queries.
-fn app_state_value(storage: &Storage, key: &str) -> Option<String> {
-    storage.raw_app_value(key).ok().flatten()
-}
-
 /// Reads the saved Riot key from AppStorage. `None` means no key is set. The UI
 /// shows the key status accordingly.
 fn riot_key(storage: &Storage) -> Option<String> {
-    app_state_value(storage, RIOT_KEY_STORAGE).filter(|key| !key.trim().is_empty())
+    // A read error reads as no key.
+    storage
+        .raw_app_value(RIOT_KEY_STORAGE)
+        .ok()
+        .flatten()
+        .filter(|key| !key.trim().is_empty())
 }
 
 /// GET against the Riot web API with X-Riot-Token. A 404 returns `Ok(None)`, the
@@ -396,33 +395,36 @@ pub async fn riot_backfill(
     // Fetch the match ID list in pages of 100. The dev key rate limits are loose here.
     let want = count.unwrap_or(BACKFILL_BATCH as u32).min(500);
     let mut match_ids: Vec<String> = Vec::new();
+    let mut list_error = None;
     let mut start = 0usize;
     while match_ids.len() < want as usize {
         let url = format!(
             "https://{cluster}/lol/match/v5/matches/by-puuid/{}/ids?start={start}&count=100",
             account_puuid,
         );
-        match riot_get(&url, &key).await {
-            Ok(Some(Value::Array(ids))) => {
-                let ids: Vec<String> = ids
-                    .iter()
-                    .filter_map(|id| id.as_str().map(String::from))
-                    .collect();
-                if ids.is_empty() {
-                    break;
-                }
+        match id_list_page(riot_get(&url, &key).await) {
+            Ok(ids) if ids.is_empty() => break,
+            Ok(ids) => {
                 match_ids.extend(ids);
                 start += 100;
                 // Respect the rate limit (dev key: 100 req per 2 min). Pause briefly
                 // between list pages.
                 tokio::time::sleep(Duration::from_millis(120)).await;
             }
-            _ => break,
+            Err(error) => {
+                list_error = Some(error);
+                break;
+            }
         }
     }
     match_ids.truncate(want as usize);
     if match_ids.is_empty() {
-        return Ok(json!({ "synced": 0, "total": 0, "stoppedAt": 0 }));
+        let mut answer = json!({ "synced": 0, "total": 0, "stoppedAt": 0 });
+        if let Some(error) = list_error {
+            // A refused or failed list is not "already up to date".
+            answer["error"] = json!(error);
+        }
+        return Ok(answer);
     }
 
     // Fetch the details and write them through upsert_game, one transaction per match.
@@ -436,8 +438,19 @@ pub async fn riot_backfill(
                 let outcome = storage.with_connection(|conn| {
                     store_backfill_match(conn, &account_puuid, &lcu_shaped)
                 });
-                if matches!(outcome, Ok(crate::match_history::UpsertOutcome::Inserted)) {
-                    synced += 1;
+                match outcome {
+                    Ok(crate::match_history::UpsertOutcome::Inserted) => synced += 1,
+                    Ok(_) => {}
+                    // A failed write stops the run like a failed fetch: the
+                    // games before it are stored, and the user can resume.
+                    Err(error) => {
+                        return Ok(json!({
+                            "synced": synced,
+                            "total": match_ids.len(),
+                            "stoppedAt": index,
+                            "error": error,
+                        }));
+                    }
                 }
             }
             Err(error) => {
@@ -458,7 +471,26 @@ pub async fn riot_backfill(
 
     let total = crate::match_history::count_for(storage, &account_puuid).unwrap_or(0);
 
-    Ok(json!({ "synced": synced, "total": total, "stoppedAt": match_ids.len() }))
+    let mut answer = json!({ "synced": synced, "total": total, "stoppedAt": match_ids.len() });
+    if let Some(error) = list_error {
+        // A later list page failed: the games of the earlier pages are stored,
+        // but the history is not complete.
+        answer["error"] = json!(error);
+    }
+    Ok(answer)
+}
+
+/// One page of the Match-V5 id list. An empty page (or a 404, or a body that is
+/// not a list) ends the list; an error (403 for a lapsed key, 429, transport)
+/// is passed on, so the backfill can report it instead of "nothing new".
+fn id_list_page(page: Result<Option<Value>, String>) -> Result<Vec<String>, String> {
+    Ok(match page? {
+        Some(Value::Array(ids)) => ids
+            .iter()
+            .filter_map(|id| id.as_str().map(String::from))
+            .collect(),
+        _ => Vec::new(),
+    })
 }
 
 /// V5 timeline of a match for the gold curve view. It reads through the v5 cache in
@@ -483,8 +515,11 @@ pub async fn get_match_v5_timeline(
     // Region comes from AppStorage (recRegion_v1). The frontend writes it when the
     // region is selected. GLOBAL is not a Riot concept, so it falls back to europe. The
     // UI shows a "choose region" hint.
-    let region =
-        app_state_value(storage, companion_core::prefs::keys::REC_REGION_V1).unwrap_or_default();
+    let region = storage
+        .raw_app_value(companion_core::prefs::keys::REC_REGION_V1)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     let cluster = riot_cluster_host(&region);
     let platform_code = riot_platform_code(&region);
 
@@ -582,6 +617,21 @@ mod tests {
             }
         ] }
     }"#;
+
+    #[test]
+    fn a_failed_id_list_page_is_an_error_not_the_end_of_the_list() {
+        assert_eq!(
+            id_list_page(Err("Riot API: 403 — Key ungültig oder abgelaufen".into())),
+            Err("Riot API: 403 — Key ungültig oder abgelaufen".to_owned())
+        );
+        assert_eq!(
+            id_list_page(Ok(Some(json!(["EUW1_1", 2, "EUW1_3"])))),
+            Ok(vec!["EUW1_1".to_owned(), "EUW1_3".to_owned()])
+        );
+        assert_eq!(id_list_page(Ok(Some(json!([])))), Ok(Vec::new()));
+        assert_eq!(id_list_page(Ok(None)), Ok(Vec::new()));
+        assert_eq!(id_list_page(Ok(Some(json!({})))), Ok(Vec::new()));
+    }
 
     #[test]
     fn v5_game_duration_is_normalized_to_seconds() {

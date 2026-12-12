@@ -10,7 +10,7 @@
 mod common;
 mod jungler_replay;
 
-use common::{jungler_golden, overlay_element};
+use common::{jungler_golden, overlay_element, GAME};
 use companion_core::overlay::jungler_page::{glow_opacity, strip_glow};
 use companion_overlay::theme::Theme;
 use jungler_replay::{assert_close, cases, Run};
@@ -58,7 +58,6 @@ fn the_colours_are_what_the_overlay_document_computes() {
         ("strip", palette.strip, "jungler.strip"),
         ("strip_ago", palette.strip_ago, "jungler.strip_ago"),
         ("muted_border", palette.muted_border, "jungler.muted_border"),
-        ("muted_text", palette.muted_text, "jungler.muted_text"),
         ("glow", palette.glow, "jungler.glow"),
         (
             "heat_tag_fill",
@@ -173,27 +172,6 @@ fn the_strip_pulse_is_what_chromium_interpolates() {
         palette.strip_pulse,
         egui::Color32::from_rgba_unmultiplied(245, 196, 81, (0.18_f32 * 255.0).round() as u8)
     );
-}
-
-#[test]
-fn reduced_motion_leaves_the_card_without_a_glow_or_a_pulse() {
-    let golden = jungler_golden("reducedMotion");
-    assert_eq!(golden["glow"]["animationName"], "none");
-    assert_eq!(golden["glow"]["still"]["opacity"], 0.0);
-    assert_eq!(golden["strip"]["animationName"], "none");
-    assert_eq!(golden["strip"]["still"], serde_json::json!([0, 0, 0, 0]));
-}
-
-/// The overlay document's stylesheet has no rule that stops these two
-/// animations under `html.no-anim` (the rule of ui/style.css is not loaded
-/// there), so the page's card keeps pulsing when `uiAnim_v1` is `"0"`. The
-/// shell lets the card stand still then, like the route's ring.
-#[test]
-fn the_page_keeps_pulsing_without_animations_where_the_card_stands_still() {
-    let golden = jungler_golden("noAnim");
-    assert_eq!(golden["glow"]["animationName"], "jungle-pulse");
-    assert_eq!(golden["glow"]["running"], true);
-    assert_eq!(golden["strip"]["running"], true);
 }
 
 // ---------------------------------------------------------------------------
@@ -931,9 +909,6 @@ fn the_card_is_as_wide_as_its_widest_element_between_190_and_320() {
 }
 
 // -- Pictures --------------------------------------------------------------
-
-/// A dark square under the painted card, as the game would show it.
-const GAME: &str = "#1d2a24";
 
 fn card_snapshot(name: &str, content: &Content, icon: CardIcon, pulse: Pulse) {
     let theme = Theme::overlay();

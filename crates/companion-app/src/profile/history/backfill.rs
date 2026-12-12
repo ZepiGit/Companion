@@ -9,11 +9,12 @@
 //! The backend reads the key from its own storage and sends it to the Riot
 //! API only.
 
+use companion_core::champs_model::rec_region;
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::profile_history::source::{
-    backfill_outcome, backfill_region, stored_region, sync_outcome, HistoryNote, RunOutcome,
-    SyncAnswer, HISTORY_FILTERS,
+    backfill_outcome, backfill_region, sync_outcome, HistoryNote, RunOutcome, SyncAnswer,
+    HISTORY_FILTERS,
 };
 use companion_ipc::backend::Backend;
 use companion_ipc::{CommandName, RiotBackfillArgs};
@@ -99,9 +100,8 @@ pub(crate) async fn run_backfill(host: &impl ProfileHost, backend: &impl Backend
         SyncKind::Riot,
         CommandName::RiotBackfill,
         || {
-            let region = host.with_store(|store| {
-                stored_region(store.get_item(PrefKeys::REC_REGION_V1)).to_owned()
-            });
+            let region =
+                host.with_store(|store| rec_region(store.get_item(PrefKeys::REC_REGION_V1)));
             serde_json::to_value(RiotBackfillArgs {
                 region,
                 count: BACKFILL_COUNT,

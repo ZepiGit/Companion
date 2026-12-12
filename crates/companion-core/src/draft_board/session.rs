@@ -80,6 +80,9 @@ pub enum Request {
 
 impl Request {
     /// The command and its arguments; `None` for the two catalog waits.
+    // Replay/test support kept out of the shipped build: the app maps a
+    // request to its typed command itself.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn invoke(&self) -> Option<(&'static str, &Value)> {
         match self {
             Self::DraftIntel { args, .. } => Some(("get_draft_intel", args)),
@@ -842,6 +845,13 @@ impl DraftSession {
     pub fn live_snapshot(&mut self, payload: &Value, env: &Env) {
         self.live = Some(payload.clone());
         self.refresh_banner(env);
+    }
+
+    /// `lastLive = p` alone: for a running game the match context refreshes
+    /// the banner right after, so the refresh of the snapshot would be drawn
+    /// over unseen.
+    pub fn keep_live(&mut self, payload: &Value) {
+        self.live = Some(payload.clone());
     }
 
     /// The match lifecycle of the `live` listener: the banner is refreshed
@@ -2197,6 +2207,25 @@ impl DraftSession {
 
     // ---- the view -----------------------------------------------------------------------
 
+    /// Whether the board shows: champ select, no game running and at least
+    /// one block rendered. `view(lang).visible` without building the view.
+    pub fn visible(&self) -> bool {
+        let shown = self.waiting.is_some()
+            || self.pick.is_some()
+            || self.their_team.is_some()
+            || self.my_team.is_some()
+            || self.bans.is_some()
+            || self.spells.is_some()
+            || self.advisor.is_some()
+            || self.lane.is_some()
+            || self.enemies_strip.is_some()
+            || self.comp.is_some()
+            || self.trinket.is_some()
+            || self.plan.is_some()
+            || self.scout.is_some();
+        self.phase == "ChampSelect" && !self.in_game() && shown
+    }
+
     /// The board as the page shows it now. Static labels follow the current
     /// language (their `data-i18n` markup); the blocks show what their
     /// renderers left.
@@ -2222,21 +2251,8 @@ impl DraftSession {
                 })
                 .collect::<Vec<_>>()
         });
-        let shown = self.waiting.is_some()
-            || self.pick.is_some()
-            || self.their_team.is_some()
-            || self.my_team.is_some()
-            || self.bans.is_some()
-            || self.spells.is_some()
-            || self.advisor.is_some()
-            || self.lane.is_some()
-            || self.enemies_strip.is_some()
-            || self.comp.is_some()
-            || self.trinket.is_some()
-            || self.plan.is_some()
-            || scout.is_some();
         BoardView {
-            visible: self.phase == "ChampSelect" && !self.in_game() && shown,
+            visible: self.visible(),
             labels: BoardLabels::new(lang),
             tag: self.tag.clone(),
             timer: self.timer.as_ref().map(|timer| TimerView {

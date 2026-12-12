@@ -44,7 +44,7 @@ pub struct Recorder {
 }
 
 impl Shell for Recorder {
-    fn save_panel_pos(&self, mutation: Mutation) {
+    fn save_pref(&self, mutation: Mutation) {
         self.writes.lock().expect("writes").push(mutation);
     }
 
@@ -64,22 +64,15 @@ pub fn repo_root() -> PathBuf {
     helpers::repo_root()
 }
 
-pub fn cases() -> Vec<Case> {
+/// The cases of the golden, read and parsed once per test binary.
+pub fn cases() -> &'static [Case] {
     static CACHE: std::sync::LazyLock<Vec<Case>> = std::sync::LazyLock::new(|| {
         helpers::golden_cases(
             repo_root().join("crates/companion-core/tests/golden/overlay_minimap.json"),
             "overlay_minimap",
         )
     });
-    CACHE
-        .iter()
-        .map(|case| Case {
-            id: case.id.clone(),
-            setup: case.setup.clone(),
-            ops: case.ops.clone(),
-            snapshots: case.snapshots.clone(),
-        })
-        .collect()
+    &CACHE
 }
 
 /// One case by its id.
@@ -328,7 +321,7 @@ pub fn replay_all(mut check: impl FnMut(&Case, usize, &Replay, &Value)) -> usize
             if op["check"].as_bool() == Some(false) {
                 continue;
             }
-            check(&case, index, &replay, &case.snapshots[index]);
+            check(case, index, &replay, &case.snapshots[index]);
             checked += 1;
         }
     }

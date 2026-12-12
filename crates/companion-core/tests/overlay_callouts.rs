@@ -8,8 +8,8 @@
 mod common;
 
 use companion_core::overlay::callouts::{
-    app_locale, lang_tag, matching_voice, speech_text, Callouts, Outcome, Utterance,
-    FALLBACK_APP_LOCALE, MAX_AGE_MS, VOLUME,
+    app_locale, lang_tag, matching_voice, speech_text, Callouts, Outcome, Utterance, MAX_AGE_MS,
+    VOLUME,
 };
 use companion_core::overlay::jungler::validate_snapshot;
 use companion_core::overlay::jungler_page::{Source, Speech};
@@ -40,14 +40,14 @@ fn outcome_name(outcome: &Outcome) -> &'static str {
     }
 }
 
-/// `getState()` of the page.
-fn state_json(callouts: &Callouts) -> Value {
+/// `getState()` of the page; `spoken` counts the utterances the engine took.
+fn state_json(callouts: &Callouts, spoken: u64) -> Value {
     let (status, error) = match callouts.state() {
         Speech::Ready => ("ready", Value::Null),
         Speech::Unavailable => ("unavailable", json!("speechSynthesis unavailable")),
         Speech::Failed(error) => ("error", json!(error)),
     };
-    json!({ "status": status, "error": error, "spoken": callouts.spoken() })
+    json!({ "status": status, "error": error, "spoken": spoken })
 }
 
 /// The page sets the text, the language and the error handler on an
@@ -115,7 +115,12 @@ fn consider_reproduces_the_js_golden() {
         let steps = args[1].as_array().expect("steps");
         let records = result.as_array().expect("records");
         let mut callouts = Callouts::new(engine != "missing");
-        assert_eq!(state_json(&callouts), records[0]["state"], "{id}: start");
+        let mut spoken = 0;
+        assert_eq!(
+            state_json(&callouts, spoken),
+            records[0]["state"],
+            "{id}: start"
+        );
         for (index, (step, record)) in steps.iter().zip(&records[1..]).enumerate() {
             let place = format!("{id} step {index}");
             let mut said = Vec::new();
@@ -144,6 +149,9 @@ fn consider_reproduces_the_js_golden() {
                     },
                 );
                 let notified = outcome.notifies();
+                if matches!(outcome, Outcome::Spoken(_)) {
+                    spoken += 1;
+                }
                 (json!(outcome_name(&outcome)), notified)
             };
             assert_eq!(result, record["result"], "{place}: result");
@@ -157,7 +165,11 @@ fn consider_reproduces_the_js_golden() {
             for (utterance, call) in said.iter().zip(calls) {
                 assert_utterance(utterance, call, &place);
             }
-            assert_eq!(state_json(&callouts), record["state"], "{place}: state");
+            assert_eq!(
+                state_json(&callouts, spoken),
+                record["state"],
+                "{place}: state"
+            );
         }
     }
 }
@@ -257,7 +269,7 @@ fn the_application_locale_is_the_user_default_ui_language() {
 
 #[test]
 fn a_failed_lookup_falls_back_to_chromiums_en_us() {
-    assert_eq!(FALLBACK_APP_LOCALE, "en-US");
+    assert_eq!(companion_core::overlay::app_locale::FALLBACK, "en-US");
     assert_eq!(app_locale(None), "en-US");
     assert_eq!(app_locale(Some("")), "en-US");
     assert_eq!(app_locale(Some("1234")), "en-US");

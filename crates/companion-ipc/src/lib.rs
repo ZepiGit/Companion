@@ -9,16 +9,17 @@
 //! pipe in `pipe`; every other target has no pipe and no Win32 calls.
 //!
 //! The crate compiles for native and `wasm32-unknown-unknown`. `protocol::session`
-//! is native-only, `pipe` is Windows-only, and the `forbid(unsafe_code)` lint
+//! is native-only, `pipe` is Windows-only, and the `deny(unsafe_code)` lint
 //! stops at `pipe`, which has to call the SID and pipe-security APIs.
 
-#![cfg_attr(not(windows), forbid(unsafe_code))]
+#![deny(unsafe_code)]
 
 pub mod backend;
 pub mod commands;
 pub mod events;
 pub mod payloads;
 #[cfg(windows)]
+#[allow(unsafe_code)]
 pub mod pipe;
 pub mod protocol;
 

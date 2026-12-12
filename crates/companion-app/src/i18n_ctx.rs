@@ -6,14 +6,7 @@
 
 use std::borrow::Cow;
 
-use companion_core::i18n::{t, ui_lang, Lang};
-use companion_core::prefs::PrefStore;
-
-/// The window's language: `uiLang_v1` when it holds a known code, English
-/// otherwise (the selector rule of ui/i18n.js).
-pub fn lang_of(prefs: &PrefStore) -> Lang {
-    ui_lang(prefs)
-}
+use companion_core::i18n::{t, Lang};
 
 /// `I18N.t(key)`: a missing key renders the key itself; the lang → en → key
 /// fallback chain lives in companion-core, as does the French Easter Egg.

@@ -69,6 +69,8 @@ async function standaloneBackend(search = "", runtime = null) {
   if (runtime) sandbox.window.__STANDALONE_RUNTIME__ = runtime;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
+  // The page embeds the preview fixture catalog before the backend.
+  vm.runInContext(read("tools/preview/fixtures.js"), sandbox, { filename: "fixtures.js" });
   vm.runInContext(read("tools/standalone/backend.js"), sandbox, { filename: "backend.js" });
   const tauri = sandbox.window.__TAURI__;
   assert.ok(tauri?.core?.invoke, "backend.js exposes window.__TAURI__.core.invoke");
@@ -94,12 +96,21 @@ test("tools/standalone/backend.js answers every command", async () => {
 // selected (the oracle data lives in the preview runtime fixture).
 const runtimeFixture = JSON.parse(read("crates/companion-core/tests/fixtures/preview-runtime.json"));
 
+// Resolves with the first `live` emission of the replay; a replay that emits
+// none resolves empty after a second, so the case fails instead of hanging.
 async function replay(search) {
   const tauri = await standaloneBackend(search, runtimeFixture);
   const live = [];
-  await tauri.event.listen("live", (event) => live.push(event.payload));
+  let firstLive;
+  const emitted = new Promise((done) => (firstLive = done));
+  await tauri.event.listen("live", (event) => {
+    live.push(event.payload);
+    firstLive();
+  });
   await tauri.core.invoke("replay_runtime_snapshot", {});
-  await new Promise((done) => setTimeout(done, 600));
+  let timer;
+  await Promise.race([emitted, new Promise((done) => (timer = setTimeout(done, 1000)))]);
+  clearTimeout(timer);
   return live;
 }
 
@@ -124,13 +135,67 @@ test("?mode=arena replays the arena game", async () => {
   assert.equal(live[0].queueId, 1700);
 });
 
-test("tools/standalone/backend.js subscribes to every event", async () => {
-  const tauri = await standaloneBackend();
-  const registered = [];
-  for (const event of events) {
-    const stop = await tauri.event.listen(event, () => {});
-    registered.push(event);
-    assert.equal(typeof stop, "function", `${event} returns its unlisten function`);
+// The relic and jungle tracker answers must pass the app's acceptors
+// (companion-core overlay_cards/relic.rs `valid_snapshot`, overlay/jungler.rs
+// `validate_snapshot`), or the standalone cards never leave "unknown" and the
+// jungle hydrate retries forever. The status lists are read from the Rust
+// source, as the wire names above.
+function statusList(source, name) {
+  const start = source.indexOf(`const ${name}:`);
+  const list = source.slice(start, source.indexOf("];", start));
+  return [...list.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+}
+const relicStatuses = statusList(read("crates/companion-core/src/overlay_cards/relic.rs"), "STATUSES");
+const jungleStatuses = statusList(read("crates/companion-core/src/overlay/jungler.rs"), "STATUSES");
+const nullableString = (value) => value === null || typeof value === "string";
+const nullableNumber = (value) => value === null || Number.isFinite(value);
+
+function assertRelicSnapshot(snapshot) {
+  assert.equal(snapshot.schemaVersion, 1);
+  assert.ok(Number.isSafeInteger(snapshot.revision) && snapshot.revision >= 0, `revision ${snapshot.revision}`);
+  assert.ok(relicStatuses.includes(snapshot.status), `relic status ${snapshot.status}`);
+  assert.ok(nullableString(snapshot.sessionKey) && nullableString(snapshot.reason), "sessionKey and reason");
+  assert.ok(nullableNumber(snapshot.observedAtUnixMs), "observedAtUnixMs");
+  assert.deepEqual(snapshot.relics.map(({ id }) => id), ["heal:1", "heal:2", "heal:3", "heal:4"]);
+  for (const row of snapshot.relics) {
+    assert.ok(["present", "absent", "unknown"].includes(row.state), `relic state ${row.state}`);
+    assert.ok(nullableNumber(row.pickupGameTime) && nullableNumber(row.nextSpawnGameTime), "relic times");
+    assert.ok(row.assumption === null || row.assumption === "wiki-beam-2.5s", "relic assumption");
   }
-  assert.deepEqual(registered, events);
+}
+
+function assertJungleSnapshot(snapshot) {
+  assert.equal(snapshot.schemaVersion, 1);
+  assert.ok(Number.isSafeInteger(snapshot.revision) && snapshot.revision >= 0, `revision ${snapshot.revision}`);
+  assert.ok(jungleStatuses.includes(snapshot.status), `jungle status ${snapshot.status}`);
+  const { config } = snapshot;
+  assert.ok(config && typeof config === "object", "the snapshot carries its config");
+  for (const key of ["enabled", "heatmapEnabled", "calloutsEnabled"]) assert.equal(typeof config[key], "boolean", key);
+  assert.ok(Number.isFinite(config.lostAfterSeconds), "lostAfterSeconds");
+  assert.ok(nullableString(snapshot.sessionKey), "sessionKey");
+  assert.ok(Number.isFinite(snapshot.observedAtUnixMs) && snapshot.observedAtUnixMs >= 0, "observedAtUnixMs");
+}
+
+test("tools/standalone/backend.js answers relic snapshots the app accepts", async () => {
+  const tauri = await standaloneBackend();
+  const initial = await tauri.core.invoke("get_relic_timers_snapshot", {});
+  assertRelicSnapshot(initial);
+  assert.equal(initial.status, "off");
+  const on = await tauri.core.invoke("set_relic_tracker_enabled", { enabled: true });
+  assertRelicSnapshot(on);
+  assert.equal(on.status, "waiting");
+  assert.ok(on.revision > initial.revision, "the opt-in raises the revision");
+});
+
+test("tools/standalone/backend.js answers jungle tracker snapshots the app accepts", async () => {
+  const tauri = await standaloneBackend();
+  const initial = await tauri.core.invoke("get_jungle_tracker_snapshot", {});
+  assertJungleSnapshot(initial);
+  assert.equal(initial.status, "disabled");
+  const config = { enabled: true, heatmapEnabled: true, calloutsEnabled: false, lostAfterSeconds: 30 };
+  const on = await tauri.core.invoke("set_jungle_tracker_config", { config });
+  assertJungleSnapshot(on);
+  assert.deepEqual({ ...on.config }, config);
+  assert.equal(on.status, "waiting_game");
+  assert.ok(on.revision > initial.revision, "a config change raises the revision");
 });

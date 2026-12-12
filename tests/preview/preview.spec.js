@@ -297,11 +297,7 @@ test("every control-panel scenario boots its requested stable state", async ({ p
   // them, the browser family only walks the main-window scenarios.
   const nativeOnly = new Set([
     "ingame-augment-choice", "ingame-early", "ingame-full-build", "ingame-gold-short",
-    "ingame-jungle-route", "ingame-jungle-route-red", "ingame-jungler", "ingame-late",
-    "ingame-mid", "loadscreen", "overlay-hidden", "overlay-visible",
-    "overlay-w2-inhib-aram", "overlay-w2-inhib-sr", "overlay-w2-items",
-    "overlay-w2-relic", "overlay-w2-relic-stale", "overlay-w2-relic-unknown",
-    "overlay-w2-wards",
+    "ingame-jungler", "ingame-mid", "loadscreen", "overlay-hidden",
   ]);
   const scenarios = await page.evaluate(() => Object.keys(window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios));
   expect(links.map((link) => link.scenario).sort()).toEqual(scenarios.filter((name) => !nativeOnly.has(name)).sort());

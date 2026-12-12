@@ -501,7 +501,6 @@ impl AugmentOverlay {
             sequence,
             now_ms: now,
             game_foreground: foreground,
-            game_minimized: false,
             evidence,
         });
         if !applied {
@@ -2296,7 +2295,6 @@ mod tests {
             sequence: 1,
             now_ms: 0,
             game_foreground: true,
-            game_minimized: false,
             evidence: visible([Some((41, "Goliath")), None, None]),
         });
         *overlay.selection.lock_recover() = selection;
@@ -2713,7 +2711,6 @@ mod tests {
             sequence: 1,
             now_ms: 0,
             game_foreground: true,
-            game_minimized: false,
             evidence: visible([Some((310, "fixture augment 310")), None, None]),
         }));
         let ticket = state.rating_ticket(1).unwrap();
@@ -2936,7 +2933,6 @@ mod tests {
                     sequence: 1,
                     now_ms: 0,
                     game_foreground: true,
-                    game_minimized: false,
                     evidence: visible([Some((id, "Verified")), None, None]),
                 });
                 assert!(rate(&mut state, &active, 0));
@@ -3209,7 +3205,6 @@ mod tests {
             sequence: 1,
             now_ms: 10,
             game_foreground: true,
-            game_minimized: false,
             evidence: visible([Some((41, "Goliath")), Some((52, "Lightning Strikes")), None]),
         }));
         assert!(rate(&mut state, &active, 10));
@@ -3244,7 +3239,6 @@ mod tests {
                 sequence,
                 now_ms: sequence * 250,
                 game_foreground: true,
-                game_minimized: false,
                 evidence: visible([slot0, None, None]),
             })
         };

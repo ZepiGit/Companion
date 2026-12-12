@@ -118,6 +118,8 @@ fn paint_marker(ui: &mut egui::Ui, badge: &MarkerBadge, theme: &Theme) {
 
 /// The box of an inhibitor label: `translateX(-50%)` hangs the 280-unit text
 /// box from its top edge, `translate(-50%, -50%)` centres it on a point.
+// Test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn inhibitor_rect(ui: &egui::Ui, host: &LayerHost, span: &InhibitorSpan) -> Rect {
     let galley = inhibitor_galley(ui, span, Color32::WHITE);
     inhibitor_box(host, span, &galley)
@@ -179,6 +181,8 @@ fn paint_inhibitor(ui: &mut egui::Ui, host: &LayerHost, span: &InhibitorSpan, th
 }
 
 /// The box of a heal countdown: `line-height: 1`, centred on its point.
+// Test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn heal_rect(ui: &egui::Ui, host: &LayerHost, span: &HealSpan) -> Rect {
     let galley = heal_galley(ui, span, Color32::WHITE);
     heal_box(host, span, &galley)

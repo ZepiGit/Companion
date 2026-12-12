@@ -427,6 +427,34 @@ pub(crate) fn manual_mode(prefs: &PrefStore) -> bool {
     prefs.get(keys::TARGET_MODE_V1) == Some("manual")
 }
 
+/// The target `updateGoldTarget` shows: the stored manual target while it is
+/// legal, otherwise [`resolve_target`]; nothing unless the result is legal.
+/// The settings preview and the Live card share it.
+pub(crate) fn shown_target(
+    db: &ItemDb,
+    prefs: &PrefStore,
+    build: &[i64],
+    owned: &[i64],
+    context: &ItemContext,
+) -> Option<i64> {
+    let legal = |id: &i64| db.item_allowed(*id, context, Purpose::Target);
+    manual_mode(prefs)
+        .then(|| flex_target(prefs))
+        .flatten()
+        .filter(legal)
+        .or_else(|| resolve_target(db, prefs, build, owned, context))
+        .filter(legal)
+}
+
+/// `part / whole` as a percentage in 0..=100; a whole of zero is complete.
+pub(crate) fn percent(part: f64, whole: i64) -> f64 {
+    if whole > 0 {
+        (part / whole as f64 * 100.0).clamp(0.0, 100.0)
+    } else {
+        100.0
+    }
+}
+
 /// `resolveTarget` (ui/shared.js:1074): the manual target while it is priced
 /// and not owned, otherwise the next whole item of the build.
 pub fn resolve_target(

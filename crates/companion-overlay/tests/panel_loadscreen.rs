@@ -11,7 +11,7 @@ mod common;
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -402,18 +402,18 @@ fn the_fly_in_follows_the_card_stagger_and_settles() {
 fn reduced_motion_draws_every_track_at_rest_at_once() {
     // ui/loadscreen.html:125-126 — `prefers-reduced-motion: reduce` sets
     // `animation: none; opacity: 1; transform: none`.
-    let first_frame = |source: fn() -> bool| {
-        let mut frames = Frames::new(LoadscreenWindow::new().with_motion_source(source));
+    let first_frame = |reduced_motion: bool| {
+        let mut frames = Frames::new(reduced_motion);
         frames.play("loading-live");
         frames.frame()
     };
     assert_eq!(
-        first_frame(|| false),
+        first_frame(false),
         0,
         "motion allowed: no track has started yet"
     );
     assert_eq!(
-        first_frame(|| true),
+        first_frame(true),
         10,
         "reduced motion: every track is at rest on its very first frame"
     );
@@ -430,9 +430,10 @@ struct Frames {
 }
 
 impl Frames {
-    /// A window over a store that knows the master switch and nothing else.
-    /// The page clock starts at 0 and advances 100 ms after each frame.
-    fn new(window: LoadscreenWindow) -> Self {
+    /// A window over a store that knows the master switch and the system's
+    /// motion preference, and nothing else. The page clock starts at 0 and
+    /// advances 100 ms after each frame.
+    fn new(reduced_motion: bool) -> Self {
         let clock = Arc::new(AtomicU64::new(0));
         let page_clock = {
             let clock = Arc::clone(&clock);
@@ -442,10 +443,11 @@ impl Frames {
             OverlayState::new().with_page_clock(page_clock),
         ));
         master_on(&mut state.borrow_mut());
+        state.borrow_mut().set_system_reduced_motion(reduced_motion);
         // The host shows the window over the loading screen.
         state.borrow_mut().set_loadscreen_shown(true);
         let shared = Rc::clone(&state);
-        let mut window = window;
+        let mut window = LoadscreenWindow::new();
         let theme = Theme::overlay();
         let harness = Harness::builder()
             .with_size(egui::vec2(SIZE_1080.0, SIZE_1080.1))
@@ -504,6 +506,11 @@ impl Frames {
         );
     }
 
+    /// The system's motion preference, as the next frame stores it.
+    fn reduce_motion(&self, reduced: bool) {
+        self.state.borrow_mut().set_system_reduced_motion(reduced);
+    }
+
     fn master(&self, enabled: bool, revision: u32) {
         self.receive(
             EventName::OverlayControl,
@@ -512,19 +519,12 @@ impl Frames {
     }
 }
 
-static MOTION_REDUCED: AtomicBool = AtomicBool::new(false);
-
-fn motion_source() -> bool {
-    MOTION_REDUCED.load(Ordering::SeqCst)
-}
-
 #[test]
-fn the_motion_preference_follows_the_source_each_frame() {
+fn the_motion_preference_of_the_store_is_read_each_frame() {
     // The preference can change while the process runs (Windows lets the user
-    // flip "show animations" at any time), so the window polls its source on
-    // every frame; this is the only test that touches `MOTION_REDUCED`.
-    MOTION_REDUCED.store(false, Ordering::SeqCst);
-    let mut frames = Frames::new(LoadscreenWindow::new().with_motion_source(motion_source));
+    // flip "show animations" at any time), so the window reads the store's
+    // answer on every frame.
+    let mut frames = Frames::new(false);
     frames.play("loading-live");
 
     assert_eq!(
@@ -532,16 +532,16 @@ fn the_motion_preference_follows_the_source_each_frame() {
         0,
         "motion allowed: every track still waits for its delay"
     );
-    MOTION_REDUCED.store(true, Ordering::SeqCst);
+    frames.reduce_motion(true);
     assert_eq!(frames.frame(), 10, "reduced motion: all tracks at rest");
     assert_eq!(frames.frame(), 10);
 
-    // The next generation flies in again as soon as the source allows motion.
-    MOTION_REDUCED.store(false, Ordering::SeqCst);
+    // The next generation flies in again as soon as the store allows motion.
+    frames.reduce_motion(false);
     frames.receive(EventName::LoadingScreen, &generation2_payload());
     assert_eq!(frames.frame(), 0, "motion allowed again: the fly-in starts");
-    MOTION_REDUCED.store(true, Ordering::SeqCst);
-    assert_eq!(frames.frame(), 10, "and stops when the source says so");
+    frames.reduce_motion(true);
+    assert_eq!(frames.frame(), 10, "and stops when the store says so");
 }
 
 // The fly-in ends for good with the first re-render of its generation
@@ -550,7 +550,7 @@ fn the_motion_preference_follows_the_source_each_frame() {
 /// A window whose generation 1 has just had its first paint: every track is
 /// still before its delay, and the clock advances 100 ms a frame.
 fn first_paint_frames() -> Frames {
-    let mut frames = Frames::new(LoadscreenWindow::new().with_motion_source(|| false));
+    let mut frames = Frames::new(false);
     frames.play("loading-live");
     assert_eq!(frames.frame(), 0, "first frame of the fly-in");
     frames
@@ -582,7 +582,7 @@ fn frames_without_a_render_keep_the_fly_in_running() {
 
 #[test]
 fn events_that_do_not_render_the_page_keep_the_fly_in_running() {
-    let mut frames = Frames::new(LoadscreenWindow::new().with_motion_source(|| false));
+    let mut frames = Frames::new(false);
     // The switch is already "1": the same value again is no storage change.
     frames
         .state
@@ -686,7 +686,7 @@ fn a_new_generation_flies_in_again_after_the_old_one_was_ended() {
 /// A window over a store that already holds the first snapshot, before any
 /// frame has run.
 fn unpainted_frames() -> Frames {
-    let frames = Frames::new(LoadscreenWindow::new().with_motion_source(|| false));
+    let frames = Frames::new(false);
     frames.play("loading-live");
     frames
 }
@@ -755,12 +755,12 @@ fn a_window_shown_after_the_fly_in_is_over_paints_the_tracks_at_rest() {
     // The page's animation runs from the render that inserted the nodes, not
     // from the moment a window shows them: time that passed while the window
     // did not paint counts.
-    let mut resting = Frames::new(LoadscreenWindow::new().with_motion_source(|| true));
+    let mut resting = Frames::new(true);
     resting.play("loading-live");
     assert_eq!(resting.frame(), 10);
     let at_rest = resting.track_rects();
 
-    let mut late = Frames::new(LoadscreenWindow::new().with_motion_source(|| false));
+    let mut late = Frames::new(false);
     late.play("loading-live");
     // 9 * 45 ms of delay and 0.42 s of flight, with room to spare.
     late.advance(1.0);
@@ -774,12 +774,12 @@ fn a_window_shown_after_the_fly_in_is_over_paints_the_tracks_at_rest() {
 
 #[test]
 fn a_window_shown_mid_flight_joins_the_running_fly_in() {
-    let mut resting = Frames::new(LoadscreenWindow::new().with_motion_source(|| true));
+    let mut resting = Frames::new(true);
     resting.play("loading-live");
     resting.frame();
     let at_rest = resting.track_rects();
 
-    let mut late = Frames::new(LoadscreenWindow::new().with_motion_source(|| false));
+    let mut late = Frames::new(false);
     late.play("loading-live");
     // The first cards are in, the last one (405 ms delay) has 95 ms of flight.
     late.advance(0.5);
@@ -799,7 +799,7 @@ fn a_window_shown_mid_flight_joins_the_running_fly_in() {
 fn a_window_the_host_hides_is_not_painted_and_reports_no_size() {
     // The host hides the window for the whole game. Its frames paint nothing
     // and measure nothing, so a size it had does not render the page again.
-    let mut frames = Frames::new(LoadscreenWindow::new().with_motion_source(|| true));
+    let mut frames = Frames::new(true);
     frames.play("loading-live");
     assert_eq!(frames.frame(), 10);
     let shown_at = frames.state.borrow().loadscreen_view();

@@ -31,8 +31,11 @@
   const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
   let overlayControl = { enabled: true, revision: 0 };
-  let jungleConfig = { enabled: false };
-  let relicEnabled = false;
+  // The tracker snapshots come from the builders of the preview catalog, so they carry the
+  // shapes the app accepts (RelicTimersSnapshot, the jungle tracker snapshot).
+  let jungleConfig = { enabled: false, heatmapEnabled: true, calloutsEnabled: true, lostAfterSeconds: 15 };
+  let jungleRevision = 0;
+  let relic = catalog.w2.relicDefault();
   let loadscreenLive = false;
   let loadscreenLiveOnly = false;
 
@@ -141,34 +144,8 @@
     };
   }
 
-  function relicSnapshot() {
-    return {
-      schemaVersion: 1,
-      enabled: relicEnabled,
-      revision: relicEnabled ? 1 : 0,
-      matchSessionId: null,
-      observedAtUnixMs: Date.now(),
-      state: "idle",
-      nearbyAllies: 0,
-      respawnAtUnixMs: null,
-      cooldownEndsAtUnixMs: null,
-      charges: 0,
-    };
-  }
-
-  function jungleSnapshot(generation) {
-    return {
-      schemaVersion: 1,
-      enabled: !!jungleConfig.enabled,
-      revision: jungleConfig.revision || 0,
-      generation: generation || 0,
-      config: jungleConfig.enabled ? jungleConfig : null,
-      status: jungleConfig.enabled ? "waiting_game" : "disabled",
-      observedAtUnixMs: Date.now(),
-      freshnessAgeMs: null,
-      camps: [],
-      calibration: null,
-    };
+  function jungleSnapshot() {
+    return catalog.jungleSnapshot({ variant: "waiting_game", config: jungleConfig, revision: jungleRevision });
   }
 
   const handlers = {
@@ -414,21 +391,25 @@
     },
 
     // Tracker snapshots: enough state for the panels to draw their off/idle look.
-    get_relic_timers_snapshot: () => relicSnapshot(),
+    get_relic_timers_snapshot: () => JSON.parse(JSON.stringify(relic)),
     set_relic_tracker_enabled: (args) => {
       if (typeof args?.enabled !== "boolean") throw new Error("Invalid relic tracker state");
       const value = JSON.stringify({ enabled: args.enabled });
       storage.set("relicTracker_v1", value);
       emit("app-storage-changed", { key: "relicTracker_v1", value, sourceId: "backend" });
-      relicEnabled = args.enabled;
-      emit("relic-timers", relicSnapshot());
-      return relicSnapshot();
+      // As relic_tracker.rs: a changed opt-in resets the binding and raises the revision.
+      if ((relic.status !== "off") !== args.enabled) {
+        relic = { ...catalog.w2.relicDefault(), revision: relic.revision + 1, status: args.enabled ? "waiting" : "off" };
+      }
+      emit("relic-timers", JSON.parse(JSON.stringify(relic)));
+      return JSON.parse(JSON.stringify(relic));
     },
-    get_jungle_tracker_snapshot: () => jungleSnapshot(0),
+    get_jungle_tracker_snapshot: () => jungleSnapshot(),
     set_jungle_tracker_config: (args) => {
-      jungleConfig = { ...(args?.config || {}), revision: (jungleConfig.revision || 0) + 1 };
-      emit("jungle-tracker", jungleSnapshot(jungleConfig.revision));
-      return jungleSnapshot(jungleConfig.revision);
+      jungleConfig = { ...jungleConfig, ...(args?.config || {}) };
+      jungleRevision += 1;
+      emit("jungle-tracker", jungleSnapshot());
+      return jungleSnapshot();
     },
     detect_jungle_tracker_calibration: () => { throw new Error("Jungle tracker is disabled"); },
     get_jungle_route: (args) => {

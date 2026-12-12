@@ -6,31 +6,11 @@
 //!   locations (`%APPDATA%` and `%LOCALAPPDATA%\<id>\logs`, derived from the
 //!   environment, which the test overrides).
 
+#[path = "common/env_lock.rs"]
+mod env_lock;
+
 use companion_backend::paths::{data_dir, log_dir};
-use std::sync::{Mutex, MutexGuard};
-
-/// The environment is process-global. Both tests in this binary serialize on
-/// this lock so they cannot undo each other's setup.
-static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-fn lock_env() -> MutexGuard<'static, ()> {
-    ENV_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "companion-backend-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
-    root
-}
+use env_lock::{lock_env, temp_root};
 
 #[test]
 fn companion_data_dir_override_places_every_file_below_the_root() {

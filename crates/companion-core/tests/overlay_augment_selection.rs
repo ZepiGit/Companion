@@ -107,7 +107,7 @@ fn controller_state(
 
 #[test]
 fn the_selection_controller_reproduces_the_js_golden() {
-    check(&load_golden("overlay_augment_selection"), 70, |case| {
+    check(&load_golden("overlay_augment_selection"), 79, |case| {
         assert_eq!(case.function, "Date.__augmentSelectionOracle");
         let enabled = args(case)[1]["enabled"].as_bool() != Some(false);
         let mut controller = Controller::new(enabled);

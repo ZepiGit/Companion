@@ -3,23 +3,10 @@
    collide with it, and the profile block stays a unit. Colors and states come
    only from tokens in tokens.css. */
 
-/* One column in portrait, two columns from 900 px window width. The window
-   can be resized freely (minimum 360 px). On wide windows the sidebar docks to
-   the left, and everything else stacks as before. */
 /* style.css caps .profile-panel at 1440 px. Overview, champion pool and the
    collection use the full width. */
 @media (min-width: 900px) {
   .profile-panel { max-width: 1440px; }
-}
-
-.profile-layout { display: block; }
-@media (min-width: 900px) {
-  .profile-layout {
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    gap: 12px;
-    align-items: start;
-  }
 }
 
 /* A taller sidebar must scroll with the page, so the teammate card stays fully
@@ -151,7 +138,6 @@
 /* Profile state area (loading, error, empty). The stateCard carries the role and
    text. This area centers them. */
 .profile-state { min-height: 180px; display: grid; place-items: center; gap: 12px; padding: 20px; text-align: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; }
-.profile-state.error { border-color: color-mix(in srgb, var(--state-danger) 42%, var(--line)); }
 
 /* SVG performance block */
 .perf-block { width: 100%; position: relative; padding: 0 8px; }
@@ -319,8 +305,6 @@
 .md-skill-sub { font: 600 9px/1 var(--font-mono); color: var(--off); white-space: nowrap; }
 .md-skill-prio { display: flex; align-items: center; gap: 5px; margin-left: auto; }
 .md-skill-arrow { font: 700 12px/1 var(--font-sans); color: var(--off); }
-/* Without a follow-up skill the arrow would point at nothing. */
-.md-skill-arrow:empty { display: none; }
 .md-abil { position: relative; display: block; flex: none; width: 32px; height: 32px; border-radius: 7px;
   overflow: visible; background-color: var(--bg);
   border: 1.5px solid var(--ac); box-shadow: 0 2px 8px color-mix(in srgb, var(--bg) 66%, transparent); }

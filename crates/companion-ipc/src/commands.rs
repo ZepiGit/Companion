@@ -261,14 +261,10 @@ pub enum JungleRouteSide {
     Red,
 }
 
-// The twelve overlay commands from `contract.md` section 3 and their argument
-// objects. The backend reads its arguments by camelCase key (contract.md
-// section 1), so every multi-word field carries that spelling; the unit test
-// below pins the JSON keys.
-
-/// Arguments of `get_overlay_control` (none — the call sends `{}`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GetOverlayControlArgs {}
+// The argument objects of the overlay commands from `contract.md` section 3;
+// the argument-free ones send `{}` and need no struct. The backend reads its
+// arguments by camelCase key (contract.md section 1), so every multi-word
+// field carries that spelling; the unit test below pins the JSON keys.
 
 /// Arguments of `set_overlay_move_mode`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -292,18 +288,6 @@ pub struct GetJungleRouteArgs {
     pub champion_key: String,
     pub side: JungleRouteSide,
 }
-
-/// Arguments of `get_relic_timers_snapshot` (none — the call sends `{}`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GetRelicTimersSnapshotArgs {}
-
-/// Arguments of `get_jungle_tracker_snapshot` (none — the call sends `{}`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GetJungleTrackerSnapshotArgs {}
-
-/// Arguments of `get_augment_selection_snapshot` (none — the call sends `{}`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct GetAugmentSelectionSnapshotArgs {}
 
 /// Arguments of `storage_initialize`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -329,10 +313,6 @@ pub struct StorageRemoveArgs {
     pub key: String,
     pub source_id: String,
 }
-
-/// Arguments of `replay_runtime_snapshot` (none — the call sends `{}`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ReplayRuntimeSnapshotArgs {}
 
 #[cfg(test)]
 mod tests {
@@ -379,16 +359,6 @@ mod tests {
             })
             .unwrap(),
             json!({ "key": "timers_v1", "sourceId": "main" })
-        );
-    }
-
-    /// Argument-free commands serialize to the empty object the backend
-    /// receives.
-    #[test]
-    fn argument_free_commands_serialize_an_empty_object() {
-        assert_eq!(
-            serde_json::to_value(GetOverlayControlArgs {}).unwrap(),
-            json!({})
         );
     }
 }

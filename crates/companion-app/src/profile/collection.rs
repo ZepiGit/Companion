@@ -19,7 +19,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
 use companion_core::profile_collection::view::{
     Card, ChampChip, ChampFilter, ContentView, Env, Inputs, PageView, PlainCard, RailView,
@@ -37,7 +36,7 @@ use crate::i18n_ctx;
 use crate::image::{sleep_ms, FallbackImg};
 use crate::profile::collection_state::{run_fetch, run_ward, Fetch, Phase};
 use crate::profile::lightbox::OpenLightbox;
-use crate::profile::{host_of, AssetsMemo};
+use crate::profile::{fresh_assets, host_of, AssetsMemo};
 use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
@@ -61,12 +60,6 @@ fn spawn_ward(app: &AppState, request: u64, ward_id: i64) {
     spawn_forever(async move {
         run_ward(&host, host.app.profile.backend.as_ref(), request, ward_id).await;
     });
-}
-
-/// The champion catalog as it is now: the sources of what the next render
-/// builds.
-fn fresh_assets(live: AssetsMemo) -> Rc<Assets> {
-    Rc::clone(&live.peek().0)
 }
 
 /// `.col-page`: the sub-tab. A new component per opening of the sub-tab

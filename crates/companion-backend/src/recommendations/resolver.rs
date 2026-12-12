@@ -751,7 +751,7 @@ mod tests {
         let (mayhem, arena, arena_trends, current) = futures_util::join!(
             build_candidate(&cache, "blitz", "diana", &mayhem_request),
             build_candidate(&cache, "opgg", "diana", &arena_request),
-            crate::lolalytics_direct::trends("diana", "ARENA", "GLOBAL", Some(131)),
+            crate::lolalytics_direct::trends("diana", "GLOBAL", 131),
             current_patch(&cache)
         );
         let mayhem = mayhem.unwrap_or_else(|| {
