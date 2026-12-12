@@ -334,7 +334,7 @@ fn maybe_request_patch_fallback(app: &Handle) {
         .ok()
         .flatten()
         .as_ref()
-        .and_then(crate::augment_overlay::reported_game_patch);
+        .and_then(crate::augment_selection::reported_game_patch);
         let applied = {
             let mut state = worker.backend().state.scoreboard.lock_recover();
             state.apply_fallback_result(&session, patch)
