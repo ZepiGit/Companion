@@ -14,11 +14,6 @@
   const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   let overlayControl = { enabled: true, revision: 0 };
   try { overlayControl = JSON.parse(localStorage.getItem(overlayControlKey)) || overlayControl; } catch {}
-  window.addEventListener("storage", event => {
-    if (event.key !== overlayControlKey || !event.newValue) return;
-    overlayControl = JSON.parse(event.newValue);
-    emit("overlay-control", overlayControl);
-  });
   if (params.has("overlaySnapshotDelay")) commandDelays.set("get_overlay_control", Number(params.get("overlaySnapshotDelay")));
   // Playwright/background tabs may report hidden and production overlay code
   // intentionally skips rendering in that state. Preview scenarios are static
@@ -27,39 +22,39 @@
 
 
   const champions = {
-    103: { id: "Ahri", key: "103", name: "Ahri", title: "the Nine-Tailed Fox", blurb: "A mobile mage.", tags: ["Mage", "Assassin"], info: { attack: 3, defense: 4, magic: 8, difficulty: 5 }, stats: {}, spells: abilityImages("AhriQ.png", "AhriW.png", "AhriE.png", "AhriR.png") },
-    222: { id: "Jinx", key: "222", name: "Jinx", title: "the Loose Cannon", blurb: "A volatile marksman.", tags: ["Marksman"], info: { attack: 9, defense: 2, magic: 4, difficulty: 6 }, stats: {}, spells: abilityImages("JinxQ.png", "JinxW.png", "JinxE.png", "JinxR.png") },
+    103: { id: "Ahri", key: "103", name: "Ahri", title: "the Nine-Tailed Fox", tags: ["Mage", "Assassin"], spells: abilityImages("AhriQ.png", "AhriW.png", "AhriE.png", "AhriR.png") },
+    222: { id: "Jinx", key: "222", name: "Jinx", title: "the Loose Cannon", tags: ["Marksman"], spells: abilityImages("JinxQ.png", "JinxW.png", "JinxE.png", "JinxR.png") },
     // Regression champion for ability file names: no image follows the wrong
     // `{Champion}{Key}.png` pattern.
-    111: { id: "Nautilus", key: "111", name: "Nautilus", title: "the Titan of the Depths", blurb: "A heavily armored support.", tags: ["Tank", "Support"], info: { attack: 4, defense: 6, magic: 6, difficulty: 6 }, stats: {}, spells: abilityImages("NautilusAnchorDrag.png", "NautilusPiercingGaze.png", "NautilusSplashZone.png", "NautilusGrandLine.png") },
-    86: { id: "Garen", key: "86", name: "Garen", title: "The Might of Demacia", blurb: "A durable fighter.", tags: ["Fighter", "Tank"], info: { attack: 7, defense: 7, magic: 1, difficulty: 3 }, stats: {} },
-    64: { id: "LeeSin", key: "64", name: "Lee Sin", title: "the Blind Monk", blurb: "A mobile fighter.", tags: ["Fighter"], info: { attack: 8, defense: 5, magic: 3, difficulty: 6 }, stats: {} },
-    157: { id: "Yasuo", key: "157", name: "Yasuo", title: "the Unforgiven", blurb: "A melee carry.", tags: ["Fighter", "Assassin"], info: { attack: 8, defense: 4, magic: 4, difficulty: 10 }, stats: {} },
+    111: { id: "Nautilus", key: "111", name: "Nautilus", title: "the Titan of the Depths", tags: ["Tank", "Support"], spells: abilityImages("NautilusAnchorDrag.png", "NautilusPiercingGaze.png", "NautilusSplashZone.png", "NautilusGrandLine.png") },
+    86: { id: "Garen", key: "86", name: "Garen", title: "The Might of Demacia", tags: ["Fighter", "Tank"] },
+    64: { id: "LeeSin", key: "64", name: "Lee Sin", title: "the Blind Monk", tags: ["Fighter"] },
+    157: { id: "Yasuo", key: "157", name: "Yasuo", title: "the Unforgiven", tags: ["Fighter", "Assassin"] },
     // The profile fixtures (ownProfile/profileStats) also reference these four.
     // Without a catalog entry, name and icon stay empty in the preview.
-    15: { id: "Sivir", key: "15", name: "Sivir", title: "the Battle Mistress", blurb: "A waveclear marksman.", tags: ["Marksman"], info: { attack: 9, defense: 3, magic: 1, difficulty: 4 }, stats: {} },
-    40: { id: "Janna", key: "40", name: "Janna", title: "the Storm's Fury", blurb: "A protective enchanter.", tags: ["Support", "Mage"], info: { attack: 3, defense: 5, magic: 7, difficulty: 7 }, stats: {} },
-    51: { id: "Caitlyn", key: "51", name: "Caitlyn", title: "the Sheriff of Piltover", blurb: "A lane bully marksman.", tags: ["Marksman"], info: { attack: 8, defense: 2, magic: 2, difficulty: 6 }, stats: {} },
-    55: { id: "Katarina", key: "55", name: "Katarina", title: "the Sinister Blade", blurb: "A resetting assassin.", tags: ["Assassin", "Mage"], info: { attack: 4, defense: 3, magic: 9, difficulty: 8 }, stats: {} },
+    15: { id: "Sivir", key: "15", name: "Sivir", title: "the Battle Mistress", tags: ["Marksman"] },
+    40: { id: "Janna", key: "40", name: "Janna", title: "the Storm's Fury", tags: ["Support", "Mage"] },
+    51: { id: "Caitlyn", key: "51", name: "Caitlyn", title: "the Sheriff of Piltover", tags: ["Marksman"] },
+    55: { id: "Katarina", key: "55", name: "Katarina", title: "the Sinister Blade", tags: ["Assassin", "Mage"] },
     // Draft board fixture (champ-select-jinx): an enemy support and an own teammate.
     // Without a catalog entry, the name and icon of the lane row stay empty.
-    117: { id: "Lulu", key: "117", name: "Lulu", title: "the Fae Sorceress", blurb: "A whimsical enchanter.", tags: ["Support", "Mage"], info: { attack: 4, defense: 5, magic: 7, difficulty: 5 }, stats: {} },
-    412: { id: "Thresh", key: "412", name: "Thresh", title: "the Chain Warden", blurb: "A hooking warden.", tags: ["Support", "Fighter"], info: { attack: 5, defense: 6, magic: 6, difficulty: 7 }, stats: {} },
+    117: { id: "Lulu", key: "117", name: "Lulu", title: "the Fae Sorceress", tags: ["Support", "Mage"] },
+    412: { id: "Thresh", key: "412", name: "Thresh", title: "the Chain Warden", tags: ["Support", "Fighter"] },
     // Top-20 tier fixture (tier-top20) and the loading and draft rosters. The list drops
     // rows without a catalog entry, so all 25 IDs must resolve.
-    238: { id: "Zed", key: "238", name: "Zed", title: "the Master of Shadows", blurb: "A shadow assassin.", tags: ["Assassin"], info: { attack: 9, defense: 2, magic: 1, difficulty: 7 }, stats: {} },
-    89: { id: "Leona", key: "89", name: "Leona", title: "the Radiant Dawn", blurb: "A tanky engage support.", tags: ["Tank", "Support"], info: { attack: 4, defense: 8, magic: 3, difficulty: 4 }, stats: {} },
-    24: { id: "Jax", key: "24", name: "Jax", title: "Grandmaster at Arms", blurb: "A scaling duelist.", tags: ["Fighter"], info: { attack: 7, defense: 5, magic: 7, difficulty: 5 }, stats: {} },
-    81: { id: "Ezreal", key: "81", name: "Ezreal", title: "the Prodigal Explorer", blurb: "A poke marksman.", tags: ["Marksman", "Mage"], info: { attack: 7, defense: 2, magic: 6, difficulty: 7 }, stats: {} },
-    84: { id: "Akali", key: "84", name: "Akali", title: "the Rogue Assassin", blurb: "A shroud assassin.", tags: ["Assassin"], info: { attack: 5, defense: 3, magic: 8, difficulty: 7 }, stats: {} },
-    22: { id: "Ashe", key: "22", name: "Ashe", title: "the Frost Archer", blurb: "A utility marksman.", tags: ["Marksman", "Support"], info: { attack: 7, defense: 3, magic: 2, difficulty: 4 }, stats: {} },
-    31: { id: "Chogath", key: "31", name: "Cho'Gath", title: "the Terror of the Void", blurb: "A growing tank.", tags: ["Tank", "Mage"], info: { attack: 3, defense: 7, magic: 7, difficulty: 5 }, stats: {} },
-    120: { id: "Hecarim", key: "120", name: "Hecarim", title: "the Shadow of War", blurb: "A charging jungler.", tags: ["Fighter", "Tank"], info: { attack: 8, defense: 6, magic: 4, difficulty: 6 }, stats: {} },
-    59: { id: "JarvanIV", key: "59", name: "Jarvan IV", title: "the Exemplar of Demacia", blurb: "An engage jungler.", tags: ["Tank", "Fighter"], info: { attack: 6, defense: 8, magic: 3, difficulty: 5 }, stats: {} },
-    266: { id: "Aatrox", key: "266", name: "Aatrox", title: "the Darkin Blade", blurb: "A drain-tank fighter.", tags: ["Fighter", "Tank"], info: { attack: 8, defense: 4, magic: 3, difficulty: 4 }, stats: {} },
-    10: { id: "Kayle", key: "10", name: "Kayle", title: "the Righteous", blurb: "A late-game hypercarry.", tags: ["Fighter", "Support"], info: { attack: 6, defense: 6, magic: 7, difficulty: 7 }, stats: {} },
-    143: { id: "Zyra", key: "143", name: "Zyra", title: "Rise of the Thorns", blurb: "A plant mage.", tags: ["Mage", "Support"], info: { attack: 4, defense: 3, magic: 8, difficulty: 7 }, stats: {} },
-    254: { id: "Vi", key: "254", name: "Vi", title: "the Piltover Enforcer", blurb: "A punching jungler.", tags: ["Fighter", "Assassin"], info: { attack: 8, defense: 5, magic: 3, difficulty: 4 }, stats: {} },
+    238: { id: "Zed", key: "238", name: "Zed", title: "the Master of Shadows", tags: ["Assassin"] },
+    89: { id: "Leona", key: "89", name: "Leona", title: "the Radiant Dawn", tags: ["Tank", "Support"] },
+    24: { id: "Jax", key: "24", name: "Jax", title: "Grandmaster at Arms", tags: ["Fighter"] },
+    81: { id: "Ezreal", key: "81", name: "Ezreal", title: "the Prodigal Explorer", tags: ["Marksman", "Mage"] },
+    84: { id: "Akali", key: "84", name: "Akali", title: "the Rogue Assassin", tags: ["Assassin"] },
+    22: { id: "Ashe", key: "22", name: "Ashe", title: "the Frost Archer", tags: ["Marksman", "Support"] },
+    31: { id: "Chogath", key: "31", name: "Cho'Gath", title: "the Terror of the Void", tags: ["Tank", "Mage"] },
+    120: { id: "Hecarim", key: "120", name: "Hecarim", title: "the Shadow of War", tags: ["Fighter", "Tank"] },
+    59: { id: "JarvanIV", key: "59", name: "Jarvan IV", title: "the Exemplar of Demacia", tags: ["Tank", "Fighter"] },
+    266: { id: "Aatrox", key: "266", name: "Aatrox", title: "the Darkin Blade", tags: ["Fighter", "Tank"] },
+    10: { id: "Kayle", key: "10", name: "Kayle", title: "the Righteous", tags: ["Fighter", "Support"] },
+    143: { id: "Zyra", key: "143", name: "Zyra", title: "Rise of the Thorns", tags: ["Mage", "Support"] },
+    254: { id: "Vi", key: "254", name: "Vi", title: "the Piltover Enforcer", tags: ["Fighter", "Assassin"] },
   };
 
   function abilityImages(...files) {
@@ -76,7 +71,7 @@
 
   let itemMetadataLoading;
   function itemMetadata() {
-    itemMetadataLoading ||= originalFetch("/tests/fixtures/items-preview-16.18.1.json")
+    itemMetadataLoading ||= fetch("/tests/fixtures/items-preview-16.18.1.json")
       .then(response => {
         if (!response.ok) throw new Error("Preview item metadata unavailable");
         return response.json();
@@ -279,20 +274,8 @@
       && typeof c.calloutsEnabled === "boolean" && Number.isFinite(c.lostAfterSeconds)
       && c.lostAfterSeconds >= 10 && c.lostAfterSeconds <= 300;
   }
-  // Jungle route: the live context keeps ticking on the same 1 s path (stable session,
-  // gameTime+1, fresh observedAtUnixMs at emit). ?liveFrozen holds it still. The route then
-  // expires after 1200 ms, as in real operation.
-  const routeScenarioLive = scenarioName === "ingame-jungle-route" || scenarioName === "ingame-jungle-route-red";
-  const liveTick = { gameTime: 100 };
-  if ((jungleScenarioLive && !params.has("jungleFrozen")) || (routeScenarioLive && !params.has("liveFrozen"))) {
+  if (jungleScenarioLive && !params.has("jungleFrozen")) {
     window.setInterval(() => {
-      if (routeScenarioLive) {
-        liveTick.gameTime += 1;
-        if (listeners.get("live")?.size) {
-          for (const [event, payload] of activeScenario()) if (event === "live") emit(event, scenarioPayload(event, payload));
-        }
-        return;
-      }
       if (!listeners.get("jungle-tracker")?.size) return;
       jungle.gameTime += 1;
       jungleEmit();
@@ -320,17 +303,10 @@
     return snapshot;
   }
 
-  // Scenario entries may be functions. They are built at emit time with a fresh wall clock
-  // (the freshness contract for the overlay draw scenarios). relic-timers entries get the next
-  // mock revision and become the current tracker snapshot.
+  // The jungle-tracker entry of a scenario is a placeholder: the mock builds the snapshot
+  // fresh at emit time (freshness depends on the clock).
   function scenarioPayload(event, payload) {
-    if (event === "jungle-tracker") return jungleBuild();
-    if (event === "relic-timers") {
-      const next = typeof payload === "function" ? payload({ nowMs: Date.now(), revision: relic.snapshot.revision + 1 }) : payload;
-      relic.snapshot = structuredClone(next);
-      return next;
-    }
-    return typeof payload === "function" ? payload({ nowMs: Date.now(), gameTime: liveTick.gameTime }) : payload;
+    return event === "jungle-tracker" ? jungleBuild() : payload;
   }
 
   function emitScenario() {
@@ -482,7 +458,6 @@
         return { imported: Object.keys(keys).length, mode: args.mode };
       }
       case "replay_runtime_snapshot": scheduleScenario(); return null;
-      case "get_app_version": return "0.2.0";
       case "check_update": return null;
       // Own profile: connected scenarios return the fixture (new Blitz layout visible and
       // snapshot-able). "disconnected" stays null, so the empty state of the profile tab is covered.
@@ -534,15 +509,14 @@
       // and counts matter, not the asset. The Rust path is the CSP-free route in production.
       case "get_collection_asset":
         return `data:image/png;base64,${PNG_1X1}`;
-      // Ticket 25. The preview has no Rust loader, so the handlers answer from
-      // the fixtures the page already ships. The JS still loads Data Dragon
-      // itself; these commands exist so a caller can ask the backend shape.
+      // The preview has no Rust loader, so the handlers answer from the
+      // fixtures the page already ships.
       // The rows the backend answers for the preview documents: its parser over the Data
       // Dragon items and the CommunityDragon evidence of the preview catalog (written and
       // checked by crates/companion-core/tests/preview_item_db.rs). With the evidence the
       // Mayhem and Arena items are proven, as in the real backend.
       case "get_item_db": {
-        const response = await originalFetch("/tests/fixtures/item-db-preview-16.18.1.json");
+        const response = await fetch("/tests/fixtures/item-db-preview-16.18.1.json");
         if (!response.ok) throw new Error("Preview item table unavailable");
         const items = await response.json();
         // `withStatus` asks for the load status next to the table, the envelope
@@ -788,29 +762,6 @@
         throw new Error(message);
       }
     }
-  }
-
-  const originalFetch = window.fetch.bind(window);
-  window.fetch = async function previewFetch(input, init) {
-    const url = String(typeof input === "string" ? input : input.url);
-    if (!url.includes("ddragon.leagueoflegends.com") && !url.includes("raw.communitydragon.org")) return originalFetch(input, init);
-    const metadata = await itemMetadata();
-    const patch = metadata.dataDragon.version;
-    const evidencePatch = metadata.evidence.patch;
-    if (url.endsWith("/api/versions.json")) return jsonResponse([patch]);
-    if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/item.json")) return jsonResponse(metadata.dataDragon);
-    if (url === `https://raw.communitydragon.org/${evidencePatch}/plugins/rcp-be-lol-game-data/global/default/v1/items.json`) return jsonResponse(metadata.evidence.plugin);
-    if (url === `https://raw.communitydragon.org/${evidencePatch}/game/items.cdtb.bin.json`) return jsonResponse(metadata.evidence.catalog);
-    if (url.includes("raw.communitydragon.org")) return new Response(null, { status: 404 });
-    if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/championFull.json")) return jsonResponse({ data: Object.fromEntries(Object.values(champions).map((champ) => [champ.id, champ])) });
-    if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/runesReforged.json")) return jsonResponse(runes);
-    if (url.includes(`/cdn/${patch}/data/`) && url.endsWith("/summoner.json")) return jsonResponse({ data: spells });
-    if (url.includes("ddragon.leagueoflegends.com")) return new Response(new Uint8Array(), { status: 200, headers: { "content-type": "image/png" } });
-    return originalFetch(input, init);
-  };
-
-  function jsonResponse(value) {
-    return new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
   }
 
   window.__TAURI__ = {

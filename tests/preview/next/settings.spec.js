@@ -137,8 +137,8 @@ test("the desktop switches are stored prefs: the start switch is disabled in the
 });
 
 test("About shows a real version and no stale text or build label", async ({ page }) => {
-  // The value itself is pinned against the runtime's version by the registered
-  // versions.spec.js case.
+  // The value itself is pinned against crates/companion-app/Cargo.toml by
+  // versions.spec.js and, for the rendered card, by settings_ssr.rs.
   await openSettings(page, "app");
   await expect(page.locator("#about-version")).toHaveText(/^\d+\.\d+\.\d+$/);
   await expect(page.locator("#subtab-app")).not.toContainText("Build 146+");
