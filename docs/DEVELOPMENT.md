@@ -148,8 +148,8 @@ NEXT_PORT=6255 npm run test:next
 2. `npm run next:build` + `npm run test:next` — the Dioxus web build and its Playwright suite
 3. `npm run standalone` + `npm run test:standalone` — the single file opened per `file://`
 
-The workflow covers the Rust stages only: `scripts/gates.sh rust` (in `linux-core`, over both
-workspaces), clippy and the tests of the app's Windows build (`windows-app`),
-`scripts/gates.sh supply`, the Windows standalone build (`native-smoke`) and the
+The workflow covers the Rust stages only, all on Windows (Linux is not a supported target):
+fmt, clippy and the tests of the root workspace (`windows`), fmt, clippy and the tests of the
+app's Windows build (`windows-app`), `scripts/gates.sh supply`, the Windows standalone build (`native-smoke`) and the
 `npm test` node contracts (in the `windows` job). `scripts/gates.sh win` and
-`scripts/gates.sh next` are local gates; the preview suite needs Linux baselines and a browser.
+`scripts/gates.sh next` are local gates (`scripts/gates.sh rust` too); the preview suite needs Linux baselines and a browser.

@@ -1,30 +1,31 @@
 #!/usr/bin/env bash
 # Local gates for the Rust app. Usage: scripts/gates.sh <rust|win|js|next|supply|all>
+# The product is Windows-only and CI runs on Windows (verify.yml). Linux is not
+# a supported target: `rust` still runs there for the platform-neutral code,
+# but the Windows-only backend modules make its root clippy fail off Windows.
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CARGO_DIR="$ROOT"
-# Crates that build and test natively on Linux. A new crate extends this list.
-NEUTRAL_CRATES=(companion-core companion-overlay companion-ipc companion-backend)
 # companion-app keeps its own workspace and lockfile (see the comment in
 # Cargo.toml) and is checked from its own directory.
 APP_DIR="$ROOT/crates/companion-app"
 
+# Same flags as the windows job of verify.yml; `--all-targets` also skips the
+# rustdoc passes over crates that carry no doctests.
 stage_rust() {
   (cd "$CARGO_DIR" && cargo fmt --all -- --check)
-  if [ "${#NEUTRAL_CRATES[@]}" -gt 0 ]; then
-    local pk=(); for c in "${NEUTRAL_CRATES[@]}"; do pk+=(-p "$c"); done
-    (cd "$CARGO_DIR" && cargo clippy --locked "${pk[@]}" --all-targets --all-features -- -D warnings)
-    (cd "$CARGO_DIR" && cargo test --locked "${pk[@]}")
-  fi
+  (cd "$CARGO_DIR" && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings)
+  (cd "$CARGO_DIR" && cargo test --locked --workspace --all-targets --all-features)
   (cd "$APP_DIR" && cargo fmt --check \
     && cargo clippy --locked --all-targets -- -D warnings \
     && cargo test --locked)
 }
 stage_win() {
   (cd "$CARGO_DIR" && cargo clippy --locked --workspace --target x86_64-pc-windows-gnu --all-targets --all-features -- -D warnings)
-  # --all-features is safe for companion-app: web/desktop are target-scoped
-  # dependencies, not package features, so they can never be enabled together.
+  # No --all-features for companion-app: web/desktop are target-scoped
+  # dependencies, not package features, and its one feature (test-support) is
+  # on for --all-targets through its dev-dependency.
   (cd "$APP_DIR" && cargo clippy --locked --target x86_64-pc-windows-gnu --all-targets -- -D warnings)
 }
 # The former JS UI and its Node/HMR suites are gone with the shell, so there
@@ -43,20 +44,16 @@ stage_js() {
     node --check "$file" || { echo "JS syntax error: $file" >&2; exit 1; }
   done)
 }
-# `cargo audit` reads no repository config here (`.cargo/` is excluded from the
-# checkout), so its ignore list is spelled out here. It mirrors the
-# `[advisories] ignore` of `deny.toml`, which carries the reason for each entry;
-# keep both lists in step when an advisory is judged.
-SUPPLY_IGNORE="--ignore RUSTSEC-2026-0192 --ignore RUSTSEC-2026-0370 --ignore RUSTSEC-2026-0371 --ignore RUSTSEC-2026-0372 --ignore RUSTSEC-2025-0057 --ignore RUSTSEC-2024-0436 --ignore RUSTSEC-2024-0370"
-# The app builds from its own lockfile (`crates/companion-app/Cargo.lock`), so
-# the audit covers both; a finding in one of them is a finding.
+# deny.toml is the one advisory ignore list. The app builds from its own
+# lockfile (`crates/companion-app/Cargo.lock`), so the check covers both; a
+# finding in one of them is a finding.
 stage_supply() {
-  (cd "$CARGO_DIR" && cargo deny check --allow advisory-not-detected && cargo audit $SUPPLY_IGNORE)
+  (cd "$CARGO_DIR" && cargo deny check --allow advisory-not-detected)
   # The app graph has its own lockfile and its own license risk (dioxus, wry,
   # webview2); deny does not search upwards for deny.toml, so point at it.
-  # The advisory ignores below only match the root graph; the app graph reports
-  # them as "not encountered", which is a warning, not a finding.
-  (cd "$APP_DIR" && cargo deny --config "$CARGO_DIR/deny.toml" check --allow advisory-not-detected && cargo audit $SUPPLY_IGNORE)
+  # An ignore that matches only one of the two graphs is "not detected" in the
+  # other; --allow advisory-not-detected keeps that from failing either run.
+  (cd "$APP_DIR" && cargo deny --config "$CARGO_DIR/deny.toml" check --allow advisory-not-detected)
 }
 
 case "${1:-all}" in

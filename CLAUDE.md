@@ -73,11 +73,11 @@ cargo test --all-targets --all-features
 cd crates/companion-app && cargo fmt --all && cargo clippy --all-targets --all-features -- -D warnings && cargo test
 
 # Die gesammelten Stufen (ein Kommando je Stufe, `all` für alle)
-scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces
+scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces (Linux: kein Ziel, Root-Clippy scheitert dort)
 scripts/gates.sh js       # node --check über Tooling, Preview-Specs und Skripte
 scripts/gates.sh win      # clippy für das Windows-GNU-Triple, beide Workspaces
 scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (408 Fälle)
-scripts/gates.sh supply   # cargo deny check + cargo audit (beide Lockfiles)
+scripts/gates.sh supply   # cargo deny check (beide Lockfiles; nur die Ziele Windows + wasm)
 ```
 
 Einzelne Tests: `cargo test -p companion-core --test build <name>` ·
@@ -87,20 +87,18 @@ Einzelne Tests: `cargo test -p companion-core --test build <name>` ·
 Git Bash als `cargo +stable-x86_64-pc-windows-gnu <cmd>`; `cargo fmt` läuft mit dem MSVC-Default.
 Node + npm (kein Bun). Vite 8, Playwright 1.62, Dioxus 0.7.
 
-CI (`.github/workflows/verify.yml`) gated Merges mit fünf Jobs:
+CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs (kein Linux-Job: Linux ist kein Ziel):
 - `windows` (windows-latest): fmt, Clippy und Tests des **Wurzel-Workspace**, `npm ci` plus die
   Node-Verträge (`npm test`) und der Design-Bundle-Check — die Prüfung auf der Zielplattform,
   ohne das App-Crate (der Workflow kommentiert, warum `companion-app` dort nicht teilnimmt).
-- `windows-app` (windows-latest): Clippy (`-D warnings`) und Tests des App-Crates für
+- `windows-app` (windows-latest): fmt, Clippy (`-D warnings`) und Tests des App-Crates für
   `x86_64-pc-windows-msvc` — der einzige Lauf, der `DesktopBackend` und die Desktop-Shell
   (`#[cfg(windows)]`) prüft.
-- `linux-core` (Mesa/Lavapipe): `scripts/gates.sh rust` über **beide** Workspaces, ein
-  Test-Thread wegen des Treiber-SIGSEGV; hier laufen die App-Tests des Stub-Builds.
-- `native-smoke` (windows-latest): `npm ci`, Playwright-Chromium, Build der App-Exe, beide
+- `native-smoke` (windows-latest): `npm ci`, Build der App-Exe, beide
   Overlay-Renderer, der Sprach-Selbsttest (jeweils über das `overlay`-Subkommando derselben
   ausgelieferten Exe), beide `--smoke`-Läufe, der Desktop-CDP-Smoke und der
   Upload der einen Exe.
-- `supply-chain`: `cargo deny check` und `cargo audit` beider Lockfiles.
+- `supply-chain`: `cargo deny check` beider Lockfiles (`deny.toml` ist die einzige Ausnahmeliste).
 Die Playwright-Familie `app` läuft **nicht** in der CI — sie ist ein lokales Gate
 (`scripts/gates.sh next`, 408 Fälle); die Node-Verträge darunter (`npm test`, Sekunden)
 laufen im `windows`-Job. CI-Kommandos vor dem Push exakt so lokal ausführen.

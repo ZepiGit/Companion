@@ -12,7 +12,6 @@
     "live:build": "node scripts/live-build.mjs",
     "standalone": "node scripts/build-standalone.mjs",
     "standalone:check": "node scripts/build-standalone.mjs --check",
-    "sync:latest": "pwsh -NoProfile -File scripts/launch-latest.ps1 -Sync",
     "verify": "npm run design && npm test && npm run next:build && npm run standalone && npm run test:next && npm run test:standalone"
   },
   "devDependencies": {

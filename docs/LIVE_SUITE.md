@@ -66,12 +66,11 @@ explicitly in the commit message.
 
 ### 2. Every build/release — automated CI gate
 
-`.github/workflows/verify.yml` has five jobs: `windows` (fmt, Clippy and the tests of the root
-workspace, the node contracts and the design check), `windows-app` (Clippy and the tests of
-the app crate's Windows build), `linux-core` (`scripts/gates.sh rust` with one test thread),
-`native-smoke` (`npm ci`, the build of overlay and app, both overlay renderers, the speech
+`.github/workflows/verify.yml` has four jobs, none on Linux: `windows` (fmt, Clippy and the
+tests of the root workspace, the node contracts and the design check), `windows-app` (fmt,
+Clippy and the tests of the app crate's Windows build), `native-smoke` (`npm ci`, the build of overlay and app, both overlay renderers, the speech
 self-test, both `--smoke` runs and the CDP walk of the main window on the real WebView2) and
-`supply-chain` (`deny` + `audit`).
+`supply-chain` (`cargo deny`).
 
 The preview suite itself is a Linux gate: its visual baselines are
 `…-app-…-linux.png`, so a run must happen on Linux. No CI job runs it: the family stays a
@@ -98,10 +97,9 @@ flowchart LR
         LCU["LCU / Live Client API"] --> BACK
     end
     subgraph CI["verify.yml"]
-        L["linux-core: gates.sh rust"]
         W["windows: build + smoke + CDP"]
-        WA["windows-app: clippy + app tests"]
-        S["supply: deny + audit"]
+        WA["windows-app: fmt + clippy + app tests"]
+        S["supply: cargo deny"]
     end
 ```
 
@@ -109,7 +107,7 @@ flowchart LR
 
 Before tagging `v<version>` or trusting a `main` build/release:
 
-1. `linux-core`, `windows`, `windows-app`, `native-smoke` and `supply-chain` are green in CI
+1. `windows`, `windows-app`, `native-smoke` and `supply-chain` are green in CI
    for the release commit.
 2. Locally: `scripts/gates.sh all` and `npm run verify` are green.
 3. A real runtime smoke on a provisioned Windows host (MSVC + Windows SDK or the

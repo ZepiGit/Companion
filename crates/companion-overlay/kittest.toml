@@ -1,7 +1,6 @@
-# egui_kittest finds the first kittest.toml walking up from the cwd, so a run
-# from this crate reads this file. output_path is relative to the cwd; the
-# repo-root twin (kittest.toml) carries the same thresholds with the
-# root-relative output_path. Keep the two in step.
+# egui_kittest finds the first kittest.toml walking up from the cwd; cargo test
+# runs every test binary with this crate as its cwd, so it reads this file.
+# output_path is relative to the cwd.
 output_path = "tests/snapshots"
 
 # The reference pictures come from both platforms: League runs only on Windows,
