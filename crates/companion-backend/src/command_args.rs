@@ -21,6 +21,7 @@
 
 use crate::jungle_route::JungleRouteSide;
 use crate::jungle_tracker;
+use companion_ipc::commands::StorageExpected;
 use companion_ipc::CommandName;
 use serde::de::{DeserializeOwned, Deserializer, Error as _, Visitor};
 use serde_json::{Map, Value};
@@ -275,6 +276,18 @@ args!(StorageSetArgs {
     key: String = "key",
     value: String = "value",
     source_id: String = "sourceId",
+    expected: Option<StorageExpected> = "expected",
+});
+// The patch-notes commands: a validated family and UI language, never a
+// caller-supplied URL (`open_patch_notes` adds only the target kind).
+args!(PatchNotesArgs {
+    family: String = "family",
+    lang: String = "lang"
+});
+args!(OpenPatchNotesArgs {
+    family: String = "family",
+    lang: String = "lang",
+    target: String = "target"
 });
 args!(StorageRemoveArgs {
     key: String = "key",
@@ -392,4 +405,7 @@ calls! {
     GetStaticMeta(CatalogArgs),
     GetImage(UrlArgs),
     GetDataDragonVersion,
+    // Patch notes
+    GetPatchNotes(PatchNotesArgs),
+    OpenPatchNotes(OpenPatchNotesArgs),
 }

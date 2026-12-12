@@ -18,6 +18,7 @@ pub mod collection;
 pub mod draft;
 pub mod history;
 pub mod meta;
+pub mod patch;
 pub mod profile;
 pub mod recommendations;
 pub mod trends;

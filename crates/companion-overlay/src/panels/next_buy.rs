@@ -8,9 +8,12 @@
 //! widgets. The build hotkeys are not handled here: the store runs them when
 //! the key event arrives (`OverlayState::apply_with`), so a frame only draws.
 
-use companion_core::overlay::next_buy::{NextBuyModel, Row, View};
+use std::sync::Arc;
+
+use companion_core::overlay::next_buy::{AlternativeRow, NextBuyModel, Row, View};
 use egui::{Align, Color32, Layout, Rect, RichText, Sense, StrokeKind, Vec2};
 
+use super::text::lay_out;
 use super::{child_at, paint_hud_backdrop, PanelCtx};
 use crate::icons::{Icon, IconCache};
 use crate::theme::{
@@ -97,6 +100,7 @@ fn rows_of(model: &NextBuyModel) -> Vec<RowKind<'_>> {
             row,
             component: true,
         }))
+        .chain(model.alternatives.iter().map(RowKind::Alternative))
         .collect(),
     }
 }
@@ -108,10 +112,32 @@ fn plan(
     icons: &IconCache,
     min_content_width: f32,
 ) -> Plan {
-    let measured: Vec<Measured> = rows
+    // The panel width stands before any alternative is laid out: the
+    // widest note/primary row, floored by the caller's minimum.
+    // Alternatives then share one wrapped galley at exactly that width
+    // (measured and painted identically) instead of widening the plate
+    // with an unwrapped line.
+    let mut measured: Vec<Option<Measured>> = rows
         .iter()
-        .map(|kind| measure(ui, kind, icon_mode, icons))
+        .map(|kind| match kind {
+            RowKind::Alternative(_) => None,
+            _ => Some(measure(ui, kind, icon_mode, icons)),
+        })
         .collect();
+    let panel_width = measured
+        .iter()
+        .flatten()
+        .map(|row| row.min_width)
+        .fold(min_content_width, f32::max);
+    for (slot, kind) in measured.iter_mut().zip(rows) {
+        if slot.is_none() {
+            let RowKind::Alternative(alt) = kind else {
+                unreachable!("only alternative rows are deferred");
+            };
+            *slot = Some(measure_alternative(ui, alt, icon_mode, icons, panel_width));
+        }
+    }
+    let measured: Vec<Measured> = measured.into_iter().map(Option::unwrap).collect();
     let content_width = measured
         .iter()
         .map(|row| row.min_width)
@@ -178,7 +204,13 @@ pub fn paint_with(
 
 enum RowKind<'a> {
     Note(&'a str),
-    Item { row: &'a Row, component: bool },
+    Item {
+        row: &'a Row,
+        component: bool,
+    },
+    /// A situational alternative: name, reason and net cost, wrapped at
+    /// the panel width (see [`measure_alternative`]).
+    Alternative(&'a AlternativeRow),
 }
 
 /// How one row's first cell shows the item.
@@ -200,6 +232,17 @@ struct Measured {
     /// Width at which nothing is squeezed: the sum of the flex bases.
     min_width: f32,
     height: f32,
+    /// For an alternative row: the one wrapped galley `plan` laid out at
+    /// the panel width, painted verbatim — never re-laid-out at paint time.
+    alternative: Option<AlternativeLayout>,
+}
+
+/// The laid-out alternative row: wrapped text (name, reason, net cost),
+/// its full accessible label and its icon cell in icon mode.
+struct AlternativeLayout {
+    galley: Arc<egui::Galley>,
+    label: String,
+    icon: Option<(Icon, f32)>,
 }
 
 fn font(size: f32) -> egui::FontId {
@@ -230,8 +273,11 @@ fn measure(ui: &egui::Ui, kind: &RowKind<'_>, icon_mode: bool, icons: &IconCache
                 bar_basis: 0.0,
                 min_width: width,
                 height: ROW_PADDING * 2.0 + height,
+                alternative: None,
             }
         }
+        // `plan` defers alternatives and measures them at the panel width.
+        RowKind::Alternative(_) => unreachable!("alternatives are measured in plan"),
         RowKind::Item { row, component } => {
             let size = row_font(*component);
             let indent = if *component { COMPONENT_INDENT } else { 0.0 };
@@ -263,8 +309,65 @@ fn measure(ui: &egui::Ui, kind: &RowKind<'_>, icon_mode: bool, icons: &IconCache
                 bar_basis,
                 min_width: first_basis + CELL_GAP + bar_basis + CELL_GAP + GOLD_WIDTH,
                 height: ROW_PADDING * 2.0 + first_height.max(gold_height),
+                alternative: None,
             }
         }
+    }
+}
+
+/// One alternative row at the panel width: the name, its reason and its
+/// net cost as a single wrapped galley (laid out in white, recoloured at
+/// paint time), plus the icon cell when icon mode carries this row's
+/// image. The galley is the only layout of this text — `paint_row`
+/// paints it as measured.
+fn measure_alternative(
+    ui: &egui::Ui,
+    alt: &AlternativeRow,
+    icon_mode: bool,
+    icons: &IconCache,
+    panel_width: f32,
+) -> Measured {
+    let label = format!(
+        "{} \u{2014} {} \u{2014} {}",
+        alt.name, alt.reason, alt.cost_text
+    );
+    let icon = if icon_mode {
+        alt.icon_url
+            .as_deref()
+            .map(|url| {
+                (
+                    icons.icon(ui.ctx(), url),
+                    COMPONENT_ICON_SIZE + BORDER * 2.0,
+                )
+            })
+            .filter(|(state, _)| !matches!(state, Icon::Failed))
+    } else {
+        None
+    };
+    let icon_width = icon.as_ref().map_or(0.0, |(_, outer)| outer + CELL_GAP);
+    let wrap_width = (panel_width - COMPONENT_INDENT - icon_width).max(1.0);
+    let galley = lay_out(
+        ui,
+        &label,
+        font(COMPONENT_FONT),
+        Color32::WHITE,
+        wrap_width,
+        false,
+        0.0,
+    );
+    let icon_height = icon.as_ref().map_or(0.0, |(_, outer)| *outer);
+    Measured {
+        cell: Cell::Name {
+            width: galley.size().x,
+        },
+        bar_basis: 0.0,
+        min_width: COMPONENT_INDENT + icon_width + galley.size().x,
+        height: ROW_PADDING * 2.0 + galley.size().y.max(icon_height),
+        alternative: Some(AlternativeLayout {
+            galley,
+            label,
+            icon,
+        }),
     }
 }
 
@@ -288,6 +391,40 @@ fn paint_row(
                 )
                 .wrap_mode(egui::TextWrapMode::Extend),
             );
+            return;
+        }
+        RowKind::Alternative(alt) => {
+            // The galley `plan` measured at the panel width, painted
+            // verbatim; the icon cell (icon mode only) sits before it.
+            let layout = row
+                .alternative
+                .as_ref()
+                .expect("alternatives are measured in plan");
+            let center_y = rect.center().y;
+            let mut left = rect.left() + COMPONENT_INDENT;
+            if let Some((state, outer)) = &layout.icon {
+                let box_rect = Rect::from_min_size(
+                    egui::pos2(left, center_y - outer / 2.0),
+                    Vec2::splat(*outer),
+                );
+                paint_icon(ui, index, box_rect, &alt.name, false, state, colors);
+                left += outer + CELL_GAP;
+            }
+            let at = egui::pos2(left, center_y - layout.galley.size().y / 2.0);
+            ui.painter().galley_with_override_text_color(
+                at,
+                layout.galley.clone(),
+                colors.component_name,
+            );
+            let text_rect = Rect::from_min_size(at, layout.galley.size());
+            let response = ui.interact(
+                text_rect,
+                ui.scope_id().with(("next_buy_alternative", index)),
+                Sense::hover(),
+            );
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, layout.label.as_str())
+            });
             return;
         }
         RowKind::Item { row, component } => (*row, *component),
@@ -339,7 +476,15 @@ fn paint_row(
                 egui::pos2(first.left() + indent, center_y - outer / 2.0),
                 Vec2::splat(*outer),
             );
-            paint_icon(ui, index, box_rect, item, component, state, colors);
+            paint_icon(
+                ui,
+                index,
+                box_rect,
+                &item.name,
+                component && item.ready,
+                state,
+                colors,
+            );
         }
     }
 
@@ -426,12 +571,12 @@ fn paint_icon(
     ui: &mut egui::Ui,
     index: usize,
     outer: Rect,
-    item: &Row,
-    component: bool,
+    name: &str,
+    ready: bool,
     state: &Icon,
     colors: &Colors,
 ) {
-    let border = if component && item.ready {
+    let border = if ready {
         colors.ready_icon_border
     } else {
         colors.icon_border
@@ -456,7 +601,5 @@ fn paint_icon(
         ui.scope_id().with(("next_buy_icon", index)),
         Sense::hover(),
     );
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, item.name.as_str())
-    });
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::accesskit::Role::Image, true, name));
 }

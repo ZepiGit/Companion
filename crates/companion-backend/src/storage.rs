@@ -8,7 +8,10 @@
 
 use crate::events::EventBus;
 use crate::lock_ext::LockExt;
-use companion_core::prefs::keys::{PARSEBOT_API_KEY_V1, RIOT_API_KEY_V1};
+use companion_core::prefs::keys::{
+    CHAMPION_NOTES_V1, PARSEBOT_API_KEY_V1, PATCH_SEEN_V1, RIOT_API_KEY_V1,
+};
+use companion_ipc::commands::STORAGE_CONFLICT_PREFIX;
 use companion_ipc::{AppStorageChangedPayload, EventName};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
@@ -386,7 +389,23 @@ impl Storage {
         value: &str,
         source_id: &str,
     ) -> Result<(), String> {
-        self.set_and_notify(key, value, || {
+        self.set_and_publish_expected(events, key, value, source_id, None)
+    }
+
+    /// [`Self::set_and_publish`] with the optional `expected` guard of
+    /// `storage_set`: `Some(None)` expects no entry yet, `Some(Some(v))`
+    /// expects exactly `v`, `None` writes unguarded (old writers). A
+    /// mismatch under the same SQLite lock refuses the write with
+    /// `Err("storage-conflict: <key>")` — no change, no event.
+    pub fn set_and_publish_expected(
+        &self,
+        events: &EventBus,
+        key: &str,
+        value: &str,
+        source_id: &str,
+        expected: Option<Option<String>>,
+    ) -> Result<(), String> {
+        self.set_and_notify_expected(key, value, expected, || {
             publish_change(events, key, Some(value), source_id);
             Ok(())
         })
@@ -394,19 +413,39 @@ impl Storage {
 
     #[cfg(test)]
     fn set(&self, key: &str, value: &str) -> Result<(), String> {
-        self.set_and_notify(key, value, || Ok(()))
+        self.set_and_notify_expected(key, value, None, || Ok(()))
     }
 
     /// Write plus mirror callback, without a fixed event shape. Private: the
     /// real writers go through `set_and_publish`; the eventless variant only
-    /// serves this module's tests.
-    fn set_and_notify<F>(&self, key: &str, value: &str, notify: F) -> Result<(), String>
+    /// serves this module's tests. The guard is compared against the stored
+    /// value while the connection lock is held, before the upsert.
+    fn set_and_notify_expected<F>(
+        &self,
+        key: &str,
+        value: &str,
+        expected: Option<Option<String>>,
+        notify: F,
+    ) -> Result<(), String>
     where
         F: FnOnce() -> Result<(), String>,
     {
         validate_entry(key, value)?;
         let mut guard = self.connection.lock_recover();
         let connection = guard.as_mut().ok_or(NOT_INITIALIZED)?;
+        if let Some(expected) = &expected {
+            let current: Option<String> = connection
+                .query_row(
+                    "SELECT value FROM app_state WHERE key = ?1",
+                    params![key],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| e.to_string())?;
+            if current != *expected {
+                return Err(format!("{STORAGE_CONFLICT_PREFIX}{key}"));
+            }
+        }
         connection
             .execute(UPSERT_SQL, params![key, value])
             .map_err(|e| e.to_string())?;
@@ -552,16 +591,30 @@ impl Storage {
     /// (SECRET_STORAGE_KEYS) survive both modes. The export is redacted on purpose,
     /// so restoring a backup must not silently delete the locally stored Riot key, and
     /// a shared file someone added a key to must not silently replace it.
-    /// Returns the number of rows written. There is no event. After an import the
-    /// frontend reloads, so every window boots from SQLite instead of mirroring row by row.
+    ///
+    /// The installation-local keys (LOCAL_STORAGE_KEYS: `patchSeen_v1`,
+    /// `championNotes_v1`) are stricter still: an incoming entry is skipped
+    /// without effect even when no local value exists, a local value survives
+    /// a replace, and a merge leaves them untouched.
+    ///
+    /// Returns the number of rows written. After the commit, while the
+    /// storage lock is still held, one `app-storage-changed` per actually
+    /// changed key is published (new value, `null` for a deletion, source
+    /// `settings-import`) — in key order, never for unchanged or protected
+    /// values, and never on a rollback — so a running overlay process picks
+    /// the import up without a restart. The frontend still reloads its
+    /// mirror afterwards; the two paths agree.
     pub fn import_entries(
         &self,
+        events: &EventBus,
         entries: &BTreeMap<String, String>,
         replace: bool,
     ) -> Result<usize, String> {
         let mut guard = self.connection.lock_recover();
         let connection = guard.as_mut().ok_or(NOT_INITIALIZED)?;
         let transaction = connection.transaction().map_err(|e| e.to_string())?;
+        // The pre-import state, for the changed-key diff after the commit.
+        let before = snapshot(&transaction)?;
         // Read the local secrets BEFORE any write, inside the SAME transaction. A raw
         // DELETE FROM app_state (replace) would otherwise remove the Riot key, which the
         // redacted export never contains, and the upsert (merge) would overwrite it with a
@@ -578,6 +631,15 @@ impl Storage {
                 .map_err(|e| e.to_string())?;
             if let Some(value) = value {
                 secrets.push((key.to_string(), value));
+            }
+        }
+        // The installation-local values, rescued the same way: a replace
+        // must not delete them, and (unlike the secrets) an incoming copy
+        // is skipped even on a profile that has none yet.
+        let mut locals: Vec<(String, String)> = Vec::new();
+        for key in LOCAL_STORAGE_KEYS {
+            if let Some(value) = before.get(key) {
+                locals.push((key.to_string(), value.clone()));
             }
         }
         if replace {
@@ -602,6 +664,11 @@ impl Storage {
         {
             let mut insert = transaction.prepare(UPSERT_SQL).map_err(|e| e.to_string())?;
             for (key, value) in entries {
+                // Installation-local keys never enter through an import —
+                // not even as a first value on a fresh profile.
+                if LOCAL_STORAGE_KEYS.contains(&key.as_str()) {
+                    continue;
+                }
                 let value = if key == "overlayHold_v1" {
                     carry_inhibitor_hold(existing_hold.as_deref(), value)
                 } else {
@@ -624,8 +691,43 @@ impl Storage {
                     .map_err(|e| e.to_string())?;
             }
         }
+        // The rescued local values go back in with the same atomicity; on a
+        // merge they were never touched (their incoming copies were
+        // skipped), so this only matters after the replace DELETE.
+        if replace && !locals.is_empty() {
+            let mut restore = transaction.prepare(UPSERT_SQL).map_err(|e| e.to_string())?;
+            for (key, value) in &locals {
+                restore
+                    .execute(params![key, value])
+                    .map_err(|e| e.to_string())?;
+            }
+        }
         derive_inhibitor_settings(&transaction)?;
         transaction.commit().map_err(|e| e.to_string())?;
+        // One event per key whose stored value actually changed, published
+        // while the lock is still held so event order stays commit order.
+        // Protected values did not change by construction and stay silent.
+        let after = snapshot(connection)?;
+        let mut changed: Vec<&String> = before
+            .keys()
+            .filter(|key| before.get(*key) != after.get(*key))
+            .collect();
+        changed.extend(
+            after
+                .keys()
+                .filter(|key| !before.contains_key(*key))
+                .collect::<Vec<_>>(),
+        );
+        changed.sort();
+        changed.dedup();
+        for key in changed {
+            publish_change(
+                events,
+                key,
+                after.get(key).map(String::as_str),
+                "settings-import",
+            );
+        }
         Ok(entries.len())
     }
 
@@ -758,6 +860,9 @@ pub(crate) fn redacted_snapshot(
     for key in SECRET_STORAGE_KEYS {
         keys.remove(key);
     }
+    for key in LOCAL_STORAGE_KEYS {
+        keys.remove(key);
+    }
     Ok(keys)
 }
 
@@ -773,6 +878,13 @@ pub(crate) const EXPORT_VERSION: i64 = 1;
 // Even a key left over from an older install must never reach a shareable backup after
 // the provider cutover. No active Parse.bot code remains.
 const SECRET_STORAGE_KEYS: [&str; 2] = [RIOT_API_KEY_V1, PARSEBOT_API_KEY_V1];
+
+/// Installation-local keys that must never travel through a settings
+/// export or enter through an import: the patch waterline and the
+/// champion notebook are facts about this installation, not settings to
+/// share or restore. Unlike the secrets, an incoming entry is skipped
+/// even when no local value exists yet.
+const LOCAL_STORAGE_KEYS: [&str; 2] = [PATCH_SEEN_V1, CHAMPION_NOTES_V1];
 
 /// Pure parser for the export format. It checks the version and the keys object, then
 /// returns the validated pairs. No I/O, so it can be tested on its own.
@@ -1064,7 +1176,12 @@ mod tests {
         incoming.insert("uiTheme_v1".to_string(), "minimal".to_string());
 
         // merge: an existing key that was not imported survives, and the imported one is overwritten.
-        assert_eq!(storage.import_entries(&incoming, false).unwrap(), 1);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &incoming, false)
+                .unwrap(),
+            1
+        );
         let after_merge = storage.values().unwrap();
         assert_eq!(after_merge.get("uiTheme_v1"), Some(&"minimal".to_string()));
         assert_eq!(
@@ -1073,7 +1190,12 @@ mod tests {
         );
 
         // replace: everything except the imported keys disappears.
-        assert_eq!(storage.import_entries(&incoming, true).unwrap(), 1);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &incoming, true)
+                .unwrap(),
+            1
+        );
         let after_replace = storage.values().unwrap();
         assert_eq!(
             after_replace.get("uiTheme_v1"),
@@ -1136,7 +1258,12 @@ mod tests {
         // silently erase them.
         let mut incoming = BTreeMap::new();
         incoming.insert("uiLang_v1".to_string(), "en".to_string());
-        assert_eq!(storage.import_entries(&incoming, true).unwrap(), 1);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &incoming, true)
+                .unwrap(),
+            1
+        );
 
         let after = storage.values().unwrap();
         assert_eq!(
@@ -1162,7 +1289,12 @@ mod tests {
         // stays untouched.
         let mut incoming = BTreeMap::new();
         incoming.insert("uiTheme_v1".to_string(), "oled".to_string());
-        assert_eq!(storage.import_entries(&incoming, false).unwrap(), 1);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &incoming, false)
+                .unwrap(),
+            1
+        );
 
         let after = storage.values().unwrap();
         assert_eq!(after.get("riotApiKey_v1"), Some(&"RGAPI-local".to_string()));
@@ -1183,7 +1315,12 @@ mod tests {
             let storage = memory_storage();
             storage.set("riotApiKey_v1", "RGAPI-local").unwrap();
             storage.set("parsebotApiKey_v1", "pmx_local").unwrap();
-            assert_eq!(storage.import_entries(&shared, replace).unwrap(), 3);
+            assert_eq!(
+                storage
+                    .import_entries(&EventBus::default(), &shared, replace)
+                    .unwrap(),
+                3
+            );
             let after = storage.values().unwrap();
             assert_eq!(
                 after.get("riotApiKey_v1"),
@@ -1198,7 +1335,9 @@ mod tests {
             assert_eq!(after.get("uiTheme_v1"), Some(&"oled".to_string()));
 
             let fresh = memory_storage();
-            fresh.import_entries(&shared, replace).unwrap();
+            fresh
+                .import_entries(&EventBus::default(), &shared, replace)
+                .unwrap();
             assert_eq!(
                 fresh.values().unwrap().get("riotApiKey_v1"),
                 Some(&"RGAPI-shared".to_string()),
@@ -1377,7 +1516,12 @@ mod tests {
     #[test]
     fn replace_import_derives_inhibitor_settings_from_imported_timers() {
         let storage = memory_storage();
-        assert_eq!(storage.import_entries(&pre_t51_payload(), true).unwrap(), 2);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &pre_t51_payload(), true)
+                .unwrap(),
+            2
+        );
         let values = storage.values().unwrap();
         assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
         assert_eq!(
@@ -1390,7 +1534,9 @@ mod tests {
     fn merge_import_keeps_stored_inhibitor_hold_and_switch() {
         let storage = storage_with_own_inhibitor_settings();
         assert_eq!(
-            storage.import_entries(&pre_t51_payload(), false).unwrap(),
+            storage
+                .import_entries(&EventBus::default(), &pre_t51_payload(), false)
+                .unwrap(),
             2
         );
         let values = storage.values().unwrap();
@@ -1414,7 +1560,12 @@ mod tests {
                     .to_string(),
             ),
         ]);
-        assert_eq!(storage.import_entries(&own, false).unwrap(), 2);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &own, false)
+                .unwrap(),
+            2
+        );
         let values = storage.values().unwrap();
         assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
         assert_eq!(
@@ -1426,7 +1577,12 @@ mod tests {
     #[test]
     fn replace_import_is_wholesale_for_the_inhibitor_hold() {
         let storage = storage_with_own_inhibitor_settings();
-        assert_eq!(storage.import_entries(&pre_t51_payload(), true).unwrap(), 2);
+        assert_eq!(
+            storage
+                .import_entries(&EventBus::default(), &pre_t51_payload(), true)
+                .unwrap(),
+            2
+        );
         let values = storage.values().unwrap();
         assert_eq!(values.get("inhibitors_v1"), Some(&"0".to_string()));
         assert_eq!(
@@ -1440,7 +1596,9 @@ mod tests {
         // The imported value is not JSON, so it stays as imported.
         let storage = storage_with_own_inhibitor_settings();
         let garbage = BTreeMap::from([("overlayHold_v1".to_string(), "garbage".to_string())]);
-        storage.import_entries(&garbage, false).unwrap();
+        storage
+            .import_entries(&EventBus::default(), &garbage, false)
+            .unwrap();
         assert_eq!(
             storage.values().unwrap().get("overlayHold_v1"),
             Some(&"garbage".to_string())
@@ -1451,7 +1609,9 @@ mod tests {
         storage.set("overlayHold_v1", "garbage").unwrap();
         let imported = r#"{"timers":{"mode":"always","key":"Tab"}}"#;
         let payload = BTreeMap::from([("overlayHold_v1".to_string(), imported.to_string())]);
-        storage.import_entries(&payload, false).unwrap();
+        storage
+            .import_entries(&EventBus::default(), &payload, false)
+            .unwrap();
         let values = storage.values().unwrap();
         let hold = json_value(&values, "overlayHold_v1");
         assert_eq!(
@@ -1460,6 +1620,154 @@ mod tests {
         );
         // No stored inhibitor hold to carry over, so it is derived from the timer hold.
         assert_eq!(hold["inhibitors"], hold["timers"]);
+    }
+
+    #[test]
+    fn the_expected_guard_conflicts_without_writing() {
+        let storage = memory_storage();
+        let events = EventBus::new();
+        // First writer: expects no entry yet (value: null) and wins.
+        storage
+            .set_and_publish_expected(&events, "timers_v1", "1", "main", Some(None))
+            .unwrap();
+        // Second writer with the same expectation loses with the pinned
+        // conflict text and changes nothing.
+        let conflict = storage
+            .set_and_publish_expected(&events, "timers_v1", "0", "overlay", Some(None))
+            .unwrap_err();
+        assert_eq!(conflict, "storage-conflict: timers_v1");
+        assert_eq!(
+            storage.values().unwrap().get("timers_v1"),
+            Some(&"1".to_string())
+        );
+        // Expecting the current value writes; expecting a stale one does not.
+        storage
+            .set_and_publish_expected(
+                &events,
+                "timers_v1",
+                "0",
+                "overlay",
+                Some(Some("1".to_owned())),
+            )
+            .unwrap();
+        assert_eq!(
+            storage
+                .set_and_publish_expected(
+                    &events,
+                    "timers_v1",
+                    "1",
+                    "overlay",
+                    Some(Some("1".to_owned())),
+                )
+                .unwrap_err(),
+            "storage-conflict: timers_v1"
+        );
+        assert_eq!(
+            storage.values().unwrap().get("timers_v1"),
+            Some(&"0".to_string())
+        );
+        // Unguarded writes (old writers) behave as before.
+        storage
+            .set_and_publish_expected(&events, "timers_v1", "1", "main", None)
+            .unwrap();
+        assert_eq!(
+            storage.values().unwrap().get("timers_v1"),
+            Some(&"1".to_string())
+        );
+    }
+
+    #[test]
+    fn imports_never_touch_the_local_keys_and_the_export_excludes_them() {
+        for replace in [false, true] {
+            let storage = memory_storage();
+            storage.set(PATCH_SEEN_V1, "16.23").unwrap();
+            storage.set(CHAMPION_NOTES_V1, "{\"1\":{}}").unwrap();
+            let incoming = BTreeMap::from([
+                (PATCH_SEEN_V1.to_string(), "99.99".to_string()),
+                (CHAMPION_NOTES_V1.to_string(), "{\"2\":{}}".to_string()),
+                ("uiLang_v1".to_string(), "en".to_string()),
+            ]);
+            storage
+                .import_entries(&EventBus::default(), &incoming, replace)
+                .unwrap();
+            let after = storage.values().unwrap();
+            assert_eq!(
+                after.get(PATCH_SEEN_V1),
+                Some(&"16.23".to_string()),
+                "replace={replace}"
+            );
+            assert_eq!(
+                after.get(CHAMPION_NOTES_V1),
+                Some(&"{\"1\":{}}".to_string()),
+                "replace={replace}"
+            );
+            assert_eq!(after.get("uiLang_v1"), Some(&"en".to_string()));
+
+            // Without a local value the incoming copy is skipped, not taken.
+            let fresh = memory_storage();
+            fresh
+                .import_entries(&EventBus::default(), &incoming, replace)
+                .unwrap();
+            let after = fresh.values().unwrap();
+            assert!(!after.contains_key(PATCH_SEEN_V1), "replace={replace}");
+            assert!(!after.contains_key(CHAMPION_NOTES_V1), "replace={replace}");
+
+            // And neither key ever reaches a shareable export.
+            let exported = storage.with_connection(redacted_snapshot).unwrap();
+            assert!(!exported.contains_key(PATCH_SEEN_V1));
+            assert!(!exported.contains_key(CHAMPION_NOTES_V1));
+        }
+    }
+
+    #[test]
+    fn an_import_publishes_one_event_per_changed_key() {
+        let storage = memory_storage();
+        storage.set("uiTheme_v1", "oled").unwrap();
+        storage.set("recProvider_v1", "blitz").unwrap();
+        storage.set(PATCH_SEEN_V1, "16.23").unwrap();
+        let events = EventBus::new();
+        let mut received = events.subscribe_lossless();
+        let incoming = BTreeMap::from([
+            ("uiTheme_v1".to_string(), "minimal".to_string()),
+            // Unchanged value: no event.
+            ("recProvider_v1".to_string(), "blitz".to_string()),
+            ("uiLang_v1".to_string(), "de".to_string()),
+            // Local key: skipped, and protected values stay silent.
+            (PATCH_SEEN_V1.to_string(), "99.99".to_string()),
+        ]);
+        storage.import_entries(&events, &incoming, false).unwrap();
+        let drained: Vec<Value> = std::iter::from_fn(|| received.try_recv().ok())
+            .map(|event| serde_json::from_str(event.payload.get()).unwrap())
+            .collect();
+        assert_eq!(
+            drained,
+            vec![
+                serde_json::json!({"key": "uiLang_v1", "value": "de", "sourceId": "settings-import"}),
+                serde_json::json!({"key": "uiTheme_v1", "value": "minimal", "sourceId": "settings-import"}),
+            ]
+        );
+
+        // A replace that deletes keys publishes null for each deletion.
+        let mut received = events.subscribe_lossless();
+        storage
+            .import_entries(&events, &BTreeMap::new(), true)
+            .unwrap();
+        let drained: Vec<Value> = std::iter::from_fn(|| received.try_recv().ok())
+            .map(|event| serde_json::from_str(event.payload.get()).unwrap())
+            .collect();
+        assert_eq!(
+            drained,
+            vec![
+                serde_json::json!({"key": "recProvider_v1", "value": null, "sourceId": "settings-import"}),
+                serde_json::json!({"key": "uiLang_v1", "value": null, "sourceId": "settings-import"}),
+                serde_json::json!({"key": "uiTheme_v1", "value": null, "sourceId": "settings-import"}),
+            ]
+        );
+        // The local waterline survived the replace.
+        assert_eq!(
+            storage.values().unwrap().get(PATCH_SEEN_V1),
+            Some(&"16.23".to_string())
+        );
     }
 
     #[test]
@@ -1472,7 +1780,7 @@ mod tests {
         let replace_target = memory_storage();
         assert_eq!(
             replace_target
-                .import_entries(&BTreeMap::new(), true)
+                .import_entries(&EventBus::default(), &BTreeMap::new(), true)
                 .unwrap(),
             0
         );

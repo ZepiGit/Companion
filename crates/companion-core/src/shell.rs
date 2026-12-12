@@ -45,14 +45,15 @@ pub fn normalize_mode(mode: Option<&str>) -> Mode {
     }
 }
 
-/// The five rail tabs in DOM order (`MAIN_TABS` in preview.spec.js, the buttons
-/// of ui/index.html). Every tab is `data-mode="both"`, so all five are visible
+/// The six rail tabs in DOM order (`MAIN_TABS` in preview.spec.js, the buttons
+/// of ui/index.html). Every tab is `data-mode="both"`, so all six are visible
 /// in every mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TabId {
     Live,
     Recs,
     Builds,
+    Patch,
     Profile,
     Settings,
 }
@@ -64,6 +65,7 @@ impl TabId {
             Self::Live => "live",
             Self::Recs => "recs",
             Self::Builds => "builds",
+            Self::Patch => "patch",
             Self::Profile => "profile",
             Self::Settings => "settings",
         }
@@ -84,10 +86,11 @@ impl TabId {
 }
 
 /// The rail tabs in DOM order.
-pub const MAIN_TABS: [TabId; 5] = [
+pub const MAIN_TABS: [TabId; 6] = [
     TabId::Live,
     TabId::Recs,
     TabId::Builds,
+    TabId::Patch,
     TabId::Profile,
     TabId::Settings,
 ];

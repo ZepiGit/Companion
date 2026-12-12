@@ -161,3 +161,189 @@ body.champs-edit-mode #rec-content [data-elem] > .card-hide-btn:hover {
   box-shadow: 0 0 0 1px var(--accent);
 }
 #settings-search-status { display: block; margin-top: 4px; min-height: 14px; }
+
+/* Overlay layout editor (settings/overlay/editor.rs): the simulated stage
+   and its rows. Panels are schematic boxes, pointer-transparent so the
+   stage receives every pointer event; the visible focus ring is the
+   global :focus-visible rule. */
+.overlay-editor { margin-top: 14px; }
+.overlay-editor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+.overlay-editor-field { display: flex; flex-direction: column; gap: 4px; }
+.overlay-editor-field > label { font-size: 12px; color: var(--text); }
+.overlay-editor-active { color: var(--text); }
+.overlay-editor-stage {
+  position: relative;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+/* The wrapper carries the stage placement (inline style) and is not
+   interactive; the panel button and its scale handle are siblings
+   inside it (no nested interactive content). */
+.overlay-editor-panel-wrap {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.overlay-editor-panel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  background: var(--card-hi);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.25;
+  overflow: hidden;
+  pointer-events: none;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.overlay-editor-panel.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.overlay-editor-panel.is-hidden { opacity: 0.45; }
+.overlay-editor-panel-name { font-weight: 600; white-space: nowrap; }
+.overlay-editor-panel-scale { color: var(--muted); font-size: 10px; }
+.overlay-editor-lower {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.2fr);
+  gap: 8px 22px;
+  margin-top: 10px;
+}
+.overlay-editor-subtitle {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 0 0 4px;
+}
+.overlay-editor-layer-list { list-style: none; margin: 0 0 8px; padding: 0; }
+.overlay-editor-layer-list li { margin: 0 0 2px; }
+.overlay-editor-layer {
+  width: 100%;
+  text-align: left;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.overlay-editor-layer.selected {
+  border-color: var(--accent);
+  background: var(--card-hi);
+}
+.overlay-editor-layer:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.overlay-editor-scale-value { color: var(--muted); font-size: 11px; }
+.overlay-editor-modules {
+  border: 1px solid var(--line);
+  margin: 12px 0 0;
+  padding: 8px 10px 10px;
+}
+.overlay-editor-modules legend { font-size: 12px; color: var(--text); padding: 0 4px; }
+.overlay-editor-module {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text);
+  padding: 2px 0;
+  cursor: pointer;
+}
+.overlay-editor-actions { margin-top: 12px; }
+.overlay-editor-status { min-height: 14px; }
+/* Reference scenes are schematic backgrounds only (editor.rs): a muted
+   gradient per map so the layout reads against its game backdrop. */
+.overlay-editor-stage.scene-rift {
+  background: linear-gradient(160deg, var(--bg2), var(--bg) 55%, var(--card-hi));
+}
+.overlay-editor-stage.scene-aram {
+  background: linear-gradient(15deg, var(--bg2), var(--bg) 60%, var(--card-hi));
+}
+.overlay-editor-stage.scene-arena {
+  background: radial-gradient(circle at 50% 38%, var(--card-hi), var(--bg) 72%);
+}
+.overlay-editor-stage.scene-loadscreen {
+  background: linear-gradient(180deg, var(--card-hi), var(--bg2) 60%, var(--bg));
+}
+/* The drag surface covers the stage while a drag runs (panel move or
+   scale handle), so move/up events land in the editor without any
+   pointer capture. */
+.overlay-editor-drag-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  cursor: grabbing;
+  touch-action: none;
+}
+/* The scale handle sits in the selected panel's corner; the panel is
+   pointer-transparent, the handle opts back in. */
+.overlay-editor-scale-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  pointer-events: auto;
+  cursor: nwse-resize;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  opacity: 0.75;
+}
+.overlay-editor-scale-handle:hover { opacity: 1; }
+.overlay-editor-custom-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.overlay-editor-custom-size input { width: 76px; }
+.overlay-editor-discard {
+  border: 1px solid var(--state-warning);
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+/* Fixed reference layers: dashed outlines, never movable, dimmed when
+   their module is hidden in the draft like the panels. */
+.overlay-editor-fixed-layer {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.25;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.overlay-editor-fixed-layer.is-hidden { opacity: 0.4; }
+.overlay-editor-layer-list div.overlay-editor-layer { box-sizing: border-box; }
+.overlay-editor-layer-list { margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .overlay-editor-panel,
+  .overlay-editor-layer { transition: none; }
+}
+@media (max-width: 1150px) {
+  .overlay-editor-lower { grid-template-columns: 1fr; }
+}

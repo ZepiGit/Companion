@@ -21,7 +21,13 @@ use companion_core::overlay::item_diff::view::{AssetVersions, ItemDiffView};
 use companion_core::overlay::jungle_route::{RouteRequest, RouteView};
 use companion_core::overlay::jungler_page::{Content as JunglerContent, HydrationId, IconLookup};
 use companion_core::overlay::next_buy::NextBuyModel;
-use companion_core::overlay::panels::{read_panel_pos, PanelPos};
+use companion_core::overlay::panels::{
+    clamp_panel_scale, placement_from_position, read_panel_pos, scaled_panel_size, PanelPlacement,
+    PanelPos, DEFAULT_PANEL_SCALE,
+};
+use companion_core::overlay::profiles::{
+    update_placement, Placement as ProfilePlacement, ProfileMutation, PROFILES_KEY,
+};
 use companion_core::overlay::skills::{ChampionTable, SkillsModel};
 use companion_core::overlay::timeline::{self, Timeline, TimelineInput};
 use companion_core::overlay::wards::WardsModel;
@@ -87,6 +93,14 @@ pub trait Shell: Send + Sync {
     /// forwards.
     fn save_pref(&self, mutation: Mutation) {
         self.save_panel_pos(mutation);
+    }
+    /// A guarded write: the mutation carries the optimistic mirror value,
+    /// `expected` the stored value it was decided from (the profile
+    /// document a drop merges into). The host refuses with a storage
+    /// conflict when its value moved on. Hosts without the guard forward
+    /// to the plain write, exactly like the writers before the contract.
+    fn save_pref_with_expected(&self, mutation: Mutation, _expected: Option<String>) {
+        self.save_pref(mutation);
     }
     /// The "Fertig" button of move mode (ui/overlay.js:1127). Preview and
     /// the tests that record nothing relay it nowhere.
@@ -169,6 +183,21 @@ pub struct OverlayApp {
     /// positions and clamps with the measured `offsetWidth`/`offsetHeight`;
     /// a panel that was never painted falls back to the default size.
     sizes: HashMap<Panel, (f64, f64)>,
+    /// The normalized placements this session stands on, by panel: a drop
+    /// lands here (with the shares it was dropped at) so the panel's scale
+    /// and remaining-space shares survive the next frames and a viewport
+    /// change. Until the shared profile document is wired in, this map is
+    /// the in-process stand-in for it; the legacy `{x, y}` write below it is
+    /// unchanged.
+    panel_placements: HashMap<Panel, PanelPlacement>,
+    /// The profile placements the last seeding applied, and whether a
+    /// document seeded at all: a frame whose effective layout moved
+    /// reseeds `panel_placements` from it, a shell without a document
+    /// keeps whatever the test/build seams seeded by hand.
+    profile_seed: HashMap<Panel, PanelPlacement>,
+    profile_seeded: bool,
+    /// The viewport of the last frame, for turning a drop back into shares.
+    last_view: (f64, f64),
     /// The window as the frames saw it, for the draws it causes.
     augment_window: augment_badges::WindowWatch,
     /// When the jungle route's ring began its animation.
@@ -216,6 +245,18 @@ pub struct OverlayApp {
     timeline_memo: Option<(TimelineKey, Timeline)>,
 }
 
+/// What a drop's profile save decided: the document write went out (or
+/// already stood), an earlier write is still with the host, the frozen
+/// revision no longer matches the stored document so the drag is
+/// discarded outright, or no profile target applies and the legacy
+/// position write is the whole save.
+enum ProfileDrop {
+    Saved,
+    Pending,
+    Discard,
+    Legacy,
+}
+
 impl OverlayApp {
     pub fn new(state: OverlayState, opaque: bool) -> Self {
         let catalog = ItemCatalog::new();
@@ -231,6 +272,10 @@ impl OverlayApp {
             catalog,
             icons: IconCache::detached(),
             sizes: HashMap::new(),
+            panel_placements: HashMap::new(),
+            profile_seed: HashMap::new(),
+            profile_seeded: false,
+            last_view: (0.0, 0.0),
             augment_window: augment_badges::WindowWatch::default(),
             route_ring: RingClock::default(),
             jungler_pulse: PulseClock::default(),
@@ -353,6 +398,93 @@ impl OverlayApp {
     pub fn with_reduced_motion(mut self, reduced: bool) -> Self {
         self.reduced_motion = Some(reduced);
         self
+    }
+
+    /// Seeds the normalized placement a panel stands on, as the stored
+    /// profile document will one day feed it: the panel is then drawn at the
+    /// placement's shares and scale instead of its legacy position.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_panel_placement(mut self, panel: Panel, placement: PanelPlacement) -> Self {
+        self.panel_placements.insert(panel, placement);
+        self
+    }
+
+    /// Seeds the session placements (and with them each panel's scale)
+    /// from the effective profile layout whenever it moved. Without a
+    /// stored document nothing is seeded, so hand-seeded placements stand;
+    /// once a document seeded, its removal clears the seed again. Never
+    /// reseeds during move mode — the frozen layout stands until it ends.
+    fn seed_profile_placements(&mut self) {
+        if self.state.moving() {
+            return;
+        }
+        let present = self.state.profiles_document_present();
+        if !present && !self.profile_seeded {
+            return;
+        }
+        let mut desired: HashMap<Panel, PanelPlacement> = HashMap::new();
+        if present {
+            for (id, placement) in self.state.effective_layout().placements {
+                if let Some(panel) = Panel::from_movable_id(&id) {
+                    desired.insert(
+                        panel,
+                        PanelPlacement {
+                            u: placement.u,
+                            v: placement.v,
+                            scale: placement.scale,
+                            extra: placement.extra,
+                        },
+                    );
+                }
+            }
+        }
+        if desired != self.profile_seed {
+            self.panel_placements = desired.clone();
+            self.profile_seed = desired;
+        }
+        self.profile_seeded = present;
+    }
+
+    /// The movable panels in the effective layout's stacking order (back
+    /// to front): the paint loop and the hit-test read this one order, so
+    /// the front panel takes a press that lands on several. Panels the
+    /// order misses rejoin at the front in default order.
+    fn movable_order(&self) -> Vec<Panel> {
+        let mut order: Vec<Panel> = Vec::with_capacity(Panel::MOVABLE.len());
+        for id in &self.state.effective_layout().order {
+            if let Some(panel) = Panel::from_movable_id(id) {
+                if !order.contains(&panel) {
+                    order.push(panel);
+                }
+            }
+        }
+        for panel in Panel::MOVABLE {
+            if !order.contains(&panel) {
+                order.push(panel);
+            }
+        }
+        order
+    }
+
+    /// Consumes a drag invalidation from the store (shared when there is
+    /// one, the frame's copy otherwise): a live snapshot broke the
+    /// session under the drag, so the shell discards it unsaved.
+    fn consume_drag_invalidation(&mut self) -> bool {
+        match &self.shared {
+            Some(shared) => shared
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take_drag_invalidation(),
+            None => self.state.take_drag_invalidation(),
+        }
+    }
+
+    /// The scale `panel` currently stands at: its placement's, or the
+    /// default when it has none.
+    fn panel_scale(&self, panel: Panel) -> f64 {
+        self.panel_placements
+            .get(&panel)
+            .map_or(DEFAULT_PANEL_SCALE, |placement| placement.scale)
     }
 
     /// The item table the panels price with. The preview round reads the one
@@ -582,10 +714,109 @@ impl OverlayApp {
     }
 
     /// Ends the drag in progress, if any, and saves where it stands
-    /// (overlay.js `endDrag`, also for `pointercancel`).
+    /// (overlay.js `endDrag`, also for `pointercancel`). A panel that stands
+    /// on a placement (or was dragged at a scale) also lands its drop shares
+    /// in the session placements, at the scale it was dragged at — moving a
+    /// panel must not reset its scale.
+    ///
+    /// Once a profile document is active, the drop writes its shares into
+    /// the target frozen at move-mode start ([`save_profile_drop`]) and the
+    /// legacy `{x, y}` write never runs — it would resurrect the old
+    /// position under the new placement. Without an active target (no
+    /// document, or none configured) the legacy write is the whole save,
+    /// exactly as before profiles existed.
     fn end_drag(&mut self) {
-        if let Some((panel, pos)) = self.drag.end() {
+        if let Some((panel, pos, scale, size)) = self.drag.end_scaled() {
+            let size = if size == (0.0, 0.0) {
+                self.sizes
+                    .get(&panel)
+                    .copied()
+                    .unwrap_or(layout::DEFAULT_PANEL_SIZE)
+            } else {
+                size
+            };
+            let placement = placement_from_position(pos, size, self.last_view, scale);
+            match self.save_profile_drop(panel, placement.clone()) {
+                ProfileDrop::Saved | ProfileDrop::Pending => {
+                    self.panel_placements.insert(panel, placement);
+                    return;
+                }
+                // The stored document moved under the frozen drag (a
+                // foreign revision landed since move mode began): the
+                // drag is discarded — no profile write and no legacy
+                // fallback, which would resurrect the old coordinates
+                // under the new placement.
+                ProfileDrop::Discard => return,
+                ProfileDrop::Legacy => {}
+            }
+            if scale != DEFAULT_PANEL_SCALE || self.panel_placements.contains_key(&panel) {
+                self.panel_placements.insert(panel, placement);
+            }
             self.save_panel_pos(panel, pos);
+        }
+    }
+
+    /// The profile-document save of one drop: merges exactly `u`/`v` (and
+    /// the dragged scale) of `panel` into the target frozen at move-mode
+    /// start, through the shared store's mirror and its own write ticket,
+    /// guarded by the document revision frozen at move-mode start.
+    ///
+    /// The frozen revision is enforced, not just recorded: when the
+    /// mirror no longer holds it (a foreign write landed during move
+    /// mode) the drop is refused and discarded — merging into the newer
+    /// document and guarding with that newer string would silently pass
+    /// the backend check and overwrite the foreign revision's target.
+    /// While a previous profile write is still with the host the drop
+    /// saves nothing and waits for that ticket's answer; once the ticket
+    /// succeeds the freeze advances to the committed document, so the
+    /// next drop of the same move mode guards against it.
+    fn save_profile_drop(&self, panel: Panel, placement: PanelPlacement) -> ProfileDrop {
+        let Some(shared) = &self.shared else {
+            return ProfileDrop::Legacy;
+        };
+        let mut state = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let Some(target) = state.move_freeze_target() else {
+            return ProfileDrop::Legacy;
+        };
+        if state.profile_write_in_flight() {
+            return ProfileDrop::Pending;
+        }
+        let frozen_raw = state.move_freeze_document_raw().map(str::to_owned);
+        let stored_raw = state.profiles_raw();
+        if stored_raw != frozen_raw {
+            return ProfileDrop::Discard;
+        }
+        let profile_placement = ProfilePlacement {
+            u: placement.u,
+            v: placement.v,
+            scale: clamp_panel_scale(placement.scale),
+            extra: placement.extra.clone(),
+        };
+        match update_placement(
+            stored_raw.as_deref(),
+            target,
+            panel.hold_id(),
+            profile_placement,
+        ) {
+            Ok(ProfileMutation::Changed { raw, .. }) => {
+                match state.prefs_mut().set_item(PROFILES_KEY, &raw) {
+                    Some(mutation) => {
+                        state.mark_profile_write_pending();
+                        if let Some(shell) = &self.shell {
+                            shell.save_pref_with_expected(mutation, frozen_raw.clone());
+                        }
+                        ProfileDrop::Saved
+                    }
+                    // The mirror already holds the merged document (a
+                    // foreign echo landed it first): nothing to write, and
+                    // the legacy path must not run either.
+                    None => ProfileDrop::Saved,
+                }
+            }
+            Ok(ProfileMutation::NoOp { .. }) => ProfileDrop::Saved,
+            Err(_) => ProfileDrop::Legacy,
         }
     }
 
@@ -769,13 +1000,22 @@ impl gesture::Gesture for PanelGesture<'_> {
                 // The release of an earlier press never came.
                 self.app.end_drag();
                 if let Some((panel, rect)) = owner.and_then(|p| Some((p, self.rect_of(p)?))) {
-                    self.app.drag.start(
+                    // The slot is the scaled box; the drag carries the scale
+                    // the panel stands at and its unscaled measured size, so
+                    // the drop lands back in shares at the same scale.
+                    let scale = self.app.panel_scale(panel);
+                    self.app.drag.start_scaled(
                         panel,
                         PanelPos {
                             x: f64::from(rect.left()),
                             y: f64::from(rect.top()),
                         },
                         (f64::from(pos.x), f64::from(pos.y)),
+                        scale,
+                        (
+                            f64::from(rect.width()) / scale,
+                            f64::from(rect.height()) / scale,
+                        ),
                     );
                 }
             }
@@ -867,6 +1107,17 @@ pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) 
         down_keys: state.down_keys().clone(),
         moving: state.moving(),
         window_hidden: !state.window_visible(),
+        // The profile mask: the visual module behind this gate panel (core's
+        // `gate_panels` mapping) may only lose visibility here. Panels no
+        // module maps to — the live stream itself — always permit.
+        profile_permits: {
+            let panel_name = format!("{panel:?}");
+            let effective = state.effective_layout();
+            companion_core::overlay::profiles::VISUAL_MODULES
+                .iter()
+                .find(|module| module.gate_panels.contains(&panel_name.as_str()))
+                .is_none_or(|module| effective.permits(module.id, true))
+        },
     }
 }
 
@@ -1232,6 +1483,15 @@ impl eframe::App for OverlayApp {
         // mirrors the physical window rect, and egui scales it for us.
         let view = ui.max_rect();
         let view_size = (view.width() as f64, view.height() as f64);
+        self.last_view = view_size;
+        // A live snapshot that broke the session under a running drag
+        // discards it unsaved: the frozen target no longer names this game.
+        if self.consume_drag_invalidation() {
+            let _ = self.drag.end_scaled();
+        }
+        // The session placements follow the effective profile layout
+        // (never during move mode, where the freeze stands).
+        self.seed_profile_placements();
         let moving = self.state.moving();
         // The window is looked at every frame, whether or not plates are due.
         self.augment_window
@@ -1335,8 +1595,10 @@ impl eframe::App for OverlayApp {
             .as_ref()
             .map_or(language.as_str(), |frozen| frozen.language.as_str());
         // The panels on screen in move mode and the box of each, for the drag.
+        // Paint and hit-test share the effective profile order: a later
+        // panel lies above an earlier one and takes a shared press.
         let mut slots = Vec::new();
-        for panel in Panel::MOVABLE {
+        for panel in self.movable_order() {
             // Whether the panel's model has anything to draw this frame.
             let mut has_content = false;
             let (in_move_mode, size) = match &frozen {
@@ -1371,48 +1633,71 @@ impl eframe::App for OverlayApp {
                     (None, size)
                 }
             };
-            let mut pos = layout::position(
+            // The shared decision: a placement (shares + scale) or the legacy
+            // saved/anchor/stack path at scale 1. `size` stays the unscaled
+            // measured size; `rect` is the scaled end measure the frame, the
+            // hit-test and the drag all see, `content_rect` the box the
+            // panel's own drawing is laid out in before the scale transform.
+            let placement = self.panel_placements.get(&panel).cloned();
+            let (mut pos, scale) = layout::position_scaled_with_legacy(
                 panel,
+                placement,
                 read_panel_pos(&saved, panel.hold_id()),
                 size,
                 view_size,
                 &mut stack,
+                self.state.effective_layout().factory,
             );
             // overlay.js:179-180 — a dragged panel follows the pointer, not
             // the layout table, until it is dropped.
             if self.drag.active() == Some(panel) {
                 pos = self.drag.pos().expect("the active drag has a position");
             }
+            let (scaled_w, scaled_h) = scaled_panel_size(size, scale);
             let rect = egui::Rect::from_min_size(
+                egui::pos2(pos.x as f32, pos.y as f32),
+                egui::vec2(scaled_w as f32, scaled_h as f32),
+            );
+            let content_rect = egui::Rect::from_min_size(
                 egui::pos2(pos.x as f32, pos.y as f32),
                 egui::vec2(size.0 as f32, size.1 as f32),
             );
             let ctx = Self::panel_ctx(&self.theme, language);
             match in_move_mode {
                 Some(MoveView::Content) => {
-                    // What the panel showed outside move mode, then the
-                    // outline over it.
-                    models.paint(ui, rect, panel, &ctx, &self.icons);
+                    // What the panel showed outside move mode, scaled about
+                    // its top-left corner, then the outline over the scaled
+                    // frame.
+                    with_panel_scale(ui, rect.min, scale, |ui| {
+                        models.paint(ui, content_rect, panel, &ctx, &self.icons);
+                    });
                     paint_move_outline(ui, rect, &self.theme);
                     slots.push((panel, rect));
                     self.painted.insert(panel.hold_id());
                 }
                 Some(MoveView::Placeholder) => {
                     let plate = self.theme.plate(self.opacity_percent());
-                    paint_placeholder_plate(ui, rect, panel, plate);
-                    paint_move_chrome(ui, rect, panel, &self.theme, language);
+                    with_panel_scale(ui, rect.min, scale, |ui| {
+                        paint_placeholder_plate(ui, content_rect, panel, plate);
+                        paint_move_hint(ui, content_rect, panel, &self.theme, language);
+                    });
+                    paint_move_outline(ui, rect, &self.theme);
                     slots.push((panel, rect));
                 }
                 Some(MoveView::Hidden) => {}
                 None if panel == Panel::Timers => {
                     // Each row group already passed its own gate in the model.
-                    models.paint(ui, rect, panel, &ctx, &self.icons);
+                    with_panel_scale(ui, rect.min, scale, |ui| {
+                        models.paint(ui, content_rect, panel, &ctx, &self.icons);
+                    });
                     if has_content {
                         self.painted.insert(panel.hold_id());
                     }
                 }
                 None if PanelGate::new().visible(panel, &self.gate_input(panel, now)) => {
-                    models.paint(ui, rect, panel, &ctx, &self.icons);
+                    with_panel_scale(ui, rect.min, scale, |ui| {
+                        models.paint(ui, content_rect, panel, &ctx, &self.icons);
+                    });
                     if has_content {
                         self.painted.insert(panel.hold_id());
                     }
@@ -1813,6 +2098,35 @@ impl Frozen {
             model.opacity_percent = percent;
         }
     }
+}
+
+/// Paints a panel's content at `scale` about its top-left corner `origin`:
+/// the content is laid out in its unscaled box and the finished shapes —
+/// text and icons alike — are scaled as a layer transform over them, never a
+/// global zoom. At scale 1 nothing is wrapped, so the unscaled path paints
+/// exactly as before.
+fn with_panel_scale<R>(
+    ui: &mut egui::Ui,
+    origin: egui::Pos2,
+    scale: f64,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    if (scale - DEFAULT_PANEL_SCALE).abs() < f64::EPSILON {
+        return add(ui);
+    }
+    let factor = scale as f32;
+    // egui 0.37 does not re-export `emath::TSTransform` at its crate root, so
+    // the transform type is never named: the layer's current (unset =
+    // identity) transform is taken and its fields set. Scaling applies
+    // first, about the origin, so the translation keeps `origin` fixed:
+    // `origin + (p - origin) * factor == p * factor + origin * (1 - factor)`.
+    let mut transform = ui
+        .ctx()
+        .layer_transform_to_global(ui.layer_id())
+        .unwrap_or_default();
+    transform.scaling = factor;
+    transform.translation = egui::vec2(origin.x * (1.0 - factor), origin.y * (1.0 - factor));
+    ui.with_visual_transform(transform, add).inner
 }
 
 /// A panel's content inside its positioned slot: the child Ui on the fixed

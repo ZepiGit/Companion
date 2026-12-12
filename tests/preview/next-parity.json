@@ -90,6 +90,10 @@
     "next/pet-bond-store.spec.js": "all",
     "next/pet-life.spec.js": "all",
     "next/pet-measure.spec.js": "all",
-    "next/pet-notice.spec.js": "all"
+    "next/pet-notice.spec.js": "all",
+    "next/patch.spec.js": "all",
+    "next/notebook.spec.js": "all",
+    "next/comparison.spec.js": "all",
+    "next/overlay-editor.spec.js": "all"
   }
 }

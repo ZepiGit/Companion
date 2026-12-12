@@ -66,6 +66,22 @@ pub(crate) fn NextBuyCard(
                 span { id: "next-gold", class: "live-buy-missing", "{view.gold}" }
             }
         }
+        if !view.alternatives.is_empty() {
+            div { class: "live-alternatives", id: "next-alternatives",
+                for alt in view.alternatives.clone() {
+                    div { class: "live-component", "aria-describedby": "{alt.reason_id}",
+                        ViewImg { img: alt.img.clone() }
+                        div { class: "component-copy",
+                            div { class: "component-head",
+                                span { class: "component-name", "{alt.name}" }
+                                span { class: "component-missing", "{alt.detail}" }
+                            }
+                            span { id: "{alt.reason_id}", class: "component-reason", "{alt.reason}" }
+                        }
+                    }
+                }
+            }
+        }
         div { class: "live-components", id: "next-components-wrap", hidden: view.components_hidden,
             div { class: "live-components-head",
                 span { "data-i18n": "live.components", {i18n_ctx::tr(lang, "live.components").as_ref()} }

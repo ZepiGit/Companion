@@ -48,7 +48,7 @@ fn command_names_match_the_contract() {
         "## 1. Commands",
         "## 2. Events",
     ));
-    assert_eq!(listed.len(), 63, "contract.md documents 63 commands");
+    assert_eq!(listed.len(), 65, "contract.md documents 65 commands");
     let documented = as_string_set(&listed);
     let contract_enums: HashSet<&str> = CommandName::ALL.iter().map(|cmd| cmd.as_str()).collect();
     assert_eq!(
@@ -74,7 +74,7 @@ fn event_names_match_the_contract() {
 #[test]
 fn name_counts_match_the_contract_headings() {
     assert_eq!(EventName::ALL.len(), 19);
-    assert_eq!(CommandName::ALL.len(), 63);
+    assert_eq!(CommandName::ALL.len(), 65);
 }
 
 /// Splits a markdown table row into cells; a `|` inside backticks (a cell

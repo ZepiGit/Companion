@@ -343,6 +343,18 @@ h2 {
   background: var(--accent-dim);
 }
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Patch badge (feature 06): the session-only "new" marker of the patch tab.
+   The text carries a semantic state token (contrast-tested like every
+   --state-* text use); no animation, reduced motion needs no exception. */
+.tab .tab-new-badge {
+  font: 700 var(--rail-label-fs) var(--font-sans);
+  letter-spacing: 0.04em;
+  color: var(--state-live);
+  border: 1px solid color-mix(in srgb, var(--state-live) 45%, transparent);
+  background: color-mix(in srgb, var(--state-live) 12%, transparent);
+  border-radius: var(--r-md);
+  padding: 0 var(--s-1);
+}
 /* Push settings to the end of the rail. No spacer element, which keeps the tablist axe-compliant. */
 .nav-rail .tab[data-tab="settings"] { margin-top: auto; }
 /* Rail profile: summoner icon (20px, round, accent ring) with an SVG fallback while no account is detected. */
@@ -415,6 +427,35 @@ body[data-mode="arena"] #pos-tabs { display: none; }
 main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .tab-panel { display: none; flex-direction: column; gap: 12px; }
 .tab-panel.active { display: flex; }
+
+/* Patch tab (feature 06): personal top champions above the full typed
+   article. Text blocks only; long tokens wrap instead of widening the
+   panel past the 1080px design base. */
+.patch-tab { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.patch-title { margin: 0; }
+.patch-section-title { margin: 4px 0 0; }
+.patch-muted { color: var(--muted); }
+.patch-top-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-2) var(--s-3);
+  margin-top: var(--s-2);
+  min-width: 0;
+}
+.patch-champ-name { margin: 0 0 var(--s-1); }
+.patch-change-title { margin: var(--s-2) 0 var(--s-1); }
+.patch-article-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
+.patch-article-title { margin: var(--s-2) 0; font-weight: 600; }
+.patch-actions { display: flex; gap: var(--s-2); flex-wrap: wrap; margin-top: var(--s-3); }
+.patch-h { margin: var(--s-3) 0 var(--s-1); overflow-wrap: anywhere; }
+.patch-p { margin: 0 0 var(--s-2); white-space: pre-line; overflow-wrap: anywhere; }
+.patch-quote { margin: 0 0 var(--s-2); padding-left: var(--s-3); border-left: 3px solid var(--state-heuristic); white-space: pre-line; overflow-wrap: anywhere; }
+.patch-list { margin: 0 0 var(--s-2); padding-left: var(--s-4); }
+.patch-list li { overflow-wrap: anywhere; }
+.patch-table { border-collapse: collapse; margin: 0 0 var(--s-2); max-width: 100%; display: block; overflow-x: auto; }
+.patch-table td, .patch-table th { border: 1px solid var(--line); padding: var(--s-1) var(--s-2); overflow-wrap: anywhere; }
+.patch-image-alt { color: var(--muted); font-style: italic; margin: 0 0 var(--s-2); overflow-wrap: anywhere; }
+.patch-top, .patch-notes, .patch-change { min-width: 0; }
 
 .dashboard-grid {
   display: none;
@@ -547,6 +588,11 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .live-component span { color: var(--gold); font: 600 var(--fs-xs)/1 var(--font-mono); }
 .live-component.affordable span { color: var(--ok); }
 .live-then-items img { width: var(--live-then-item); height: var(--live-then-item); border-radius: var(--r-sm); object-fit: cover; }
+/* Situational-buy alternatives under the next-buy target: confirmed
+   enemy evidence only, the reason sentence names the observed count. */
+.live-alternatives { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
+.live-alternatives .live-component { align-items: flex-start; }
+.live-component .component-reason { display: block; margin-top: var(--s-1); color: var(--muted); font: 400 var(--fs-xs)/1.4 var(--font-sans); overflow-wrap: anywhere; }
 
 /* Inline overlay preview in settings. It fills the card width instead of letterboxing and uses the live component styling. */
 .ov-inline-preview { width: 100%; margin-top: var(--s-3); padding: var(--s-3); border-radius: var(--r-md); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
@@ -856,6 +902,43 @@ button:disabled { opacity: 0.4; cursor: default; }
 button:disabled:hover { filter: none; }
 
 .btn-row { display: flex; gap: 8px; }
+
+/* Champion notebook (champs detail) and its read-only draft summary:
+   stored texts read top to bottom, counters stay quiet, a rejected
+   write speaks in the danger token. */
+.champion-notes, .draft-notes { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.champion-notes h3 { margin: 0; }
+.notes-malformed { margin: 0; color: var(--state-warning); }
+.notes-counter { color: var(--muted); font-size: var(--fs-xs); }
+.notes-error { margin: 0; color: var(--state-danger); }
+.notes-field { display: flex; flex-direction: column; gap: var(--s-1); padding-top: var(--s-2); border-top: 1px solid var(--line); min-width: 0; }
+.notes-matchup { border-top-style: dashed; }
+.notes-text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.notes-empty { margin: 0; color: var(--muted); }
+.notes-summary-field { min-width: 0; }
+.notes-summary-details { min-width: 0; }
+.notes-summary-line { cursor: pointer; overflow-wrap: anywhere; }
+.draft-notes .notes-text { margin-top: var(--s-1); padding-left: var(--s-3); border-left: 3px solid var(--state-heuristic); }
+
+/* Build source comparison (champion detail): one compact chip per
+   source over its core items. The agreement glyph carries the meaning
+   (shared ✓, differing ≠); color only backs it up. */
+.src-cmp { margin-top: var(--s-2); min-width: 0; }
+.src-cmp > summary { cursor: pointer; font-weight: 600; }
+.src-cmp-status { margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); }
+.src-cmp-chips { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.src-cmp-chip { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-sm); min-width: 0; }
+.src-cmp-provider { font-weight: 600; }
+.src-cmp-context, .src-cmp-status-word { color: var(--muted); font-size: var(--fs-xs); }
+.src-cmp-items { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1); min-width: 0; }
+.src-cmp-token { display: inline-flex; align-items: center; gap: 2px; }
+.src-cmp-token img { width: calc(var(--s-4) + var(--s-2)); height: calc(var(--s-4) + var(--s-2)); border-radius: var(--r-sm); object-fit: cover; }
+.src-cmp-mark { font-size: var(--fs-xs); }
+.src-cmp-token.is-shared .src-cmp-mark { color: var(--state-success); }
+.src-cmp-token.is-differing .src-cmp-mark { color: var(--state-warning); }
+.src-cmp-text { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.src-cmp-hints { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); }
+.src-cmp-hint { color: var(--state-warning); font-size: var(--fs-xs); }
 
 button.mini {
   margin: 0;
@@ -2157,6 +2240,16 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .pos-tab.mode.active { border-style: solid; }
 
 .settings-hint { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+
+/* Pet bond progress (settings appearance): the current stage on top,
+   earned milestones below with their preview action. The badge span
+   keeps its inline 1px box-shadow sizing; only the shape is set here. */
+.pet-progress { margin-top: var(--s-3); min-width: 0; }
+.pet-progress-stage { margin: 0 0 var(--s-1); }
+.pet-progress-badge { border-radius: var(--r-full); vertical-align: middle; }
+.pet-progress-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.pet-progress-row { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.pet-progress-row button { margin-top: 0; }
 .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
 .toggle-grid .switch-row { font-size: 13px; align-items: center; }
 

@@ -46,6 +46,7 @@ fn base() -> GateInput {
         down_keys: BTreeSet::new(),
         moving: false,
         window_hidden: false,
+        profile_permits: true,
     }
 }
 

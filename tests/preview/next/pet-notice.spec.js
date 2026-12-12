@@ -29,7 +29,10 @@ test("a meal inside the cooldown keeps the tuft and says the pet is full", async
 // `ui/pet.js:467,509` writes the two milestones of a meal and a touch into the
 // bond. They have to land in `petBond_v1`, not only in the hook's own copy of
 // the record. The invitation is its own case below (`:227`), because it needs
-// an away pet.
+// an away pet. Seeded with 5 meals, the kept sixth meal also proves the
+// count-derived milestones (familiarMeals at 3, tameMeals at 6): feature
+// 10a derives those flags from the counts and writes them with the next
+// legitimate write, so the complete stored object carries all four.
 test("a meal and the first touch record their milestones", async ({ page }) => {
   await openPet(page, { meals: 5 });
   await grass(page).focus(); await page.keyboard.press("Enter");
@@ -39,7 +42,12 @@ test("a meal and the first touch record their milestones", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
   await expect.poll(async () => (await storedBond(page)).milestones.firstTouch).toBe(true);
-  expect((await storedBond(page)).milestones).toEqual({ firstMeal: true, firstTouch: true });
+  expect((await storedBond(page)).milestones).toEqual({
+    firstMeal: true,
+    familiarMeals: true,
+    tameMeals: true,
+    firstTouch: true,
+  });
 });
 
 // The pet is away: grass offered then invites it back (`pet.invite`,

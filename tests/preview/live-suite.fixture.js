@@ -148,6 +148,30 @@ export async function expectStableScreenshot(page, name, { hidePet = true, extra
     *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
     img, #dev-preview-badge, [id$="-updated"] { visibility: hidden !important; }
 ${hidePet ? "    #pet-sky, #pet-layer, #pet-interactions { display: none !important; }\n" : ""}${extraCss}  ` });
+  // A preceding anchor click scrolls smoothly, and the scroll is dispatched
+  // through an async eval, so it may start a few frames late; wait until every
+  // scroll container has held its position for about half a second, or a
+  // capture can land before or mid-scroll and differ between runs.
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const offsets = () => [document.scrollingElement, ...document.querySelectorAll("*")]
+      .filter((node) => node && (node.scrollTop || node.scrollLeft))
+      .map((node) => `${node.scrollTop},${node.scrollLeft}`)
+      .join("|");
+    let last = offsets();
+    let still = 0;
+    let frames = 0;
+    const tick = () => {
+      const now = offsets();
+      still = now === last ? still + 1 : 0;
+      last = now;
+      frames += 1;
+      if (still >= 30) resolve();
+      // An endless scroller must fail with its offsets, not hang until the test timeout.
+      else if (frames >= 600) reject(new Error(`scroll never settled: ${now}`));
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
   await page.waitForTimeout(300);
   await expect(page).toHaveScreenshot(name, { animations: "disabled", fullPage: true });
 }

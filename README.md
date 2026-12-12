@@ -82,6 +82,17 @@ Jede Modulkarte zeigt, was im Spiel erscheint und wo.
 Overlay aus ist. Dabei startet keine Bildschirmaufnahme und deine Einstellungen bleiben
 unverändert. **Anpassen** öffnet die Optionen des jeweiligen Moduls.
 
+Der **Overlay-Editor** verschiebt die sechs Panels (Next Buy, Skills, Wards, Timer,
+Jungler, Jungle-Route) frei auf dem Bildschirm und skaliert sie zwischen 0,75 und 1,50;
+**Speichern**, **Zurücksetzen** und **Abbrechen** schließen die Bearbeitung ab, ohne
+die übrigen Einstellungen anzufassen. Layouts lassen sich getrennt für den Standard,
+je Spielmodus und je Rift-Rolle hinterlegen (adaptive Overlay-Profile): Mit aktiver
+Automatik schaltet das Overlay beim Spielstart selbst auf den passenden Modus bzw. die
+Rift-Rolle um, sonst gilt immer das von Hand gewählte Profil. Unter dem normalen
+Next-Buy-Ziel können bis zu zwei situative Kaufalternativen erscheinen — nur, wenn
+sichtbare gegnerische Fertig-Items im laufenden Spiel belegt sind; nie aus erfundenen
+Schadensanteilen und ohne Kaufbefehl.
+
 Im Spiel zeigt die goldene Taste die nächste Fähigkeit an. Beim Einkauf ist das
 fehlende Gold für das Ziel goldfarben, kaufbare Items sind grün markiert.
 Mit **Deckkraft** regelst du den Hintergrund von Kaufziel, Fähigkeiten, Jungle-Route
@@ -121,12 +132,36 @@ der bestehende EN-Baguette-Transform.
 
 ## Features
 
+Die sechs Haupt-Tabs heißen **Live, Champions, Builds, Patch, Profil,
+Einstellungen**. In der Web-/Preview-Variante wechseln die Zifferntasten
+`1` bis `6` direkt dorthin (4 = Patch, 5 = Profil, 6 = Einstellungen);
+die Desktop-App installiert diese Tastaturkürzel nicht.
+
+- **Patch-Tab:** Zwischen Builds und Profil. Die offiziellen Patchnotizen des
+  aktuellen Patchs in deiner UI-Sprache, nur als Text von
+  `www.leagueoflegends.com` (Artikel und Patch-Index lassen sich im Browser
+  öffnen; geladen wird sonst nichts). Oben steht ein persönlicher Abschnitt mit
+  deinen meistgespielten Champions und ihren Änderungen in diesem Patch,
+  darunter die vollständigen offiziellen Notizen. Nach einem neuen Patch zeigt
+  der Tab beim ersten Start ein einmaliges „Neu“-Badge.
+- **Champions-Notizbuch:** Private Notizen je Champion in der Champion-Ansicht —
+  nur lokal auf diesem Gerät, bewusst nicht im Einstellungen-Backup und nicht
+  aus fremden Backups beim Import. Existiert eine Notiz, zeigt die
+  Champion-Select-Kurzfassung eine einzeilige Zusammenfassung.
+- **Quellenvergleich:** Unter den Champion-Empfehlungen steht eine kompakte
+  Gegenüberstellung der Kernitems der kompatiblen Quellen (höchstens drei
+  je Anbieter, mit Region, Rang und Patch als Kontext): Übereinstimmendes
+  und Abweichendes ist markiert, veraltete Angaben bleiben als solche
+  sichtbar. Die Zeilen entstehen aus den ohnehin vorliegenden Kandidaten —
+  keine zusätzliche Anfrage und kein gemitteltes „Ranking“.
 - **Scuttler kennenlernen:** Derselbe kleine Pixel-Begleiter bleibt auf freien
   Flächen des Hauptfensters. Gras zum Scuttler ziehen oder erst das Gras und dann
   den Scuttler anklicken; alternativ mit Tab fokussieren und Enter/Leertaste
   verwenden. Escape legt Gras zurück. Mit angenommenen Mahlzeiten wächst das
   Vertrauen: ab sechs ist ein **neuer**, bewusster Streichelklick möglich, mit
-  kleinen Pixelherzen. Keine Pflegepflicht, kein Hunger und kein Vertrauensverlust.
+  kleinen Pixelherzen. Erreichte Meilensteine feiert er mit seinen vorhandenen
+  Gesten und zeigt den Fortschritt an — neue Pixelart ist dafür nicht nötig.
+  Keine Pflegepflicht, kein Hunger und kein Vertrauensverlust.
   Einstellungen und Erinnerungen liegen lokal in AppStorage; keine zusätzlichen
   League-Abfragen. Bei einer Partie, Dialogen oder verborgenem Fenster pausiert
   die Interaktion. Reduzierte Bewegung erhält Füttern und Streicheln ohne Lauf-
@@ -230,6 +265,8 @@ der bestehende EN-Baguette-Transform.
   Keys) als JSON exportieren und auf einem anderen Rechner wieder einspielen
   (Merge oder vollständiges Ersetzen). Der Import lädt kein Fenster automatisch
   neu; die gespeicherten Werte werden beim nächsten App-Start übernommen.
+  Champions-Notizen und der „Patch gesehen“-Stand bleiben lokal auf dem Gerät
+  und wandern im Backup nicht mit.
 - **Erststart-Onboarding**: einmaliges Overlay für Sprache und Region —
   überspringbar, erscheint danach nie wieder.
 - **Fenster frei skalierbar & maximierbar**: Feste Mindestgröße 1080×720 (3:2),
@@ -289,7 +326,7 @@ Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): 
 | `jungle-tracker` | `{schemaVersion, revision, sessionKey, gameTime, status, reason, config, observedAtUnixMs, geometry, jungler, probability, sighting}`; getrennte Sichtungs- und Schätzbelege, niemals eine beobachtete Position aus der Heatmap | `jungle_tracker.rs`, opt-in; Pixelanalyse bis 6 Hz, Positionsfilter 0,5 s, Snapshot 1 Hz; Spiel-/Geometrie-/Fokuswechsel verwerfen alte Evidenz |
 | `augment-picks` | `{ mode, gameId, players: [{ name, champion, championId, local, ids, names }] }` | LCU-EOG nach Partieende; Mayhem `PLAYER_AUGMENT_*`, Arena `augmentPlatformIds`. Keine angebotenen Karten. |
 | `match-history` | `{ synced, total, detailBackfilled }` bzw. `{ error }` | LCU-Match-Sync nach Partieende: neu gespeicherte Spiele, Gesamtzahl im Fenster und nachgeladene Details |
-| `app-storage-changed` | `{key,value:string|null,sourceId}`; Änderungs-Fanout nach SQLite-Writes, backend-owned Keys mit `sourceId:'backend'` | `storage.rs`; alle Fenster resyncen |
+| `app-storage-changed` | `{key,value:string|null,sourceId}`; Änderungs-Fanout nach SQLite-Writes, backend-owned Keys mit `sourceId:'backend'`, Settings-Importe mit `sourceId:'settings-import'` | `storage.rs`; alle Fenster resyncen |
 | `relic-timers` | `{schemaVersion:1,sessionKey,revision,status,reason,relics:[{id,state,pickupGameTime,nextSpawnGameTime,assumption}],observedAtUnixMs}`; vier `heal:1…4`, nullable Zeiten, `state:present|absent|unknown`, `status:off|waiting|needs_calibration|tracking|unavailable` | Opt-in-WGC-Reliktbeobachtung; Default off/Revision 0/Session null/vier unknown. Nur beobachtetes present→absent erzeugt pickup+92.5 mit `assumption:'wiki-beam-2.5s'`; keine Erstspawnannahme |
 
 `live.players[]` behält `champion/team/position/level/respawn/itemGold` und ergänzt
@@ -425,7 +462,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_collection` / `get_collection_asset` | Champion-Kollektion und -Assets (LCU); die Saison-Ränge liefert die Zeile mit `get_season_ranks(puuid?)` |
 | `sync_match_history` / `get_match_history` / `get_match_details` | lokale Match-Historie synchronisieren/lesen (SQLite) |
 | `get_profile_stats` / `get_rank_history` | Profil-Statistiken und Rang-Verlauf |
-| `fetch_recommendations(slug, championId, position, tier?, region?, modeVariant?)` | normalisierte Empfehlungen; Quelle automatisch. `modeVariant` ist ein optionaler String oder `null`: unbekannt bleibt `null`, explizite Varianten benötigen passenden Quellbeleg und getrennte Cacheidentität (tier: emerald/diamond/master/platinum/all, Default emerald) |
+| `fetch_recommendations(slug, championId, position, tier?, region?, modeVariant?)` | normalisierte Empfehlungen; Quelle automatisch. `modeVariant` ist ein optionaler String oder `null`: unbekannt bleibt `null`, explizite Varianten benötigen passenden Quellbeleg und getrennte Cacheidentität (tier: emerald/diamond/master/platinum/all, Default emerald). Die Antwort enthält additiv `sources`: Kernitem-Zeilen der kompatiblen Anbieter (höchstens drei IDs je Zeile, mit Kontext und `stale`); bei alten Cacheeinträgen fehlt das Feld |
 | `fetch_synergies(slug, position, tier?)` | Duo-Synergien + Counter (op.gg) |
 | `fetch_champion_trends` | Modusgeprüfte Champion-Trends: Rift/ARAM OP.GG, Arena Lolalytics-Tagesreihe; Mayhem ausdrücklich nicht verfügbar. `championId` ist Pflicht: ohne sie (oder mit ungültiger ID) antwortet das Backend mit einem Fehler, bevor ein Provider-Abruf startet; einen HTML-Seiten-Fallback gibt es nicht |
 | `fetch_tier_list` | Tier-Liste je Modus (Rift/ARAM/Arena), Quelle automatisch (op.gg, Mobalytics, Lolalytics) mit Herkunftsangabe |
@@ -443,12 +480,14 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `get_pick_suggestions` | Pick-Advisor: eigener eindeutiger Rift-Pool gerankt gegen die Gegner-Picks; `ownWins` nullable, `ownWinRate` bei unvollständigen Ergebnissen nicht gesetzt; `poolSize` zählt kompatible Champions |
 | `riot_backfill` / `get_match_v5_timeline` | optionale Riot-Web-API: Historien-Backfill und Match-v5-Timeline (Gold-Verlaufskurve; ein vorhandener importierter Alt-Key bleibt nutzbar) |
 | `check_update` / `open_release` | Update-Badge gegen GitHub-Releases / Release-Seite öffnen |
-| `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern |
+| `storage_initialize` / `storage_set` / `storage_remove` | SQLite-Zustand laden, migrieren und fensterübergreifend speichern; `storage_set` nimmt optional `expected: {value}` (Guard gegen fremde Zwischenänderungen, Konfliktantwort exakt `storage-conflict: <key>`) |
 | `export_settings` / `import_settings` | Settings-Backup als JSON exportieren/einspielen (Merge oder Ersetzen) |
 | `get_item_db(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Item-Datenbank aus Data Dragon plus CommunityDragon, locale-Fallback wie das Frontend; Platten-Cache unter `cache/static/` (die optionale CommunityDragon-Evidenz nur, wenn sie brauchbar ist; fehlende, fehlgeschlagene oder unbrauchbare Evidenz wird nach 60 s erneut geholt). Ohne `withStatus` unverändert die Tabelle bzw. der Fehlertext. Mit `withStatus: true` ein Umschlag `{items, version, manifestVersion, manifestStale, manifestRecheckAfterMs, evidenceComplete, evidenceRecheckAfterMs, fallbackError?, retryAfterMs?}` (geladener Patch, neuester Manifest-Patch, gescheiterte Manifest-Prüfung, nächste Manifest-Prüfung in ms, Evidenz vollständig, Ende der Evidenzprüfung des Patches in ms, Grund eines Vorgänger-Patches, Server-Wartezeit; einen Vorgänger-Patch übernimmt der Leser nur beim Kaltstart; mit `allowFallback: false`, das App und Overlay bei gehaltenem Katalog senden, versucht das Backend den Vorgänger gar nicht erst; `version` ist der Patch, den der vorangegangene `get_data_dragon_version` nannte: der Host lädt genau diesen, ohne das Manifest erneut zu fragen, auch wenn es inzwischen weiter ist oder scheitert; `fallbackVersion` ist der Vorgänger, den derselbe Aufruf nannte (`manifestPrevious`), und der einzige, den eine kalte Ladung mit `version` versucht), und ein Fehler ist ein JSON-Text `{error, manifestVersion, manifestStale, manifestRecheckAfterMs, retryAfterMs?}` (`error` = alter Fehlertext, `manifestVersion` `null`, wenn das Manifest selbst scheiterte) |
 | `get_static_meta(locale?, withStatus?, allowFallback?, version?, fallbackVersion?)` | Champion-, Runen- und Beschwörerzauber-Katalog desselben Patches; mit `withStatus: true` zusätzlich `manifestVersion`, `manifestStale`, `manifestRecheckAfterMs`, `fallbackError?`, `retryAfterMs?` (Fehler wie bei `get_item_db`); additives Feld `runeTrees`: die `runesReforged.json` der Locale unverändert (Baum → Slots → Runen in Dateireihenfolge, daneben der flache Index `runes`). Ein Backend ohne das Feld lässt den Schlüssel weg, ein Leser liest auch `null` als „keine Bäume“ (kompaktes Runen-Board); die alte JS-UI lädt die Datei selbst und ignoriert das Feld |
 | `get_data_dragon_version()` | Der Manifest-Schritt vor jeder Katalog-Ladung (früher `LolData.loadVersion`): `{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}` (`manifestPrevious`: der Vorgänger-Patch der Liste, den eine kalte Ladung nehmen darf) aus dem Manifest-Fenster des Hosts (`versions.json`, sechs Stunden); scheitert die Prüfung mit bekanntem Manifest, antwortet er dieses mit `manifestStale: true`, ohne eines mit dem JSON-Fehlertext wie bei `get_item_db`. App und Overlay fragen ihn, bevor sie Schlüssel und Kaltstart einer Ladung festlegen; die alte JS-UI lädt das Manifest selbst |
 | `get_image(url)` | Bildbytes als Base64; nur https und die CSP-Bildhosts plus `cdn.communitydragon.org`, Cache unter `cache/img/` |
+| `get_patch_notes(family, lang)` | Offizielle Patchnotizen zur Familie (z. B. `16.24`) in der UI-Sprache: typisierter Artikel als Textblöcke (`status` fresh/cached/stale/unavailable, `languageFallback`, `unavailable`-Grund); nur `www.leagueoflegends.com`, Platten-Cache |
+| `open_patch_notes(family, lang, target)` | Offiziellen Patch-Index (`index`) oder Artikel (`article`, nur mit geprüftem Cache-Eintrag) im Systembrowser öffnen; keine URL als Eingabe |
 
 Source of Truth für beide Tabellen: `crates/companion-ipc/src/commands.rs` und `crates/companion-ipc/src/events.rs` (geprüft von `crates/companion-ipc/tests/names.rs`)
 (`CommandName`, `EventName`) — neue Commands dort anlegen, in den Handlern von

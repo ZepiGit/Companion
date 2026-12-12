@@ -70,6 +70,7 @@ pub mod mobalytics_direct;
 pub mod native_overlay_bridge;
 pub mod overlay_window;
 pub mod overlay_windows;
+pub mod patch_notes;
 pub mod paths;
 pub mod pick_advisor;
 pub mod profile_parser;

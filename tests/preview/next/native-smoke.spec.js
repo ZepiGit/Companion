@@ -4,7 +4,7 @@ const { test, expect, chromium } = require("@playwright/test");
 
 const cdpUrl = process.env.NATIVE_CDP_URL;
 
-test("the desktop window shows the titlebar, five tabs and the version", async () => {
+test("the desktop window shows the titlebar, six tabs and the version", async () => {
   test.skip(!cdpUrl, "NATIVE_CDP_URL is set by the native-smoke job");
   const browser = await chromium.connectOverCDP(cdpUrl);
   const context = browser.contexts()[0];
@@ -26,13 +26,13 @@ test("the desktop window shows the titlebar, five tabs and the version", async (
   expect(font.status).toBe(200);
   expect(font.size).toBeGreaterThan(0);
   // A fresh data directory shows the onboarding dialog over the rail. Skip
-  // it; the five tabs are the rail under #tabs-nav, not the settings subtabs.
+  // it; the six tabs are the rail under #tabs-nav, not the settings subtabs.
   const onboarding = page.locator("#onboarding-overlay");
   if (await onboarding.isVisible()) {
     await page.locator("#onboarding-skip").click();
     await expect(onboarding).toBeHidden();
   }
-  await expect(page.locator("#tabs-nav [role=tab]")).toHaveCount(5);
+  await expect(page.locator("#tabs-nav [role=tab]")).toHaveCount(6);
   await page.locator("#tabs-nav [data-tab=settings]").click();
   await page.locator("#subtab-btn-app").click();
   await expect(page.locator("#about-version")).toBeVisible();

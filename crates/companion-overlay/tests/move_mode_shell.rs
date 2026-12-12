@@ -112,11 +112,21 @@ const WALL_MS: f64 = 1_800_000_000_000.0;
 #[derive(Default)]
 struct RecordingShell {
     writes: Mutex<Vec<Mutation>>,
+    /// Guarded profile-document writes with the `expected` guard they
+    /// carried (mutation, expected).
+    guarded: Mutex<Vec<(Mutation, Option<String>)>>,
 }
 
 impl Shell for RecordingShell {
     fn save_panel_pos(&self, mutation: Mutation) {
         self.writes.lock().expect("recording mutex").push(mutation);
+    }
+
+    fn save_pref_with_expected(&self, mutation: Mutation, expected: Option<String>) {
+        self.guarded
+            .lock()
+            .expect("recording mutex")
+            .push((mutation, expected));
     }
 
     fn finish_move_mode(&self) {}
@@ -354,6 +364,134 @@ fn a_dropped_placeholder_is_clamped_with_its_own_box() {
         (y - (720.0 - 22.0)).abs() <= 0.01,
         "the box is 22 px tall, the drop left y = {y}"
     );
+}
+
+/// The profile document the drop tests start from: a default layer with
+/// one wards placement, so a drop has a frozen target to write into. The
+/// placement sits mid-screen, clear of the minimap tool layer that owns
+/// presses in the top-left corner.
+const PROFILES_DOC: &str = r#"{"version":1,"automatic":false,"defaultLayout":{"placements":{"wards":{"u":0.5,"v":0.5,"scale":1.0}}}}"#;
+
+/// The same document after a foreign writer moved the wards placement.
+const FOREIGN_PROFILES_DOC: &str = r#"{"version":1,"automatic":false,"defaultLayout":{"placements":{"wards":{"u":0.9,"v":0.8,"scale":1.0}}}}"#;
+
+fn profiles_rig() -> Rig {
+    let mut stored = prefs("always");
+    stored.insert("overlayProfiles_v1".to_owned(), PROFILES_DOC.to_owned());
+    // The hidden-window scenario: every panel is a placeholder there, so
+    // the wards name plate is the reliable grab target (as in
+    // `a_dropped_placeholder_is_clamped_with_its_own_box`).
+    Rig::new(play("overlay-hidden", stored), WINDOW)
+}
+
+/// Drags the wards placeholder to the far corner and drops it there —
+/// the corner, as in `a_dropped_placeholder_is_clamped_with_its_own_box`,
+/// where the dragged panel itself owns the release point.
+fn drag_wards(rig: &mut Rig) {
+    let hint = rig
+        .harness
+        .get_by_label(&name("overlay.panel.wards"))
+        .rect();
+    let grab = egui::pos2(hint.left() + 4.0, hint.top() + 4.0);
+    let target = egui::pos2(1275.0, 715.0);
+
+    rig.harness.hover_at(grab);
+    rig.harness.run_steps(1);
+    rig.harness.drag_at(grab);
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(target);
+    rig.harness.run_steps(2);
+    rig.harness.drop_at(target);
+    rig.harness.run_steps(2);
+}
+
+fn assert_no_writes(rig: &Rig) {
+    assert!(
+        rig.shell.writes.lock().expect("recording mutex").is_empty(),
+        "no legacy position write leaves the shell"
+    );
+    assert!(
+        rig.shell
+            .guarded
+            .lock()
+            .expect("recording mutex")
+            .is_empty(),
+        "no profile-document write leaves the shell"
+    );
+}
+
+#[test]
+fn a_drop_guards_with_the_document_frozen_at_move_mode_start() {
+    let mut rig = profiles_rig();
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+
+    drag_wards(&mut rig);
+
+    let guarded = rig.shell.guarded.lock().expect("recording mutex");
+    assert_eq!(guarded.len(), 1, "one guarded profile write");
+    let (mutation, expected) = &guarded[0];
+    assert_eq!(
+        expected.as_deref(),
+        Some(PROFILES_DOC),
+        "the guard is the revision frozen when move mode began"
+    );
+    match &mutation.write {
+        companion_core::prefs::WriteCommand::Set { key, .. } => {
+            assert_eq!(key, "overlayProfiles_v1");
+        }
+        other => panic!("expected a storage_set, got {other:?}"),
+    }
+    assert!(
+        rig.shell.writes.lock().expect("recording mutex").is_empty(),
+        "the legacy position write never runs under a profile placement"
+    );
+}
+
+#[test]
+fn a_foreign_revision_during_move_mode_discards_the_drop() {
+    let mut rig = profiles_rig();
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+
+    // Another writer commits a new document revision while the drag —
+    // frozen against the old one — is still running.
+    storage_changed(&rig, "overlayProfiles_v1", FOREIGN_PROFILES_DOC);
+
+    drag_wards(&mut rig);
+
+    assert_no_writes(&rig);
+}
+
+#[test]
+fn the_game_ending_during_move_mode_discards_the_drop() {
+    let mut rig = profiles_rig();
+    rig.harness.run_steps(3);
+    rig.move_mode(true);
+
+    let hint = rig
+        .harness
+        .get_by_label(&name("overlay.panel.wards"))
+        .rect();
+    let grab = egui::pos2(hint.left() + 4.0, hint.top() + 4.0);
+    rig.harness.hover_at(grab);
+    rig.harness.run_steps(1);
+    rig.harness.drag_at(grab);
+    rig.harness.run_steps(1);
+
+    // The game ends mid-drag: the session break discards the drag, so
+    // the release that follows saves nothing anywhere.
+    rig.feed(
+        EventName::Live,
+        live_of("ingame-early", |live| live["inGame"] = json!(false)),
+    );
+    rig.harness.run_steps(2);
+    rig.harness.hover_at(egui::pos2(1275.0, 715.0));
+    rig.harness.run_steps(1);
+    rig.harness.drop_at(egui::pos2(1275.0, 715.0));
+    rig.harness.run_steps(2);
+
+    assert_no_writes(&rig);
 }
 
 /// The `live` payload of a scenario, edited.

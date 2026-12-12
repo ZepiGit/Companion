@@ -29,7 +29,7 @@ const commands = wireNames(commandsSource, "CommandName");
 const events = wireNames(eventsSource, "EventName");
 
 test("the wire list has the size of the contract", () => {
-  assert.equal(commands.length, 63, "CommandName spells 63 commands");
+  assert.equal(commands.length, 65, "CommandName spells 65 commands");
   assert.equal(events.length, 19, "EventName spells 19 events");
   assert.ok(events.includes("scoreboard-geometry"), "scoreboard geometry is replayable");
 });

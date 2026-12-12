@@ -21,6 +21,7 @@ mod import;
 
 pub use availability::{Availability, ItemContext, ItemMode, Purpose, Reason};
 pub use db::{majority_patch, Acquisition, Item, ItemDataError, ItemDb, Provenance};
+pub(crate) use import::COMPLETE_MIN_GOLD;
 pub use import::{ItemSet, SearchHit, DEFAULT_SEARCH_LIMIT};
 // Only the integration tests name the cap; the product code reads it in-module.
 #[cfg(any(test, feature = "test-support"))]

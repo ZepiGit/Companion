@@ -22,7 +22,7 @@ Windows host. Its pieces:
    specs), one worker, port 5174, selection through `tests/preview/next-parity.json`:
    every main-window tab, overlay and loadscreen scenario, invoke/event parity,
    keyboard behaviour, WCAG A/AA axe checks, native/fullscreen viewports,
-   DOM/production boundaries and reviewed visual baselines (408 cases).
+   DOM/production boundaries and reviewed visual baselines (432 cases).
 5. **The node contracts** — `npm test`: the wire list (`runtime-contract`), the
    browser/production boundaries, the Live-Suite failure collector and the
    next-parity helper.
@@ -75,7 +75,7 @@ self-test, both `--smoke` runs and the CDP walk of the main window on the real W
 
 The preview suite itself is a Linux gate: its visual baselines are
 `…-app-…-linux.png`, so a run must happen on Linux. No CI job runs it: the family stays a
-local/Linux gate (`scripts/gates.sh next`, 408 cases) by decision — the node contracts
+local/Linux gate (`scripts/gates.sh next`, 432 cases) by decision — the node contracts
 (`npm test`) do run in the `windows` job, and they guard the manifest selection the suite
 is built from.
 

@@ -256,6 +256,11 @@ pub struct InProcBackend {
     handle: Handle,
     config_dir: PathBuf,
     app_version: String,
+    /// The one long-lived patch-notes source (feature 06): its client
+    /// carries the redirect policy and the total budget, and the disk
+    /// cache beside it outlives single tab visits.
+    patch_source: crate::patch_notes::ReqwestPatchSource,
+    patch_cache: crate::patch_notes::PatchCache,
 }
 
 impl InProcBackend {
@@ -263,10 +268,20 @@ impl InProcBackend {
     /// `state.sqlite3` and the static-data caches; `app_version` is what the
     /// update check compares the latest release with.
     pub fn new(handle: Handle, config_dir: PathBuf, app_version: impl Into<String>) -> Self {
+        // The patch cache lives under the app data dir; when that cannot
+        // be resolved the config dir's cache folder takes its place (the
+        // cache is an optimization — a fetch still validates online).
+        let patch_cache = crate::patch_notes::PatchCache::in_data_dir().unwrap_or_else(|_| {
+            crate::patch_notes::PatchCache::new(config_dir.join("cache").join("patch-notes"))
+        });
         Self {
             handle,
             config_dir,
             app_version: app_version.into(),
+            patch_source: crate::patch_notes::ReqwestPatchSource::new(
+                crate::patch_notes::DEFAULT_BUDGET,
+            ),
+            patch_cache,
         }
     }
 
@@ -318,6 +333,55 @@ fn unit() -> Result<Value, String> {
 
 fn json_of(value: impl Serialize) -> Result<Value, String> {
     serde_json::to_value(value).map_err(|error| error.to_string())
+}
+
+/// The validated patch family of a patch-notes call (`"16.24"`); anything
+/// else is refused before any fetch or browser open.
+fn patch_family(family: &str) -> Result<companion_core::patch::PatchFamily, String> {
+    companion_core::patch::PatchFamily::parse_family(family)
+        .ok_or_else(|| format!("ungültige Patch-Familie '{family}' (erwartet z. B. \"16.24\")"))
+}
+
+/// The official locale of a patch-notes call, from the UI language code
+/// (`"de"` → `de-de`, the `fr` easter egg → `en-us`).
+fn patch_locale(lang: &str) -> Result<companion_core::patch::PatchLocale, String> {
+    companion_core::patch::PatchLocale::from_ui_lang(lang)
+        .ok_or_else(|| format!("unbekannte Sprache '{lang}'"))
+}
+
+/// The wire envelope of one patch-notes lookup: the validated release
+/// (when there is one) rides inside, the unavailable reason beside it.
+fn patch_payload(
+    family: companion_core::patch::PatchFamily,
+    locale: companion_core::patch::PatchLocale,
+    outcome: &crate::patch_notes::PatchNotesOutcome,
+) -> companion_ipc::PatchNotesPayload {
+    use companion_ipc::PatchNotesUnavailable;
+    companion_ipc::PatchNotesPayload {
+        family: family.as_str(),
+        display: outcome
+            .release
+            .as_ref()
+            .map(|release| release.display.clone())
+            .or_else(|| companion_core::patch::PatchLocale::candidate_display(family)),
+        status: outcome.status,
+        requested_locale: locale.as_str().to_owned(),
+        language_fallback: outcome.language_fallback,
+        unavailable: outcome.unavailable.map(|reason| match reason {
+            crate::patch_notes::PatchUnavailable::UnsupportedSeason => {
+                PatchNotesUnavailable::UnsupportedSeason
+            }
+            crate::patch_notes::PatchUnavailable::ArticleNotFound => {
+                PatchNotesUnavailable::ArticleNotFound
+            }
+            crate::patch_notes::PatchUnavailable::FetchFailed => PatchNotesUnavailable::FetchFailed,
+            crate::patch_notes::PatchUnavailable::InvalidResponse => {
+                PatchNotesUnavailable::InvalidResponse
+            }
+        }),
+        index_path: outcome.index_path.clone(),
+        release: outcome.release.clone(),
+    }
 }
 
 /// One storage-initialization check: `Ok(true)` when ready, `Ok(false)` while
@@ -545,9 +609,16 @@ impl InProcBackend {
                     .await?,
             ),
             Call::StorageSet(a) => {
-                backend
-                    .storage
-                    .set_and_publish(backend.events, &a.key, &a.value, &a.source_id)?;
+                // The optional guard: absent for old writers (unguarded),
+                // `expected.value: null` expects no entry yet.
+                let expected = a.expected.as_ref().map(|guard| guard.value.clone());
+                backend.storage.set_and_publish_expected(
+                    backend.events,
+                    &a.key,
+                    &a.value,
+                    &a.source_id,
+                    expected,
+                )?;
                 unit()
             }
             Call::StorageRemove(a) => {
@@ -577,7 +648,9 @@ impl InProcBackend {
                 } else {
                     return Err(format!("Import: unbekannter Modus '{}'", a.mode));
                 };
-                let imported = backend.storage.import_entries(&entries, replace)?;
+                let imported = backend
+                    .storage
+                    .import_entries(backend.events, &entries, replace)?;
                 Ok(json!({ "imported": imported, "mode": a.mode }))
             }
             // Static catalogs
@@ -585,6 +658,24 @@ impl InProcBackend {
             Call::GetStaticMeta(a) => self.catalog_answer(a, false).await,
             Call::GetDataDragonVersion => {
                 static_data::manifest_answer(http(), std::time::Instant::now).await
+            }
+            Call::GetPatchNotes(a) => {
+                let family = patch_family(&a.family)?;
+                let locale = patch_locale(&a.lang)?;
+                let outcome = crate::patch_notes::get_patch_notes(
+                    &self.patch_source,
+                    &self.patch_cache,
+                    family,
+                    locale,
+                    crate::patch_notes::now_unix(),
+                    crate::patch_notes::DEFAULT_BUDGET,
+                )
+                .await;
+                json_of(patch_payload(family, locale, &outcome))
+            }
+            Call::OpenPatchNotes(a) => {
+                self.open_patch_notes(&a.family, &a.lang, &a.target)?;
+                unit()
             }
             Call::GetImage(a) => {
                 let bytes = image_cache::get(http(), &self.data_dir()?, &a.url)
@@ -709,6 +800,35 @@ impl InProcBackend {
     fn data_dir(&self) -> Result<PathBuf, String> {
         std::fs::create_dir_all(&self.config_dir).map_err(|e| e.to_string())?;
         Ok(self.config_dir.clone())
+    }
+
+    /// `open_patch_notes`: rebuilds the official URL from the validated
+    /// family/locale and opens it in the system browser. The article
+    /// target additionally requires a validated cache entry for exactly
+    /// this family/locale — only a path the fetch pipeline proved may
+    /// open. No caller-supplied URL is ever opened.
+    fn open_patch_notes(&self, family: &str, lang: &str, target: &str) -> Result<(), String> {
+        let family = patch_family(family)?;
+        let locale = patch_locale(lang)?;
+        let target = match target {
+            "index" => crate::patch_notes::PatchTarget::Index,
+            "article" => crate::patch_notes::PatchTarget::Article,
+            other => {
+                return Err(format!(
+                    "unbekanntes Patch-Ziel '{other}' (erwartet \"article\" oder \"index\")"
+                ))
+            }
+        };
+        if target == crate::patch_notes::PatchTarget::Article
+            && self.patch_cache.load(family, locale).is_none()
+        {
+            return Err(
+                "kein geprüfter Artikel für diese Patch-Familie und Sprache im Cache".to_owned(),
+            );
+        }
+        let url = crate::patch_notes::browser_url(locale, family, target)
+            .ok_or_else(|| "keine offizielle Patch-URL für diese Familie".to_owned())?;
+        crate::patch_notes::open_official_url(&url)
     }
 
     /// One storage value as a plain string, trimmed of JSON quotes. `None` when

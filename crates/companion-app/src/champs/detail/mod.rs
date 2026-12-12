@@ -13,8 +13,10 @@
 //! (`crate::remount::Remount` over the section's generation).
 
 pub mod actions;
+pub mod comparison;
 pub mod items;
 pub mod matchups;
+pub mod notes;
 pub mod probuilds;
 pub mod runes;
 pub mod skills;
@@ -37,6 +39,7 @@ use companion_core::assets_url::Assets;
 use companion_core::champs_model::{rec_region, rec_tier, MetaStart};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
+use companion_core::notes::{ChampionNotesDocument, NoteError, CHAMPION_NOTES_KEY};
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::rec_model::{
     browse_context, element_key, element_on, AfterItems, AfterMeta, AfterRec, BodyText,
@@ -622,6 +625,7 @@ pub fn DetailColumn() -> Element {
     let save_hidden = page.view.as_ref().is_none_or(|view| view.save_hidden);
     let meta = page.meta.clone();
     let head_gen = page.head_gen;
+    let notes_champion = page.champion;
     drop(page);
     let tab = *detail.tab.read();
     let trends = tab == DetailTab::Trends;
@@ -669,6 +673,7 @@ pub fn DetailColumn() -> Element {
                     }
                 }
             }
+            NotesSection { champion_id: notes_champion, lang }
             DetailTabs { applied_runes_key: applied.runes_view_key, applied_runes_controls: applied.runes_view_controls, matchups_hidden: applied.matchups_view_hidden, tab, lang }
             EmptyBoxView { empty, hidden: empty_hidden, lang }
             div { id: "rec-content", hidden: content_hidden,
@@ -689,6 +694,7 @@ pub fn DetailColumn() -> Element {
                     }
                     actions::ActionButtons { lang }
                 }
+                comparison::SourceComparison { lang }
                 div { id: "champion-build-panel", hidden: trends,
                     div { class: "loadout-split champion-loadout",
                         div { class: "champion-loadout-right",
@@ -715,6 +721,147 @@ pub fn DetailColumn() -> Element {
                     TrendsContent {}
                 }
             }
+        }
+    }
+}
+
+/// The stored notebook document as the mirror holds it now: the render
+/// reads it reactively, and the save handler re-reads it at click time so
+/// the edit merges into the document as it stands.
+fn stored_notes_raw(state: &AppState) -> Option<String> {
+    let prefs = state.prefs();
+    let guard = prefs.read();
+    guard.get(CHAMPION_NOTES_KEY).map(str::to_owned)
+}
+
+/// Applies one notebook edit to the stored document text: the value is
+/// re-read and parsed fail-closed by the caller, applied through
+/// `companion_core::notes` here, and only the validated result is written
+/// back. A malformed stored value rejects every edit, so a foreign value
+/// is never overwritten blind; a validation failure changes nothing.
+pub(crate) fn apply_notes_edit(
+    raw: Option<&str>,
+    edit: &notes::NotesEdit,
+) -> Result<String, NoteError> {
+    let document = match raw {
+        None => ChampionNotesDocument::empty(),
+        Some(text) => ChampionNotesDocument::parse_str(text)?,
+    };
+    let next = match edit {
+        notes::NotesEdit::General {
+            champion_id,
+            build,
+            strategy,
+        } => document
+            .set_build(*champion_id, build.as_deref())?
+            .set_strategy(*champion_id, strategy.as_deref())?,
+        notes::NotesEdit::Matchup {
+            champion_id,
+            enemy_id,
+            text,
+        } => document.set_matchup(*champion_id, *enemy_id, text.as_deref())?,
+        notes::NotesEdit::RemoveChampion { champion_id } => document.remove_champion(*champion_id),
+    };
+    next.to_json_string()
+}
+
+/// The champion a [`notes::NotesEdit`] is bound to.
+fn edit_champion(edit: &notes::NotesEdit) -> i64 {
+    match edit {
+        notes::NotesEdit::General { champion_id, .. }
+        | notes::NotesEdit::Matchup { champion_id, .. }
+        | notes::NotesEdit::RemoveChampion { champion_id } => *champion_id,
+    }
+}
+
+/// The notebook host under the champion head: the stored note of the viewed
+/// champion, read fail-closed from [`CHAMPION_NOTES_KEY`], beside the
+/// catalog list the enemy picker offers. It sits outside the
+/// recommendation content, so it is there while recommendations are still
+/// loading, failed or unavailable — it never depends on a provider answer.
+/// Without a champion in view it renders nothing. A confirmed mutation
+/// re-reads the current document, applies the edit through
+/// [`apply_notes_edit`] and writes it via the store queue; a rejected write
+/// returns as `save_error` for the champion it was bound to and leaves the
+/// draft on screen.
+#[component]
+fn NotesSection(champion_id: Option<i64>, lang: Lang) -> Element {
+    let state = use_context::<AppState>();
+    // The last rejected write, keyed to its champion: switching the viewed
+    // champion never shows another champion's error.
+    let mut save_error = use_signal(|| None::<(i64, NoteError)>);
+    // The champion whose write is in flight, until the queue settles: the
+    // editor closes its form only when this falls without an error, so a
+    // rolled-back write can never report a success it did not get.
+    let mut save_pending = use_signal(|| None::<i64>);
+    let Some(champion_id) = champion_id.filter(|id| *id > 0) else {
+        return rsx! {};
+    };
+    let raw: Option<String> = stored_notes_raw(&state);
+    let (stored, malformed) = match raw.as_deref() {
+        None => (None, false),
+        Some(text) => match ChampionNotesDocument::parse_str(text) {
+            Ok(document) => (document.get(champion_id), false),
+            Err(_) => (None, true),
+        },
+    };
+    let assets = state.data.static_data.assets();
+    let enemies: Vec<(i64, String)> = assets
+        .champs
+        .as_ref()
+        .map(|champs| {
+            champs
+                .iter()
+                .filter(|(id, _)| **id > 0)
+                .map(|(id, champ)| (*id, champ.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let shown_error = save_error
+        .read()
+        .as_ref()
+        .filter(|(owner, _)| *owner == champion_id)
+        .map(|(_, error)| error.clone());
+    let shown_pending = *save_pending.read() == Some(champion_id);
+    let apply_state = state.clone();
+    let on_apply = Callback::new(move |edit: notes::NotesEdit| {
+        // Re-read at click time: the write merges into the document as it
+        // stands now, never into the snapshot the form was opened with.
+        let raw: Option<String> = stored_notes_raw(&apply_state);
+        match apply_notes_edit(raw.as_deref(), &edit) {
+            Ok(text) => {
+                // The write is optimistic: success is only known once the
+                // queue settled without rolling this key back. Until then
+                // the form stays open (`save_pending`), and a rollback
+                // returns as the localized error beside the kept draft.
+                let owner = edit_champion(&edit);
+                let seq = apply_state.write_seq();
+                apply_state.store_set(CHAMPION_NOTES_KEY, &text);
+                save_pending.set(Some(owner));
+                let host = apply_state.clone();
+                spawn(async move {
+                    let failed = host.flush_errors_since(seq).await;
+                    if failed.iter().any(|key| key == CHAMPION_NOTES_KEY) {
+                        save_error.set(Some((owner, NoteError::WriteFailed)));
+                    } else {
+                        save_error.set(None);
+                    }
+                    save_pending.set(None);
+                });
+            }
+            Err(error) => save_error.set(Some((edit_champion(&edit), error))),
+        }
+    });
+    rsx! {
+        notes::ChampionNotesEditor {
+            champion_id,
+            stored,
+            malformed,
+            enemies,
+            lang,
+            save_error: shown_error,
+            save_pending: shown_pending,
+            on_apply,
         }
     }
 }
@@ -881,5 +1028,77 @@ pub(crate) fn HideButton(elem: &'static str, lang: Lang) -> Element {
             },
             "\u{2715}"
         }
+    }
+}
+
+#[cfg(test)]
+mod notes_host_tests {
+    use super::apply_notes_edit;
+    use crate::champs::detail::notes::NotesEdit;
+    use companion_core::notes::{ChampionNotesDocument, NoteError};
+
+    #[test]
+    fn an_edit_applies_to_a_freshly_read_document_and_merges() {
+        let raw = r#"{"103":{"build":"old build","matchups":{"86":"vs Garen"}}}"#;
+        let text = apply_notes_edit(
+            Some(raw),
+            &NotesEdit::General {
+                champion_id: 103,
+                build: Some("new build".to_owned()),
+                strategy: Some("track the jungler".to_owned()),
+            },
+        )
+        .expect("the edit applies");
+        let document = ChampionNotesDocument::parse_str(&text).expect("the result parses");
+        let note = document.get(103).expect("the champion's note");
+        assert_eq!(note.build.as_deref(), Some("new build"));
+        assert_eq!(note.strategy.as_deref(), Some("track the jungler"));
+        // The matchup the edit did not touch survives the merge.
+        assert_eq!(note.matchups.get(&86).map(String::as_str), Some("vs Garen"));
+    }
+
+    #[test]
+    fn a_malformed_stored_document_rejects_every_edit_fail_closed() {
+        for edit in [
+            NotesEdit::General {
+                champion_id: 103,
+                build: Some("x".to_owned()),
+                strategy: None,
+            },
+            NotesEdit::Matchup {
+                champion_id: 103,
+                enemy_id: 86,
+                text: Some("x".to_owned()),
+            },
+            NotesEdit::RemoveChampion { champion_id: 103 },
+        ] {
+            assert_eq!(
+                apply_notes_edit(Some("not json"), &edit),
+                Err(NoteError::MalformedDocument),
+                "{edit:?}"
+            );
+            assert_eq!(
+                apply_notes_edit(Some(r#"{"103":{"build":42}}"#), &edit),
+                Err(NoteError::MalformedDocument),
+                "{edit:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_absent_document_starts_empty_and_a_removal_clears_it() {
+        let text = apply_notes_edit(
+            None,
+            &NotesEdit::Matchup {
+                champion_id: 103,
+                enemy_id: 86,
+                text: Some("poke early".to_owned()),
+            },
+        )
+        .expect("the first note applies");
+        let cleared =
+            apply_notes_edit(Some(&text), &NotesEdit::RemoveChampion { champion_id: 103 })
+                .expect("the removal applies");
+        assert_eq!(cleared, "{}");
     }
 }

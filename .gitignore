@@ -1,5 +1,7 @@
 # Rust / Cargo
 /target/
+# Builds that bypass crates/companion-app/.cargo/config.toml (e.g. a cwd outside the crate) land here.
+/crates/companion-app/target/
 
 # Dioxus web build output (via npm run next:build)
 dist-next/

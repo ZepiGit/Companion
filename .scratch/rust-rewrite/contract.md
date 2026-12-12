@@ -6,7 +6,7 @@ die `Datei:Zeile`-Spalten der Tabellen benennen den zur Inventur gültigen Tauri
 
 Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State`-Typen, die der Command liest.
 
-## 1. Commands (63)
+## 1. Commands (65)
 
 ### Overlay und Fenster
 
@@ -92,7 +92,7 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 | `check_update` | updates.rs:57 | async | – | `Option<Value>` = `{current, latest, url, assetUrl?}` | Netz (GitHub) |
 | `open_release` | updates.rs:130 | sync | `url: String` | `Result<(), String>` | öffnet den Browser |
 | `storage_initialize` | storage.rs:717 | async | `legacy_entries: BTreeMap<String,String>, legacy_read_succeeded: bool` | `Result<BTreeMap<String,String>, String>` | – |
-| `storage_set` | storage.rs:743 | sync | `key: String, value: String, source_id: String` | `Result<(), String>` | – |
+| `storage_set` | storage.rs:743 | sync | `key: String, value: String, source_id: String` (+ optional `expected: {value: string|null}`) | `Result<(), String>`; bei abweichendem `expected` exakt `Err("storage-conflict: <key>")` (Präfix `storage-conflict: ` in `companion-ipc`) | – |
 | `storage_remove` | storage.rs:762 | sync | `key: String, source_id: String` | `Result<(), String>` | – |
 | `export_settings` | storage.rs:797 | sync | – | `Result<String, String>` | – |
 | `import_settings` | storage.rs:842 | sync | `json_str: String, mode: String` | `Result<Value, String>` | – |
@@ -100,6 +100,8 @@ Pfade ohne Präfix liegen in `src-tauri/src/`. „State" nennt die `tauri::State
 | `get_static_meta` | commands.rs | async | `locale: Option<String>, with_status: Option<bool>, allow_fallback: Option<bool>, version: Option<String>, fallback_version: Option<String>` | `Result<Value, String>` | Netz (Data Dragon), Platte `cache/static/` |
 | `get_image` | static_data_cmd.rs | async | `url: String` | `Result<String, String>` (Base64) | Netz, nur Allowlist-Hosts, Platte `cache/img/` |
 | `get_data_dragon_version` | commands.rs | async | — | `Result<Value, String>` (`{manifestVersion, manifestStale, manifestRecheckAfterMs, manifestPrevious?}`; Fehler JSON wie bei `get_item_db`) | Netz (Data Dragon `versions.json`), Speicher (Manifest-Fenster) |
+| `get_patch_notes` | commands.rs | async | `family: String, lang: String` | `Result<Value, String>` (`PatchNotesPayload`: `{family, display, status, requestedLocale, languageFallback, unavailable?, indexPath, release?}`; `release` ist das typisierte `PatchRelease` mit Textblöcken) | Netz (nur `www.leagueoflegends.com`, HTTPS), Platte `cache/patch-notes/` |
+| `open_patch_notes` | commands.rs | async | `family: String, lang: String, target: String` (`article`\|`index`) | `Result<(), String>` | öffnet den Systembrowser (nur offizieller Index-/Artikelpfad; Artikel nur mit geprüftem Cache-Eintrag) |
 
 Tauri wandelt Argumentnamen: Rust `champion_id` heißt im JSON `championId`. Diese camelCase-Form ist Teil des Vertrags.
 
@@ -158,7 +160,7 @@ Sechs Commands bleiben `Option<T>`: `null` bedeutet „Client getrennt" (DECISIO
   `storage_set`, `storage_remove`, `replay_runtime_snapshot`.
 - Neu (Ticket 25), weil das JS heute selbst per `fetch` lädt: `get_item_db`, `get_static_meta`, `get_image`; dazu (Ticket 67) `get_data_dragon_version`, der Manifest-Schritt (`loadVersion`) vor jeder Katalog-Ladung.
 
-## 4. Storage-Keys (55)
+## 4. Storage-Keys (58)
 
 Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R" = Rust liest/schreibt den Key.
 
@@ -176,6 +178,8 @@ Keys werden nie umbenannt. Werte sind Strings; JSON steht als String darin. „R
 | Profil | `profile_own_account_v1`, `profile_favorites_v1`, `profile_recent_accounts_v1`, `profile_cache_v1_<puuid>` |
 | Haustier | `petSettings_v1`, `petBond_v1` |
 | Desktop-Shell (`"1"`/`"0"`, Default `"0"`; neu im Rewrite, Wirkung in der Desktop-Shell) | `minimizeTray_v1`, `autoStart_v1` |
+| Patch und Notizen (installationslokal: nie exportiert, Import überspringt sie) | `patchSeen_v1` (Familie `"16.24"`), `championNotes_v1` (JSON) |
+| Overlay-Profile | `overlayProfiles_v1` (JSON `{automatic, defaultLayout, byContext}`) |
 
 Fundstellen: `ui/shared.js:866-1127`, `ui/overlay.js:70-97`, `ui/overlay-cards.js:748-1136`,
 `ui/main.js:1267-6262`, `ui/profile-view.js:23-245`, `ui/theme.js:7-47`, `ui/pet.js:12-13`,
@@ -184,7 +188,7 @@ Fundstellen: `ui/shared.js:866-1127`, `ui/overlay.js:70-97`, `ui/overlay-cards.j
 **Sync:** Jedes Fenster ruft `storage_initialize` und hält eine synchrone Map. Schreiben ändert die
 Map sofort und ruft `storage_set`/`storage_remove`; Rust schreibt `app_state` in `state.sqlite3`
 und sendet `app-storage-changed`; andere Fenster übernehmen den Wert, das schreibende ignoriert
-seine eigene `sourceId`. `settings.json` hält nur die vier Start-Schalter (`overlays_enabled`,
+seine eigene `sourceId`. Ein Settings-Import sendet nach dem Commit je geändertem Schlüssel ein `app-storage-changed` mit Quelle `settings-import` (`null` bei Löschung), damit auch das laufende Overlay den Import ohne Neustart übernimmt. `settings.json` hält nur die vier Start-Schalter (`overlays_enabled`,
 `loadscreen`, `loadscreen_live`, `loadscreen_live_only`).
 
 ## 5. Verwalteter Zustand und Hintergrundaufgaben

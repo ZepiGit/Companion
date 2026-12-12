@@ -26,7 +26,7 @@ pub mod protocol;
 // names, envelope and payloads they read without module paths. The argument
 // structs stay under `commands` / their payload module, where their callers
 // already name them.
-pub use commands::{CommandName, JungleRouteSide};
+pub use commands::{CommandName, JungleRouteSide, STORAGE_CONFLICT_PREFIX};
 pub use events::{AppEvent, EventName};
 pub use payloads::{
     AppStorageChangedPayload, Field, GameflowPayload, GlobalKeyPayload, LivePayload,
@@ -34,6 +34,10 @@ pub use payloads::{
     LoadingRecentResult, LoadingScreenSnapshot, LocalePayload, MayhemAugment,
     MayhemChampionAugmentsPayload, MayhemTiersEventPayload, MayhemTiersPayload, MoveModePayload,
     OverlayControlPayload, StatusPayload, SummonerPayload, TierEntry, TierListPayload,
+};
+// The patch-notes commands (feature 06).
+pub use payloads::patch::{
+    GetPatchNotesArgs, OpenPatchNotesArgs, PatchNotesPayload, PatchNotesUnavailable,
 };
 // The collection commands (profile tab).
 pub use payloads::augments::AugmentPicksPayload;

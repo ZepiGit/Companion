@@ -304,6 +304,34 @@ test("a static drawing holds the sprite still and still takes a meal", async ({ 
   }
 });
 
+// A milestone preview asked from the settings card by keyboard: the request
+// travels in Rust to the walk tick, which under the seeded reduced drawing
+// (`reduce: "on"`) cannot play the gesture and paints the milestone's one
+// static frame instead. The preview earns nothing.
+test("a milestone preview by keyboard paints its static frame and earns nothing", async ({ page }) => {
+  // `meals` only seeds on the helper's default `grass0` surface; with
+  // another wait the bond rides the body seed like pet-bond-store.spec.js.
+  const bond = '{"schemaVersion":1,"mealsAccepted":3,"firstTouch":false,"milestones":{}}';
+  await openPet(page, { wait: "grassFirst", body: `${petSettingsSeed()}AppStorage.setItem('petBond_v1', ${JSON.stringify(bond)});` });
+  const before = (await state(page)).bond;
+  expect(before.mealsAccepted).toBe(3);
+
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-appear").click();
+  const button = page.locator(".pet-progress-row button").first();
+  await expect(button).toBeVisible();
+  await button.focus();
+  await page.keyboard.press("Enter");
+
+  // familiarMeals (3 meals) previews the curious pose; a static drawing
+  // holds that one frame on the sprite.
+  await expect.poll(() => page.locator("#pet-sprite i[data-k]").getAttribute("data-k")).toBe("curious");
+
+  const after = (await state(page)).bond;
+  expect(after.mealsAccepted).toBe(before.mealsAccepted);
+  expect(after.firstTouch).toBe(before.firstTouch);
+});
+
 // The tuft can hang over the viewport's bottom edge; a pointer has to stay
 // inside the page to hit it, so the point is the centre clamped to the page.
 async function tuftPoint(page) {

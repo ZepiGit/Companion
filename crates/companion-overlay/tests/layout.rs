@@ -163,3 +163,109 @@ fn an_anchored_panel_does_not_advance_the_stack() {
     layout::position(Panel::Timers, None, SIZE, VIEW, &mut stack);
     assert_eq!(stack.y, 8.0);
 }
+
+// The scaled decision: a core placement (shares + scale) for a movable panel
+// wins over the legacy saved position and reports its scale; without one the
+// legacy decision runs at scale 1, exactly as `position`.
+
+#[test]
+fn a_placement_wins_over_the_saved_position_and_carries_its_scale() {
+    use companion_core::overlay::panels::PanelPlacement;
+    let mut stack = Stack::new(VIEW.0);
+    let placement = PanelPlacement {
+        u: 1.0,
+        v: 1.0,
+        scale: 1.5,
+        extra: Default::default(),
+    };
+    let (standing, scale) = layout::position_scaled(
+        Panel::Skills,
+        Some(placement),
+        Some(pos(300.0, 200.0)),
+        SIZE,
+        VIEW,
+        &mut stack,
+    );
+    // Scaled size 240x90: the far corner share lands at view - scaled size.
+    assert_eq!(standing, pos(1680.0, 990.0));
+    assert_eq!(scale, 1.5);
+    assert_eq!(stack.y, 8.0, "a placed panel never takes a stack slot");
+}
+
+#[test]
+fn without_a_placement_the_scaled_decision_is_the_legacy_one() {
+    let mut stack = Stack::new(VIEW.0);
+    let (standing, scale) = layout::position_scaled(
+        Panel::Timers,
+        None,
+        Some(pos(300.0, 200.0)),
+        SIZE,
+        VIEW,
+        &mut stack,
+    );
+    assert_eq!(standing, pos(300.0, 200.0));
+    assert_eq!(scale, 1.0);
+}
+
+#[test]
+fn the_factory_choice_ignores_the_saved_position_without_a_placement() {
+    // With the factory marker standing, a panel without a placement goes
+    // straight to its anchor; the saved legacy coordinates are ignored
+    // (they stay stored — this decision never writes).
+    let mut stack = Stack::new(VIEW.0);
+    let (standing, scale) = layout::position_scaled_with_legacy(
+        Panel::Skills,
+        None,
+        Some(pos(300.0, 200.0)),
+        SIZE,
+        VIEW,
+        &mut stack,
+        true,
+    );
+    assert_eq!(standing, pos(640.0, 846.0));
+    assert_eq!(scale, 1.0);
+
+    // A placement still wins over the factory choice.
+    use companion_core::overlay::panels::PanelPlacement;
+    let mut stack = Stack::new(VIEW.0);
+    let (standing, scale) = layout::position_scaled_with_legacy(
+        Panel::Skills,
+        Some(PanelPlacement {
+            u: 0.0,
+            v: 0.0,
+            scale: 1.5,
+            extra: Default::default(),
+        }),
+        Some(pos(300.0, 200.0)),
+        SIZE,
+        VIEW,
+        &mut stack,
+        true,
+    );
+    assert_eq!(standing, pos(0.0, 0.0));
+    assert_eq!(scale, 1.5);
+}
+
+#[test]
+fn a_placement_never_applies_to_a_fixed_panel() {
+    use companion_core::overlay::panels::PanelPlacement;
+    // itemdiff is bound to the scoreboard: a stray placement must not scale
+    // or move it; it resolves legacy (no anchor -> the stack) at scale 1.
+    let mut stack = Stack::new(VIEW.0);
+    let placement = PanelPlacement {
+        u: 1.0,
+        v: 1.0,
+        scale: 1.5,
+        extra: Default::default(),
+    };
+    let (standing, scale) = layout::position_scaled(
+        Panel::ItemDiff,
+        Some(placement),
+        None,
+        SIZE,
+        VIEW,
+        &mut stack,
+    );
+    assert_eq!(standing, pos(1190.0, 8.0));
+    assert_eq!(scale, 1.0);
+}

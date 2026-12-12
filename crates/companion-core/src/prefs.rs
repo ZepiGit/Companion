@@ -101,6 +101,17 @@ pub mod keys {
     /// reads them.
     pub const MINIMIZE_TRAY_V1: &str = "minimizeTray_v1";
     pub const AUTO_START_V1: &str = "autoStart_v1";
+    /// Patch tab (`patchSeen_v1`): the highest patch family (`"16.24"`) seen
+    /// at a start; the start waterline of feature 06. Installation-local:
+    /// never exported, and an import never overwrites it.
+    pub const PATCH_SEEN_V1: &str = "patchSeen_v1";
+    /// Champion notebook document: the same spelling as
+    /// `crate::notes::CHAMPION_NOTES_KEY`. Installation-local like
+    /// [`Self::PATCH_SEEN_V1`]: never exported, imports skip it.
+    pub const CHAMPION_NOTES_V1: &str = "championNotes_v1";
+    /// Adaptive overlay profiles document: the same spelling as
+    /// `crate::overlay::profiles::PROFILES_KEY`.
+    pub const OVERLAY_PROFILES_V1: &str = "overlayProfiles_v1";
 
     /// Runtime key of the `lsField_<field>` loadscreen switches.
     pub fn ls_field(field: &str) -> String {
@@ -119,10 +130,10 @@ pub mod keys {
         format!("profile_cache_v1_{puuid}")
     }
 
-    /// All 55 contract keys exactly once: the 52 constants plus the three
+    /// All 58 contract keys exactly once: the 55 constants plus the three
     /// parametric families written as in contract.md. The count test pins
     /// this list.
-    pub const KEYS: [&str; 55] = [
+    pub const KEYS: [&str; 58] = [
         TIMERS_V1,
         INHIBITORS_V1,
         SKILLS_V1,
@@ -178,6 +189,9 @@ pub mod keys {
         PET_BOND_V1,
         MINIMIZE_TRAY_V1,
         AUTO_START_V1,
+        PATCH_SEEN_V1,
+        CHAMPION_NOTES_V1,
+        OVERLAY_PROFILES_V1,
     ];
 }
 
@@ -494,6 +508,27 @@ impl PrefStore {
     /// is queued and the visible value is still what this write wanted. The
     /// failure is always recorded (writeFailures / persistence-error).
     pub fn write_failed(&mut self, ticket: &WriteTicket) -> Option<StorageChange> {
+        let rolled_back = self.rollback_ticket(ticket);
+        self.write_errors.push(ticket.key.clone());
+        rolled_back
+    }
+
+    /// The backend refused the write as a storage conflict (its current
+    /// value differed from the `expected` the write carried): the ticket
+    /// rolls back exactly like [`Self::write_failed`], but nothing is
+    /// recorded — a conflict is the other writer winning, not a storage
+    /// failure, so it must not downgrade the store. The caller adopts the
+    /// winning value from a fresh snapshot afterwards, because a foreign
+    /// echo that arrived while this write was pending was dropped.
+    pub fn write_conflict(&mut self, ticket: &WriteTicket) -> Option<StorageChange> {
+        self.rollback_ticket(ticket)
+    }
+
+    /// Retires one pending write and rolls its visible value back to the
+    /// ticket's issue-time value, unless a newer write for the key is
+    /// queued or the visible value moved on. Shared by the failure and
+    /// the conflict path; recording stays with the caller.
+    fn rollback_ticket(&mut self, ticket: &WriteTicket) -> Option<StorageChange> {
         let has_newer_operation = self
             .pending
             .get_mut(&ticket.key)
@@ -526,7 +561,6 @@ impl PrefStore {
                 });
             }
         }
-        self.write_errors.push(ticket.key.clone());
         rolled_back
     }
 

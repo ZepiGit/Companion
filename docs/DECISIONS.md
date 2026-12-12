@@ -603,6 +603,27 @@ byte-gleich die Naht; Details in [ADR 0001](adr/0001-rust-rewrite-dioxus-egui.md
 Ticket 63: `src-tauri/` und `ui/` sind gelöscht); `native-overlay/` bleibt eingefroren (D-70), die
 Preview-Mocks bleiben das Node-Orakel der Web-Fassung, die read-only-Grenze (D-01) gilt unverändert.
 
+**D-72 Offizielle Patchnotizen nur vom Allowlist-Host; private Notizen bleiben lokal (2026-12-12, accepted)** —
+Kontext: Der Patch-Tab soll die offiziellen Patchnotizen zeigen, ohne eine neue
+Drittquelle oder ein HTML-Rendering zu öffnen; das Champions-Notizbuch hält
+persönliche Einträge, die nicht in fremde Hände wandern dürfen. Entscheidung:
+(1) Patchnotizen kommen ausschließlich textbasiert von
+`www.leagueoflegends.com` (kein Scraping bei Drittanbietern, keine vom Aufrufer
+gelieferte URL), mit festem Zeitbudget für den gesamten Abruf einschließlich
+Index, Artikel und Sprachrückfall; geantwortet wird typisiert als Textblöcke
+(frisch, gecacht, veraltet oder nicht verfügbar mit Grund), der Platten-Cache
+liegt im Datenverzeichnis der App. „Öffnen“ heißt nur Index oder bereits
+geprüften Artikel im Systembrowser (`open_patch_notes`), nie beliebige Links.
+(2) `championNotes_v1` (und ebenso der „Patch gesehen“-Wasserstand
+`patchSeen_v1`) ist installationslokal: Der Settings-Export enthält diese
+Schlüssel nicht, ein Import überspringt eingehende Einträge auch dann
+nebenwirkungsfrei, wenn lokal noch kein Wert existiert, schützt vorhandene
+Einträge beim Ersetzen und lässt sie beim Mergen unangetastet. Grund/Folgen:
+Die amtliche Quelle bleibt die einzige Quelle — dafür ist sie auch die einzige
+Anlaufstelle bei Formatänderungen; private Notizen können nie versehentlich
+per Backup geteilt oder fremd überschrieben werden, und ein Gerätewechsel
+kopiert sie bewusst nicht mit.
+
 ## D. Offene Punkte
 
 ### Aus `.agents/TASKS.md` (Abschnitt „Open", Stand 2026-09-02)

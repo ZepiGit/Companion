@@ -1,5 +1,5 @@
 //! Dioxus app shell: the Companion main window — titlebar, tab
-//! rail, topbar and the five tab hulls — built from renderer-agnostic
+//! rail, topbar and the six tab hulls — built from renderer-agnostic
 //! components. The web build talks to `tools/preview/mock-bootstrap.js` through
 //! [`backend_web::WebMockBackend`], so the Live Suite runs against it; the
 //! shell's decisions (routing, banner line, autoscale) live as view models in
@@ -18,6 +18,7 @@ pub mod i18n_ctx;
 pub mod image;
 pub mod live;
 pub mod onboarding;
+pub mod patch;
 pub mod pet;
 pub mod profile;
 pub mod remount;

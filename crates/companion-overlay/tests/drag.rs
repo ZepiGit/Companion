@@ -81,6 +81,33 @@ fn a_move_without_start_is_ignored() {
 }
 
 #[test]
+fn a_scaled_drag_preserves_its_scale_and_unscaled_size() {
+    // A panel drawn at 1.5x drops back with the same scale and its measured
+    // (unscaled) size — moving it must not reset how big it is drawn.
+    let mut drag = PanelDrag::new();
+    drag.start_scaled(Panel::Items, pos(100.0, 50.0), (130.0, 80.0), 1.5, SIZE);
+    assert_eq!(drag.scale(), Some(1.5));
+    // The clamp runs on the scaled box the shell hands in (240x90 here).
+    assert_eq!(
+        drag.move_to((4000.0, 4000.0), (240.0, 90.0), VIEW),
+        Some(pos(1680.0, 990.0))
+    );
+    assert_eq!(
+        drag.end_scaled(),
+        Some((Panel::Items, pos(1680.0, 990.0), 1.5, SIZE))
+    );
+    assert_eq!(drag.scale(), None);
+}
+
+#[test]
+fn an_unscaled_start_drags_at_the_default_scale() {
+    let mut drag = PanelDrag::new();
+    drag.start(Panel::Wards, pos(10.0, 10.0), (20.0, 20.0));
+    assert_eq!(drag.scale(), Some(1.0));
+    assert_eq!(drag.end(), Some((Panel::Wards, pos(10.0, 10.0))));
+}
+
+#[test]
 fn starting_a_second_drag_replaces_the_first() {
     // Each panel owns its drag variable in the JS; egui delivers one drag at
     // a time, and a pointerdown on another panel starts that panel's drag.
@@ -176,6 +203,74 @@ fn the_finish_button_clicks_the_shell() {
             .lock()
             .expect("recording mutex poisoned"),
         "the click must end move mode through the shell"
+    );
+}
+
+/// A panel standing on a placement paints — and hit-tests — at its scaled
+/// size: the move-mode box of a 1.5x panel is 1.5 times the box of the same
+/// panel unscaled, at the placement's shares.
+#[test]
+fn a_placed_panel_paints_at_its_scaled_size() {
+    use companion_core::overlay::panels::PanelPlacement;
+    use companion_ipc::events::EventName;
+    use std::time::Duration;
+
+    fn skills_box(scaled: bool) -> egui::Rect {
+        let mut state = companion_overlay::store::OverlayState::new();
+        state.apply_control_snapshot(&serde_json::json!({ "enabled": true, "revision": 1 }));
+        let shared = Arc::new(Mutex::new(state.clone()));
+        let mut app =
+            companion_overlay::app::OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
+        if scaled {
+            app = app.with_panel_placement(
+                Panel::Skills,
+                PanelPlacement {
+                    u: 0.0,
+                    v: 0.0,
+                    scale: 1.5,
+                    extra: Default::default(),
+                },
+            );
+        }
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(1280.0, 720.0))
+            .with_step_dt(0.05)
+            .build_eframe(move |cc| {
+                common::install_test_fonts(&cc.egui_ctx);
+                app
+            });
+        shared.lock().expect("state").apply(
+            &common::event(EventName::MoveMode, serde_json::json!({ "on": true })),
+            Duration::ZERO,
+        );
+        harness.run_steps(3);
+        harness
+            .state()
+            .panel_boxes()
+            .iter()
+            .find(|(panel, _)| *panel == Panel::Skills)
+            .map(|(_, rect)| *rect)
+            .expect("skills is shown in move mode")
+    }
+
+    let plain = skills_box(false);
+    let scaled = skills_box(true);
+    assert_eq!(
+        scaled.min,
+        egui::Pos2::ZERO,
+        "share 0/0 is the top-left corner"
+    );
+    assert!(
+        (f64::from(scaled.width()) / f64::from(plain.width()) - 1.5).abs() < 0.01,
+        "width scales by the placement scale: {} vs {}",
+        scaled.width(),
+        plain.width()
+    );
+    assert!(
+        (f64::from(scaled.height()) / f64::from(plain.height()) - 1.5).abs() < 0.01,
+        "height scales by the placement scale: {} vs {}",
+        scaled.height(),
+        plain.height()
     );
 }
 

@@ -962,6 +962,116 @@ fn snapshot_icon_mode() {
     harness.snapshot("next_buy_icon-mode");
 }
 
+/// A model with one situational alternative under a plain target row,
+/// built through the core conversion so the reason and cost texts are
+/// the model's own.
+fn alternative_model(lang: Lang, icon_mode: bool) -> NextBuyModel {
+    use companion_core::overlay::next_buy::AlternativeRow as OverlayAlternativeRow;
+    use companion_core::overlay::situational_buy::{AlternativeBuy, SituationalSignal};
+
+    let alt = AlternativeBuy {
+        item_id: 3033,
+        name: "Mortal Reminder".to_owned(),
+        icon_url: Some(
+            "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/3033.png".to_owned(),
+        ),
+        signal: SituationalSignal::EnemyLifesteal,
+        reason_key: "live.buy.enemyLifesteal",
+        enemy_count: 2,
+        net_cost: 3000,
+    };
+    let mut row: OverlayAlternativeRow = (alt, lang).into();
+    if !icon_mode {
+        row.icon_url = None;
+    }
+    NextBuyModel {
+        view: View::Rows {
+            target: Row {
+                id: 3031,
+                name: "Infinity Edge".to_owned(),
+                icon_url: icon_mode.then_some(
+                    "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/3031.png".to_owned(),
+                ),
+                percent: 40,
+                ready: false,
+                done: false,
+                gold_text: "\u{2212}2,100 g".to_owned(),
+            },
+            components: vec![],
+        },
+        icon_mode,
+        opacity_percent: 55.0,
+        emptied: false,
+        alternatives: vec![row],
+    }
+}
+
+#[test]
+fn the_alternative_row_wraps_at_the_panel_width_and_shows_its_cost() {
+    // The long German reason plus the German-grouped net cost: one
+    // wrapped text at the panel width, under the target.
+    let harness = panel_harness(
+        alternative_model(Lang::De, false),
+        IconCache::detached(),
+        "de",
+    );
+    let text = "Mortal Reminder \u{2014} 2 Gegner mit Lebensraub-Items \u{2014} 3.000 g";
+    let alternative = harness.get_by_label(text);
+    assert!(
+        alternative.rect().width() <= next_buy::MIN_CONTENT_WIDTH,
+        "the alternative wraps at the panel width: {:?}",
+        alternative.rect()
+    );
+    assert!(
+        alternative.rect().height() > 20.0,
+        "the alternative takes more than one line: {:?}",
+        alternative.rect()
+    );
+    let target = harness.get_by_label("Infinity Edge");
+    assert!(target.rect().top() < alternative.rect().top());
+}
+
+#[test]
+fn the_alternative_row_honours_icon_mode() {
+    let (cache, mut requests) = IconCache::new();
+    let harness = panel_harness(alternative_model(Lang::En, true), cache.clone(), "en");
+    let mut asked = Vec::new();
+    while let Ok(url) = requests.try_recv() {
+        asked.push(url);
+    }
+    assert!(
+        asked.iter().any(|url| url.ends_with("/3033.png")),
+        "the alternative's icon is asked for: {asked:?}"
+    );
+    let icon = harness.get_by_label("Mortal Reminder");
+    assert_eq!(
+        icon.rect().size(),
+        egui::vec2(20.0, 20.0),
+        "an 18 px component icon plus its 1 px border on every side"
+    );
+}
+
+#[test]
+fn snapshot_alternative_german() {
+    snapshot(
+        "next_buy_alternative-german",
+        alternative_model(Lang::De, false),
+        IconCache::detached(),
+    );
+}
+
+#[test]
+fn snapshot_alternative_icon_mode() {
+    let (cache, mut requests) = IconCache::new();
+    let mut harness = panel_harness(alternative_model(Lang::En, true), cache.clone(), "en");
+    while let Ok(url) = requests.try_recv() {
+        cache.deliver(&url, Ok(common_png()));
+    }
+    harness.run();
+    harness.fit_contents();
+    harness.snapshot("next_buy_alternative-icon-mode");
+}
+
 /// The declarations of the first rule whose selector line starts with
 /// `selector`, up to the closing brace.
 fn rule(html: &str, selector: &str) -> String {
