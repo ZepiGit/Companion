@@ -15,9 +15,3 @@ exclude = ["crates/companion-app"]
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
-
-[profile.release]
-strip = true
-lto = true
-codegen-units = 1
-opt-level = "s"   # I/O-bound: optimize for size over CPU throughput (smaller binary)

@@ -74,9 +74,9 @@ Format: ids | what | files | lines | touches | confidence. Then the question in 
   Frage: Der Client wird nur über 36 fest eingetragene Pfade gefunden. Sollen wir zusätzlich den Installationsort aus der Registry lesen? Ja = Installationen an ungewöhnlichen Orten werden gefunden; die Liste kann kürzer werden.
 - **Q-WINLAYER** BE5-A-01 + B-01, BE5-A-02/B-02 (win part) + IPCWIN-A-02 + B-02, IPCWIN-A-04 | window layer: OverlaySwitch/LoadscreenSwitch/NoWindow/NoShellWindow + shell-to-native handover carry one live case; Alt-Tab hardening in win_overlay.rs unreachable; twin types RectPx/LoadingTarget with hand conversions | be overlay_windows.rs, host.rs, inproc.rs, loadscreen_manager.rs, startup.rs; app desktop/host.rs; win win_overlay.rs | ~460 L | boundary win_overlay.rs | 80-88 (four reviewers)
   Frage: Rund um die Overlay-Fenster gibt es Umschalter und Härtungs-Code, der in der echten App nie läuft. Dürfen wir das löschen, auch die Teile in win_overlay.rs? Ja = ca. 460 Zeilen weniger, keine sichtbare Änderung; wir testen auf Windows (Overlay, Ladebildschirm, Alt-Tab).
-- **Q-LIVEPOLL** BE2-B-06 | one failed live poll is treated as "game ended" (cards flicker) | be live_client.rs | ~5 L | boundary; visible | 55
+- **Q-LIVEPOLL** BE2-B-06 | one failed live poll is treated as "game ended" (cards flicker) | be live_client.rs | ~5 L | boundary; visible | 55 | **Entschieden (Michel, 12.12.): umgesetzt, zwei Fehlschläge hintereinander**
   Frage: Ein einziger fehlgeschlagener Abruf der Live-Daten gilt als Spielende, die Karten können kurz verschwinden. Sollen erst zwei Fehlschläge hintereinander zählen? Ja = kein Flackern, Spielende wird bis zu 1 s später erkannt.
-- **Q-HOLDKEYS** BE2-B-12 | hold-key poller samples keys system-wide also outside the game | be hold_keys.rs, ipc payloads.rs | ~5 L | boundary | 55
+- **Q-HOLDKEYS** BE2-B-12 | hold-key poller samples keys system-wide also outside the game | be hold_keys.rs, ipc payloads.rs | ~5 L | boundary | 55 | **Entschieden (Michel, 12.12.): umgesetzt, nur während eines Spiels**
   Frage: Die Halte-Tasten werden auch außerhalb des Spiels systemweit abgefragt. Sollen wir das nur während eines Spiels tun? Ja = keine Tastenabfrage mehr auf dem Desktop.
 - **Q-TUNGSTENITE** TOOLING-B-14 | shipped exe carries two tungstenite versions (0.23 backend, 0.28 via dioxus) | be Cargo.toml, lcu_client.rs | ~5 L | boundary | 70
   Frage: Die App enthält die WebSocket-Bibliothek in zwei Versionen. Dürfen wir das Backend auf die neuere heben (kleine Änderung in lcu_client.rs)? Ja = kleinere exe, eine Version weniger zu pflegen.
@@ -110,7 +110,7 @@ Format: ids | what | files | lines | touches | confidence. Then the question in 
   Frage: Die Lolalytics-Builds liefern eine Gegnerliste mit, die die App nie anzeigt. Weglassen? Ja = 20 Zeilen weniger, kleinerer Cache.
 - **Q-QUICKPICK** APP2-B-02 + CORE4-B-10 | quick-pick profile tiles load once at boot, never after the client connects | app champs/mod.rs | ~10 L | visible (tiles appear after connect; one extra get_profile) | 70+70
   Frage: Die Profil-Kacheln in der Schnellauswahl laden nur beim Start. Wenn du den LoL-Client erst danach startest, bleiben sie leer. Sollen sie nachladen, sobald der Client verbunden ist? Ja = Kacheln erscheinen nach dem Verbinden.
-- **Q-ELDER** BE4-B-04 | backend and core disagree on Elder timing after soul (300 vs 360 s) | be jungle_objectives.rs, core overlay/timers.rs | ~10 L | visible | 80
+- **Q-ELDER** BE4-B-04 | backend and core disagree on Elder timing after soul (300 vs 360 s) | be jungle_objectives.rs, core overlay/timers.rs | ~10 L | visible | 80 | **Entschieden (Michel, 12.12.): umgesetzt, 360 s; das Backend rechnet nach der Seele jetzt wie der Kern**
   Frage: Backend und Overlay rechnen nach der Drachenseele mit unterschiedlichen Elder-Zeiten (300 s gegen 360 s). Welche gilt? Die andere Stelle passen wir an.
 - **Q-TOOLTIP** CORE4-A-15 + B-19 | rank emblem tooltip hard-coded German "-Rangabzeichen" | core profile_overview/ranks.rs | ~2 L | visible; golden profile_overview.json | 90+90
   Frage: Der Tooltip am Rang-Abzeichen ist in allen Sprachen deutsch ("-Rangabzeichen"). Übersetzen? Ja = Tooltip in der UI-Sprache, ein Golden-Wert ändert sich.
@@ -142,7 +142,7 @@ Format: ids | what | files | lines | touches | confidence. Then the question in 
   Frage: Vier Befehle haben keine Gesamtfrist (Entscheidung D-57). Soll das so bleiben? Nein = bei hängenden Quellen erscheint früher eine Meldung.
 - **Q-CHAMPLOADER** BE1-B-11 | startup champion loader duplicates the static_data download, no disk fallback | be data_dragon.rs, static_data.rs | ~100 L | visible timing, status source | 60
   Frage: Beim Start werden die Champion-Daten doppelt geladen, einmal ohne Rückgriff auf die Festplatte. Zusammenlegen? Ja = ca. 100 Zeilen weniger, App kann offline schneller starten; Status-Meldung beim Start kann sich ändern.
-- **Q-ALOCALE** CORE1-A-01 + B-01 + TCORE1-B-04 | app_locale: 2,380-line port of Chromium's locale matcher, used only to break ties when choosing a TTS voice (+ tools/locale generator) | core overlay/app_locale.rs, app_locale/data.rs, tests/overlay_app_locale*, tools/locale/ | ~2380 L | tests/goldens of that module | 90+90
+- **Q-ALOCALE** CORE1-A-01 + B-01 + TCORE1-B-04 | app_locale: 2,380-line port of Chromium's locale matcher, used only to break ties when choosing a TTS voice (+ tools/locale generator) | core overlay/app_locale.rs, app_locale/data.rs, tests/overlay_app_locale*, tools/locale/ | ~2380 L | tests/goldens of that module | 90+90 | **Entschieden (Michel, 12.12.): umgesetzt, einfache Regel, Matcher entfernt**
   Frage: Fast 2.400 Zeilen bilden Chromes Sprachauswahl nach, nur um bei mehreren passenden Sprachausgabe-Stimmen eine zu wählen. Durch eine einfache Regel ersetzen (z. B. exakte Sprache, sonst erste Stimme der Sprache)? Ja = ca. 2.380 Zeilen weniger; bei regionalen UI-Sprachen kann eine andere Stimme gewählt werden.
 - **Q-TRENDSROUTE** CORE4-A-16 | trends hash deep link (route.rs) still a product feature on desktop? | core trends/route.rs, page.rs | ~370 L | visible (reload restore); golden trends_view | 50
   Frage: Die Trends-Seite merkt sich Filter in der Adresse (#...). In der Windows-App sieht man keine Adresse. Brauchst du das? Nein = ca. 370 Zeilen weniger, Filter gehen beim Neuladen verloren.
@@ -164,7 +164,7 @@ Format: ids | what | files | lines | touches | confidence. Then the question in 
   Frage: Der Link im "Über"-Bereich zeigt auf die alte Repo-Adresse. Auf die neue ändern? Ja = Link geht direkt zum Ziel.
 - **Q-CSP** APP4-A-11 | CSP connect-src keeps Tauri-era sources | app desktop/index.rs, tests/desktop_shell.rs | ~0 L | maybe visible; test pins the CSP | 55
   Frage: Die Sicherheitsrichtlinie der App erlaubt noch Verbindungen aus der Tauri-Zeit. Streichen (nach Test auf Windows)? Ja = strengere Richtlinie, ein Test wird angepasst.
-- **Q-DEBUGPORT** APP4-A-13 | release exe accepts --remote-debugging-port | app desktop/host.rs, verify.yml | ~5 L | flag stops working in release | 60
+- **Q-DEBUGPORT** APP4-A-13 | release exe accepts --remote-debugging-port | app desktop/host.rs, verify.yml | ~5 L | flag stops working in release | 60 | **Entschieden (Michel, 12.12.): umgesetzt, nur Debug-Builds und Feature cdp-smoke**
   Frage: Die ausgelieferte exe akzeptiert einen Debug-Port, über den andere Programme die Oberfläche steuern können. Nur in Test-Builds erlauben? Ja = sicherer; der CI-Smoke-Test nutzt dann einen Test-Build.
 - **Q-BUNDLE** APP4-B-13 | Dioxus.toml [bundle]/NSIS + icon.icns unused | app Dioxus.toml, icons/ | ~20 L + 2 files | none | 70
   Frage: Installer-Einstellungen (NSIS) und ein macOS-Icon werden nicht benutzt. Löschen? Ja = 20 Zeilen und 2 Dateien weniger.
@@ -172,7 +172,7 @@ Format: ids | what | files | lines | touches | confidence. Then the question in 
   Frage: Die Overlay-exe enthält einen Vorschau-Modus mit einem Pfad von deinem Build-Rechner. Nur in Test-Builds behalten? Ja = kleinere exe, kein fremder Pfad darin; `--preview` in der ausgelieferten exe entfällt.
 - **Q-OVCATALOG** OV1-B-12 | overlay runs a second JS-shaped catalogue loader; host could push it instead | ov catalog.rs (~700 + 2000 test) | ~700 L | additive seam | 50
   Frage: Das Overlay lädt den Item-Katalog selbst nach, statt ihn von der App zu bekommen. Umbauen? Ja = langfristig ca. 700 Zeilen weniger, aber ein neuer Befehl zwischen App und Overlay. Großer Umbau.
-- **Q-OVSECRETS** OV1-B-13 | the overlay process keeps every app setting including API keys | ov backend_pipe.rs, store.rs | ~20 L | none if allow-list complete | 55
+- **Q-OVSECRETS** OV1-B-13 | the overlay process keeps every app setting including API keys | ov backend_pipe.rs, store.rs | ~20 L | none if allow-list complete | 55 | **Entschieden (Michel, 12.12.): umgesetzt, Allow-List in store.rs und host.rs**
   Frage: Der Overlay-Prozess bekommt alle Einstellungen, auch API-Schlüssel. Nur die nötigen Einstellungen schicken? Ja = Schlüssel bleiben im Hauptprozess.
 - **Q-RING** OV2-A-03 + B-05 | route ring repaints the whole overlay at 60 Hz (jungler page capped at 30 Hz) | ov jungle_route.rs, app.rs, tests pin RING_FRAME | ~1 L | visible (ring 30 fps) | 65+75
   Frage: Der Ring der Jungle-Route zeichnet das ganze Overlay 60-mal pro Sekunde neu. Auf 30 senken? Ja = weniger Last im Spiel, Animation etwas weniger flüssig.
@@ -180,7 +180,7 @@ Format: ids | what | files | lines | touches | confidence. Then the question in 
   Frage: Das Overlay sucht Ersatzschriften auf zwei Wegen. Einen streichen? Welchen, hängt davon ab, ob koreanische/asiatische Namen auf deinem Rechner mit beiden Wegen korrekt erscheinen; Ja = bis zu 630 Zeilen weniger.
 
 ### Tooling, CI, Linux
-- **Q-RELEASEPROFILE** TOOLING-A-01 + B-01 | the root [profile.release] never reaches the shipped exe (companion-app is its own workspace) | Cargo.toml (root), crates/companion-app/Cargo.toml | ~5 L | (b) changes the shipped binary | 95+90
+- **Q-RELEASEPROFILE** TOOLING-A-01 + B-01 | the root [profile.release] never reaches the shipped exe (companion-app is its own workspace) | Cargo.toml (root), crates/companion-app/Cargo.toml | ~5 L | (b) changes the shipped binary | 95+90 | **Entschieden (Michel, 12.12.): umgesetzt, Profil in crates/companion-app/Cargo.toml**
   Frage: Die Optimierungs-Einstellungen für Release-Builds im Haupt-Cargo.toml wirken auf die ausgelieferte exe gar nicht. Löschen oder in die App übernehmen? Übernehmen = exe wird kleiner/anders optimiert (testen); Löschen = nichts ändert sich.
 - **Q-LOCKFILES** TOOLING-B-02 | two lockfiles; 147 of 501 shared crates have different versions, so tests run on a different dependency graph than the exe (R1 C-43 deferred this) | Cargo.toml, crates/companion-app, two Cargo.lock | ? | dependency versions move once | 80
   Frage: Getestet wird mit anderen Bibliotheksversionen als ausgeliefert (147 Unterschiede). Sollen wir die App in den Haupt-Workspace holen (in Runde 1 verschoben)? Ja = Tests prüfen genau die ausgelieferten Versionen; einmalig ändern sich viele Versionen.

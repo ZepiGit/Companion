@@ -26,6 +26,12 @@ pub struct Launch {
     pub browser_args: Option<String>,
 }
 
+/// WebView2's DevTools port opens an unauthenticated endpoint any local
+/// process could drive the page through. Only debug builds and the CI smoke
+/// build (feature `cdp-smoke`) accept the flag; the shipped release exe
+/// ignores it like any unknown argument.
+const DEBUG_PORT_FLAG: bool = cfg!(any(debug_assertions, feature = "cdp-smoke"));
+
 pub fn parse_args<I>(args: I) -> Launch
 where
     I: IntoIterator<Item = String>,
@@ -35,7 +41,7 @@ where
     for arg in args {
         if arg == "--smoke" {
             smoke = true;
-        } else if arg.starts_with("--remote-debugging-port=") {
+        } else if DEBUG_PORT_FLAG && arg.starts_with("--remote-debugging-port=") {
             browser_args = Some(arg);
         }
     }
@@ -865,7 +871,10 @@ mod overlay {
             |mut queue| async move {
                 loop {
                     let event = queue.recv().await?;
-                    if allowed(event.name) {
+                    if allowed(event.name)
+                        && (event.name != EventName::AppStorageChanged
+                            || storage_change_allowed(event.payload.get()))
+                    {
                         // The payload already is a raw JSON value; it crosses
                         // untouched.
                         return Some((
@@ -898,6 +907,22 @@ mod overlay {
         )
     }
 
+    /// A storage change crosses only for a key the overlay reads; the API
+    /// keys and the other main-window settings stay in this process.
+    fn storage_change_allowed(payload: &str) -> bool {
+        serde_json::from_str::<companion_ipc::AppStorageChangedPayload>(payload)
+            .is_ok_and(|change| companion_overlay::store::reads_storage_key(&change.key))
+    }
+
+    /// The `storage_initialize` answer as the overlay gets it: only the keys
+    /// it reads. The kept entries cross unchanged.
+    fn overlay_storage(mut answer: serde_json::Value) -> serde_json::Value {
+        if let Some(entries) = answer.as_object_mut() {
+            entries.retain(|key, _| companion_overlay::store::reads_storage_key(key));
+        }
+        answer
+    }
+
     async fn dispatch(cmd: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
         const ALLOWED: [CommandName; 16] = [
             CommandName::GetOverlayControl,
@@ -928,7 +953,12 @@ mod overlay {
         let Some(backend) = BACKEND.get() else {
             return Err("overlay dispatch before the backend exists".to_owned());
         };
-        backend.invoke(name, args).await
+        let answer = backend.invoke(name, args).await?;
+        Ok(if name == CommandName::StorageInitialize {
+            overlay_storage(answer)
+        } else {
+            answer
+        })
     }
 }
 

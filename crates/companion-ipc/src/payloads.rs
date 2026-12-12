@@ -69,7 +69,8 @@ pub struct MoveModePayload {
     pub on: bool,
 }
 
-/// `global-key` — hold-key edge; the poller runs at 16–100 ms.
+/// `global-key` — hold-key edge; the poller reads the keys every 30 ms, and
+/// only while a match runs.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GlobalKeyPayload {
