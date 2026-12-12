@@ -957,12 +957,34 @@ pub async fn import_spells(backend: &Backend<'_>, spell1: i64, spell2: i64) -> R
     import_spells_with(&HttpLcuWriteApi { lcu: &lcu }, spell1, spell2).await
 }
 
-/// Season constants: patch 16.x is season 2026. The LCU's `prevSeasonEnd*` fields
-/// refer to the end of the previous season (2025). Update these at each season
-/// change. The LCU provides no multi-season history, so this is the most that is
-/// available without a Riot Web API key. OP.GG uses its own databases for that.
-const CURRENT_SEASON: &str = "2026";
-const PREVIOUS_SEASON: &str = "2025";
+/// The season year of the client's game version: the patch major counts the years
+/// since 2010 (patch 15.x is season 2025, 16.x is season 2026), and a new season
+/// starts with the first patch of the next major. The LCU's `previousSeasonEnd*`
+/// fields belong to the season before it. `None` for anything that is not a game
+/// version, such as a missing or malformed answer.
+fn season_of_game_version(version: &Value) -> Option<i64> {
+    let version = version.as_str()?;
+    let version = version.split_once('+').map_or(version, |(v, _)| v);
+    let series = crate::augment_selection::patch_series(version)?;
+    let major: i64 = series.split('.').next()?.parse().ok()?;
+    (major > 0).then_some(2010 + major)
+}
+
+/// The current season year: from the client's game version, and from the calendar
+/// year only when the client gives no version. The two differ only in the days
+/// around a season start.
+async fn current_season(lcu: &Lcu) -> i64 {
+    match lcu_get(lcu, "/lol-patch/v1/game-version").await {
+        Some(version) => season_of_game_version(&version),
+        None => None,
+    }
+    .unwrap_or_else(|| {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        unix_year(now)
+    })
+}
 
 /// The short profile key of an LCU `queueType`: "solo" / "flex", `None` for
 /// every other queue.
@@ -987,8 +1009,8 @@ fn placed_division(division: &str) -> bool {
 
 /// Splits a ranked-stats response into season ranks per queue: the current rank and
 /// the previous-season end. Unranked queues and entries without a tier are dropped.
-/// Nothing is invented.
-fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
+/// Nothing is invented. `current` is the season year of the current rank.
+fn parse_season_ranks(ranked: &Value, current: i64) -> Vec<Value> {
     let mut out = Vec::new();
     let Some(queues) = ranked["queues"].as_array() else {
         return out;
@@ -1001,7 +1023,7 @@ fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
         if placed_tier(tier) {
             let mut e = serde_json::Map::new();
             e.insert("queue".into(), json!(key));
-            e.insert("season".into(), json!(CURRENT_SEASON));
+            e.insert("season".into(), json!(current.to_string()));
             e.insert("tier".into(), json!(tier));
             if let Some(d) = queue["division"].as_str().filter(|x| placed_division(x)) {
                 e.insert("division".into(), json!(d));
@@ -1021,7 +1043,7 @@ fn parse_season_ranks(ranked: &Value) -> Vec<Value> {
         {
             let mut e = serde_json::Map::new();
             e.insert("queue".into(), json!(key));
-            e.insert("season".into(), json!(PREVIOUS_SEASON));
+            e.insert("season".into(), json!((current - 1).to_string()));
             e.insert("tier".into(), json!(pt));
             if let Some(pd) = queue["previousSeasonEndDivision"]
                 .as_str()
@@ -1067,9 +1089,9 @@ fn unix_year(ts: i64) -> i64 {
 /// that is the most available. OP.GG uses its own databases for that. Per queue and
 /// calendar year, the LATEST placed snapshot is the season's end rank. Everything from
 /// the previous season onward comes from the LCU response. Expects entries sorted
-/// ascending by `capturedAt`.
-fn older_season_ends_from_history(entries: &[Value]) -> Vec<Value> {
-    let prev_year: i64 = PREVIOUS_SEASON.parse().unwrap_or(i64::MAX);
+/// ascending by `capturedAt`. `current` is the current season year.
+fn older_season_ends_from_history(entries: &[Value], current: i64) -> Vec<Value> {
+    let prev_year = current - 1;
     // Maps (queue, year) to the latest entry. Ascending order means insert
     // overwrites with the newer snapshot.
     let mut latest: std::collections::HashMap<(String, i64), &Value> =
@@ -1171,8 +1193,10 @@ pub(crate) async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String
             )
         }
     };
+    let current = current_season(&lcu).await;
+    let previous = (current - 1).to_string();
     let mut out = match lcu_get(&lcu, &path).await {
-        Some(ranked) => parse_season_ranks(&ranked),
+        Some(ranked) => parse_season_ranks(&ranked, current),
         None => Vec::new(),
     };
     // Public archive: every finished solo/duo season, including splits. The region comes
@@ -1186,16 +1210,16 @@ pub(crate) async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String
         let entries = crate::season_archive::fetch(&region, &game, &tag).await;
         for row in crate::season_archive::to_rows(&entries) {
             let season = row["season"].as_str().unwrap_or("").to_string();
-            if season.as_str() >= CURRENT_SEASON {
+            if season.parse::<i64>().map_or(true, |year| year >= current) {
                 continue;
             }
             // The LCU is authoritative for the previous season's end rank. The archive
             // only adds the splits there.
-            if season == PREVIOUS_SEASON
+            if season == previous
                 && row.get("split").is_none()
                 && out
                     .iter()
-                    .any(|e| e["season"] == PREVIOUS_SEASON && e["queue"] == "solo")
+                    .any(|e| e["season"] == previous.as_str() && e["queue"] == "solo")
             {
                 continue;
             }
@@ -1237,7 +1261,7 @@ pub(crate) async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String
         // Local snapshots only for seasons the archive does not cover. Flex is always
         // local, because the archive lists only solo and duo.
         out.extend(
-            older_season_ends_from_history(&entries)
+            older_season_ends_from_history(&entries, current)
                 .into_iter()
                 .filter(|e| {
                     e["queue"] != "solo"
@@ -1924,26 +1948,27 @@ mod tests {
                 { "queueType": "RANKED_TFT_TURBO", "tier": "GOLD", "wins": 3 }
             ]
         });
-        let out = parse_season_ranks(&ranked);
+        let out = parse_season_ranks(&ranked, 2026);
         // Solo: current and previous season. Flex: current only, since NONE is dropped.
         // The TFT queue is ignored.
         assert_eq!(out.len(), 3);
         assert_eq!(out[0]["queue"], json!("solo"));
-        assert_eq!(out[0]["season"], json!(CURRENT_SEASON));
+        assert_eq!(out[0]["season"], json!("2026"));
         assert!(out[0]["current"].as_bool().unwrap());
         assert_eq!(out[1]["tier"], json!("GOLD"));
+        assert_eq!(out[1]["season"], json!("2025"));
         assert!(!out[1]["current"].as_bool().unwrap());
         assert_eq!(out[2]["queue"], json!("flex"));
     }
 
     #[test]
     fn season_ranks_empty_on_unranked_or_missing() {
-        assert!(parse_season_ranks(&json!({ "queues": [] })).is_empty());
-        assert!(parse_season_ranks(&json!({})).is_empty());
+        assert!(parse_season_ranks(&json!({ "queues": [] }), 2026).is_empty());
+        assert!(parse_season_ranks(&json!({}), 2026).is_empty());
         let unranked = json!({ "queues": [
             { "queueType": "RANKED_SOLO_5x5", "tier": "UNRANKED" }
         ]});
-        assert!(parse_season_ranks(&unranked).is_empty());
+        assert!(parse_season_ranks(&unranked, 2026).is_empty());
     }
 
     #[test]
@@ -2056,7 +2081,7 @@ mod tests {
             { "queue": "flex", "tier": "UNRANKED",
               "capturedAt": 1_709_208_000 }                // unplaced, so dropped
         ]);
-        let out = older_season_ends_from_history(entries.as_array().unwrap());
+        let out = older_season_ends_from_history(entries.as_array().unwrap(), 2026);
         assert_eq!(out.len(), 1, "nur der 2024er Solo-Endstand überlebt");
         assert_eq!(out[0]["queue"], json!("solo"));
         assert_eq!(out[0]["season"], json!("2024"));
@@ -2069,7 +2094,40 @@ mod tests {
         assert_eq!(out[0]["wins"], json!(88));
         assert!(!out[0]["current"].as_bool().unwrap());
         // No older history at all: empty list.
-        assert!(older_season_ends_from_history(&[]).is_empty());
+        assert!(older_season_ends_from_history(&[], 2026).is_empty());
+    }
+
+    #[test]
+    fn the_season_follows_the_game_version_of_the_client() {
+        assert_eq!(season_of_game_version(&json!("16.24.735.1234")), Some(2026));
+        assert_eq!(season_of_game_version(&json!("15.1.650.1")), Some(2025));
+        assert_eq!(
+            season_of_game_version(&json!("17.1.1+branch.releases-17-1")),
+            Some(2027)
+        );
+        assert_eq!(season_of_game_version(&json!("")), None);
+        assert_eq!(season_of_game_version(&json!("abc")), None);
+        assert_eq!(season_of_game_version(&json!(16)), None);
+        assert_eq!(season_of_game_version(&Value::Null), None);
+    }
+
+    #[test]
+    fn the_season_rollover_moves_every_label_by_one_year() {
+        let ranked = json!({ "queues": [
+            { "queueType": "RANKED_SOLO_5x5", "tier": "GOLD", "division": "II",
+              "previousSeasonEndTier": "SILVER", "previousSeasonEndDivision": "I" }
+        ]});
+        let out = parse_season_ranks(&ranked, 2027);
+        assert_eq!(out[0]["season"], json!("2027"));
+        assert_eq!(out[1]["season"], json!("2026"));
+        // A 2025 snapshot is an older season end once 2027 is current.
+        let entries = json!([
+            { "queue": "solo", "tier": "GOLD", "capturedAt": 1_750_000_000 } // 2025-06-15
+        ]);
+        let older = older_season_ends_from_history(entries.as_array().unwrap(), 2027);
+        assert_eq!(older.len(), 1);
+        assert_eq!(older[0]["season"], json!("2025"));
+        assert!(older_season_ends_from_history(entries.as_array().unwrap(), 2026).is_empty());
     }
 
     #[test]
@@ -2079,7 +2137,7 @@ mod tests {
             { "queue": "flex", "tier": "SILVER", "capturedAt": 1_609_459_200 }, // 2021-01-01
             { "queue": "solo", "tier": "PLATINUM", "capturedAt": 1_640_995_200 } // 2022-01-01
         ]);
-        let out = older_season_ends_from_history(entries.as_array().unwrap());
+        let out = older_season_ends_from_history(entries.as_array().unwrap(), 2026);
         assert_eq!(out.len(), 3);
         // Seasons in descending order, matching the LCU "current first" order.
         assert_eq!(out[0]["season"], json!("2022"));
