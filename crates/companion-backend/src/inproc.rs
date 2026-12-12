@@ -18,6 +18,7 @@ use crate::command_args::{self, BoundCall, Call};
 use crate::data_dragon::ChampMap;
 use crate::draft_intel;
 use crate::fetch::ReqwestFetch;
+use crate::game_config;
 use crate::game_watcher;
 use crate::host::Handle;
 #[cfg(any(test, feature = "test-support"))]
@@ -43,10 +44,11 @@ use companion_core::settings_model::ImportMode;
 use companion_ipc::backend::Backend;
 #[cfg(any(test, feature = "test-support"))]
 use companion_ipc::protocol::WindowTarget;
-use companion_ipc::{AppEvent, CommandName, EventName};
+#[cfg(any(test, feature = "test-support"))]
+use companion_ipc::EventName;
+use companion_ipc::{AppEvent, CommandName};
 use futures_util::Stream;
 use serde::Serialize;
-use serde_json::value::RawValue;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -321,9 +323,9 @@ fn json_of(value: impl Serialize) -> Result<Value, String> {
 }
 
 /// One storage-initialization check: `Ok(true)` when ready, `Ok(false)` while
-/// still pending, `Err` with the initialization failure. The wait loop and
-/// its final recheck after the last sleep share this verdict, so storage
-/// that becomes ready during the final sleep is not reported as a timeout.
+/// still pending, `Err` with the initialization failure. The wait and its
+/// final recheck after the timeout share this verdict, so storage that
+/// becomes ready at the deadline is not reported as a timeout.
 fn init_verdict(storage: &crate::storage::Storage) -> Result<bool, String> {
     if storage.is_initialized() {
         return Ok(true);
@@ -334,23 +336,46 @@ fn init_verdict(storage: &crate::storage::Storage) -> Result<bool, String> {
     Ok(false)
 }
 
+/// Waits until the background initialization (`startup`) has settled, for at
+/// most `limit`. Woken by the storage itself, so a ready store answers at once
+/// instead of at the next poll. The timeout text names the product limit (60 s).
+async fn wait_for_storage(
+    storage: &crate::storage::Storage,
+    limit: std::time::Duration,
+) -> Result<(), String> {
+    let settled = async {
+        loop {
+            let notified = storage.settled().notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if init_verdict(storage)? {
+                return Ok(());
+            }
+            notified.await;
+        }
+    };
+    match tokio::time::timeout(limit, settled).await {
+        Ok(verdict) => verdict,
+        // Recheck once at the deadline: initialization may have completed
+        // right at it.
+        Err(_) if init_verdict(storage)? => Ok(()),
+        Err(_) => Err("SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_string()),
+    }
+}
+
 impl InProcBackend {
     async fn run(&self, call: Call) -> Result<Value, String> {
         let handle = &self.handle;
         let backend = handle.backend();
-        let dir = || Ok(self.config_dir.clone());
-        let emit = |name: EventName, payload: &RawValue| {
-            // Nobody waits for these, as with the shell's `app.emit`.
-            let _ = backend.events.publish_sync(name, payload);
-        };
+        let dir = self.config_dir.as_path();
         match call {
             // Overlay and window
             Call::GetOverlayControl => json_of(backend.state.overlay_snapshot()),
-            Call::SetOverlayControl(a) => json_of(shell_commands::set_overlay_control(
-                handle, &emit, dir, a.enabled,
-            )?),
+            Call::SetOverlayControl(a) => {
+                json_of(shell_commands::set_overlay_control(handle, dir, a.enabled)?)
+            }
             Call::SetOverlayMoveMode(a) => {
-                shell_commands::set_overlay_move_mode(handle, &emit, a.enable);
+                shell_commands::set_overlay_move_mode(handle, a.enable);
                 unit()
             }
             Call::PreviewOverlay(a) => {
@@ -391,13 +416,16 @@ impl InProcBackend {
                 unit()
             }
             // Game configuration (opt-in)
-            Call::CheckGameConfig => json_of(shell_commands::check_game_config()?),
+            // game.cfg is written only by these two user-triggered commands (D-01).
+            Call::CheckGameConfig => json_of(game_config::find_lol_config_path().is_ok()),
             Call::GetGameWindowMode => json_of(shell_commands::get_game_window_mode()?),
-            Call::SetBorderlessWindowed => {
-                json_of(shell_commands::set_borderless_windowed().await?)
-            }
+            Call::SetBorderlessWindowed => json_of(
+                game_config::set_borderless_windowed()
+                    .await
+                    .map_err(|e| e.to_string())?,
+            ),
             Call::RestoreGameConfig => {
-                shell_commands::restore_game_config()?;
+                game_config::restore_original_config().map_err(|e| e.to_string())?;
                 unit()
             }
             Call::ImportRunes(a) => {
@@ -441,32 +469,24 @@ impl InProcBackend {
                 handle, a.enabled,
             )?),
             // Profile and history
-            Call::GetProfile => json_of(game_watcher::get_profile(&backend).await),
+            Call::GetProfile => Ok(game_watcher::get_profile(&backend).await),
             Call::GetMatchDetail(a) => {
-                json_of(game_watcher::get_match_detail(&backend, a.game_id).await)
+                Ok(game_watcher::get_match_detail(&backend, a.game_id).await)
             }
             Call::GetMatchTimeline(a) => {
-                json_of(game_watcher::get_match_timeline(&backend, a.game_id).await)
+                Ok(game_watcher::get_match_timeline(&backend, a.game_id).await)
             }
-            Call::SearchSummoner(a) => {
-                json_of(game_watcher::search_summoner(&backend, a.query).await)
-            }
-            Call::GetProfileFor(a) => {
-                json_of(game_watcher::get_profile_for(&backend, a.puuid).await)
-            }
+            Call::SearchSummoner(a) => Ok(game_watcher::search_summoner(&backend, a.query).await),
+            Call::GetProfileFor(a) => Ok(game_watcher::get_profile_for(&backend, a.puuid).await),
             Call::GetSeasonRanks(a) => Ok(game_watcher::get_season_ranks(&backend, a.puuid).await),
             Call::GetCollection(a) => {
                 Ok(game_watcher::get_collection(&backend, a.puuid, a.catalog).await)
             }
             Call::GetCollectionAsset(a) => {
-                json_of(game_watcher::get_collection_asset(&backend, a.url).await?)
+                json_of(game_watcher::get_collection_asset(a.url).await?)
             }
             Call::SyncMatchHistory => {
-                match_history::sync_match_history(
-                    &backend,
-                    &game_watcher::WatcherLcu(backend.state),
-                )
-                .await
+                match_history::sync(backend.storage, &game_watcher::WatcherLcu(backend.state)).await
             }
             Call::GetMatchHistory(a) => {
                 match_history::get_match_history(&backend, a.limit, a.offset, a.queue_id).await
@@ -621,15 +641,13 @@ impl InProcBackend {
     #[cfg(not(windows))]
     fn set_augment_overlay_enabled(&self, _enabled: bool) {}
 
-    /// The frame comes from the overlay process's session; the bridge insists
-    /// on the overlay window as its sender, which this session stands in for.
+    /// The frame comes from the overlay process's session.
     #[cfg(windows)]
     fn publish_native_overlay_minimap(
         &self,
         frame: crate::command_args::MinimapFrame,
     ) -> Result<(), String> {
         crate::native_overlay_bridge::publish_native_overlay_minimap(
-            "overlay",
             &self.handle,
             self.handle.backend().native_overlay,
             frame,
@@ -646,26 +664,14 @@ impl InProcBackend {
 
     /// Waits for the background initialization (`startup`) and runs the legacy
     /// import. Some antivirus software blocks the SQLite file creation for
-    /// seconds, so it waits up to 60 seconds (1200 * 50 ms).
+    /// seconds, so it waits up to 60 seconds.
     async fn storage_initialize(
         &self,
         legacy_entries: std::collections::BTreeMap<String, String>,
         legacy_read_succeeded: bool,
     ) -> Result<std::collections::BTreeMap<String, String>, String> {
         let storage = self.handle.backend().storage;
-        for _ in 0..1200 {
-            if init_verdict(storage)? {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        // Recheck once after the loop: initialization may have completed
-        // during the final sleep, past the last in-loop check.
-        if !init_verdict(storage)? {
-            return Err(
-                "SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_string(),
-            );
-        }
+        wait_for_storage(storage, std::time::Duration::from_secs(60)).await?;
         storage.import_legacy(&legacy_entries, legacy_read_succeeded)
     }
 
@@ -825,6 +831,44 @@ mod tests {
         std::fs::write(&blocker, b"x").unwrap();
         assert!(failed.initialize(&blocker.join("state.sqlite3")).is_err());
         assert!(init_verdict(&failed).is_err());
+    }
+
+    #[tokio::test]
+    async fn the_storage_wait_wakes_on_the_settle_and_keeps_its_timeout_text() {
+        use std::time::{Duration, Instant};
+        // Already ready: no wait at all.
+        let ready = crate::storage::Storage::default();
+        ready.initialize_in_memory().unwrap();
+        assert_eq!(wait_for_storage(&ready, Duration::ZERO).await, Ok(()));
+
+        // Settles while waited for: the waiter wakes without polling.
+        let pending = crate::storage::Storage::default();
+        let started = Instant::now();
+        let (verdict, ()) =
+            tokio::join!(wait_for_storage(&pending, Duration::from_secs(30)), async {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                pending.initialize_in_memory().unwrap();
+            });
+        assert_eq!(verdict, Ok(()));
+        assert!(started.elapsed() < Duration::from_secs(10));
+
+        // A failed initialization passes its own error through.
+        let failed = crate::storage::Storage::default();
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, b"x").unwrap();
+        let (verdict, ()) =
+            tokio::join!(wait_for_storage(&failed, Duration::from_secs(30)), async {
+                let _ = failed.initialize(&blocker.join("state.sqlite3"));
+            });
+        assert_eq!(verdict, Err(failed.init_error().unwrap()));
+
+        // Never settles: the unchanged timeout text.
+        let never = crate::storage::Storage::default();
+        assert_eq!(
+            wait_for_storage(&never, Duration::from_millis(20)).await,
+            Err("SQLite-Speicher Time-out (wurde nach 60s nicht initialisiert)".to_owned())
+        );
     }
 
     fn store_start_state(app: &InProcBackend) {

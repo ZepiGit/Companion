@@ -1,8 +1,12 @@
 //! Game watcher: the backend module that follows the League client and the game.
 //!
-//! Strictly read-only: no writes to the League client, no memory reads, no
-//! injection. It opens only local HTTPS and WebSocket connections to Riot's own
-//! local APIs (LCU and Live Client Data). Vanguard-safe.
+//! Read-only towards the League client, with one exception: the user-triggered
+//! rune and summoner-spell imports (`import_runes`, `import_spells`, D-01) write
+//! through the private `lcu_post` / `lcu_delete` / `lcu_patch` helpers below,
+//! which nothing outside this file can call (`tests/lcu_write_guard.rs` pins
+//! that). No memory reads, no injection. It opens only local HTTPS and
+//! WebSocket connections to Riot's own local APIs (LCU and Live Client Data).
+//! Vanguard-safe.
 //!
 //! Events to the frontend (full payloads are in the README and at the emit sites):
 //!   "status"       { source, state }            connection state
@@ -45,7 +49,7 @@ use serde_json::{json, Value};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Sends a status update to the frontend. For source "lcu" it is deduplicated: the
 /// watcher loop calls it every few seconds while idle (no client, no game) with the
@@ -110,7 +114,7 @@ async fn lcu_response(request: reqwest::RequestBuilder) -> Result<Option<Value>,
     Ok(serde_json::from_slice(&bytes).ok())
 }
 
-pub(crate) async fn lcu_post(lcu: &Lcu, path: &str, body: &Value) -> Result<Option<Value>, String> {
+async fn lcu_post(lcu: &Lcu, path: &str, body: &Value) -> Result<Option<Value>, String> {
     lcu_response(
         local_client()
             .post(format!("https://127.0.0.1:{}{}", lcu.port, path))
@@ -120,7 +124,7 @@ pub(crate) async fn lcu_post(lcu: &Lcu, path: &str, body: &Value) -> Result<Opti
     .await
 }
 
-pub(crate) async fn lcu_delete(lcu: &Lcu, path: &str) -> Result<Option<Value>, String> {
+async fn lcu_delete(lcu: &Lcu, path: &str) -> Result<Option<Value>, String> {
     lcu_response(
         local_client()
             .delete(format!("https://127.0.0.1:{}{}", lcu.port, path))
@@ -129,11 +133,7 @@ pub(crate) async fn lcu_delete(lcu: &Lcu, path: &str) -> Result<Option<Value>, S
     .await
 }
 
-pub(crate) async fn lcu_patch(
-    lcu: &Lcu,
-    path: &str,
-    body: &Value,
-) -> Result<Option<Value>, String> {
+async fn lcu_patch(lcu: &Lcu, path: &str, body: &Value) -> Result<Option<Value>, String> {
     lcu_response(
         local_client()
             .patch(format!("https://127.0.0.1:{}{}", lcu.port, path))
@@ -187,18 +187,8 @@ impl LcuReader for WatcherLcu<'_> {
         lcu_fetch(self.0, path).await
     }
 
-    async fn fetch_detail(&self, path: &str) -> crate::match_history::DetailFetch {
-        match lcu_detail_fetch(self.0, path).await {
-            crate::lcu_client::DetailFetch::Available(detail) => {
-                crate::match_history::DetailFetch::Available(detail)
-            }
-            crate::lcu_client::DetailFetch::Permanent => {
-                crate::match_history::DetailFetch::Permanent
-            }
-            crate::lcu_client::DetailFetch::Transient => {
-                crate::match_history::DetailFetch::Transient
-            }
-        }
+    async fn fetch_detail(&self, path: &str) -> crate::lcu_client::DetailFetch {
+        lcu_detail_fetch(self.0, path).await
     }
 }
 
@@ -389,27 +379,15 @@ fn record_rank_snapshots(backend: &Backend<'_>, profile: &Value) {
     }
 }
 
-/// A fetch result for a command: `Value::Null` (not connected / unavailable)
-/// becomes `None`, anything else stays `Some`.
-fn null_to_none(value: Value) -> Option<Value> {
-    if value.is_null() {
-        None
-    } else {
-        Some(value)
-    }
-}
-
 /// Command: fetch the summoner profile for the profile view. A thin wrapper
 /// around `fetch_profile`. Null means the client is not connected. The current rank is
 /// also logged as a snapshot, and the backend deduplicates it.
-pub(crate) async fn get_profile(backend: &Backend<'_>) -> Option<Value> {
-    match fetch_profile(backend.state).await {
-        Value::Null => None,
-        val => {
-            record_rank_snapshots(backend, &val);
-            Some(val)
-        }
+pub(crate) async fn get_profile(backend: &Backend<'_>) -> Value {
+    let profile = fetch_profile(backend.state).await;
+    if !profile.is_null() {
+        record_rank_snapshots(backend, &profile);
     }
+    profile
 }
 
 /// Detail data for one match: all participants of both teams with stats, items, spells
@@ -436,8 +414,8 @@ async fn fetch_match_detail(state: &AppState, game_id: i64) -> Value {
 /// `fetch_match_detail`. Null means the client is not connected or the game was not
 /// found. The frontend calls it as the `get_match_detail` command with a
 /// `gameId` argument.
-pub(crate) async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
-    null_to_none(fetch_match_detail(backend.state, game_id).await)
+pub(crate) async fn get_match_detail(backend: &Backend<'_>, game_id: i64) -> Value {
+    fetch_match_detail(backend.state, game_id).await
 }
 
 /// Maps the item and skill timeline of a match (from /lol-match-history/v1/game-
@@ -586,8 +564,8 @@ async fn fetch_match_timeline(storage: &Storage, state: &AppState, game_id: i64)
 /// `fetch_match_timeline`. Null means the client is not connected or the timeline is not
 /// available. The frontend calls it as the `get_match_timeline` command with a
 /// `gameId` argument.
-pub(crate) async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Option<Value> {
-    null_to_none(fetch_match_timeline(backend.storage, backend.state, game_id).await)
+pub(crate) async fn get_match_timeline(backend: &Backend<'_>, game_id: i64) -> Value {
+    fetch_match_timeline(backend.storage, backend.state, game_id).await
 }
 
 /// Maps an LCU summoner or alias lookup result to the compact search result shape:
@@ -711,8 +689,8 @@ async fn fetch_summoner_search(state: &AppState, query: String) -> Value {
 /// `fetch_summoner_search`. Null means the client is disconnected or nothing was found.
 /// The frontend calls it as the `search_summoner` command with a `query`
 /// argument.
-pub(crate) async fn search_summoner(backend: &Backend<'_>, query: String) -> Option<Value> {
-    null_to_none(fetch_summoner_search(backend.state, query).await)
+pub(crate) async fn search_summoner(backend: &Backend<'_>, query: String) -> Value {
+    fetch_summoner_search(backend.state, query).await
 }
 
 /// Network part of get_profile_for: fetches the profile for any puuid (identity, rank,
@@ -767,8 +745,8 @@ async fn fetch_foreign_profile(state: &AppState, puuid: String) -> Value {
 /// `fetch_foreign_profile`. Null means the client is disconnected or the summoner was not
 /// found. The frontend calls it as the `get_profile_for` command with a
 /// `puuid` argument.
-pub(crate) async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Option<Value> {
-    null_to_none(fetch_foreign_profile(backend.state, puuid).await)
+pub(crate) async fn get_profile_for(backend: &Backend<'_>, puuid: String) -> Value {
+    fetch_foreign_profile(backend.state, puuid).await
 }
 
 /// Wait before the next lockfile check when no League client is running. It grows with
@@ -1270,9 +1248,14 @@ pub(crate) async fn get_season_ranks(backend: &Backend<'_>, puuid: Option<String
     Value::Array(out)
 }
 
-/// One CDragon metadata document, cached for the life of the app. Shared behind an
+/// One CDragon metadata document and the moment it was fetched. Shared behind an
 /// `Arc`: the documents run to megabytes, and the callers only read them.
-type MetaCache = Mutex<Option<Arc<Value>>>;
+type MetaCache = Mutex<Option<(Instant, Arc<Value>)>>;
+
+/// How long a CDragon metadata document is used before it is fetched again. The
+/// app stays open across patch days; without an expiry new skins would have no
+/// name or rarity until a restart.
+const CDRAGON_META_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Base of the CommunityDragon "latest" tree used by every metadata document
 /// and asset path in this module.
@@ -1284,14 +1267,14 @@ fn cdragon_url(file: &str) -> String {
 }
 
 /// CDragon skin metadata (skinId → name and rarity). This is a roughly 2 MB fetch,
-/// cached in a module static for the life of the app. On failure it returns None, and
+/// cached in a module static for `CDRAGON_META_TTL`. On failure it returns None, and
 /// the collection still shows splashes, but without rarity or name.
 async fn skin_meta() -> Option<Arc<Value>> {
     static CACHE: MetaCache = Mutex::new(None);
     cdragon_meta(&CACHE, cdragon_url("v1/skins.json"), Value::is_object).await
 }
 
-/// Caches one CDragon metadata fetch for the life of the app. `expected` decides which
+/// Caches one CDragon metadata fetch for `CDRAGON_META_TTL`. `expected` decides which
 /// JSON shape counts as a usable document (object for skins, array for the rest).
 /// Locks are held only for cache access, never across an await.
 async fn cdragon_meta(
@@ -1299,24 +1282,43 @@ async fn cdragon_meta(
     url: String,
     expected: fn(&Value) -> bool,
 ) -> Option<Arc<Value>> {
-    if let Some(v) = cache.lock_recover().clone() {
-        return Some(v);
+    let fetch = async move {
+        crate::recommendations::http()
+            .get(url.as_str())
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?
+            .json::<Value>()
+            .await
+            .ok()
+    };
+    cached_meta(cache, Instant::now(), expected, fetch).await
+}
+
+/// The cache rule of [`cdragon_meta`] with the clock and the download passed in:
+/// a fresh entry is used as it is; an expired or missing one is fetched again; a
+/// failed or unusable fetch keeps the expired entry, so a lost connection never
+/// takes names away that were already shown.
+async fn cached_meta(
+    cache: &MetaCache,
+    now: Instant,
+    expected: fn(&Value) -> bool,
+    fetch: impl Future<Output = Option<Value>>,
+) -> Option<Arc<Value>> {
+    let previous = cache.lock_recover().clone();
+    if let Some((fetched_at, value)) = &previous {
+        if now.saturating_duration_since(*fetched_at) < CDRAGON_META_TTL {
+            return Some(Arc::clone(value));
+        }
     }
-    let fetched = crate::recommendations::http()
-        .get(url.as_str())
-        .send()
-        .await
-        .ok()?
-        .error_for_status()
-        .ok()?
-        .json::<Value>()
-        .await
-        .ok()?;
-    if !expected(&fetched) {
-        return None;
-    }
+    let stale = previous.map(|(_, value)| value);
+    let Some(fetched) = fetch.await.filter(expected) else {
+        return stale;
+    };
     let fetched = Arc::new(fetched);
-    *cache.lock_recover() = Some(Arc::clone(&fetched));
+    *cache.lock_recover() = Some((now, Arc::clone(&fetched)));
     Some(fetched)
 }
 
@@ -1773,16 +1775,11 @@ fn collection_asset_client() -> &'static reqwest::Client {
 /// Loads a collection image as a data URI. It is strictly limited to the CDragon CDN
 /// (SSRF protection). The host is not allowed in the app CSP for img, so ward emblems
 /// go through the backend. Any other URL fails with an error and makes no request.
-pub(crate) async fn get_collection_asset(
-    _backend: &Backend<'_>,
-    url: String,
-) -> Result<String, String> {
+pub(crate) async fn get_collection_asset(url: String) -> Result<String, String> {
     let parsed = reqwest::Url::parse(&url).map_err(|_| "Asset-URL ungültig".to_string())?;
     if !collection_asset_url_allowed(&parsed) {
         return Err("Asset-URL nicht erlaubt".into());
     }
-    // `_backend` is deliberately unused: the parameter stays to match the
-    // command lifecycle (and leaves room for caching through the state later).
     // Images are already compressed. Without transport compression, the Content-Length
     // limit can still be checked before the download. The body itself is read in
     // chunks below, so the limit also holds without a Content-Length header.
@@ -1843,6 +1840,49 @@ pub(crate) async fn run(app: Handle, champs: ChampMap) {
 mod tests {
     use super::*;
     use crate::test_support::assert_ipc_fixture;
+
+    /// CDragon metadata expires: a fresh entry is used without a download, an
+    /// expired one is fetched again, and a failed refetch keeps the old one.
+    #[tokio::test]
+    async fn cdragon_metadata_is_refetched_after_its_ttl_and_kept_on_failure() {
+        let cache: MetaCache = Mutex::new(None);
+        let start = Instant::now();
+        let first = cached_meta(&cache, start, Value::is_array, async { Some(json!([1])) })
+            .await
+            .unwrap();
+        assert_eq!(*first, json!([1]));
+        // Fresh: the download is not used.
+        let fresh = cached_meta(
+            &cache,
+            start + CDRAGON_META_TTL / 2,
+            Value::is_array,
+            async { Some(json!([2])) },
+        )
+        .await
+        .unwrap();
+        assert_eq!(*fresh, json!([1]));
+        // Expired and the refetch fails (or brings an unusable shape): the old
+        // document stays.
+        let later = start + CDRAGON_META_TTL + Duration::from_secs(1);
+        let kept = cached_meta(&cache, later, Value::is_array, async { None })
+            .await
+            .unwrap();
+        assert_eq!(*kept, json!([1]));
+        let kept = cached_meta(&cache, later, Value::is_array, async { Some(json!({})) })
+            .await
+            .unwrap();
+        assert_eq!(*kept, json!([1]));
+        // Expired and the refetch works: the new document replaces it.
+        let renewed = cached_meta(&cache, later, Value::is_array, async { Some(json!([3])) })
+            .await
+            .unwrap();
+        assert_eq!(*renewed, json!([3]));
+        // A failed first fetch caches nothing.
+        let empty: MetaCache = Mutex::new(None);
+        assert!(cached_meta(&empty, start, Value::is_array, async { None })
+            .await
+            .is_none());
+    }
 
     #[tokio::test]
     async fn the_idle_lcu_status_is_published_once_and_other_sources_every_time() {

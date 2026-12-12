@@ -16,7 +16,8 @@ pub(crate) fn http() -> &'static reqwest::Client {
 }
 
 /// Bounded transport for requests sent through `provider_request`. A 429 cools
-/// down the host, and other failures cool down the endpoint. There are no
+/// down the host, and other failures cool down the resource (the URL, and the
+/// body where there is one; see `cooldown_key`). There are no
 /// immediate retries on rate limits. Adapters that call `http()` directly
 /// (for example the Blitz Mayhem page fetch) bypass this cooldown and retry.
 const RETRY_BACKOFF_MS: [u64; 1] = [400];
@@ -27,8 +28,8 @@ fn cooldowns() -> &'static Mutex<HashMap<String, (u64, &'static str)>> {
     PROVIDER_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn is_transient(status: Option<reqwest::StatusCode>) -> bool {
-    status.is_none_or(|code| code.is_server_error())
+fn is_transient(status: reqwest::StatusCode) -> bool {
+    status.is_server_error()
 }
 
 fn http_failure(status: u16) -> &'static str {
@@ -86,16 +87,37 @@ fn retry_after_seconds(value: Option<&str>, now: u64) -> u64 {
         .clamp(30, 3600)
 }
 
+/// The cooldown key of one resource. A request without a body is its URL. A
+/// request with a body adds a hash of it: every Mobalytics GraphQL query is a
+/// POST to the same endpoint, and one failed query must not cool down the
+/// others.
+fn cooldown_key(url: &str, request: &reqwest::RequestBuilder) -> String {
+    use std::hash::{Hash, Hasher};
+    let built = request.try_clone().and_then(|request| request.build().ok());
+    match built
+        .as_ref()
+        .and_then(|request| request.body()?.as_bytes())
+    {
+        Some(body) => {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            body.hash(&mut hasher);
+            format!("{url}#{:016x}", hasher.finish())
+        }
+        None => url.to_owned(),
+    }
+}
+
 pub(crate) async fn provider_request(
     url: &str,
     request: reqwest::RequestBuilder,
 ) -> anyhow::Result<reqwest::Response> {
     let origin = reqwest::Url::parse(url)?.origin().ascii_serialization();
+    let resource = cooldown_key(url, &request);
     {
         let now = now_secs();
         let mut entries = cooldowns().lock_recover();
         entries.retain(|_, (until, _)| *until > now);
-        if let Some((until, reason)) = entries.get(&origin).or_else(|| entries.get(url)) {
+        if let Some((until, reason)) = entries.get(&origin).or_else(|| entries.get(&resource)) {
             anyhow::bail!("{reason}: cooldown until {until}");
         }
     }
@@ -118,7 +140,7 @@ pub(crate) async fn provider_request(
                     .get(reqwest::header::RETRY_AFTER)
                     .and_then(|v| v.to_str().ok());
                 if let Some(delay) =
-                    retry_delay.filter(|_| is_transient(Some(status)) && retry_after.is_none())
+                    retry_delay.filter(|_| is_transient(status) && retry_after.is_none())
                 {
                     tokio::time::sleep(Duration::from_millis(delay)).await;
                     continue;
@@ -134,7 +156,7 @@ pub(crate) async fn provider_request(
                 let key = if status.as_u16() == 429 {
                     origin.clone()
                 } else {
-                    url.to_owned()
+                    resource.clone()
                 };
                 cooldowns()
                     .lock_recover()
@@ -155,7 +177,7 @@ pub(crate) async fn provider_request(
                 };
                 cooldowns()
                     .lock_recover()
-                    .insert(url.to_owned(), (now_secs() + 30, reason));
+                    .insert(resource.clone(), (now_secs() + 30, reason));
                 return Err(error.into());
             }
         }
@@ -225,20 +247,18 @@ mod tests {
     fn transient_status_selection() {
         use reqwest::StatusCode;
         // 5xx are server errors (backend overloaded) and are retried.
-        assert!(is_transient(Some(StatusCode::SERVICE_UNAVAILABLE))); // 503
-        assert!(is_transient(Some(StatusCode::INTERNAL_SERVER_ERROR))); // 500
-        assert!(is_transient(Some(StatusCode::BAD_GATEWAY))); // 502
-        assert!(is_transient(Some(StatusCode::GATEWAY_TIMEOUT))); // 504
-                                                                  // 4xx are deterministic client errors and are never retried.
-        assert!(!is_transient(Some(StatusCode::NOT_FOUND))); // 404
-        assert!(!is_transient(Some(StatusCode::FORBIDDEN))); // 403
-        assert!(!is_transient(Some(StatusCode::UNAUTHORIZED))); // 401
-        assert!(!is_transient(Some(StatusCode::TOO_MANY_REQUESTS))); // 429
-                                                                     // Success (2xx) is never retried.
-        assert!(!is_transient(Some(StatusCode::OK)));
-        assert!(!is_transient(Some(StatusCode::NO_CONTENT))); // 204
-                                                              // No HTTP status (timeout or lost connection) counts as transient.
-        assert!(is_transient(None));
+        assert!(is_transient(StatusCode::SERVICE_UNAVAILABLE)); // 503
+        assert!(is_transient(StatusCode::INTERNAL_SERVER_ERROR)); // 500
+        assert!(is_transient(StatusCode::BAD_GATEWAY)); // 502
+        assert!(is_transient(StatusCode::GATEWAY_TIMEOUT)); // 504
+                                                            // 4xx are deterministic client errors and are never retried.
+        assert!(!is_transient(StatusCode::NOT_FOUND)); // 404
+        assert!(!is_transient(StatusCode::FORBIDDEN)); // 403
+        assert!(!is_transient(StatusCode::UNAUTHORIZED)); // 401
+        assert!(!is_transient(StatusCode::TOO_MANY_REQUESTS)); // 429
+                                                               // Success (2xx) is never retried.
+        assert!(!is_transient(StatusCode::OK));
+        assert!(!is_transient(StatusCode::NO_CONTENT)); // 204
     }
 
     #[test]
@@ -261,5 +281,53 @@ mod tests {
         // classifier must report "http-error", not fall through to "schema".
         let error = anyhow::anyhow!("http-error: cooldown until 123");
         assert_eq!(failure_reason(&error), "http-error");
+    }
+
+    /// Mobalytics sends every query as a POST to one endpoint. A failed query
+    /// cools down that query only; another body to the same URL still goes out.
+    #[tokio::test]
+    async fn a_failed_post_cools_down_its_own_body_not_the_whole_endpoint() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/graphql", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut served = 0;
+            for stream in listener.incoming().take(2) {
+                let mut stream = stream.unwrap();
+                let mut request = Vec::new();
+                let mut byte = [0u8; 1];
+                // Head and the small body; the client closes nothing before
+                // the answer, so read until the JSON body ends.
+                while !request.ends_with(b"}") {
+                    if stream.read(&mut byte).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    request.push(byte[0]);
+                }
+                let _ = stream.write_all(
+                    b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                );
+                served += 1;
+            }
+            served
+        });
+        let post = |query: &str| {
+            provider_request(
+                &url,
+                http()
+                    .post(&url)
+                    .json(&serde_json::json!({ "query": query })),
+            )
+        };
+        let first = post("a").await.unwrap_err();
+        assert!(!format!("{first:#}").contains("cooldown"), "{first:#}");
+        let other = post("b").await.unwrap_err();
+        assert!(!format!("{other:#}").contains("cooldown"), "{other:#}");
+        let again = post("a").await.unwrap_err();
+        assert!(
+            format!("{again:#}").contains("not-found: cooldown"),
+            "{again:#}"
+        );
+        assert_eq!(server.join().unwrap(), 2);
     }
 }

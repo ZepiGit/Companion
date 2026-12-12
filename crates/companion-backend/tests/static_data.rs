@@ -269,17 +269,17 @@ async fn cache_hit_does_not_fetch_again() {
     fresh();
     let fixture = fixture();
     let fetch = FakeFetch::new(catalog(&fixture));
-    let dir = temp_dir("static-cache");
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = temp_dir("static-cache");
+    let dir = tmp.path();
 
-    let first = static_data::item_db(&fetch, &dir, LOCALE, Instant::now)
+    let first = static_data::item_db(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("first load");
     let after_first = fetch.hits().len();
     assert!(after_first > 0, "the cold load must fetch");
     assert!(first.item(1053).is_some(), "fixture item 1053 present");
 
-    let second = static_data::item_db(&fetch, &dir, LOCALE, Instant::now)
+    let second = static_data::item_db(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("cached load");
     assert_eq!(
@@ -291,8 +291,6 @@ async fn cache_hit_does_not_fetch_again() {
         second.item(1053).map(|item| item.name.as_str()),
         Some("Vampiric Scepter")
     );
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -315,10 +313,10 @@ async fn missing_current_version_falls_back_to_the_previous_one() {
     }
 
     let fetch = FakeFetch::new(files);
-    let dir = temp_dir("static-fallback");
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = temp_dir("static-fallback");
+    let dir = tmp.path();
 
-    let meta: StaticMeta = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+    let meta: StaticMeta = static_data::static_meta(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("meta falls back");
     assert_eq!(
@@ -333,15 +331,13 @@ async fn missing_current_version_falls_back_to_the_previous_one() {
         "only the direct predecessor is tried"
     );
 
-    let db: ItemDb = static_data::item_db(&fetch, &dir, LOCALE, Instant::now)
+    let db: ItemDb = static_data::item_db(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("items fall back");
     assert_eq!(
         db.item(1053).map(|item| item.asset_version.as_str()),
         Some(VERSION)
     );
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -352,16 +348,15 @@ async fn foreign_host_and_plain_http_are_refused() {
         "https://ddragon.leagueoflegends.com/cdn/img/item/1053.png".to_owned(),
         Ok(b"png".to_vec()),
     )]));
-    let dir = temp_dir("img-refuse");
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = temp_dir("img-refuse");
+    let dir = tmp.path();
 
-    let foreign =
-        image_cache::get(&fetch, &dir, "https://evil.example/cdn/img/item/1053.png").await;
+    let foreign = image_cache::get(&fetch, dir, "https://evil.example/cdn/img/item/1053.png").await;
     assert!(foreign.is_err(), "a host outside the allowlist is refused");
 
     let plain = image_cache::get(
         &fetch,
-        &dir,
+        dir,
         "http://ddragon.leagueoflegends.com/cdn/img/item/1053.png",
     )
     .await;
@@ -377,7 +372,7 @@ async fn foreign_host_and_plain_http_are_refused() {
     // turns this assertion red; that is the mutation the ticket asks for.
     let allowed = image_cache::get(
         &fetch,
-        &dir,
+        dir,
         "https://ddragon.leagueoflegends.com/cdn/img/item/1053.png",
     )
     .await;
@@ -387,8 +382,6 @@ async fn foreign_host_and_plain_http_are_refused() {
         1,
         "the allowlisted URL is requested once"
     );
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -397,47 +390,15 @@ async fn item_db_from_the_fixture_matches_the_golden() {
     fresh();
     let fixture = fixture();
     let fetch = FakeFetch::new(catalog(&fixture));
-    let dir = temp_dir("static-golden");
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = temp_dir("static-golden");
+    let dir = tmp.path();
 
-    let db = static_data::item_db(&fetch, &dir, LOCALE, Instant::now)
+    let db = static_data::item_db(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("item db");
     let got = serde_json::to_value(db.items()).expect("items serialize");
     let want = golden_items();
     assert_eq!(got, want, "item DB must match normalize-full-fixture");
-
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[tokio::test]
-async fn versions_manifest_is_rechecked_only_after_the_ttl() {
-    let fetch = FakeFetch::new(HashMap::from([(
-        VERSIONS_URL.to_owned(),
-        Ok(versions_body()),
-    )]));
-    let cache = VersionsCache::new();
-    let t0 = Instant::now();
-
-    cache
-        .versions(&fetch, move || t0)
-        .await
-        .expect("first check");
-    cache
-        .versions(&fetch, move || t0 + Duration::from_secs(3600))
-        .await
-        .expect("within the ttl");
-    assert_eq!(
-        fetch.hits().len(),
-        1,
-        "the manifest is not fetched again inside the ttl window"
-    );
-
-    cache
-        .versions(&fetch, move || t0 + Duration::from_secs(6 * 3600 + 1))
-        .await
-        .expect("after the ttl");
-    assert_eq!(fetch.hits().len(), 2, "rechecked once the ttl has run out");
 }
 
 #[tokio::test]
@@ -536,8 +497,8 @@ async fn a_new_manifest_version_loads_the_new_documents() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("static-version-switch");
-    let _ = std::fs::remove_dir_all(&dir);
+    let tmp = temp_dir("static-version-switch");
+    let dir = tmp.path();
     let next = "16.19.1";
     let t0 = Instant::now();
 
@@ -546,7 +507,7 @@ async fn a_new_manifest_version_loads_the_new_documents() {
         first_files.insert(url, body);
     }
     let first_fetch = FakeFetch::new(first_files);
-    let first = static_data::static_meta(&first_fetch, &dir, LOCALE, move || t0)
+    let first = static_data::static_meta(&first_fetch, dir, LOCALE, move || t0)
         .await
         .expect("first meta");
     assert_eq!(first.version, VERSION);
@@ -566,7 +527,7 @@ async fn a_new_manifest_version_loads_the_new_documents() {
     }
     let next_fetch = FakeFetch::new(next_files);
 
-    let second = static_data::static_meta(&next_fetch, &dir, LOCALE, move || {
+    let second = static_data::static_meta(&next_fetch, dir, LOCALE, move || {
         t0 + Duration::from_secs(6 * 3600 + 1)
     })
     .await
@@ -589,8 +550,6 @@ async fn a_new_manifest_version_loads_the_new_documents() {
         "the new patch's documents are fetched: {:?}",
         next_fetch.hits()
     );
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Two concurrent manifest calls against `files`: what each caller got
@@ -695,7 +654,8 @@ async fn the_ttl_counts_from_the_completion_moment() {
     assert_eq!(fetch.hits().len(), 1);
 
     // The request completed 2 h after it started; the 6 h window runs from
-    // completion, so a check 5 h after the start is still inside.
+    // completion, so a check 5 h after the completion (7 h after the start)
+    // is still inside.
     let within = cache
         .versions(&fetch, || clock.get() + Duration::from_secs(5 * 3600))
         .await
@@ -788,12 +748,11 @@ async fn meta_of_the_real_runes(dir_name: &str) -> StaticMeta {
         Ok(serde_json::to_vec(&real_runes_reforged()).unwrap()),
     );
     let fetch = FakeFetch::new(files);
-    let dir = temp_dir(dir_name);
-    let _ = std::fs::remove_dir_all(&dir);
-    let meta = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+    let tmp = temp_dir(dir_name);
+    let dir = tmp.path();
+    let meta = static_data::static_meta(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("meta of the real runes");
-    let _ = std::fs::remove_dir_all(&dir);
     meta
 }
 
@@ -844,10 +803,13 @@ fn hits_of(fetch: &FakeFetch, url: &str) -> usize {
     fetch.hits().iter().filter(|hit| *hit == url).count()
 }
 
-fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("companion-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+/// A fresh directory that is removed when the guard drops, also when the
+/// test panics. `name` only labels it.
+fn temp_dir(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("companion-{name}-"))
+        .tempdir()
+        .expect("temp dir")
 }
 
 /// The fixture's network with the plugin list answering `plugin`.
@@ -870,12 +832,13 @@ async fn unusable_evidence_is_fetched_again_a_minute_later_and_not_before() {
     fresh();
     let fixture = fixture();
     let (_, plugin_url, catalog_url, _) = item_urls(&fixture);
-    let dir = temp_dir("evidence-revalidation");
+    let tmp = temp_dir("evidence-revalidation");
+    let dir = tmp.path();
     let t0 = Instant::now();
 
     // The plugin list answers an empty array: usable JSON, unusable evidence.
     let empty = FakeFetch::new(catalog_with_plugin(&fixture, Ok(json!([]))));
-    let first = static_data::item_db_load(&empty, &dir, LOCALE, move || t0)
+    let first = static_data::item_db_load(&empty, dir, LOCALE, move || t0)
         .await
         .expect("the table loads without the evidence");
     assert!(
@@ -887,7 +850,7 @@ async fn unusable_evidence_is_fetched_again_a_minute_later_and_not_before() {
     // Inside the minute nobody asks the network again, whatever it answers now.
     let full = FakeFetch::new(catalog(&fixture));
     let within =
-        static_data::item_db_load(&full, &dir, LOCALE, move || t0 + Duration::from_secs(59))
+        static_data::item_db_load(&full, dir, LOCALE, move || t0 + Duration::from_secs(59))
             .await
             .expect("loads");
     assert!(!within.report.evidence_complete);
@@ -898,10 +861,9 @@ async fn unusable_evidence_is_fetched_again_a_minute_later_and_not_before() {
     );
 
     // A minute after the check the plugin list is fetched again and counts.
-    let after =
-        static_data::item_db_load(&full, &dir, LOCALE, move || t0 + Duration::from_secs(60))
-            .await
-            .expect("loads");
+    let after = static_data::item_db_load(&full, dir, LOCALE, move || t0 + Duration::from_secs(60))
+        .await
+        .expect("loads");
     assert!(
         after.report.evidence_complete,
         "the new answer completes the evidence"
@@ -924,7 +886,7 @@ async fn unusable_evidence_is_fetched_again_a_minute_later_and_not_before() {
 
     // Complete evidence is the document: no later load fetches it again.
     let later = FakeFetch::new(catalog(&fixture));
-    let done = static_data::item_db_load(&later, &dir, LOCALE, move || {
+    let done = static_data::item_db_load(&later, dir, LOCALE, move || {
         t0 + Duration::from_secs(7 * 3600)
     })
     .await
@@ -934,7 +896,6 @@ async fn unusable_evidence_is_fetched_again_a_minute_later_and_not_before() {
         hits_of(&later, &plugin_url) + hits_of(&later, &catalog_url),
         0
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -957,7 +918,8 @@ async fn every_kind_of_unusable_evidence_is_asked_for_again() {
     ];
     for (name, url, answer) in cases {
         fresh();
-        let dir = temp_dir(&format!("evidence-kind-{name}"));
+        let tmp = temp_dir(&format!("evidence-kind-{name}"));
+        let dir = tmp.path();
         let t0 = Instant::now();
         let mut files = catalog(&fixture);
         files.insert(
@@ -965,7 +927,7 @@ async fn every_kind_of_unusable_evidence_is_asked_for_again() {
             answer.map(|body| serde_json::to_vec(&body).unwrap()),
         );
         let broken = FakeFetch::new(files);
-        let first = static_data::item_db_load(&broken, &dir, LOCALE, move || t0)
+        let first = static_data::item_db_load(&broken, dir, LOCALE, move || t0)
             .await
             .unwrap_or_else(|failure| panic!("{name}: the table loads anyway: {}", failure.error));
         assert!(!first.report.evidence_complete, "{name}");
@@ -977,7 +939,7 @@ async fn every_kind_of_unusable_evidence_is_asked_for_again() {
 
         let full = FakeFetch::new(catalog(&fixture));
         let again =
-            static_data::item_db_load(&full, &dir, LOCALE, move || t0 + Duration::from_secs(60))
+            static_data::item_db_load(&full, dir, LOCALE, move || t0 + Duration::from_secs(60))
                 .await
                 .expect("loads");
         assert!(
@@ -989,7 +951,6 @@ async fn every_kind_of_unusable_evidence_is_asked_for_again() {
             1,
             "{name}: asked again after the minute"
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
@@ -999,7 +960,8 @@ async fn an_unusable_copy_on_disk_from_an_older_build_does_not_count() {
     fresh();
     let fixture = fixture();
     let (_, plugin_url, _, _) = item_urls(&fixture);
-    let dir = temp_dir("evidence-old-copy");
+    let tmp = temp_dir("evidence-old-copy");
+    let dir = tmp.path();
     // The loader before kept every answer; an empty list may sit on disk.
     let path = dir
         .join("cache/static")
@@ -1010,7 +972,7 @@ async fn an_unusable_copy_on_disk_from_an_older_build_does_not_count() {
     std::fs::write(&path, b"[]").unwrap();
 
     let fetch = FakeFetch::new(catalog(&fixture));
-    let load = static_data::item_db_load(&fetch, &dir, LOCALE, Instant::now)
+    let load = static_data::item_db_load(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("loads");
     assert_eq!(
@@ -1024,7 +986,6 @@ async fn an_unusable_copy_on_disk_from_an_older_build_does_not_count() {
         stored.as_array().is_some_and(|rows| !rows.is_empty()),
         "the usable answer replaced it"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 16.19.1 is the newest patch, its item table is missing; 16.18.1 serves.
@@ -1046,9 +1007,10 @@ async fn a_table_of_the_previous_patch_reports_both_patches_so_it_reads_stale() 
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("fallback-report");
+    let tmp = temp_dir("fallback-report");
+    let dir = tmp.path();
     let fetch = FakeFetch::new(rollout_files(&fixture));
-    let load = static_data::item_db_load(&fetch, &dir, LOCALE, Instant::now)
+    let load = static_data::item_db_load(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("the predecessor serves");
     assert_eq!(load.report.version.as_deref(), Some(VERSION));
@@ -1101,7 +1063,6 @@ async fn a_table_of_the_previous_patch_reports_both_patches_so_it_reads_stale() 
         serde_json::to_value(load.db.items()).unwrap(),
         "`items` is the answer of a caller without `withStatus`"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -1112,7 +1073,8 @@ async fn a_load_that_names_its_patch_loads_that_one_whatever_the_manifest_says_n
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("named-patch");
+    let tmp = temp_dir("named-patch");
+    let dir = tmp.path();
     let fetch = FakeFetch::new(rollout_files(&fixture));
     let manifest = static_data::manifest_answer(&fetch, Instant::now)
         .await
@@ -1121,7 +1083,7 @@ async fn a_load_that_names_its_patch_loads_that_one_whatever_the_manifest_says_n
     assert_eq!(manifest["manifestStale"], false);
     let load = static_data::item_db_load_with(
         &fetch,
-        &dir,
+        dir,
         LOCALE,
         Instant::now,
         false,
@@ -1136,7 +1098,6 @@ async fn a_load_that_names_its_patch_loads_that_one_whatever_the_manifest_says_n
         "the newest patch is not asked for: {:?}",
         fetch.hits()
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn versions_file(list: &[&str]) -> (String, Result<Vec<u8>, u16>) {
@@ -1164,7 +1125,8 @@ async fn a_cold_item_load_takes_the_predecessor_its_manifest_step_named() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("pinned-items");
+    let tmp = temp_dir("pinned-items");
+    let dir = tmp.path();
     let t0 = Instant::now();
     let mut files = catalog(&fixture);
     files.extend([versions_file(&["16.19.1", VERSION])]);
@@ -1193,7 +1155,7 @@ async fn a_cold_item_load_takes_the_predecessor_its_manifest_step_named() {
     let fetch = FakeFetch::new(files);
     let load = static_data::item_db_load_with(
         &fetch,
-        &dir,
+        dir,
         LOCALE,
         move || later,
         true,
@@ -1224,14 +1186,14 @@ async fn a_cold_item_load_takes_the_predecessor_its_manifest_step_named() {
             .any(|url| url.contains(&format!("/{advanced}/"))),
         "the newer list's predecessor is not the candidate: {hits:?}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
 async fn a_cold_meta_load_takes_the_predecessor_its_manifest_step_named() {
     let _serial = serial().await;
     fresh();
-    let dir = temp_dir("pinned-meta");
+    let tmp = temp_dir("pinned-meta");
+    let dir = tmp.path();
     let t0 = Instant::now();
     let step = manifest_step_at(t0, HashMap::from([versions_file(&["16.19.1", VERSION])])).await;
     assert_eq!(step["manifestPrevious"], VERSION);
@@ -1249,7 +1211,7 @@ async fn a_cold_meta_load_takes_the_predecessor_its_manifest_step_named() {
     let fetch = FakeFetch::new(files);
     let load = static_data::static_meta_load_with(
         &fetch,
-        &dir,
+        dir,
         LOCALE,
         move || later,
         true,
@@ -1283,7 +1245,7 @@ async fn a_cold_meta_load_takes_the_predecessor_its_manifest_step_named() {
     // Without a predecessor named, a failed patch is the answer.
     let failure = static_data::static_meta_load_with(
         &fetch,
-        &temp_dir("pinned-meta-none"),
+        temp_dir("pinned-meta-none").path(),
         LOCALE,
         move || later,
         true,
@@ -1299,7 +1261,6 @@ async fn a_cold_meta_load_takes_the_predecessor_its_manifest_step_named() {
             .as_deref(),
         Some("16.19.1")
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -1320,10 +1281,11 @@ async fn the_newest_patch_replaces_the_fallback_once_it_serves() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("fallback-recovery");
+    let tmp = temp_dir("fallback-recovery");
+    let dir = tmp.path();
     let t0 = Instant::now();
     let rollout = FakeFetch::new(rollout_files(&fixture));
-    let first = static_data::item_db_load(&rollout, &dir, LOCALE, move || t0)
+    let first = static_data::item_db_load(&rollout, dir, LOCALE, move || t0)
         .await
         .expect("the predecessor serves");
     assert!(first.report.is_fallback());
@@ -1338,7 +1300,7 @@ async fn the_newest_patch_replaces_the_fallback_once_it_serves() {
         Ok(serde_json::to_vec(&new_table).unwrap()),
     );
     let recovered = FakeFetch::new(files);
-    let second = static_data::item_db_load(&recovered, &dir, LOCALE, move || {
+    let second = static_data::item_db_load(&recovered, dir, LOCALE, move || {
         t0 + Duration::from_secs(60)
     })
     .await
@@ -1351,7 +1313,6 @@ async fn the_newest_patch_replaces_the_fallback_once_it_serves() {
         Some("Vampiric Scepter (new)")
     );
     assert_eq!(second.db.item_version(), Some("16.19.1"));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -1360,7 +1321,8 @@ async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
     fresh();
     let fixture = fixture();
     let (item_url, ..) = item_urls(&fixture);
-    let dir = temp_dir("failure-report");
+    let tmp = temp_dir("failure-report");
+    let dir = tmp.path();
     let mut files = catalog(&fixture);
     files.insert(
         VERSIONS_URL.to_owned(),
@@ -1368,7 +1330,7 @@ async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
     );
     files.insert(item_url, Err(429));
     let fetch = FakeFetch::throttled(files, SystemTime::now() + Duration::from_secs(300));
-    let failure = static_data::item_db_load(&fetch, &dir, LOCALE, Instant::now)
+    let failure = static_data::item_db_load(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect_err("the only patch fails");
     let manifest = failure
@@ -1396,7 +1358,7 @@ async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
     // The manifest itself fails: the patch is unknown, named so (`null`).
     fresh();
     let down = FakeFetch::new(HashMap::from([(VERSIONS_URL.to_owned(), Err(404))]));
-    let failure = static_data::item_db_load(&down, &dir, LOCALE, Instant::now)
+    let failure = static_data::item_db_load(&down, dir, LOCALE, Instant::now)
         .await
         .expect_err("no manifest, no table");
     let manifest = failure
@@ -1409,7 +1371,6 @@ async fn a_failed_load_still_names_the_manifest_patch_and_the_wait() {
     let parsed: Value = serde_json::from_str(&static_data::failure_text(&failure)).expect("JSON");
     assert_eq!(parsed["manifestVersion"], Value::Null);
     assert!(parsed.get("retryAfterMs").is_none());
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -1417,10 +1378,11 @@ async fn a_failed_manifest_recheck_is_reported_stale_with_its_window() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("manifest-stale-report");
+    let tmp = temp_dir("manifest-stale-report");
+    let dir = tmp.path();
     let t0 = Instant::now();
     let good = FakeFetch::new(catalog(&fixture));
-    let first = static_data::item_db_load(&good, &dir, LOCALE, move || t0)
+    let first = static_data::item_db_load(&good, dir, LOCALE, move || t0)
         .await
         .expect("loads");
     let news = first.report.manifest.expect("told");
@@ -1431,21 +1393,21 @@ async fn a_failed_manifest_recheck_is_reported_stale_with_its_window() {
     files.insert(VERSIONS_URL.to_owned(), Err(404));
     let bad = FakeFetch::new(files);
     let after_ttl = t0 + Duration::from_secs(6 * 3600);
-    let second = static_data::item_db_load(&bad, &dir, LOCALE, move || after_ttl)
+    let second = static_data::item_db_load(&bad, dir, LOCALE, move || after_ttl)
         .await
         .expect("the last list serves");
     let news = second.report.manifest.expect("told");
     assert!(news.stale, "the recheck failed");
     assert_eq!(news.version.as_deref(), Some(VERSION));
     assert_eq!(news.recheck_after_ms, Some(60_000));
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
 async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
     let _serial = serial().await;
     fresh();
-    let dir = temp_dir("meta-report");
+    let tmp = temp_dir("meta-report");
+    let dir = tmp.path();
     let mut files: HashMap<String, Result<Vec<u8>, u16>> = HashMap::from([(
         VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!(["16.19.1", VERSION])).unwrap()),
@@ -1454,7 +1416,7 @@ async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
         files.insert(url, body);
     }
     let fetch = FakeFetch::new(files);
-    let load = static_data::static_meta_load(&fetch, &dir, LOCALE, Instant::now)
+    let load = static_data::static_meta_load(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect("the predecessor serves");
     assert_eq!(load.meta.version, VERSION);
@@ -1479,7 +1441,7 @@ async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
         VERSIONS_URL.to_owned(),
         Ok(serde_json::to_vec(&json!(["16.19.1"])).unwrap()),
     )]));
-    let failure = static_data::static_meta_load(&only, &dir, LOCALE, Instant::now)
+    let failure = static_data::static_meta_load(&only, dir, LOCALE, Instant::now)
         .await
         .expect_err("nothing serves");
     assert_eq!(
@@ -1490,7 +1452,6 @@ async fn the_meta_load_reports_a_fallback_and_a_failure_like_the_items() {
             .as_deref(),
         Some("16.19.1")
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The status fixtures of companion-ipc are what the loader writes, not
@@ -1508,7 +1469,8 @@ async fn the_ipc_status_fixtures_are_what_the_loader_writes() {
         .expect("preview catalog"),
     )
     .expect("JSON");
-    let dir = temp_dir("ipc-status-fixtures");
+    let tmp = temp_dir("ipc-status-fixtures");
+    let dir = tmp.path();
     let mut files = HashMap::from([
         (
             VERSIONS_URL.to_owned(),
@@ -1533,13 +1495,13 @@ async fn the_ipc_status_fixtures_are_what_the_loader_writes() {
     let fetch = FakeFetch::new(files);
     // A fixed clock: the recheck window in the fixture is the whole TTL.
     let t0 = Instant::now();
-    let items = static_data::item_db_load(&fetch, &dir, LOCALE, move || t0)
+    let items = static_data::item_db_load(&fetch, dir, LOCALE, move || t0)
         .await
         .expect("the predecessor serves");
-    let meta = static_data::static_meta_load(&fetch, &dir, LOCALE, move || t0)
+    let meta = static_data::static_meta_load(&fetch, dir, LOCALE, move || t0)
         .await
         .expect("the predecessor serves");
-    let failure = static_data::item_db_load(&fetch, &dir, "de_DE", move || t0)
+    let failure = static_data::item_db_load(&fetch, dir, "de_DE", move || t0)
         .await
         .expect_err("no German table on either patch");
     let written = [
@@ -1572,7 +1534,6 @@ async fn the_ipc_status_fixtures_are_what_the_loader_writes() {
             "{name} drifted from the loader; rerun with COMPANION_WRITE_FIXTURES=1"
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[tokio::test]
@@ -1582,37 +1543,38 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     let _serial = serial().await;
     fresh();
     let fixture = fixture();
-    let dir = temp_dir("answers-of-before");
+    let tmp = temp_dir("answers-of-before");
+    let dir = tmp.path();
     let mut files = catalog(&fixture);
     for (url, body) in meta_files(VERSION, "Current", Ok(())) {
         files.insert(url, body);
     }
     let fetch = FakeFetch::new(files);
     let t0 = Instant::now();
-    let table = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, false, true, None)
+    let table = static_data::item_db_answer(&fetch, dir, LOCALE, move || t0, false, true, None)
         .await
         .expect("the table");
-    let db = static_data::item_db(&fetch, &dir, LOCALE, move || t0)
+    let db = static_data::item_db(&fetch, dir, LOCALE, move || t0)
         .await
         .expect("loads");
     assert_eq!(table, serde_json::to_value(db.items()).unwrap());
     assert!(table.get("items").is_none() && table.get("manifestVersion").is_none());
-    let meta = static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, false, true, None)
+    let meta = static_data::static_meta_answer(&fetch, dir, LOCALE, move || t0, false, true, None)
         .await
         .expect("the meta");
-    let parsed = static_data::static_meta(&fetch, &dir, LOCALE, move || t0)
+    let parsed = static_data::static_meta(&fetch, dir, LOCALE, move || t0)
         .await
         .expect("loads");
     assert_eq!(meta, serde_json::to_value(&parsed).unwrap());
     assert!(meta.get("manifestVersion").is_none());
 
     // With it, the same table travels in the envelope.
-    let envelope = static_data::item_db_answer(&fetch, &dir, LOCALE, move || t0, true, true, None)
+    let envelope = static_data::item_db_answer(&fetch, dir, LOCALE, move || t0, true, true, None)
         .await
         .expect("the envelope");
     assert_eq!(envelope["items"], table);
     let meta_status =
-        static_data::static_meta_answer(&fetch, &dir, LOCALE, move || t0, true, true, None)
+        static_data::static_meta_answer(&fetch, dir, LOCALE, move || t0, true, true, None)
             .await
             .expect("the meta with status");
     for (key, value) in meta.as_object().unwrap() {
@@ -1629,7 +1591,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     )]));
     let plain = static_data::item_db_answer(
         &down,
-        &temp_dir("answers-down"),
+        temp_dir("answers-down").path(),
         "de_DE",
         Instant::now,
         false,
@@ -1641,7 +1603,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     assert!(!plain.trim_start().starts_with('{'), "{plain}");
     let status = static_data::item_db_answer(
         &down,
-        &temp_dir("answers-down"),
+        temp_dir("answers-down").path(),
         "de_DE",
         Instant::now,
         true,
@@ -1655,7 +1617,7 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     assert_eq!(status["manifestVersion"], VERSION);
     let meta_plain = static_data::static_meta_answer(
         &down,
-        &temp_dir("answers-down"),
+        temp_dir("answers-down").path(),
         "de_DE",
         Instant::now,
         false,
@@ -1665,7 +1627,6 @@ async fn without_with_status_the_answers_are_the_ones_of_before() {
     .await
     .expect_err("no meta");
     assert!(!meta_plain.trim_start().starts_with('{'), "{meta_plain}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1717,8 +1678,9 @@ async fn a_meta_load_without_a_predecessor_asks_three_documents_exactly_once() {
     files.insert(spells.clone(), Err(404));
 
     let fetch = FakeFetch::new(files);
-    let dir = temp_dir("static-meta-no-predecessor");
-    let error = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+    let tmp = temp_dir("static-meta-no-predecessor");
+    let dir = tmp.path();
+    let error = static_data::static_meta(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect_err("the only listed patch is unusable");
     assert!(format!("{error:#}").contains("summoner"), "{error:#}");
@@ -1740,7 +1702,6 @@ async fn a_meta_load_without_a_predecessor_asks_three_documents_exactly_once() {
             "{name} is asked once: {documents:?}"
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Three listed patches, the first two unusable on the same
@@ -1770,8 +1731,9 @@ async fn a_meta_load_with_three_patches_asks_six_documents_and_never_the_third()
     }
 
     let fetch = FakeFetch::new(files);
-    let dir = temp_dir("static-meta-three-patches");
-    let error = static_data::static_meta(&fetch, &dir, LOCALE, Instant::now)
+    let tmp = temp_dir("static-meta-three-patches");
+    let dir = tmp.path();
+    let error = static_data::static_meta(&fetch, dir, LOCALE, Instant::now)
         .await
         .expect_err("both tried patches are unusable");
     assert!(format!("{error:#}").contains("summoner"), "{error:#}");
@@ -1804,5 +1766,4 @@ async fn a_meta_load_with_three_patches_asks_six_documents_and_never_the_third()
             );
         }
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

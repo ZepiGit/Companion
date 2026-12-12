@@ -284,15 +284,7 @@ impl Capture {
         window: GameWindow,
         geometry: WindowGeometry,
     ) -> CaptureResult<Self> {
-        Self::start_inner(device, window, geometry.frame, Some(geometry))
-    }
-
-    fn start_inner(
-        device: &mut CaptureDevice,
-        window: GameWindow,
-        frame: Rect,
-        geometry: Option<WindowGeometry>,
-    ) -> CaptureResult<Self> {
+        let frame = geometry.frame;
         let mut capture_size = None;
         let mut borderless_granted = false;
         let result = (|| {
@@ -353,8 +345,9 @@ impl Capture {
         result.map_err(|error: String| {
             format!(
                 "{error}; window={window:?}; frame={frame:?}; client={:?}; dpi={:?}; dpi_now={}; dpi_context={:?}; capture_size={capture_size:?}; buffers={POOL_BUFFERS}; borderless_requested=true; borderless_granted={borderless_granted}; foreground={}",
-                geometry.map(|geometry| geometry.client),
-                geometry.map(|geometry| geometry.dpi),
+                // `Some(..)` keeps the diagnostic text of the earlier optional form.
+                Some(geometry.client),
+                Some(geometry.dpi),
                 unsafe { GetDpiForWindow(window.hwnd) },
                 unsafe { GetThreadDpiAwarenessContext() },
                 is_foreground(window)

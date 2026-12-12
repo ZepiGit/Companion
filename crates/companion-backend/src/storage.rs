@@ -234,6 +234,8 @@ pub struct Storage {
     /// Permanent init error (permissions, disk, or a schema that is too new). `None`
     /// while the blocking task is still running or has succeeded.
     init_error: Mutex<Option<String>>,
+    /// Woken once initialization has settled, with a connection or an error.
+    settled: tokio::sync::Notify,
 }
 
 /// Publishes one `app-storage-changed` mirror event. Both writers
@@ -262,6 +264,7 @@ impl Storage {
         if let Err(e) = &result {
             *self.init_error.lock_recover() = Some(e.clone());
         }
+        self.settled.notify_waiters();
         result
     }
 
@@ -310,7 +313,9 @@ impl Storage {
     /// `game_watcher`). Gated like `test_connection` below.
     #[cfg(test)]
     pub(crate) fn initialize_in_memory(&self) -> Result<(), String> {
-        self.install(Connection::open_in_memory().map_err(|e| e.to_string())?)
+        let result = self.install(Connection::open_in_memory().map_err(|e| e.to_string())?);
+        self.settled.notify_waiters();
+        result
     }
 
     fn install(&self, mut connection: Connection) -> Result<(), String> {
@@ -475,6 +480,13 @@ impl Storage {
 
     pub(crate) fn init_error(&self) -> Option<String> {
         self.init_error.lock_recover().clone()
+    }
+
+    /// Woken (`notify_waiters`) when initialization settles. A waiter enables
+    /// its `notified()` before it checks the verdict, so a settle between the
+    /// check and the wait is not missed.
+    pub(crate) fn settled(&self) -> &tokio::sync::Notify {
+        &self.settled
     }
 
     /// Stores an already validated match timeline snapshot, reduced to the frontend

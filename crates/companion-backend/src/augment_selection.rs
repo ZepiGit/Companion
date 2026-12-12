@@ -1,12 +1,12 @@
 //! Pure selection state. Only the session adapter may start a new generation;
 //! image and provider responses must never change the match themselves.
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 pub(crate) const EVIDENCE_TTL_MS: u64 = 1_200;
 /// Slash form of the provider scale, as ratings carry it on the wire.
 pub(crate) const TIER_SCALE: &str = "S/A/B/C/D";
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     Mayhem,
@@ -41,7 +41,7 @@ impl Mode {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     Idle,
@@ -50,14 +50,14 @@ pub enum Phase {
     Resolved,
     Unknown,
 }
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum DialogVisibility {
     Visible,
     Hidden,
     Unknown,
 }
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum ActionKind {
     New,
@@ -66,7 +66,7 @@ pub enum ActionKind {
     Unknown,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub id: String,
@@ -80,7 +80,7 @@ pub struct Session {
 
 pub use crate::augment_vision::Rect;
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Choice {
     pub slot: u8,
@@ -106,38 +106,28 @@ impl Choice {
             && self.offered_level == other.offered_level
     }
 }
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RatingStatus {
-    Loading,
     Available,
-    Unavailable,
     Stale,
 }
 // `Eq` is left out on purpose: `pick_rate` is an f64 fraction.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Rating {
-    #[serde(default)]
     pub metadata_schema: Option<u16>,
-    #[serde(default)]
     pub source_population: Option<String>,
-    #[serde(default)]
     pub source_generated_at_unix_seconds: Option<u64>,
-    #[serde(default)]
     pub retrieved_at_unix_seconds: Option<u64>,
-    #[serde(default)]
     pub source_max_age_seconds: Option<u64>,
     pub status: RatingStatus,
     pub label: Option<String>,
     /// Blitz tier ID 1..=5 from the same source row. Never rebuilt from the label.
-    /// Serialized as `tierId`, with `null` when missing. Older ratings without
-    /// this field still deserialize.
-    #[serde(default)]
+    /// Serialized as `tierId`, with `null` when missing.
     pub tier_id: Option<u8>,
     /// Provider share 0..=1, unchanged (no percent conversion). Set only for
     /// the Arena champion population, otherwise `null`.
-    #[serde(default)]
     pub pick_rate: Option<f64>,
     pub scale: Option<String>,
     pub provider: Option<String>,
@@ -182,7 +172,7 @@ pub fn source_url(mode: Mode, champion_id: Option<i64>) -> String {
         None => format!("{base}_augments"),
     }
 }
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Geometry {
     pub capture_width_px: u32,
@@ -262,7 +252,6 @@ pub struct Observation {
     pub sequence: u64,
     pub now_ms: u64,
     pub game_foreground: bool,
-    pub game_minimized: bool,
     pub evidence: Evidence,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -295,7 +284,6 @@ pub struct SelectionState {
     visible_ms: Option<u64>,
     identity_ms: Option<u64>,
     foreground: bool,
-    minimized: bool,
     reason: Option<String>,
 }
 impl Default for SelectionState {
@@ -317,7 +305,6 @@ impl Default for SelectionState {
             visible_ms: None,
             identity_ms: None,
             foreground: false,
-            minimized: false,
             reason: None,
         }
     }
@@ -365,7 +352,6 @@ impl SelectionState {
         self.visible_ms = None;
         self.identity_ms = None;
         self.foreground = false;
-        self.minimized = false;
         self.revision += 1;
     }
     fn obscure(&mut self, reason: String) {
@@ -493,7 +479,6 @@ impl SelectionState {
             }
         }
         self.foreground = observation.game_foreground;
-        self.minimized = observation.game_minimized;
         self.reason = None;
         self.revision += 1;
         true
@@ -528,7 +513,9 @@ impl SelectionState {
             identity_age_ms: age(self.identity_ms),
             evidence_ttl_ms: EVIDENCE_TTL_MS,
             game_foreground: self.foreground,
-            game_minimized: self.minimized,
+            // No source reports a minimized game; the overlay gates on the
+            // field, so it stays on the wire as a constant.
+            game_minimized: false,
             geometry: self.geometry.clone(),
             choices: self.choices.clone(),
             uncertainty_reason: self.reason.clone(),
@@ -754,7 +741,6 @@ mod tests {
             sequence: seq,
             now_ms: now,
             game_foreground: true,
-            game_minimized: false,
             evidence: Evidence::Visible {
                 choices: cards(),
                 geometry: Geometry {
@@ -830,7 +816,6 @@ mod tests {
             sequence: seq,
             now_ms: now,
             game_foreground: false,
-            game_minimized: false,
             evidence: Evidence::Hidden {
                 offer_id: s.offer_id.clone().unwrap(),
                 unchanged_options: true,
@@ -1137,24 +1122,6 @@ mod tests {
         assert_eq!(s.snapshot(100).phase, Phase::Idle);
     }
     #[test]
-    fn legacy_ratings_default_statistics_and_serialize_explicit_nulls() {
-        let mut legacy = serde_json::to_value(rate()).unwrap();
-        let fields = legacy.as_object_mut().unwrap();
-        fields.remove("tierId");
-        fields.remove("pickRate");
-        let rating: Rating = serde_json::from_value(legacy).unwrap();
-        assert_eq!(rating.label.as_deref(), Some("S"));
-        assert!(rating.tier_id.is_none());
-        assert!(rating.pick_rate.is_none());
-        let json = serde_json::to_value(rating).unwrap();
-        assert_eq!(json.get("tierId"), Some(&serde_json::Value::Null));
-        assert_eq!(json.get("pickRate"), Some(&serde_json::Value::Null));
-        for field in ["tier_id", "pick_rate", "tier", "tierNumber", "pr"] {
-            assert!(json.get(field).is_none());
-        }
-    }
-
-    #[test]
     fn statistics_changes_advance_rating_revision_without_refreshing_observation() {
         let mut s = SelectionState::default();
         let generation = s.begin_session(session(Mode::Arena)).unwrap();
@@ -1388,6 +1355,7 @@ mod tests {
         let v = serde_json::to_value(s.snapshot(0)).unwrap();
         assert_eq!(v["choices"][0]["actionKind"], "new");
         assert_eq!(v["schemaVersion"], 1);
+        assert_eq!(v["gameMinimized"], false);
         assert!(v.get("schema_version").is_none());
     }
 }

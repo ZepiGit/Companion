@@ -24,6 +24,10 @@
 //! client.
 
 use crate::backend::Backend;
+// The source tag in every response (`unavailable` ones included), the Map 11
+// camp ids and the champion-key rule are the ones the overlay re-validates
+// against, so they come from core.
+use companion_core::overlay::jungle_route::{valid_champion, CAMP_IDS, SOURCE};
 use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;
@@ -33,11 +37,6 @@ use std::time::{Duration, Instant};
 const JUNGLE_PATHS_URL: &str = "https://utils.iesdev.com/static/json/lol/junglePaths";
 /// In-process cache lifetime: 30 minutes. The Blitz reference uses 30 seconds.
 const CACHE_TTL_MS: u64 = 1_800_000;
-/// Source tag in every response, including `unavailable` ones.
-const SOURCE: &str = "blitz-junglePaths";
-
-/// Camp IDs used on Map 11. IDs 6 and 12 are not assigned.
-const CAMP_IDS: [u8; 12] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14];
 
 pub use companion_ipc::JungleRouteSide;
 
@@ -82,16 +81,11 @@ impl JungleRouteResponse {
     }
 }
 
-fn valid_champion_key(champion_key: &str) -> bool {
-    (1..=64).contains(&champion_key.len())
-        && champion_key.bytes().all(|b| b.is_ascii_alphanumeric())
-}
-
 /// Integer camp index from the Blitz table. Fractions, negative values, and
 /// unknown IDs are rejected.
 fn parse_camp_id(entry: &Value) -> Option<u8> {
     let id = u8::try_from(entry.get("index")?.as_u64()?).ok()?;
-    CAMP_IDS.contains(&id).then_some(id)
+    CAMP_IDS.contains(&i32::from(id)).then_some(id)
 }
 
 /// Finite, non-negative expected time. There is deliberately no 90-second fallback.
@@ -118,7 +112,7 @@ fn parse_jungle_route(
     fetched_at_unix_ms: u64,
 ) -> JungleRouteResponse {
     let unavailable = || JungleRouteResponse::unavailable(Some(fetched_at_unix_ms));
-    if !valid_champion_key(champion_key) {
+    if !valid_champion(champion_key) {
         return unavailable();
     }
     let Some(entries) = root
@@ -215,7 +209,7 @@ impl JungleRouteCache {
         // Hold the lock across the fetch. Waiters re-check freshness afterwards
         // and do not start a second GET.
         let mut slot = self.snapshot.lock().await;
-        if !valid_champion_key(champion_key) {
+        if !valid_champion(champion_key) {
             return JungleRouteResponse::unavailable(
                 slot.as_ref().map(|snapshot| snapshot.fetched_at_unix_ms),
             );
@@ -268,8 +262,8 @@ async fn fetch_root(client: &reqwest::Client) -> Option<Value> {
         .ok()?
         .error_for_status()
         .ok()?;
-    let root: Value = response.json().await.ok()?;
-    root.is_object().then_some(root)
+    // `fetch_route_with` keeps only an object root.
+    response.json().await.ok()
 }
 
 #[cfg(test)]

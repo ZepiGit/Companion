@@ -823,6 +823,23 @@ mod tests {
         }
     }
 
+    /// The callout speaks a place by looking its name up in core's table and
+    /// falls back to the raw key when the name is unknown. Every name this
+    /// map produces must be one core knows.
+    #[test]
+    fn every_location_name_is_known_to_the_core_callouts() {
+        for location in &LOCATIONS {
+            for lang in ["en", "es", "fr"] {
+                let spoken = companion_core::overlay::callouts::speech_text(location.name, lang);
+                assert!(
+                    !spoken.contains(location.name),
+                    "{} is spoken raw in {lang}: {spoken}",
+                    location.name
+                );
+            }
+        }
+    }
+
     #[test]
     fn nearest_resolves_every_point_and_ties_to_lowest_index() {
         assert_eq!(nearest(0.5, 0.5).name, "Mid Lane Center");

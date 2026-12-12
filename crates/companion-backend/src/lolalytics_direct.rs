@@ -47,7 +47,7 @@ const BUILD_FIELDS: &[&str] = &[
     "response",
 ];
 const CONTEXT_FIELDS: &[&str] = &[
-    "path", "cid", "champion", "page", "mode", "lane", "tier", "region", "patch", "status",
+    "path", "cid", "mode", "lane", "tier", "region", "patch", "status",
 ];
 
 /// Lolalytics' unknown-item sentinel in id lists.
@@ -249,12 +249,12 @@ fn slug(input: &str) -> Result<String> {
 
 fn lane(position: &str) -> Result<Option<&'static str>> {
     match position.trim().to_ascii_uppercase().as_str() {
-        "" | "AUTO" | "ALL" => Ok(None),
+        "AUTO" | "ALL" => Ok(None),
         "TOP" => Ok(Some("top")),
         "JUNGLE" => Ok(Some("jungle")),
-        "MID" | "MIDDLE" => Ok(Some("middle")),
-        "ADC" | "BOT" | "BOTTOM" => Ok(Some("bottom")),
-        "SUPPORT" | "UTILITY" => Ok(Some("support")),
+        "MID" => Ok(Some("middle")),
+        "ADC" => Ok(Some("bottom")),
+        "SUPPORT" => Ok(Some("support")),
         _ => bail!("lolalytics: unsupported_context: role {position}"),
     }
 }
@@ -272,7 +272,7 @@ fn canonical_lane(lane: &str) -> Option<&'static str> {
 
 fn mode(queue: &str) -> Result<(&'static str, i64)> {
     match queue.trim().to_ascii_uppercase().as_str() {
-        "SR" | "RANKED" => Ok(("ranked", 420)),
+        "SR" => Ok(("ranked", 420)),
         "ARAM" => Ok(("aram", 450)),
         "ARENA" => Ok(("arena", 1750)),
         _ => bail!("lolalytics: unsupported_context: queue {queue}"),
@@ -295,7 +295,7 @@ fn rank(tier: &str) -> Result<&'static str> {
 
 fn region_code(region: &str) -> Result<&'static str> {
     match region.to_ascii_uppercase().as_str() {
-        "GLOBAL" | "WORLD" | "ALL" | "" => Ok("all"),
+        "GLOBAL" => Ok("all"),
         "NA" => Ok("na"),
         "EUW" => Ok("euw"),
         "EUNE" => Ok("eune"),
@@ -315,7 +315,7 @@ fn region_code(region: &str) -> Result<&'static str> {
 async fn fetch(url: reqwest::Url) -> Result<String> {
     // Identifies itself honestly as the product. It does not imitate bots that are
     // explicitly blocked. Uses the shared bounded transport. Never bypasses a challenge.
-    let mut response = crate::recommendations::provider_request(
+    let response = crate::recommendations::provider_request(
         url.as_str(),
         crate::recommendations::http().get(url.clone()).header(
             reqwest::header::USER_AGENT,
@@ -323,18 +323,12 @@ async fn fetch(url: reqwest::Url) -> Result<String> {
         ),
     )
     .await?;
-    ensure!(
-        response.content_length().unwrap_or(0) <= MAX_PAGE_BYTES as u64,
-        "lolalytics: page too large"
-    );
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await? {
-        ensure!(
-            body.len() + chunk.len() <= MAX_PAGE_BYTES,
-            "lolalytics: page too large"
-        );
-        body.extend_from_slice(&chunk);
-    }
+    let body = crate::http::read_bounded(response, MAX_PAGE_BYTES)
+        .await
+        .map_err(|error| match error {
+            crate::http::BodyError::TooLarge => anyhow::anyhow!("lolalytics: page too large"),
+            crate::http::BodyError::Transport(error) => error.into(),
+        })?;
     String::from_utf8(body).context("lolalytics: non-UTF8 response")
 }
 
@@ -770,13 +764,8 @@ pub(crate) async fn build(
     normalize_build(&page, champion_id, queue)
 }
 
-pub(crate) async fn trends(
-    slug_input: &str,
-    queue: &str,
-    region: &str,
-    champion_id: Option<i64>,
-) -> Result<Value> {
-    ensure!(queue == "ARENA", "unsupported: trend mode");
+/// Daily Arena trends; Lolalytics is only asked for the Arena mode.
+pub(crate) async fn trends(slug_input: &str, region: &str, champion_id: i64) -> Result<Value> {
     let slug = slug(slug_input)?;
     let html = fetch(request_url(
         &format!("/lol/{slug}/arena/build/"),
@@ -786,16 +775,16 @@ pub(crate) async fn trends(
     )?)
     .await?;
     let page = parse_page(&html, false)?;
-    check_context(&page, queue, None, "all", region)?;
+    check_context(&page, "ARENA", None, "all", region)?;
     normalize_trends(&page, region, champion_id)
 }
 
-fn normalize_trends(page: &Page, region: &str, champion_id: Option<i64>) -> Result<Value> {
+fn normalize_trends(page: &Page, region: &str, champion_id: i64) -> Result<Value> {
     let actual_id = page.context["cid"].as_i64().filter(|id| *id > 0);
     ensure!(
         actual_id.is_some()
             && actual_id == page.data["header"]["cid"].as_i64()
-            && champion_id.is_none_or(|id| Some(id) == actual_id),
+            && actual_id == Some(champion_id),
         "context-mismatch: trend champion"
     );
     let dates = page.data["graph"]["dates"]
@@ -892,12 +881,12 @@ mod tests {
             context: raw["context"].clone(),
             data: raw["data"].clone(),
         };
-        assert!(normalize_trends(&page, "GLOBAL", Some(2)).is_err());
-        let value = normalize_trends(&page, "GLOBAL", Some(131)).unwrap();
+        assert!(normalize_trends(&page, "GLOBAL", 2).is_err());
+        let value = normalize_trends(&page, "GLOBAL", 131).unwrap();
         assert_eq!(value["context"]["tier"], "all");
         assert_eq!(value["metrics"]["winRate"][0]["date"], "2026-09-23");
         page.data["header"]["cid"] = json!(2);
-        assert!(normalize_trends(&page, "GLOBAL", Some(131)).is_err());
+        assert!(normalize_trends(&page, "GLOBAL", 131).is_err());
     }
 
     #[test]

@@ -49,15 +49,6 @@ impl Fetch for Rollout {
     }
 }
 
-fn fresh_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "companion-warm-fallback-{name}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
 const SETTLES: Duration = Duration::from_secs(10);
 const HELD: Duration = Duration::from_millis(300);
 
@@ -65,12 +56,13 @@ const HELD: Duration = Duration::from_millis(300);
 async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor() {
     static_data::clear_version_cache();
     static_data::clear_evidence_cache();
-    let dir = fresh_dir("answers");
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let dir = tmp.path();
 
     let items = Rollout::default();
     let answer = tokio::time::timeout(
         SETTLES,
-        static_data::item_db_answer(&items, &dir, "en_US", Instant::now, true, false, None),
+        static_data::item_db_answer(&items, dir, "en_US", Instant::now, true, false, None),
     )
     .await
     .expect("the warm item request settles at once")
@@ -85,7 +77,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let meta = Rollout::default();
     let answer = tokio::time::timeout(
         SETTLES,
-        static_data::static_meta_answer(&meta, &dir, "en_US", Instant::now, true, false, None),
+        static_data::static_meta_answer(&meta, dir, "en_US", Instant::now, true, false, None),
     )
     .await
     .expect("the warm meta request settles at once")
@@ -99,7 +91,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let cold = Rollout::default();
     let waited = tokio::time::timeout(
         HELD,
-        static_data::item_db_answer(&cold, &dir, "en_US", Instant::now, true, true, None),
+        static_data::item_db_answer(&cold, dir, "en_US", Instant::now, true, true, None),
     )
     .await;
     assert!(
@@ -110,7 +102,7 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
     let cold = Rollout::default();
     let waited = tokio::time::timeout(
         HELD,
-        static_data::static_meta_answer(&cold, &dir, "en_US", Instant::now, true, true, None),
+        static_data::static_meta_answer(&cold, dir, "en_US", Instant::now, true, true, None),
     )
     .await;
     assert!(
@@ -118,5 +110,4 @@ async fn a_warm_request_settles_with_the_newest_failure_without_the_predecessor(
         "the cold request waits for the predecessor"
     );
     assert!(cold.asked_the_predecessor());
-    let _ = std::fs::remove_dir_all(&dir);
 }

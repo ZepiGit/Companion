@@ -38,14 +38,18 @@ impl Context {
         })
     }
 
+    /// The URL is built where ratings check it (`augment_selection::source_url`),
+    /// so the fetched URL and the accepted `sourceUrl` cannot drift apart.
     fn url(&self) -> String {
-        let query = self.query();
-        let base = format!("https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/{query}");
-        if self.champion_id > 0 {
-            format!("{base}?champion_id={}", self.champion_id)
+        let mode = if self.mode == "arena" {
+            crate::augment_selection::Mode::Arena
         } else {
-            base
-        }
+            crate::augment_selection::Mode::Mayhem
+        };
+        crate::augment_selection::source_url(
+            mode,
+            (self.champion_id > 0).then_some(self.champion_id),
+        )
     }
 
     fn query(&self) -> String {
@@ -210,22 +214,12 @@ fn http() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
     CLIENT
         .get_or_init(|| {
+            // No redirects: `fetch` accepts only the exact URL it asked for, so
+            // a followed redirect could never succeed and would only cost
+            // requests. A 3xx answer fails on its status instead.
             crate::http::external_with_redirect(
                 Duration::from_secs(12),
-                reqwest::redirect::Policy::custom(|attempt| {
-                    let url = attempt.url();
-                    if attempt.previous().len() < 3
-                        && url.scheme() == "https"
-                        && url.host_str() == Some("data.v2.iesdev.com")
-                        && url.port_or_known_default() == Some(443)
-                        && url.username().is_empty()
-                        && url.password().is_none()
-                    {
-                        attempt.follow()
-                    } else {
-                        attempt.stop()
-                    }
-                }),
+                reqwest::redirect::Policy::none(),
             )
             .map_err(|e| e.to_string())
         })
@@ -470,7 +464,7 @@ fn provider_error_reason(error: &str) -> &str {
 }
 
 async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
-    let mut response = http()?
+    let response = http()?
         .get(context.url())
         .send()
         .await
@@ -482,19 +476,12 @@ async fn fetch(context: Context, champion: ChampInfo) -> Result<Value, String> {
     if !response.status().is_success() {
         return Err(format!("blitz.gg: HTTP {}", response.status()));
     }
-    if response
-        .content_length()
-        .is_some_and(|n| n > MAX_BODY as u64)
-    {
-        return Err("Tierseite überschreitet Größenlimit".into());
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if bytes.len().saturating_add(chunk.len()) > MAX_BODY {
-            return Err("Tierseite überschreitet Größenlimit".into());
-        }
-        bytes.extend_from_slice(&chunk);
-    }
+    let bytes = crate::http::read_bounded(response, MAX_BODY)
+        .await
+        .map_err(|error| match error {
+            crate::http::BodyError::TooLarge => "Tierseite überschreitet Größenlimit".to_owned(),
+            crate::http::BodyError::Transport(error) => error.to_string(),
+        })?;
     let body: Value =
         serde_json::from_slice(&bytes).map_err(|_| "Augmentquelle enthält ungültiges JSON")?;
     let now = crate::recommendations::now_secs();
@@ -638,6 +625,42 @@ mod tests {
         assert!(Context::new(222, "Jinx", "ARAM").is_err());
         assert!(Context::new(222, "../Jinx", "arena").is_err());
         assert_eq!(context("arena").url(),"https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/arena_champion?champion_id=222");
+    }
+    /// The URL the provider fetches is the `sourceUrl` a rating must carry to be
+    /// accepted; all four forms are pinned byte for byte.
+    #[test]
+    fn source_urls_are_pinned_for_both_modes_and_scopes() {
+        use crate::augment_selection::{source_url, Mode};
+        const BASE: &str = "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/";
+        let mut mode_level = context("arena");
+        mode_level.champion_id = 0;
+        for (context, mode, champion, expected) in [
+            (
+                context("arena"),
+                Mode::Arena,
+                Some(222),
+                "arena_champion?champion_id=222",
+            ),
+            (
+                context("mayhem"),
+                Mode::Mayhem,
+                Some(222),
+                "aram_mayhem_champion?champion_id=222",
+            ),
+            (mode_level, Mode::Arena, None, "arena_augments"),
+            (
+                Context {
+                    mode: "mayhem".into(),
+                    champion_id: 0,
+                },
+                Mode::Mayhem,
+                None,
+                "aram_mayhem_augments",
+            ),
+        ] {
+            assert_eq!(context.url(), format!("{BASE}{expected}"));
+            assert_eq!(source_url(mode, champion), format!("{BASE}{expected}"));
+        }
     }
     #[test]
     fn cache_does_not_cross_champion_or_mode() {

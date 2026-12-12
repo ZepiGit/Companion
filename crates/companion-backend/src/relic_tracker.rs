@@ -4,7 +4,7 @@ use crate::augment_vision::Rect;
 use crate::host::{Handle, RelicReset};
 use crate::jungle_tracker::read_value;
 use crate::lock_ext::LockExt;
-use crate::relic_vision::{self, Observation, RelicGeometry, RELIC_IDS};
+use crate::relic_vision::{self, finite, Observation, RelicGeometry, RELIC_IDS};
 use crate::state::OverlayControl;
 use companion_ipc::EventName;
 use serde::{Deserialize, Serialize};
@@ -226,13 +226,13 @@ impl Inner {
             self.snapshot.revision += 1;
         }
     }
-    fn apply_config(&mut self, config: Config) -> Result<RelicTimersSnapshot, String> {
+    fn apply_config(&mut self, config: Config) -> RelicTimersSnapshot {
         self.initialized = true;
         if self.config != config {
             self.config = config;
             self.clear_clock_and_reset(RelicStatus::Waiting, None);
         }
-        Ok(self.snapshot.clone())
+        self.snapshot.clone()
     }
     fn clear_clock_and_reset(&mut self, status: RelicStatus, reason: Option<&str>) {
         self.clock = None;
@@ -251,6 +251,17 @@ impl Inner {
         reason: &str,
     ) -> Option<RelicTimersSnapshot> {
         if !self.accepts(ticket) {
+            return None;
+        }
+        // The same failure again with nothing bound would change only the
+        // revision: every live poll of a game the tracker does not cover lands
+        // here once per second. Like `relic_reset_settled`, publish the first
+        // transition only.
+        if self.live.is_none()
+            && self.snapshot.session_key.is_none()
+            && self.snapshot.status == status
+            && self.snapshot.reason.as_deref() == Some(reason)
+        {
             return None;
         }
         self.reset_binding(status, Some(reason));
@@ -399,7 +410,7 @@ pub fn load_config(app: &Handle) -> Result<RelicTimersSnapshot, String> {
         }
     }
     let config = parse_config(read_value(app.backend().storage, CONFIG_KEY)?)?;
-    tracker.inner.lock_recover().apply_config(config)
+    Ok(tracker.inner.lock_recover().apply_config(config))
 }
 pub fn get_snapshot(tracker: &RelicTracker) -> RelicTimersSnapshot {
     tracker.inner.lock_recover().snapshot.clone()
@@ -414,7 +425,7 @@ pub fn set_enabled(app: &Handle, enabled: bool) -> Result<RelicTimersSnapshot, S
     app.backend()
         .storage
         .set_owned(app.backend().events, CONFIG_KEY, &text)?;
-    tracker.inner.lock_recover().apply_config(config)
+    Ok(tracker.inner.lock_recover().apply_config(config))
 }
 pub fn generation(tracker: &RelicTracker) -> u64 {
     tracker.inner.lock_recover().generation
@@ -434,19 +445,16 @@ pub(crate) fn on_game_end(tracker: &RelicTracker) -> RelicTimersSnapshot {
 pub fn invalidate(tracker: &RelicTracker, reason: &str) -> RelicTimersSnapshot {
     reset_tracker(tracker, RelicStatus::Unavailable, Some(reason))
 }
-fn number(value: &Value) -> Option<f64> {
-    value.as_f64().filter(|value| value.is_finite())
-}
 fn safe_integer(value: &Value) -> Option<u64> {
-    number(value)
+    finite(value)
         .filter(|value| *value >= 0.0 && value.fract() == 0.0 && *value <= MAX_SAFE_INTEGER as f64)
         .map(|value| value as u64)
 }
 fn client_rect(value: &Value) -> Option<Rect> {
-    let x = number(&value["x"])?;
-    let y = number(&value["y"])?;
-    let width = number(&value["width"])?;
-    let height = number(&value["height"])?;
+    let x = finite(&value["x"])?;
+    let y = finite(&value["y"])?;
+    let width = finite(&value["width"])?;
+    let height = finite(&value["height"])?;
     if [x, y, width, height]
         .iter()
         .any(|value| value.fract() != 0.0)
@@ -471,11 +479,11 @@ fn client_rect(value: &Value) -> Option<Rect> {
 fn admission(raw: &Value, context: &Value, master: OverlayControl) -> Option<Admission> {
     // mapNumber must stay real numeric raw evidence. Neither null, a string, nor
     // a resolved 11/12 mismatch may admit a capture or release a timer.
-    let map_number = number(&context["mapNumber"])?;
+    let map_number = finite(&context["mapNumber"])?;
     if !master.enabled
         || map_number != 12.0
-        || number(&context["mapId"])? != map_number
-        || number(&raw["gameData"]["mapNumber"])? != map_number
+        || finite(&context["mapId"])? != map_number
+        || finite(&raw["gameData"]["mapNumber"])? != map_number
         || !matches!(raw["gameData"]["gameMode"].as_str(), Some("ARAM" | "KIWI"))
         || !matches!(
             safe_integer(&context["queueId"]),
@@ -491,7 +499,7 @@ fn admission(raw: &Value, context: &Value, master: OverlayControl) -> Option<Adm
     let session = context["sessionKey"]
         .as_str()
         .filter(|session| !session.trim().is_empty())?;
-    let game_time = number(&raw["gameData"]["gameTime"])
+    let game_time = finite(&raw["gameData"]["gameTime"])
         .filter(|time| *time > 0.0 && (*time + 92.5).is_finite())?;
     Some(Admission {
         session: session.to_string(),
@@ -669,8 +677,7 @@ impl View {
         let minimap = relic_vision::capture_bounds(&live.geometry).ok_or("capture_error")?;
         let roi = crate::jungle_capture::capture_roi(geometry.frame, geometry.client, minimap)
             .ok_or("capture_error")?;
-        let detector =
-            relic_vision::Detector::new(&live.geometry, minimap).ok_or("capture_error")?;
+        let detector = relic_vision::Detector::new(&live.geometry).ok_or("capture_error")?;
         let winrt = crate::augment_capture::WinRt::init().map_err(|_| "capture_error")?;
         let capture = crate::augment_capture::Capture::start_with(
             &mut crate::augment_capture::CaptureDevice::default(),
@@ -975,7 +982,7 @@ mod tests {
     }
     fn bound(now: Instant) -> Inner {
         let mut inner = Inner::default();
-        inner.apply_config(Config { enabled: true }).unwrap();
+        inner.apply_config(Config { enabled: true });
         let c = context();
         let ticket = inner.generation;
         inner.admit(
@@ -1031,6 +1038,75 @@ mod tests {
         assert_eq!(i.snapshot.relics[0].assumption, Some("wiki-beam-2.5s"));
         series(&mut i, Observation::Absent, &[111.0, 120.0, 190.0]);
         assert_eq!(i.snapshot.relics[0].next_spawn_game_time, Some(202.5));
+    }
+    /// The overlay re-validates every timer against its own spawn offset
+    /// (`pickup + 92.5`) and id list and drops any row that differs. This pins
+    /// the backend's producer to the core validator: a one-sided edit of the
+    /// offset or of `RELIC_IDS` makes the heal timers vanish here.
+    #[test]
+    fn a_tracked_pickup_survives_the_core_relic_model() {
+        use companion_core::overlay::relics::{model, HealLive, RelicSnapshot};
+        let mut i = bound(Instant::now());
+        for index in 0..RELIC_IDS.len() {
+            for (observation, time) in [
+                (Observation::Present, 100.0),
+                (Observation::Present, 100.2),
+                (Observation::Present, 100.4),
+                (Observation::Absent, 110.0),
+                (Observation::Absent, 110.2),
+                (Observation::Absent, 110.4),
+            ] {
+                apply_observation(
+                    &mut i.snapshot.relics[index],
+                    &mut i.evidence[index],
+                    observation,
+                    time,
+                );
+            }
+        }
+        // `frame` sets this on every committed frame.
+        i.snapshot.status = RelicStatus::Tracking;
+        let wire = serde_json::to_value(&i.snapshot).unwrap();
+        let snapshot: RelicSnapshot = serde_json::from_value(wire).unwrap();
+        let live = HealLive {
+            in_game: Some(true),
+            map_number: Some(12.0),
+            map_id: Some(12.0),
+            session_key: i.snapshot.session_key.clone(),
+            game_time: Some(150.0),
+        };
+        let timers = model(&snapshot, &live);
+        let ids: Vec<&str> = timers.iter().map(|timer| timer.id.as_str()).collect();
+        assert_eq!(ids, RELIC_IDS);
+        assert!(timers
+            .iter()
+            .all(|timer| timer.next_spawn_game_time == 202.5 && timer.seconds == 53.0));
+    }
+    #[test]
+    fn a_repeated_failure_with_nothing_bound_is_published_once() {
+        let mut i = bound(Instant::now());
+        let first = i
+            .fail(
+                i.generation,
+                RelicStatus::Unavailable,
+                "unsupported_context",
+            )
+            .unwrap();
+        let generation = i.generation;
+        assert!(i
+            .fail(generation, RelicStatus::Unavailable, "unsupported_context")
+            .is_none());
+        assert_eq!(i.generation, generation);
+        assert_eq!(i.snapshot.revision, first.revision);
+        let other = i
+            .fail(
+                generation,
+                RelicStatus::NeedsCalibration,
+                "missing_geometry",
+            )
+            .unwrap();
+        assert!(other.revision > first.revision);
+        assert_eq!(other.reason.as_deref(), Some("missing_geometry"));
     }
     #[test]
     fn relic_hysteresis_reappearance() {
@@ -1309,8 +1385,7 @@ mod tests {
         tracker
             .inner
             .lock_recover()
-            .apply_config(Config { enabled: false })
-            .unwrap();
+            .apply_config(Config { enabled: false });
         assert_eq!(get_snapshot(&tracker).status, RelicStatus::Off);
         assert_eq!(on_game_end(&tracker).status, RelicStatus::Off);
         assert_unknown(&tracker.inner.lock_recover());
@@ -1511,7 +1586,7 @@ mod tests {
     fn relic_live_preparation_preserves_receipt_and_clock() {
         let received = Instant::now();
         let mut inner = Inner::default();
-        inner.apply_config(Config { enabled: true }).unwrap();
+        inner.apply_config(Config { enabled: true });
         let context = context();
         let prepared = admission(&raw(100.0), &context, master()).unwrap();
         let geometry = relic_vision::resolve_geometry(&context, None).unwrap();
@@ -1556,7 +1631,7 @@ mod tests {
             } else {
                 Inner::default()
             };
-            inner.apply_config(Config { enabled: true }).unwrap();
+            inner.apply_config(Config { enabled: true });
             if existing {
                 pickup(&mut inner);
             }
@@ -1830,7 +1905,6 @@ mod tests {
             None,
             None,
         ];
-        let crop = relic_vision::capture_bounds(&g).unwrap();
         let mut frame = vec![0u8; 280 * 280 * 4];
         for y in 0..280 {
             for x in 0..280 {
@@ -1858,7 +1932,7 @@ mod tests {
             }
             changed
         }] {
-            let mut d = relic_vision::Detector::new(&g, crop).unwrap();
+            let mut d = relic_vision::Detector::new(&g).unwrap();
             for _ in 0..3 {
                 let observation = d.observe(&frame, 280, 280)[0];
                 assert_eq!(observation, Observation::Present);

@@ -55,6 +55,38 @@ pub(crate) fn anonymous_with(
         .build()
 }
 
+/// Why [`read_bounded`] gave up on a response body. Each caller maps both
+/// cases to its own error text.
+pub(crate) enum BodyError {
+    /// The body passed the limit, by its Content-Length or by the bytes received.
+    TooLarge,
+    /// The connection failed while the body was read.
+    Transport(reqwest::Error),
+}
+
+/// Reads a response body of at most `max_bytes`. A Content-Length above the
+/// limit is rejected before any byte is read; without one, the read stops at
+/// the chunk that would cross the limit, so the body is bounded either way.
+pub(crate) async fn read_bounded(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, BodyError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > max_bytes as u64)
+    {
+        return Err(BodyError::TooLarge);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(BodyError::Transport)? {
+        if body.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(BodyError::TooLarge);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +175,31 @@ mod tests {
         assert!(error.is_timeout(), "{error}");
         drop(client);
         server.join().unwrap();
+    }
+
+    /// A chunked response carries no Content-Length, so only the running count
+    /// can stop it.
+    const CHUNKED: &str = "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n";
+    const LONG: &str = "HTTP/1.1 200 OK\r\ncontent-length: 5\r\nconnection: close\r\n\r\nabcde";
+
+    async fn read(response: &'static str, max_bytes: usize) -> Result<Vec<u8>, BodyError> {
+        let (url, server) = serve_once(Some(response));
+        let client = anonymous(Duration::from_secs(5)).unwrap();
+        let response = client.get(&url).send().await.unwrap();
+        let body = read_bounded(response, max_bytes).await;
+        server.join().unwrap();
+        body
+    }
+
+    #[tokio::test]
+    async fn read_bounded_accepts_a_body_at_the_limit() {
+        assert_eq!(read(LONG, 5).await.ok().unwrap(), b"abcde");
+        assert_eq!(read(CHUNKED, 5).await.ok().unwrap(), b"abcde");
+    }
+
+    #[tokio::test]
+    async fn read_bounded_rejects_a_body_past_the_limit_with_or_without_length() {
+        assert!(matches!(read(LONG, 4).await, Err(BodyError::TooLarge)));
+        assert!(matches!(read(CHUNKED, 4).await, Err(BodyError::TooLarge)));
     }
 }
