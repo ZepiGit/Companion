@@ -13,13 +13,11 @@ use std::time::Duration;
 pub use companion_core::overlay::minimap_layer::{LayerView, Origin};
 pub use companion_core::overlay::minimap_tool::{Field, ToolView};
 
-use companion_core::overlay::minimap_layer::{
-    FrameGates, LayerInput, MinimapFrame, CALIBRATION_KEY,
-};
+use companion_core::overlay::minimap_layer::{FrameGates, LayerInput, CALIBRATION_KEY};
 use companion_core::overlay::minimap_tool::DURATION_KEY;
 
 use crate::app::{gate_input_for, Shell};
-use crate::gate::{Panel, PanelGate};
+use crate::gate::{self, Panel};
 use crate::store::OverlayState;
 
 /// What the user did on the tool.
@@ -73,14 +71,13 @@ pub(crate) struct Gates {
 }
 
 pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
-    let gate = PanelGate::new();
     let minimap = gate_input_for(state, Panel::Minimap, now);
     let mut frame = FrameGates::of(
         state.overlays_allowed(),
         minimap.switch_on,
         state.moving(),
-        gate.hold_visible(&minimap),
-        gate.evidence_fresh(Panel::Minimap, &minimap),
+        gate::hold_open(&minimap),
+        gate::fresh(Panel::Minimap.freshness(), &minimap),
     );
     frame.visible = !minimap.window_hidden;
     let mut inhibitors = gate_input_for(state, Panel::Inhibitors, now);
@@ -89,20 +86,14 @@ pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
     let relics = gate_input_for(state, Panel::Relics, now);
     Gates {
         frame,
-        inhibitors_open: gate.visible(Panel::Inhibitors, &inhibitors),
+        inhibitors_open: gate::visible(Panel::Inhibitors, &inhibitors),
         // The hidden document is out of the observed layers' `base`
         // (ui/overlay.js:1073); the inhibitors' `visible` already says so.
         heals_open: relics.master_enabled
             && !relics.window_hidden
-            && gate.hold_visible(&relics)
-            && gate.evidence_fresh(Panel::Relics, &relics),
+            && gate::hold_open(&relics)
+            && gate::fresh(Panel::Relics.freshness(), &relics),
     }
-}
-
-/// The marker frame of this moment, without changing the controller.
-pub(crate) fn peek_frame(state: &OverlayState, now: Duration) -> MinimapFrame {
-    let calibrations = state.minimap_calibrations();
-    state.minimap().peek(gates(state, now).frame, &calibrations)
 }
 
 /// The three layers of one frame.
@@ -169,7 +160,7 @@ pub fn apply_tool_action(
     let calibrations = state.minimap_calibrations();
     let fresh = || {
         let input = gate_input_for(state, Panel::Minimap, now);
-        PanelGate::new().evidence_fresh(Panel::Minimap, &input)
+        gate::fresh(Panel::Minimap.freshness(), &input)
     };
     let mut stored_frame = None;
     let mut stored_duration = None;

@@ -12,10 +12,12 @@ use common::hangul_font::{
     damaged_hangul_font, damaged_latin_font, hangul_test_collection, hangul_test_font,
     latin_test_font, ALL_DAMAGE,
 };
+use common::repo_root;
 use companion_overlay::theme::{
-    bundled_font_files, has_bold, install_overlay_fonts, install_overlay_fonts_from,
-    read_system_faces, FaceFile, SystemFaces, BOLD_FAMILY, CSS_MONO_BOLD_FAMILY, CSS_MONO_FAMILY,
-    CSS_SANS_BOLD_FAMILY, FONT_LICENSE,
+    bundled_font_files, has_bold, install_fonts_and_faces, install_overlay_fonts,
+    install_overlay_fonts_from, read_system_faces, read_system_faces_from, read_system_mono,
+    system_face_paths, FaceFile, FontFiles, SystemFaces, BOLD_FAMILY, CSS_MONO_BOLD_FAMILY,
+    CSS_MONO_FAMILY, CSS_SANS_BOLD_FAMILY, FONT_LICENSE,
 };
 use egui::FontFamily;
 use egui_kittest::Harness;
@@ -376,7 +378,15 @@ fn a_damaged_latin_system_face_is_left_out_and_the_overlay_still_draws() {
         .contains_key("SystemSansBold"));
     // The JetBrains faces of the process are checked the same way.
     let installed = installed_after(|ctx| {
-        companion_overlay::theme::install_fonts(ctx, b"junk".to_vec(), b"junk".to_vec());
+        install_fonts_and_faces(
+            ctx,
+            FontFiles {
+                regular: Some(b"junk".to_vec()),
+                bold: Some(b"junk".to_vec()),
+                system_mono: None,
+            },
+            SystemFaces::default(),
+        );
     });
     assert!(!installed
         .definitions
@@ -789,4 +799,288 @@ fn no_source_reads_the_font_folder_at_run_time() {
         }
     }
     assert!(checked > 5, "the guard saw the sources: {checked}");
+}
+
+// -- The minimap families ---------------------------------------------------
+
+/// A font file that stands in for a system face.
+fn probe_face() -> Vec<u8> {
+    std::fs::read(repo_root().join("crates/companion-app/assets/fonts/JetBrainsMono-Regular.ttf"))
+        .expect("a font")
+}
+
+/// The bytes of a font in `definitions`, if it has one of that name.
+fn font_bytes<'a>(definitions: &'a egui::FontDefinitions, name: &str) -> Option<&'a [u8]> {
+    definitions
+        .font_data
+        .get(name)
+        .map(|data| AsRef::<[u8]>::as_ref(&*data.font))
+}
+
+/// The fonts of a minimap family in `definitions`.
+fn family<'a>(definitions: &'a egui::FontDefinitions, name: &str) -> &'a [String] {
+    &definitions.families[&egui::FontFamily::Name(name.into())]
+}
+
+/// The names in `lead` whose face is there, then the generic `rest`.
+fn led_by(lead: &[(&str, Option<&[u8]>)], rest: &[String]) -> Vec<String> {
+    lead.iter()
+        .filter(|(_, face)| face.is_some_and(|bytes| !bytes.is_empty()))
+        .map(|(name, _)| (*name).to_owned())
+        .chain(rest.iter().cloned())
+        .collect()
+}
+
+#[test]
+fn the_overlay_install_puts_the_faces_of_a_windows_machine_first() {
+    // `install_overlay_fonts` on Windows, with the files handed in: three
+    // real fonts with Latin glyphs stand in for Consolas, Consolas Bold and
+    // Arial Bold, so their bytes tell them apart.
+    let stand_in = |name: &str| {
+        AsRef::<[u8]>::as_ref(&*egui::FontDefinitions::default().font_data[name].font).to_vec()
+    };
+    let (consolas, consolas_bold, arial_bold) = (
+        stand_in("Hack"),
+        stand_in("Ubuntu-Light"),
+        // JetBrains Mono, which is not what the stack of the test names, still
+        // tells the three apart by its bytes.
+        probe_face(),
+    );
+    let defaults = egui::FontDefinitions::default().families;
+    let generic_mono = &defaults[&egui::FontFamily::Monospace];
+    let generic_sans = &defaults[&egui::FontFamily::Proportional];
+    let named = |names: &[&str], rest: &[String]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .chain(rest.iter().cloned())
+            .collect::<Vec<_>>()
+    };
+
+    let faces = SystemFaces {
+        mono_bold: Some(consolas_bold.clone()),
+        sans_bold: Some(arial_bold.clone()),
+        ..SystemFaces::default()
+    };
+    let system_mono = Some(consolas.clone());
+    let definitions = definitions_after(move |ctx| {
+        install_overlay_fonts_from(ctx, system_mono, faces);
+    });
+    assert_eq!(
+        family(&definitions, CSS_MONO_FAMILY),
+        named(&["SystemMono"], generic_mono)
+    );
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        named(&["SystemMonoBold", "SystemMono"], generic_mono)
+    );
+    assert_eq!(
+        family(&definitions, CSS_SANS_BOLD_FAMILY),
+        named(&["SystemSansBold"], generic_sans)
+    );
+    assert_eq!(font_bytes(&definitions, "SystemMono"), Some(&consolas[..]));
+    assert_eq!(
+        font_bytes(&definitions, "SystemMonoBold"),
+        Some(&consolas_bold[..])
+    );
+    assert_eq!(
+        font_bytes(&definitions, "SystemSansBold"),
+        Some(&arial_bold[..])
+    );
+    // The embedded JetBrains Mono still leads the generic families of the
+    // plate panels; it replaces no system face.
+    for generic in [egui::FontFamily::Monospace, egui::FontFamily::Proportional] {
+        assert_eq!(
+            definitions.families[&generic].first().map(String::as_str),
+            Some("JetBrainsMono"),
+            "{generic:?}"
+        );
+    }
+
+    // Without Consolas Bold the regular face stands in for weight 600.
+    let faces = SystemFaces {
+        mono_bold: None,
+        sans_bold: Some(arial_bold.clone()),
+        ..SystemFaces::default()
+    };
+    let system_mono = Some(consolas.clone());
+    let definitions = definitions_after(move |ctx| {
+        install_overlay_fonts_from(ctx, system_mono, faces);
+    });
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        named(&["SystemMono"], generic_mono)
+    );
+    assert_eq!(font_bytes(&definitions, "SystemMonoBold"), None);
+
+    // Without a sans face the generic family of egui, never the JetBrains
+    // Mono of the plate panels (which leads egui's proportional family here).
+    let system_mono = Some(consolas.clone());
+    let definitions = definitions_after(move |ctx| {
+        install_overlay_fonts_from(ctx, system_mono, SystemFaces::default());
+    });
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        named(&["SystemMono"], generic_mono)
+    );
+    assert_eq!(
+        family(&definitions, CSS_SANS_BOLD_FAMILY),
+        &generic_sans[..]
+    );
+    for name in [CSS_MONO_BOLD_FAMILY, CSS_SANS_BOLD_FAMILY] {
+        assert!(
+            !family(&definitions, name)
+                .iter()
+                .any(|font| font.starts_with("JetBrains")),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn the_overlay_install_takes_the_faces_this_machine_has() {
+    // The process's own install, on whatever machine runs the test: on
+    // Windows the Consolas, Consolas Bold and Roboto or Arial Bold it finds,
+    // elsewhere none. Each face it has leads its family with the bytes read
+    // from it; what it lacks leaves egui's generic family, never JetBrains
+    // Mono.
+    let system_mono = read_system_mono();
+    let faces = read_system_faces();
+    let definitions = definitions_after(install_overlay_fonts);
+    let defaults = egui::FontDefinitions::default().families;
+    let generic_mono = &defaults[&egui::FontFamily::Monospace];
+    let generic_sans = &defaults[&egui::FontFamily::Proportional];
+    let mono = system_mono.as_deref();
+    let mono_bold = faces.mono_bold.as_deref();
+    let sans_bold = faces.sans_bold.as_deref();
+    let hangul = faces.hangul.as_ref().map(|face| face.bytes.as_slice());
+    let hangul_bold = faces.hangul_bold.as_ref().map(|face| face.bytes.as_slice());
+    // Malgun Gothic comes last, behind the generic families; the bold
+    // families take the regular face where there is no bold one.
+    let behind = |mut fonts: Vec<String>, tail: &[(&str, Option<&[u8]>)]| {
+        fonts.extend(led_by(tail, &[]));
+        fonts
+    };
+    let hangul_tail: &[(&str, Option<&[u8]>)] = &[("SystemHangul", hangul)];
+    let hangul_bold_tail: &[(&str, Option<&[u8]>)] = if hangul_bold.is_some() {
+        &[("SystemHangulBold", hangul_bold)]
+    } else {
+        hangul_tail
+    };
+    assert_eq!(
+        family(&definitions, CSS_MONO_FAMILY),
+        behind(led_by(&[("SystemMono", mono)], generic_mono), hangul_tail)
+    );
+    assert_eq!(
+        family(&definitions, CSS_MONO_BOLD_FAMILY),
+        behind(
+            led_by(
+                &[("SystemMonoBold", mono_bold), ("SystemMono", mono)],
+                generic_mono
+            ),
+            hangul_bold_tail
+        )
+    );
+    assert_eq!(
+        family(&definitions, CSS_SANS_BOLD_FAMILY),
+        behind(
+            led_by(&[("SystemSansBold", sans_bold)], generic_sans),
+            hangul_bold_tail
+        )
+    );
+    for (name, face) in [
+        ("SystemMono", mono),
+        ("SystemMonoBold", mono_bold),
+        ("SystemSansBold", sans_bold),
+        ("SystemHangul", hangul),
+        ("SystemHangulBold", hangul_bold),
+    ] {
+        assert_eq!(
+            font_bytes(&definitions, name),
+            face.filter(|bytes| !bytes.is_empty()),
+            "{name}"
+        );
+    }
+}
+
+/// A temp directory removed on drop, including a failing assert's unwind.
+struct FacesDir(std::path::PathBuf);
+
+impl Drop for FacesDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn the_webview_faces_are_looked_up_where_windows_keeps_them() {
+    let paths = system_face_paths(
+        Some(std::ffi::OsStr::new("D:\\Win")),
+        Some(std::ffi::OsStr::new("C:\\Users\\me\\AppData\\Local")),
+    );
+    let fonts = std::path::PathBuf::from("D:\\Win").join("Fonts");
+    assert_eq!(paths.mono_bold, fonts.join("consolab.ttf"));
+    assert_eq!(paths.hangul, fonts.join("malgun.ttf"));
+    assert_eq!(paths.hangul_bold, fonts.join("malgunbd.ttf"));
+    assert_eq!(
+        paths.sans_bold,
+        [
+            fonts.join("Roboto-Bold.ttf"),
+            std::path::PathBuf::from("C:\\Users\\me\\AppData\\Local")
+                .join("Microsoft")
+                .join("Windows")
+                .join("Fonts")
+                .join("Roboto-Bold.ttf"),
+            fonts.join("arialbd.ttf"),
+        ]
+    );
+    let default = system_face_paths(None, None);
+    assert_eq!(
+        default.mono_bold,
+        std::path::PathBuf::from("C:\\Windows")
+            .join("Fonts")
+            .join("consolab.ttf")
+    );
+    assert_eq!(
+        default.sans_bold.len(),
+        2,
+        "no per-user folder without LOCALAPPDATA"
+    );
+
+    // The first readable, non-empty file wins: Arial Bold without Roboto,
+    // Roboto when it is installed; an empty file is no font.
+    let dir = std::env::temp_dir().join(format!("overlay-faces-{}", std::process::id()));
+    let _cleanup = FacesDir(dir.clone());
+    std::fs::create_dir_all(dir.join("Fonts")).expect("temp folder");
+    let at = |name: &str| dir.join("Fonts").join(name);
+    // A real font file with a tag behind its tables, so that the files differ
+    // and every one of them parses.
+    let tagged = |tag: &[u8]| [probe_face(), tag.to_vec()].concat();
+    std::fs::write(at("arialbd.ttf"), tagged(b"arial")).expect("write");
+    std::fs::write(at("consolab.ttf"), b"").expect("write");
+    let hangul = |tag: &[u8]| [hangul_test_font(), tag.to_vec()].concat();
+    std::fs::write(at("malgun.ttf"), hangul(b"malgun")).expect("write");
+    let paths = system_face_paths(Some(dir.as_os_str()), None);
+    let faces = read_system_faces_from(&paths);
+    assert_eq!(faces.sans_bold, Some(tagged(b"arial")));
+    assert_eq!(faces.mono_bold, None);
+    // Malgun Gothic Bold is optional on its own: the regular file alone is
+    // read, the bold one is absent.
+    assert_eq!(faces.hangul, Some(hangul(b"malgun").into()));
+    assert_eq!(faces.hangul_bold, None);
+    // A file that is no font is no face: the next candidate takes over, and
+    // the rest is installed without it.
+    std::fs::write(at("Roboto-Bold.ttf"), b"not a font, but not empty").expect("write");
+    std::fs::write(at("consolab.ttf"), b"MZ\x90\x00 junk").expect("write");
+    let faces = read_system_faces_from(&paths);
+    assert_eq!(faces.sans_bold, Some(tagged(b"arial")), "damaged Roboto");
+    assert_eq!(faces.mono_bold, None, "damaged Consolas Bold");
+    std::fs::write(at("Roboto-Bold.ttf"), tagged(b"roboto")).expect("write");
+    std::fs::write(at("consolab.ttf"), tagged(b"consolas")).expect("write");
+    std::fs::write(at("malgunbd.ttf"), hangul(b"malgun bold")).expect("write");
+    let faces = read_system_faces_from(&paths);
+    std::fs::remove_dir_all(&dir).expect("temp folder goes");
+    assert_eq!(faces.sans_bold, Some(tagged(b"roboto")));
+    assert_eq!(faces.mono_bold, Some(tagged(b"consolas")));
+    assert_eq!(faces.hangul_bold, Some(hangul(b"malgun bold").into()));
 }

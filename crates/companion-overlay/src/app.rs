@@ -1,14 +1,14 @@
-//! The eframe app. Each frame reads the store, asks `PanelGate` and calls the
+//! The eframe app. Each frame reads the store, asks `gate` and calls the
 //! panels; the shell decides which of them may paint.
 //!
 //! Panels sit absolutely positioned like the JS ones: the start position per
 //! panel comes from `layout` (anchors, saved `overlayPanelPos_v1`, stack).
 //! In move mode every movable panel keeps the content it has and gets the
 //! dashed outline on top, an empty one shows its name instead
-//! (`PanelGate::move_view`, ui/overlay.html:73-87). The panels drag through
+//! (`gate::move_view`, ui/overlay.html:73-87). The panels drag through
 //! `drag`, and a "Fertig" button ends the mode. Hold panels stay hidden
 //! until their key is down: the gate resolves each panel's `overlayHold_v1`
-//! entry through `PanelGate::hold_for` and only opens while the `global-key`
+//! entry through `gate::hold_for` and only opens while the `global-key`
 //! set has it.
 
 use std::collections::HashMap;
@@ -32,7 +32,7 @@ use egui::Color32;
 
 use crate::catalog::ItemCatalog;
 use crate::drag::PanelDrag;
-use crate::gate::{Deadlines, GateInput, MoveView, Panel, PanelGate, Stamp, WallObservation};
+use crate::gate::{self, Deadlines, GateInput, MoveView, Panel, Stamp, WallObservation};
 use crate::gesture::{self, Step};
 use crate::hydration::Snapshot;
 use crate::icons::{Icon, IconCache};
@@ -71,23 +71,18 @@ pub(crate) fn whole_ms(duration: Duration) -> Duration {
     Duration::from_millis(duration.as_millis() as u64)
 }
 
-/// What the shell needs from its host process: the two things
+/// What the shell needs from its host process: the calls
 /// `ui/overlay.js` invokes that the overlay process must send itself. The
 /// pipe side implements it over the session; preview and the test harness
 /// pass `None`, exactly like the pages before a backend exists.
 pub trait Shell: Send + Sync {
-    /// `AppStorage.setItem(POS_KEY, …)` (overlay.js:185-189): the queue's
-    /// write goes out as `storage_set`, and the pref-store ticket is
-    /// confirmed or rolled back once the host answered. Preview and the
-    /// tests that record nothing save nowhere.
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-    /// Any other `AppStorage.setItem` the shell makes (the build target a
-    /// hotkey sets, see [`apply_event`]). It leaves through the same FIFO write
-    /// chain as the position, so hosts only know the one chain and the default
-    /// forwards.
-    fn save_pref(&self, mutation: Mutation) {
-        self.save_panel_pos(mutation);
-    }
+    /// `AppStorage.setItem(…)` of the shell: the panel position
+    /// (overlay.js:185-189), the build target a hotkey sets (see
+    /// [`apply_event`]) and the calibration cleanup all leave through one
+    /// FIFO write chain. The queue's write goes out as `storage_set`, and the
+    /// pref-store ticket is confirmed or rolled back once the host answered.
+    /// Preview and the tests that record nothing save nowhere.
+    fn save_pref(&self, _mutation: Mutation) {}
     /// The "Fertig" button of move mode (ui/overlay.js:1127). Preview and
     /// the tests that record nothing relay it nowhere.
     fn finish_move_mode(&self) {}
@@ -300,7 +295,7 @@ impl OverlayApp {
             // the whole mode; whether the window shows is looked at per frame.
             let mut input = self.gate_input(panel, now);
             input.window_hidden = false;
-            let view = PanelGate::new().move_view(panel, &input, measured.is_some());
+            let view = gate::move_view(panel, &input, measured.is_some());
             let size = match (view, measured) {
                 (MoveView::Content, Some(measured)) => move_mode::content_size(panel, measured),
                 (MoveView::Placeholder, _) => {
@@ -319,7 +314,7 @@ impl OverlayApp {
     /// to draw (the item plate decides by its own view).
     fn render_node(&mut self, panel: Panel, has_model: bool, models: &Models<'_>, now: Duration) {
         let input = self.gate_input(panel, now);
-        let render = move_mode::panel_render(PanelGate::new().renders(panel, &input), has_model);
+        let render = move_mode::panel_render(gate::renders(panel, &input), has_model);
         match panel {
             Panel::Items => {
                 if let Some(model) = models.next_buy {
@@ -449,7 +444,7 @@ impl OverlayApp {
         let open = |panel: Panel| {
             let mut input = self.gate_input(panel, now);
             input.moving = false;
-            PanelGate::new().visible(panel, &input)
+            gate::visible(panel, &input)
         };
         TimelineKey {
             revision: self.state.revision(),
@@ -492,7 +487,7 @@ impl OverlayApp {
         }
         let due = Panel::ALL
             .into_iter()
-            .filter_map(|panel| PanelGate::new().next_expiry(panel, &self.gate_input(panel, now)))
+            .filter_map(|panel| gate::next_expiry(panel, &self.gate_input(panel, now)))
             .map(|left| whole_ms(left) + EXPIRY_MARGIN)
             .fold(IDLE_REPAINT, Duration::min);
         // The minimap view renders when its evidence runs out, whether a
@@ -524,7 +519,7 @@ impl OverlayApp {
     /// `AppStorage.setItem(POS_KEY, …)` (overlay.js:185-189): read the map,
     /// set the panel's entry, save. The write goes through the shared store,
     /// because an echo of the overlay's own `storage_set` is ignored and
-    /// would never reach it; the shell's `Shell::save_panel_pos` carries the
+    /// would never reach it; the shell's `Shell::save_pref` carries the
     /// queued write out to the host.
     fn save_panel_pos(&mut self, panel: Panel, pos: PanelPos) {
         let Some(shared) = &self.shared else {
@@ -544,7 +539,7 @@ impl OverlayApp {
             .set_item(keys::OVERLAY_PANEL_POS_V1, &value)
         {
             if let Some(shell) = &self.shell {
-                shell.save_panel_pos(mutation);
+                shell.save_pref(mutation);
             }
         }
     }
@@ -821,9 +816,8 @@ impl Shell for NoShell {}
 /// frame and for the minimap layer, which combines the gates of several
 /// panels the way `renderObservedMinimapLayers` does.
 pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) -> GateInput {
-    let gate = PanelGate::new();
     let evidence = evidence_of(state, panel);
-    let config = PanelGate::hold_for(&state.hold(), panel);
+    let config = gate::hold_for(&state.hold(), panel);
     let stored = match panel {
         // The jungler's switch is the config of the snapshot the card shows
         // (`snapshot.config.enabled`, ui/jungle-tracker.js:707); the backend
@@ -839,7 +833,7 @@ pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) 
     };
     GateInput {
         master_enabled: state.overlays_allowed(),
-        switch_on: gate.switch_on(panel, stored),
+        switch_on: gate::switch_on(panel, stored),
         received_at: evidence.map(|received| received.received_at),
         observed: evidence.and_then(|received| observation_of(state, received)),
         live: state.live().map(|received| Stamp {
@@ -1273,22 +1267,22 @@ impl eframe::App for OverlayApp {
                 size,
                 live_origin,
                 egui::pos2(origin.x as f32, origin.y as f32),
-                PanelGate::new().visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
+                gate::visible(Panel::ItemDiff, &self.gate_input(Panel::ItemDiff, now)),
                 &language,
                 self.state
                     .prefs()
                     .get("overlayBackground_v1")
                     .unwrap_or("none"),
+                self.theme.gold,
             );
             if painted {
                 self.painted.insert("itemdiff");
             }
         }
 
-        // Movable panels: one positioned slot each, the shared `stackY` of
-        // one `applyPanelPositions` pass (overlay.js:128-152).
+        // Movable panels: one positioned slot each, as one
+        // `applyPanelPositions` pass places them (overlay.js:128-152).
         let saved = self.state.panel_positions();
-        let mut stack = layout::Stack::new(view_size.0);
         // The enemy jungler's card is what the page built at its last render,
         // with the animations of its elements measured from that moment.
         let animates = self.state.animates();
@@ -1343,7 +1337,7 @@ impl eframe::App for OverlayApp {
                 Some(frozen) => {
                     let (view, size) = frozen.panels[&panel];
                     // Whether the page is on screen at all is not frozen.
-                    let shown = PanelGate::new().visible(panel, &self.gate_input(panel, now));
+                    let shown = gate::visible(panel, &self.gate_input(panel, now));
                     (Some(if shown { view } else { MoveView::Hidden }), size)
                 }
                 None => {
@@ -1376,7 +1370,6 @@ impl eframe::App for OverlayApp {
                 read_panel_pos(&saved, panel.hold_id()),
                 size,
                 view_size,
-                &mut stack,
             );
             // overlay.js:179-180 — a dragged panel follows the pointer, not
             // the layout table, until it is dropped.
@@ -1411,7 +1404,7 @@ impl eframe::App for OverlayApp {
                         self.painted.insert(panel.hold_id());
                     }
                 }
-                None if PanelGate::new().visible(panel, &self.gate_input(panel, now)) => {
+                None if gate::visible(panel, &self.gate_input(panel, now)) => {
                     models.paint(ui, rect, panel, &ctx, &self.icons);
                     if has_content {
                         self.painted.insert(panel.hold_id());
@@ -1440,7 +1433,7 @@ impl eframe::App for OverlayApp {
         let ctx = Self::panel_ctx(&self.theme, &language);
         // The augment plates sit over the game's cards, at the coordinates the
         // controller's snapshot gives them.
-        if PanelGate::new().visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
+        if gate::visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
             let plates =
                 augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
             augment_badges::paint(ui, &plates, &ctx);
@@ -1476,8 +1469,7 @@ impl eframe::App for OverlayApp {
 
         // A card that pulses asks for a frame every `PULSE_FRAME` (30 Hz), and
         // only while it shows and something moves.
-        let jungler_shows =
-            PanelGate::new().visible(Panel::Jungler, &self.gate_input(Panel::Jungler, now));
+        let jungler_shows = gate::visible(Panel::Jungler, &self.gate_input(Panel::Jungler, now));
         if jungler_shows
             && jungler_content
                 .as_ref()

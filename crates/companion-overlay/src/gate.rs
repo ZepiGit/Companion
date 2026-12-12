@@ -13,6 +13,9 @@ use std::time::Duration;
 use companion_core::overlay_cards::registry::read_switch;
 use companion_core::prefs::{hold_config_for, HoldConfig, HoldMode, OverlayHold};
 
+/// `Number.MAX_SAFE_INTEGER`, the bound of `Number.isSafeInteger`.
+pub(crate) const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+
 /// Evidence older than this is not fresh.
 ///
 /// ui/overlay.js:18 — `const EVIDENCE_TTL_MS = 1200`. Where the boundary
@@ -280,7 +283,6 @@ impl Deadlines {
 /// An age field the JS accepts: a non-negative safe integer
 /// (augment-selection.js:5, `integer`).
 fn age_ms(raw: &serde_json::Value, key: &str) -> Option<f64> {
-    const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
     raw.get(key)?
         .as_f64()
         .filter(|age| age.fract() == 0.0 && (0.0..=MAX_SAFE_INTEGER).contains(age))
@@ -325,211 +327,191 @@ pub enum MoveView {
     Content,
 }
 
-/// The decision. Stateless; the TTL lives in [`EVIDENCE_TTL`].
-#[derive(Clone, Copy, Debug, Default)]
-pub struct PanelGate;
+// The decisions below are stateless; the TTL lives in [`EVIDENCE_TTL`].
 
-impl PanelGate {
-    pub fn new() -> Self {
-        Self
+/// Whether `panel` may paint for this input.
+pub fn visible(panel: Panel, input: &GateInput) -> bool {
+    // The master switch wins over move mode: overlay.js only sets
+    // `moving` while overlays are allowed.
+    if !input.master_enabled {
+        return false;
     }
-
-    /// Whether `panel` may paint for this input.
-    pub fn visible(self, panel: Panel, input: &GateInput) -> bool {
-        // The master switch wins over move mode: overlay.js only sets
-        // `moving` while overlays are allowed.
-        if !input.master_enabled {
-            return false;
-        }
-        // A hidden window skips renderAllPanels entirely (overlay.js:757).
-        if input.window_hidden {
-            return false;
-        }
-        // Move mode forces the grabbable panels visible past hold, switch
-        // and evidence (ui/overlay.html, `body.moving`).
-        if input.moving && Panel::MOVABLE.contains(&panel) {
-            return true;
-        }
-        if !input.switch_on {
-            return false;
-        }
-        if panel == Panel::ItemDiff {
-            return !input.moving && input.down_keys.contains(&input.hold_key);
-        }
-        if !self.hold_open(input) {
-            return false;
-        }
-        self.fresh(panel.freshness(), input)
+    // A hidden window skips renderAllPanels entirely (overlay.js:757).
+    if input.window_hidden {
+        return false;
     }
-
-    /// Whether the renderer of `panel` builds its content in this state: the
-    /// panel's own gates (master switch, its switch, evidence age) as outside
-    /// move mode, without the hold, which only hides what was built, and for
-    /// a shown window (a hidden one does not render at all, overlay.js:766).
-    pub fn renders(self, panel: Panel, input: &GateInput) -> bool {
-        let mut outside = input.clone();
-        outside.moving = false;
-        outside.window_hidden = false;
-        outside.hold_mode = HoldMode::Always;
-        self.visible(panel, &outside)
+    // Move mode forces the grabbable panels visible past hold, switch
+    // and evidence (ui/overlay.html, `body.moving`).
+    if input.moving && Panel::MOVABLE.contains(&panel) {
+        return true;
     }
-
-    /// What `panel` shows when move mode starts. `has_model` says whether the
-    /// panel's node holds content then: what its renderer built last and did
-    /// not empty since (`move_mode::Retained`, filled by the shell from
-    /// [`renders`](Self::renders) and `move_mode::panel_render`).
-    ///
-    /// The page forces every grabbable panel on screen (ui/overlay.html:74-80,
-    /// ui/jungle-tracker.css:18) and leaves the children in it; the renderers
-    /// only stop at the mode's start (overlay.js:357 and the likes). So a
-    /// panel a hold hides keeps its content, one the switch emptied or that
-    /// never had any gets the name, and whether the window shows is the only
-    /// thing the gate still decides live.
-    pub fn move_view(self, panel: Panel, input: &GateInput, has_model: bool) -> MoveView {
-        // A panel is grabbable only while overlays are allowed and the page is
-        // shown; `visible` owns both conditions.
-        if !self.visible(panel, input) || !Panel::MOVABLE.contains(&panel) {
-            return MoveView::Hidden;
-        }
-        // overlay.js:248-250 — the real route is cleared before the
-        // placeholder is added.
-        if panel != Panel::JungleRoute && has_model {
-            MoveView::Content
-        } else {
-            MoveView::Placeholder
-        }
+    if !input.switch_on {
+        return false;
     }
-
-    /// The panel switch as `ui/shared.js` reads it.
-    ///
-    /// Default-on panels are off only at the literal `"0"`. Opt-in panels are
-    /// on only at the literal `"1"`. The jungler and relic switches are owned
-    /// by the backend; absent means off, same as the other opt-ins.
-    pub fn switch_on(self, panel: Panel, stored: Option<&str>) -> bool {
-        let default_on = !matches!(
-            panel,
-            Panel::Wards | Panel::JungleRoute | Panel::Augments | Panel::Jungler | Panel::Relics
-        );
-        read_switch(stored, default_on)
+    if panel == Panel::ItemDiff {
+        return !input.moving && input.down_keys.contains(&input.hold_key);
     }
-
-    /// Hold config for a panel, via the shared default (hold on Tab).
-    pub fn hold_for(hold: &OverlayHold, panel: Panel) -> HoldConfig {
-        hold_config_for(hold, panel.hold_id())
+    if !hold_open(input) {
+        return false;
     }
+    fresh(panel.freshness(), input)
+}
 
-    /// Whether the evidence in `input` is fresh by `panel`'s rule, with the
-    /// switch, hold and move-mode decisions left to the caller. The minimap
-    /// layer combines the pieces the way `renderObservedMinimapLayers` does.
-    pub fn evidence_fresh(self, panel: Panel, input: &GateInput) -> bool {
-        self.fresh(panel.freshness(), input)
+/// Whether the renderer of `panel` builds its content in this state: the
+/// panel's own gates (master switch, its switch, evidence age) as outside
+/// move mode, without the hold, which only hides what was built, and for
+/// a shown window (a hidden one does not render at all, overlay.js:766).
+pub fn renders(panel: Panel, input: &GateInput) -> bool {
+    let mut outside = input.clone();
+    outside.moving = false;
+    outside.window_hidden = false;
+    outside.hold_mode = HoldMode::Always;
+    visible(panel, &outside)
+}
+
+/// What `panel` shows when move mode starts. `has_model` says whether the
+/// panel's node holds content then: what its renderer built last and did
+/// not empty since (`move_mode::Retained`, filled by the shell from
+/// [`renders`] and `move_mode::panel_render`).
+///
+/// The page forces every grabbable panel on screen (ui/overlay.html:74-80,
+/// ui/jungle-tracker.css:18) and leaves the children in it; the renderers
+/// only stop at the mode's start (overlay.js:357 and the likes). So a
+/// panel a hold hides keeps its content, one the switch emptied or that
+/// never had any gets the name, and whether the window shows is the only
+/// thing the gate still decides live.
+pub fn move_view(panel: Panel, input: &GateInput, has_model: bool) -> MoveView {
+    // A panel is grabbable only while overlays are allowed and the page is
+    // shown; `visible` owns both conditions.
+    if !visible(panel, input) || !Panel::MOVABLE.contains(&panel) {
+        return MoveView::Hidden;
     }
-
-    /// How long the evidence in `input` stays fresh by `rule`, from
-    /// `input.now`; `None` when it is not fresh now. The minimap layer plans
-    /// its expiry render on it, the way `scheduleEvidenceExpiry` reads
-    /// `evidenceRemainingMs` of both streams.
-    pub fn evidence_left(self, rule: Freshness, input: &GateInput) -> Option<Duration> {
-        self.remaining(rule, input)
+    // overlay.js:248-250 — the real route is cleared before the
+    // placeholder is added.
+    if panel != Panel::JungleRoute && has_model {
+        MoveView::Content
+    } else {
+        MoveView::Placeholder
     }
+}
 
-    /// `panelHoldVisible` for the hold in `input`.
-    pub fn hold_visible(self, input: &GateInput) -> bool {
-        self.hold_open(input)
+/// The panel switch as `ui/shared.js` reads it.
+///
+/// Default-on panels are off only at the literal `"0"`. Opt-in panels are
+/// on only at the literal `"1"`. The jungler and relic switches are owned
+/// by the backend; absent means off, same as the other opt-ins.
+pub fn switch_on(panel: Panel, stored: Option<&str>) -> bool {
+    let default_on = !matches!(
+        panel,
+        Panel::Wards | Panel::JungleRoute | Panel::Augments | Panel::Jungler | Panel::Relics
+    );
+    read_switch(stored, default_on)
+}
+
+/// Hold config for a panel, via the shared default (hold on Tab).
+pub fn hold_for(hold: &OverlayHold, panel: Panel) -> HoldConfig {
+    hold_config_for(hold, panel.hold_id())
+}
+
+/// `panelHoldVisible` for the hold in `input`.
+pub fn hold_open(input: &GateInput) -> bool {
+    hold_rule(input.hold_mode, &input.hold_key, &input.down_keys)
+}
+
+/// `panelHoldVisible` for a hold config and the keys that are down.
+pub fn hold_allows(config: &HoldConfig, down_keys: &BTreeSet<String>) -> bool {
+    hold_rule(config.mode, &config.key, down_keys)
+}
+
+/// ui/shared.js:938 — "always", or the panel's key is held.
+fn hold_rule(mode: HoldMode, key: &str, down_keys: &BTreeSet<String>) -> bool {
+    mode == HoldMode::Always || down_keys.contains(key)
+}
+
+/// How long until the panel leaves the screen because its evidence ages
+/// out, for a panel that is on screen now by that evidence. `None` when
+/// nothing is pending: the panel is hidden already, carries no TTL, or
+/// stays visible past it (move mode forces the movable panels).
+///
+/// The shell draws again at this time plus a millisecond, the way
+/// `scheduleEvidenceExpiry` (overlay.js:966-976) re-renders at
+/// `floor(remaining) + 1`; without it a frame only comes with the next
+/// event or the idle tick.
+pub fn next_expiry(panel: Panel, input: &GateInput) -> Option<Duration> {
+    if input.moving && Panel::MOVABLE.contains(&panel) {
+        return None;
     }
-
-    fn hold_open(self, input: &GateInput) -> bool {
-        // ui/shared.js:938 — "always", or the panel's key is held.
-        input.hold_mode == HoldMode::Always || input.down_keys.contains(&input.hold_key)
+    if !visible(panel, input) {
+        return None;
     }
+    remaining(panel.freshness(), input)
+}
 
-    /// `panelHoldVisible` for a hold config and the keys that are down.
-    pub fn hold_allows(config: &HoldConfig, down_keys: &BTreeSet<String>) -> bool {
-        config.mode == HoldMode::Always || down_keys.contains(&config.key)
-    }
+/// Whether the evidence in `input` is fresh under `rule` (for a panel,
+/// its `Panel::freshness`), with the switch, hold and move-mode
+/// decisions left to the caller. A panel without an age check is always
+/// fresh; for the others the answer is whether anything is
+/// [left](remaining). The minimap layer combines the pieces the way
+/// `renderObservedMinimapLayers` does.
+pub fn fresh(rule: Freshness, input: &GateInput) -> bool {
+    rule == Freshness::None || remaining(rule, input).is_some()
+}
 
-    /// How long until the panel leaves the screen because its evidence ages
-    /// out, for a panel that is on screen now by that evidence. `None` when
-    /// nothing is pending: the panel is hidden already, carries no TTL, or
-    /// stays visible past it (move mode forces the movable panels).
-    ///
-    /// The shell draws again at this time plus a millisecond, the way
-    /// `scheduleEvidenceExpiry` (overlay.js:966-976) re-renders at
-    /// `floor(remaining) + 1`; without it a frame only comes with the next
-    /// event or the idle tick.
-    pub fn next_expiry(self, panel: Panel, input: &GateInput) -> Option<Duration> {
-        if input.moving && Panel::MOVABLE.contains(&panel) {
-            return None;
-        }
-        if !self.visible(panel, input) {
-            return None;
-        }
-        self.remaining(panel.freshness(), input)
-    }
-
-    /// Whether the evidence in `input` is fresh under `rule`. A panel without
-    /// an age check is always fresh; for the others the answer is whether
-    /// anything is [left](Self::remaining).
-    fn fresh(self, rule: Freshness, input: &GateInput) -> bool {
-        rule == Freshness::None || self.remaining(rule, input).is_some()
-    }
-
-    /// How long the evidence in `input` stays fresh under `rule`, measured from
-    /// `input.now`. `None` when it is not fresh now, and for a panel that has
-    /// no age check, which has no expiry to plan for.
-    fn remaining(self, rule: Freshness, input: &GateInput) -> Option<Duration> {
-        match rule {
-            Freshness::None => None,
-            Freshness::Remaining => Self::lifetimes_left(input),
-            Freshness::Both(bound) => {
-                Self::stream_left(input.received_at, input.observed, bound, input.now)
-            }
-            Freshness::LiveAndOwn => {
-                let live = Self::stream_left(
-                    input.live.map(|live| live.received_at),
-                    input.live.and_then(|live| live.observed),
-                    Bound::Inclusive,
-                    input.now,
-                )?;
-                let own = Self::stream_left(
-                    input.received_at,
-                    input.observed,
-                    Bound::Inclusive,
-                    input.now,
-                )?;
-                Some(live.min(own))
-            }
+/// How long the evidence in `input` stays fresh under `rule`, measured from
+/// `input.now`. `None` when it is not fresh now, and for a panel that has
+/// no age check, which has no expiry to plan for. The minimap layer plans
+/// its expiry render on it, the way `scheduleEvidenceExpiry` reads
+/// `evidenceRemainingMs` of both streams.
+pub fn remaining(rule: Freshness, input: &GateInput) -> Option<Duration> {
+    match rule {
+        Freshness::None => None,
+        Freshness::Remaining => lifetimes_left(input),
+        Freshness::Both(bound) => stream_left(input.received_at, input.observed, bound, input.now),
+        Freshness::LiveAndOwn => {
+            let live = stream_left(
+                input.live.map(|live| live.received_at),
+                input.live.and_then(|live| live.observed),
+                Bound::Inclusive,
+                input.now,
+            )?;
+            let own = stream_left(
+                input.received_at,
+                input.observed,
+                Bound::Inclusive,
+                input.now,
+            )?;
+            Some(live.min(own))
         }
     }
+}
 
-    /// Both halves of `evidenceRemainingMs` (ui/overlay.js:952-956) for one
-    /// stream's stamps: what the nearer of the two leaves.
-    fn stream_left(
-        received_at: Option<Duration>,
-        observed: Option<WallObservation>,
-        bound: Bound,
-        now: Duration,
-    ) -> Option<Duration> {
-        // Monotonic half. Nothing received, or a receipt in the future
-        // (`monotonic >= 0` fails), is no evidence.
-        let received = received_at
-            .and_then(|received_at| now.checked_sub(received_at))
-            .and_then(|age| bound.left(age))?;
-        // Unix half. No observation is no evidence, like a payload whose
-        // `observedAtUnixMs` is not a finite number.
-        let observed = observed.and_then(|wall| bound.left_ms(wall.age_ms()))?;
-        Some(received.min(observed))
-    }
+/// Both halves of `evidenceRemainingMs` (ui/overlay.js:952-956) for one
+/// stream's stamps: what the nearer of the two leaves.
+fn stream_left(
+    received_at: Option<Duration>,
+    observed: Option<WallObservation>,
+    bound: Bound,
+    now: Duration,
+) -> Option<Duration> {
+    // Monotonic half. Nothing received, or a receipt in the future
+    // (`monotonic >= 0` fails), is no evidence.
+    let received = received_at
+        .and_then(|received_at| now.checked_sub(received_at))
+        .and_then(|age| bound.left(age))?;
+    // Unix half. No observation is no evidence, like a payload whose
+    // `observedAtUnixMs` is not a finite number.
+    let observed = observed.and_then(|wall| bound.left_ms(wall.age_ms()))?;
+    Some(received.min(observed))
+}
 
-    /// augment-selection.js:209 — `now() < deadline && now() < visibilityDeadline`,
-    /// both measured from the receipt on the monotonic clock. The comparisons
-    /// are strict, so the smaller lifetime minus the age leaves nothing at zero.
-    fn lifetimes_left(input: &GateInput) -> Option<Duration> {
-        let (received_at, deadlines) = (input.received_at?, input.deadlines?);
-        // A receipt in the future is not evidence.
-        let age = input.now.checked_sub(received_at)?;
-        // Without a visibility lifetime the JS never shows the cards.
-        let lifetime = deadlines.evidence.min(deadlines.visibility?);
-        lifetime.checked_sub(age).filter(|left| !left.is_zero())
-    }
+/// augment-selection.js:209 — `now() < deadline && now() < visibilityDeadline`,
+/// both measured from the receipt on the monotonic clock. The comparisons
+/// are strict, so the smaller lifetime minus the age leaves nothing at zero.
+fn lifetimes_left(input: &GateInput) -> Option<Duration> {
+    let (received_at, deadlines) = (input.received_at?, input.deadlines?);
+    // A receipt in the future is not evidence.
+    let age = input.now.checked_sub(received_at)?;
+    // Without a visibility lifetime the JS never shows the cards.
+    let lifetime = deadlines.evidence.min(deadlines.visibility?);
+    lifetime.checked_sub(age).filter(|left| !left.is_zero())
 }

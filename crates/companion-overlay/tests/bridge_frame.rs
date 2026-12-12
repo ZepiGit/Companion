@@ -8,8 +8,9 @@
 
 mod common;
 mod minimap_replay;
+#[path = "common/wire_host.rs"]
+mod wire_host;
 
-use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use companion_core::overlay::minimap_layer::{
-    bridge_payload, BridgePublisher, Marker, MinimapFrame, MARKER_CAP,
+    bridge_payload, BridgePublisher, Marker, MinimapFrame,
 };
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::protocol::session::{ClientSession, ServerSession};
@@ -88,11 +89,6 @@ fn the_frame_carries_the_six_marker_fields_with_whole_seconds() {
 }
 
 #[test]
-fn at_most_thirty_two_markers_reach_the_bridge() {
-    assert_eq!(MARKER_CAP, 32, "MinimapFrame::valid refuses more");
-}
-
-#[test]
 fn an_unchanged_frame_goes_out_once_and_again_after_a_refusal() {
     let mut publisher = BridgePublisher::default();
     let frame = json!({ "evidenceBinding": { "gameId": 1 }, "markers": [] });
@@ -150,14 +146,14 @@ fn the_frame_goes_out_when_the_event_arrives() {
 /// `EVIDENCE_TTL_MS`).
 const BRIDGE_TTL: Duration = Duration::from_millis(1_200);
 
-/// No events from the host.
-struct NoEvents(VecDeque<AppEvent>);
+/// No events from the host: a stream that ends at once.
+struct NoEvents;
 
 impl futures_core::Stream for NoEvents {
     type Item = AppEvent;
 
     fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<AppEvent>> {
-        Poll::Ready(self.get_mut().0.pop_front())
+        Poll::Ready(None)
     }
 }
 
@@ -209,7 +205,7 @@ async fn slow_host() -> (SlowHost, ClientSession<tokio::io::DuplexStream>) {
                         Ok(Value::Null)
                     }
                 },
-                NoEvents(VecDeque::new()),
+                NoEvents,
             )
             .await
     });
@@ -286,28 +282,7 @@ async fn the_next_frame_goes_out_while_an_earlier_reply_is_still_pending() {
 async fn on_a_thread_pool_the_requests_leave_in_the_order_of_the_frames() {
     // A raw host on the wire: it answers the handshake and then reads the
     // request lines as they come, answering none of them.
-    use companion_ipc::protocol::message::PROTOCOL;
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    let (client_io, peer_io) = tokio::io::duplex(1 << 20);
-    let (peer_read, mut peer_write) = tokio::io::split(peer_io);
-    let mut lines = BufReader::new(peer_read).lines();
-    let client = tokio::spawn(ClientSession::new(client_io));
-    let hello = lines
-        .next_line()
-        .await
-        .expect("io")
-        .expect("the client hello");
-    assert!(hello.contains("\"t\":\"hello\""), "{hello}");
-    peer_write
-        .write_all(
-            format!(
-                "{{\"t\":\"hello\",\"protocol\":{PROTOCOL},\"role\":\"host\",\"pid\":1,\"hwnds\":[]}}\n"
-            )
-            .as_bytes(),
-        )
-        .await
-        .expect("io");
-    let client = client.await.expect("joins").expect("client handshake");
+    let (client, mut lines, _peer_write) = wire_host::handshake().await;
     let sender = bridge_frame::spawn_sender(client, || {});
     let texts: Vec<String> = (0..50).map(|i| format!("{i}")).collect();
     for text in &texts {

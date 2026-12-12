@@ -2,7 +2,7 @@
 //! name as the stand-in when it has none, and nothing while the master switch
 //! is off or the window is hidden.
 //!
-//! The decision is `PanelGate::move_view`. Its cases are the facts of the real
+//! The decision is `gate::move_view`. Its cases are the facts of the real
 //! overlay page: `tools/oracle/export-overlay-theme.mjs` drives `ui/overlay.js`
 //! into move mode in several states and records, per panel, whether it is
 //! displayed, whether it kept the content its renderer built or got the name
@@ -16,7 +16,7 @@ use std::time::Duration;
 use common::move_mode_scenes;
 use companion_core::overlay::next_buy::{NextBuyModel, View};
 use companion_core::prefs::HoldMode;
-use companion_overlay::gate::{GateInput, MoveView, Panel, PanelGate};
+use companion_overlay::gate::{self, GateInput, MoveView, Panel};
 use companion_overlay::move_mode::{self, Render, Retained};
 
 fn input() -> GateInput {
@@ -47,7 +47,6 @@ fn names(scene: &serde_json::Value, key: &str) -> Vec<String> {
 
 #[test]
 fn every_scene_of_the_page_is_decided_like_the_page() {
-    let gate = PanelGate::new();
     for (name, scene) in move_mode_scenes() {
         let models = names(scene, "models");
         for panel in Panel::MOVABLE {
@@ -73,7 +72,7 @@ fn every_scene_of_the_page_is_decided_like_the_page() {
                 MoveView::Content
             };
             assert_eq!(
-                gate.move_view(panel, &gated, has_model),
+                gate::move_view(panel, &gated, has_model),
                 expected,
                 "{name}: {id} in move mode (model: {has_model}, switch on: {}, hold: {:?})",
                 gated.switch_on,
@@ -222,12 +221,11 @@ fn a_measured_panel_grows_to_the_minimum_and_never_shrinks() {
 
 #[test]
 fn a_panel_with_content_is_shown_whatever_gates_it_outside_move_mode() {
-    let gate = PanelGate::new();
     for panel in [Panel::Items, Panel::Skills, Panel::Wards] {
         let mut gated = input();
         gated.hold_mode = HoldMode::Hold;
         assert_eq!(
-            gate.move_view(panel, &gated, true),
+            gate::move_view(panel, &gated, true),
             MoveView::Content,
             "{panel:?} held back by its hold keeps its content"
         );
@@ -239,13 +237,12 @@ fn a_panel_stands_on_what_its_node_holds_not_on_its_gates() {
     // The gates act on the renderer, which is not running in move mode: a
     // switch, an evidence age or a hold now changes nothing of what the node
     // holds.
-    let gate = PanelGate::new();
     for panel in [Panel::Items, Panel::Skills, Panel::Wards] {
         let mut gated = input();
         gated.switch_on = false;
         gated.hold_mode = HoldMode::Hold;
-        assert_eq!(gate.move_view(panel, &gated, true), MoveView::Content);
-        assert_eq!(gate.move_view(panel, &gated, false), MoveView::Placeholder);
+        assert_eq!(gate::move_view(panel, &gated, true), MoveView::Content);
+        assert_eq!(gate::move_view(panel, &gated, false), MoveView::Placeholder);
     }
 }
 
@@ -254,24 +251,26 @@ fn a_renderer_builds_for_a_shown_window_and_an_open_switch_whatever_the_hold() {
     // What the node holds is decided where the renderer runs: not in move
     // mode, not in a hidden window, not without master or switch; the hold
     // only hides.
-    let gate = PanelGate::new();
     for panel in [Panel::Skills, Panel::Wards] {
-        assert!(gate.renders(panel, &input()));
+        assert!(gate::renders(panel, &input()));
         let mut held = input();
         held.hold_mode = HoldMode::Hold;
-        assert!(gate.renders(panel, &held), "{panel:?}: a hold only hides");
+        assert!(gate::renders(panel, &held), "{panel:?}: a hold only hides");
         let mut hidden = input();
         hidden.window_hidden = true;
         assert!(
-            gate.renders(panel, &hidden),
+            gate::renders(panel, &hidden),
             "{panel:?}: asked for a shown window"
         );
         let mut off = input();
         off.switch_on = false;
-        assert!(!gate.renders(panel, &off), "{panel:?}: the switch is off");
+        assert!(!gate::renders(panel, &off), "{panel:?}: the switch is off");
         let mut master = input();
         master.master_enabled = false;
-        assert!(!gate.renders(panel, &master), "{panel:?}: no master switch");
+        assert!(
+            !gate::renders(panel, &master),
+            "{panel:?}: no master switch"
+        );
     }
 }
 
@@ -286,16 +285,15 @@ fn a_node_is_emptied_unless_the_panel_is_allowed_and_has_something_to_draw() {
 fn the_item_plate_stands_on_what_it_kept_not_on_its_switch() {
     // `render` only hides `#panel` when its switch is off (overlay.js:366-369):
     // what the shell says it kept decides, whatever the switch says.
-    let gate = PanelGate::new();
     let mut gated = input();
     gated.switch_on = false;
     assert_eq!(
-        gate.move_view(Panel::Items, &gated, true),
+        gate::move_view(Panel::Items, &gated, true),
         MoveView::Content
     );
     gated.switch_on = true;
     assert_eq!(
-        gate.move_view(Panel::Items, &gated, false),
+        gate::move_view(Panel::Items, &gated, false),
         MoveView::Placeholder
     );
 }
@@ -305,16 +303,15 @@ fn the_timeline_model_has_passed_its_own_gates() {
     // `Panel::Timers` stands for two row groups with their own switches and
     // holds; a model that has rows already passed both. The timers switch
     // alone says nothing about the inhibitor rows.
-    let gate = PanelGate::new();
     let mut gated = input();
     gated.switch_on = false;
     gated.hold_mode = HoldMode::Hold;
     assert_eq!(
-        gate.move_view(Panel::Timers, &gated, true),
+        gate::move_view(Panel::Timers, &gated, true),
         MoveView::Content
     );
     assert_eq!(
-        gate.move_view(Panel::Timers, &gated, false),
+        gate::move_view(Panel::Timers, &gated, false),
         MoveView::Placeholder
     );
 }
@@ -323,19 +320,17 @@ fn the_timeline_model_has_passed_its_own_gates() {
 fn the_route_gives_way_to_its_placeholder() {
     // overlay.js:248-250 — move mode clears the real route before the
     // placeholder is added, whatever it was showing.
-    let gate = PanelGate::new();
     assert_eq!(
-        gate.move_view(Panel::JungleRoute, &input(), true),
+        gate::move_view(Panel::JungleRoute, &input(), true),
         MoveView::Placeholder
     );
 }
 
 #[test]
 fn a_panel_without_a_model_shows_its_name() {
-    let gate = PanelGate::new();
     for panel in Panel::MOVABLE {
         assert_eq!(
-            gate.move_view(panel, &input(), false),
+            gate::move_view(panel, &input(), false),
             MoveView::Placeholder,
             "{panel:?}"
         );
@@ -344,26 +339,24 @@ fn a_panel_without_a_model_shows_its_name() {
 
 #[test]
 fn nothing_shows_with_the_master_switch_off_or_the_window_hidden() {
-    let gate = PanelGate::new();
     for panel in Panel::MOVABLE {
         let mut off = input();
         off.master_enabled = false;
-        assert_eq!(gate.move_view(panel, &off, true), MoveView::Hidden);
+        assert_eq!(gate::move_view(panel, &off, true), MoveView::Hidden);
         let mut hidden = input();
         hidden.window_hidden = true;
-        assert_eq!(gate.move_view(panel, &hidden, true), MoveView::Hidden);
+        assert_eq!(gate::move_view(panel, &hidden, true), MoveView::Hidden);
     }
 }
 
 #[test]
 fn the_layers_have_no_move_view() {
-    let gate = PanelGate::new();
     for panel in Panel::ALL {
         if Panel::MOVABLE.contains(&panel) {
             continue;
         }
         assert_eq!(
-            gate.move_view(panel, &input(), true),
+            gate::move_view(panel, &input(), true),
             MoveView::Hidden,
             "{panel:?} is not grabbable"
         );
@@ -373,7 +366,6 @@ fn the_layers_have_no_move_view() {
 #[test]
 fn move_mode_shows_exactly_what_the_gate_forces_visible() {
     // `visible` and `move_view` are one decision, told two ways.
-    let gate = PanelGate::new();
     for panel in Panel::MOVABLE {
         for master in [false, true] {
             for hidden in [false, true] {
@@ -382,8 +374,8 @@ fn move_mode_shows_exactly_what_the_gate_forces_visible() {
                 gated.window_hidden = hidden;
                 for has_model in [false, true] {
                     assert_eq!(
-                        gate.visible(panel, &gated),
-                        gate.move_view(panel, &gated, has_model) != MoveView::Hidden,
+                        gate::visible(panel, &gated),
+                        gate::move_view(panel, &gated, has_model) != MoveView::Hidden,
                         "{panel:?} master {master} hidden {hidden}"
                     );
                 }

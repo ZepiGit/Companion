@@ -19,7 +19,7 @@ use companion_core::overlay::jungle_route::{self, RouteView, ViewInput};
 use companion_core::overlay::minimap_layer::Origin;
 
 use crate::app::gate_input_for;
-use crate::gate::{Panel, PanelGate};
+use crate::gate::{self, Panel};
 use crate::store::OverlayState;
 
 /// `animation: jungle-route-ring 1s`.
@@ -39,7 +39,7 @@ pub fn view(state: &OverlayState, now: Duration, origin: Option<Origin>) -> Opti
     // Move mode is the view's own condition: no route shows while it is on,
     // and the shell draws the panel's frame instead.
     input.moving = false;
-    let visible = PanelGate::new().visible(Panel::JungleRoute, &input);
+    let visible = gate::visible(Panel::JungleRoute, &input);
     let snapshot = state.jungle_route(now);
     let calibrations = state.minimap_calibrations();
     jungle_route::view(&ViewInput {

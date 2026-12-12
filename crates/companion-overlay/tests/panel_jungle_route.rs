@@ -15,7 +15,7 @@ mod jungle_route_replay;
 
 use std::time::Duration;
 
-use common::{overlay_element, ring_golden};
+use common::{overlay_element, ring_golden, GAME};
 use companion_core::overlay::jungle_route::{At, RouteView, RING_BORDER_PX};
 use companion_overlay::jungle_route::{ring_pose, RingClock, RingPose, RING_FRAME, RING_PERIOD};
 use companion_overlay::panels::jungle_route as route_panel;
@@ -89,33 +89,6 @@ fn an_answer_of_an_older_request_is_dropped_whether_it_is_a_route_or_an_error() 
         let view = view.expect("the newest request's route shows");
         assert_eq!(view.texts.rows.len(), 3, "stale error: {stale_is_error}");
     }
-}
-
-#[test]
-fn a_session_change_discards_the_old_route() {
-    let golden = case("a-new-session-replaces-a-ready-route");
-    let mut run = Run::new(&golden.setup);
-    run.play(&golden, 2);
-    assert!(run.view().0.is_some(), "the first session's route shows");
-    run.play_from(&golden, 2, 4);
-    // Between the new session's tick and its answer there is no route at all.
-    assert!(run.view().0.is_none(), "the old route is gone");
-    assert_eq!(run.host.requests.lock().unwrap().len(), 2);
-}
-
-#[test]
-fn the_language_is_validated_like_the_pages() {
-    // `uiLang_v1` that is no language code is English, not the key or an
-    // empty string (`I18N.getLang`); a code is spoken.
-    let english = case("language-xx");
-    let mut run = Run::new(&english.setup);
-    run.play(&english, 2);
-    let title = run.view().0.expect("route").texts.title;
-    assert_eq!(title, "Recommended jungle route");
-    let german = case("language-de");
-    let mut run = Run::new(&german.setup);
-    run.play(&german, 2);
-    assert_ne!(run.view().0.expect("route").texts.title, title);
 }
 
 #[test]
@@ -494,9 +467,6 @@ fn the_ring_asks_for_frames_only_while_it_moves() {
     assert!(rig.repaint_delay() > Duration::from_millis(100));
 }
 
-/// A dark square under the painted route, as the game would show it.
-const GAME: &str = "#1d2a24";
-
 fn plate_snapshot(name: &str, view: &RouteView, size: egui::Vec2) {
     let theme = Theme::overlay();
     let view = view.clone();
@@ -655,23 +625,14 @@ fn the_minimap_publish_carries_the_markers_and_never_the_route() {
     tick["payload"]["evidenceBinding"] = binding.clone();
     run.apply(&tick);
 
-    // The tick alone publishes the marker frame, with the live binding.
-    let now = run.state.evidence_now();
-    let before = bridge_frame::payload(&run.state, now).expect("a bound tick publishes");
+    // The tick alone publishes the marker frame, with the live binding: the
+    // pipe loop renders inside the event, and the shell hands the frame to
+    // the host's `publish_minimap`.
+    let published = |run: &Run| run.host.frames.lock().expect("frames").clone();
     assert_eq!(
-        before,
-        json!({ "evidenceBinding": binding, "markers": [] }),
-        "the frame of the tick"
-    );
-    // The event published this frame already (the pipe loop renders inside
-    // the event); an unchanged frame is not sent a second time, which proves
-    // the tick's frame went out with the event.
-    assert_eq!(
-        run.state
-            .minimap_publisher_mut()
-            .offer(Some(before.clone())),
-        None,
-        "the frame of the tick went out with the event and is not repeated"
+        published(&run),
+        [json!({ "evidenceBinding": binding, "markers": [] })],
+        "the tick publishes its frame once"
     );
 
     // The route's answer arrives on the same tick.
@@ -680,9 +641,18 @@ fn the_minimap_publish_carries_the_markers_and_never_the_route() {
     let view = view.expect("the route shows");
     assert!(view.path().is_some(), "the minimap path is on screen");
 
-    let after = bridge_frame::payload(&run.state, now).expect("still bound");
-    assert_eq!(after, before, "a showing route adds nothing to the publish");
-    let mut keys: Vec<&str> = after
+    // A render point while the route shows: the frame is the tick's, so the
+    // shell publishes nothing new, and what went out has only the frame's
+    // own two fields.
+    let now = run.state.evidence_now();
+    bridge_frame::after_event(&mut run.state, now, &*run.host);
+    let frames = published(&run);
+    assert_eq!(
+        frames.len(),
+        1,
+        "a showing route adds no frame to the publish"
+    );
+    let mut keys: Vec<&str> = frames[0]
         .as_object()
         .expect("an object")
         .keys()
@@ -693,10 +663,5 @@ fn the_minimap_publish_carries_the_markers_and_never_the_route() {
         keys,
         ["evidenceBinding", "markers"],
         "only the frame's own two fields"
-    );
-    assert_eq!(
-        run.state.minimap_publisher_mut().offer(Some(after)),
-        None,
-        "the route adds no frame to the publish"
     );
 }

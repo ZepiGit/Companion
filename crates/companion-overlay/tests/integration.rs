@@ -18,14 +18,14 @@ use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
 use companion_ipc::protocol::session::{ClientSession, Ordered};
 use companion_overlay::app::{connect_consumers, receive_event, OverlayApp, Shell};
-use companion_overlay::backend_pipe::PipeBackend;
+use companion_overlay::backend_pipe::startup_into;
 use companion_overlay::catalog::ItemCatalog;
 use companion_overlay::hydration::{self, Snapshot};
 use companion_overlay::store::OverlayState;
 use egui_kittest::Harness;
 use serde_json::{json, Value};
 use tokio::io::DuplexStream;
-use wire_host::host;
+use wire_host::{host, host_with_requests};
 
 /// A shell that sends the snapshot calls over the session, the way the pipe
 /// shell of the binary does, and drops the answers.
@@ -63,10 +63,8 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
     // relics (ui/overlay.js:901, 1039). The three getters race: each write
     // runs on its own task, so only their multiset is part of the contract.
     let (session, received) = host(HashMap::new()).await;
-    let backend = PipeBackend::new(session.clone());
     let mut state = OverlayState::new();
-    backend
-        .startup_into(&mut state)
+    startup_into(&session, &mut state)
         .await
         .expect("the start runs");
     let prelude = vec![
@@ -112,6 +110,34 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
     assert_eq!(observed, expected);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_startup_commands_carry_the_arguments_the_host_expects() {
+    // The three startup requests are a seam with the host: their names and
+    // argument JSON stay byte for byte what the pages sent.
+    let (session, _received, requests) = host_with_requests(HashMap::new()).await;
+    let mut state = OverlayState::new();
+    startup_into(&session, &mut state)
+        .await
+        .expect("the start runs");
+    let requests: Vec<(String, String)> = requests
+        .lock()
+        .expect("requests")
+        .iter()
+        .map(|(command, args)| (command.clone(), args.to_string()))
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            (
+                "storage_initialize".to_owned(),
+                r#"{"legacyEntries":{},"legacyReadSucceeded":false}"#.to_owned()
+            ),
+            ("get_overlay_control".to_owned(), "{}".to_owned()),
+            ("replay_runtime_snapshot".to_owned(), "{}".to_owned()),
+        ]
+    );
+}
+
 /// The page clock, moved by hand; the wall clock runs along with it from the
 /// moment the browser preview recorded its round.
 type Clock = common::helpers::MicrosClock;
@@ -120,9 +146,7 @@ type Clock = common::helpers::MicrosClock;
 struct Quiet;
 
 impl Shell for Quiet {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
+    fn save_pref(&self, _mutation: Mutation) {}
 }
 
 /// The whole shell over the store the pipe loop writes, with the round of a

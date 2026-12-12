@@ -1,4 +1,4 @@
-//! Oracle for `gate::PanelGate`: every combination `ui/overlay.js` distinguishes
+//! Oracle for `gate`: every combination `ui/overlay.js` distinguishes
 //! when it decides whether a panel may paint.
 //!
 //! The gate is pure. Each case builds the inputs the matching JS check reads
@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use companion_core::prefs::{HoldMode, OverlayHold, OverlayHoldEntry};
-use companion_overlay::gate::{Deadlines, GateInput, Panel, PanelGate, Stamp, WallObservation};
+use companion_overlay::gate::{self, Deadlines, GateInput, Panel, Stamp, WallObservation};
 use serde_json::json;
 
 const NOW: Duration = Duration::from_millis(10_000);
@@ -50,7 +50,7 @@ fn base() -> GateInput {
 }
 
 fn decide(panel: Panel, input: GateInput) -> bool {
-    PanelGate::new().visible(panel, &input)
+    gate::visible(panel, &input)
 }
 
 /// Where ui/overlay.js asks for fresh evidence, per panel. `liveRemainingMs`
@@ -560,7 +560,7 @@ fn scoreboard_requires_the_key_even_in_always_mode_and_never_moves() {
     input.moving = true;
     assert!(!decide(Panel::ItemDiff, input.clone()));
     assert_eq!(
-        PanelGate::new().move_view(Panel::ItemDiff, &input, true),
+        gate::move_view(Panel::ItemDiff, &input, true),
         companion_overlay::gate::MoveView::Hidden
     );
     input.moving = false;
@@ -646,7 +646,7 @@ fn ms(millis: u64) -> Duration {
 }
 
 fn expiry(panel: Panel, input: &GateInput) -> Option<Duration> {
-    PanelGate::new().next_expiry(panel, input)
+    gate::next_expiry(panel, input)
 }
 
 #[test]
@@ -916,8 +916,6 @@ fn switch_keys_match_the_storage_contract() {
 
 #[test]
 fn default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off() {
-    let gate = PanelGate::new();
-
     // Default on: anything but the literal "0" enables the panel.
     for panel in [
         Panel::Items,
@@ -928,10 +926,10 @@ fn default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off(
         Panel::Minimap,
         Panel::Live,
     ] {
-        assert!(gate.switch_on(panel, None), "{panel:?} defaults on");
-        assert!(gate.switch_on(panel, Some("1")));
+        assert!(gate::switch_on(panel, None), "{panel:?} defaults on");
+        assert!(gate::switch_on(panel, Some("1")));
         assert!(
-            !gate.switch_on(panel, Some("0")),
+            !gate::switch_on(panel, Some("0")),
             "{panel:?} is off at \"0\""
         );
     }
@@ -943,9 +941,12 @@ fn default_on_switches_read_absent_as_on_and_opt_in_switches_read_absent_as_off(
         Panel::Jungler,
         Panel::Relics,
     ] {
-        assert!(!gate.switch_on(panel, None), "{panel:?} defaults off");
-        assert!(!gate.switch_on(panel, Some("0")));
-        assert!(gate.switch_on(panel, Some("1")), "{panel:?} is on at \"1\"");
+        assert!(!gate::switch_on(panel, None), "{panel:?} defaults off");
+        assert!(!gate::switch_on(panel, Some("0")));
+        assert!(
+            gate::switch_on(panel, Some("1")),
+            "{panel:?} is on at \"1\""
+        );
     }
 }
 
@@ -959,12 +960,12 @@ fn hold_config_comes_from_the_overlay_hold_map() {
             key: Some("F8".to_owned()),
         },
     );
-    let resolved = PanelGate::hold_for(&hold, Panel::Wards);
+    let resolved = gate::hold_for(&hold, Panel::Wards);
     assert_eq!(resolved.mode, HoldMode::Always);
     assert_eq!(resolved.key, "F8");
 
     // A missing entry keeps the shared default: hold on Tab.
-    let missing = PanelGate::hold_for(&hold, Panel::Items);
+    let missing = gate::hold_for(&hold, Panel::Items);
     assert_eq!(missing.mode, HoldMode::Hold);
     assert_eq!(missing.key, "Tab");
 }
@@ -978,13 +979,10 @@ fn a_hold_config_lets_a_panel_show_when_it_is_always_on_or_its_key_is_down() {
         mode,
         key: key.to_owned(),
     };
-    assert!(PanelGate::hold_allows(
-        &hold(HoldMode::Always, "Tab"),
-        &none
-    ));
-    assert!(PanelGate::hold_allows(&hold(HoldMode::Hold, "Tab"), &held));
-    assert!(!PanelGate::hold_allows(&hold(HoldMode::Hold, "Tab"), &none));
-    assert!(!PanelGate::hold_allows(&hold(HoldMode::Hold, "Alt"), &held));
+    assert!(gate::hold_allows(&hold(HoldMode::Always, "Tab"), &none));
+    assert!(gate::hold_allows(&hold(HoldMode::Hold, "Tab"), &held));
+    assert!(!gate::hold_allows(&hold(HoldMode::Hold, "Tab"), &none));
+    assert!(!gate::hold_allows(&hold(HoldMode::Hold, "Alt"), &held));
 }
 
 #[test]
@@ -992,7 +990,7 @@ fn the_heal_relics_follow_only_the_timers_hold() {
     // ui/shared.js's hold registry: `#heal-relics` rides the `timers` entry, so
     // Tab shows it by default, a custom timer key replaces Tab, and the
     // inhibitors key on its own never opens the layer.
-    let default = PanelGate::hold_for(&OverlayHold::new(), Panel::Relics);
+    let default = gate::hold_for(&OverlayHold::new(), Panel::Relics);
     assert_eq!(default.mode, HoldMode::Hold);
     assert_eq!(default.key, "Tab");
     assert_eq!(Panel::Relics.hold_id(), "timers");
@@ -1016,7 +1014,7 @@ fn the_heal_relics_follow_only_the_timers_hold() {
             },
         );
     }
-    let timers = PanelGate::hold_for(&hold, Panel::Relics);
+    let timers = gate::hold_for(&hold, Panel::Relics);
     assert_eq!(timers.mode, HoldMode::Hold);
     assert_eq!(timers.key, "F7", "the timers key replaces Tab");
 

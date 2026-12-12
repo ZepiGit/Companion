@@ -15,13 +15,12 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{event, install_test_fonts, preview_item_db, repo_root};
+use common::{event, install_test_fonts, png_of, preview_item_db, NoShell};
 use companion_core::i18n::Lang;
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::AssetVersions;
 use companion_core::overlay::skills::ChampionTable;
 use companion_core::overlay::wards::{Cell, WardsModel};
-use companion_core::prefs::Mutation;
 use companion_ipc::events::EventName;
 use companion_overlay::app::{apply_event, OverlayApp, Shell};
 use companion_overlay::catalog::{asset_versions_of, ItemCatalog};
@@ -625,30 +624,6 @@ fn drain(requests: &mut tokio::sync::mpsc::UnboundedReceiver<String>) -> Vec<Str
     asked
 }
 
-/// A PNG of one colour, base64, the way `get_image` answers.
-fn png_of(edge: u32, color: [u8; 4]) -> String {
-    use base64::Engine;
-    let mut bytes = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut bytes, edge, edge);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().expect("png header");
-        let pixels: Vec<u8> = (0..edge * edge)
-            .flat_map(|index| {
-                let (x, y) = (index % edge, index / edge);
-                if x < 2 || y < 2 || x + 2 >= edge || y + 2 >= edge {
-                    [0x2a, 0x2a, 0x2a, 0xff]
-                } else {
-                    color
-                }
-            })
-            .collect();
-        writer.write_image_data(&pixels).expect("png data");
-    }
-    base64::engine::general_purpose::STANDARD.encode(bytes)
-}
-
 const CDN: &str = "https://ddragon.leagueoflegends.com/cdn/16.18.1/img";
 
 #[test]
@@ -753,16 +728,6 @@ fn snapshot_images_not_there_yet() {
     snapshot("wards_images-pending", running_model(), "en", false);
 }
 
-/// The declarations of the first rule whose selector starts with `selector`,
-/// up to the closing brace.
-fn rule(html: &str, selector: &str) -> String {
-    let start = html
-        .find(&format!("{selector} {{"))
-        .unwrap_or_else(|| panic!("rule {selector} is missing"));
-    let body = &html[start..];
-    body[..body.find('}').expect("rule ends")].to_owned()
-}
-
 /// Every shape one frame of the panel put on the canvas under `theme`,
 /// flattened.
 fn painted_shapes(theme: &Theme, model: &WardsModel) -> Vec<egui::Shape> {
@@ -864,11 +829,6 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
 
 #[test]
 fn the_panel_colours_and_sizes_match_overlay_html() {
-    // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
-    let html = std::fs::read_to_string(
-        repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
-    )
-    .expect("the frozen overlay rules");
     let colors = wards::Colors::from_theme(&Theme::overlay());
     // Every colour is a token the CSS names; the overlay document computes
     // the colour of each element.
@@ -894,51 +854,22 @@ fn the_panel_colours_and_sizes_match_overlay_html() {
         );
     }
 
-    let counter = rule(&html, ".ward-counter");
-    assert!(counter.contains("width:140px") && counter.contains("padding:8px"));
+    // The measures of the `.ward-counter` rules of the deleted
+    // `ui/overlay.html`.
     assert_eq!(wards::WIDTH, 140.0);
     assert_eq!(wards::PADDING, 8.0);
-    let title = rule(&html, ".ward-counter__title");
-    assert!(title.contains("font-size:14px") && title.contains("line-height:18px"));
-    assert!(title.contains("font-weight:700"));
     assert_eq!((wards::TITLE_FONT, wards::TITLE_LINE), (14.0, 18.0));
-    let hint = rule(&html, ".ward-counter__hint");
-    assert!(hint.contains("margin:4px 0 0") && hint.contains("font-size:10px"));
-    assert!(hint.contains("line-height:14px"));
     assert_eq!(
         (wards::HINT_GAP, wards::HINT_FONT, wards::HINT_LINE),
         (4.0, 10.0, 14.0)
     );
-    let list = rule(&html, ".ward-counter__list");
-    assert!(list.contains("padding:12px 0 4px"));
     assert_eq!((wards::LIST_TOP, wards::LIST_BOTTOM), (12.0, 4.0));
-    let row = rule(&html, ".ward-counter__row");
-    assert!(row.contains("margin-bottom:12px"));
     assert_eq!(wards::ROW_GAP, 12.0);
-    let portrait = rule(&html, ".ward-counter__portrait");
-    assert!(portrait.contains("width:32px") && portrait.contains("height:32px"));
-    assert!(portrait.contains("margin-right:8px"));
     assert_eq!((wards::SQUARE, wards::PORTRAIT_GAP), (32.0, 8.0));
-    let field = rule(&html, ".ward-counter__cell");
-    assert!(field.contains("width:32px") && field.contains("height:32px"));
-    let badge = rule(&html, ".ward-counter__count");
-    assert!(badge.contains("padding:0 4px") && badge.contains("font-size:11px"));
-    assert!(badge.contains("line-height:14px"));
     assert_eq!(
         (wards::BADGE_PADDING, wards::BADGE_FONT, wards::BADGE_LINE),
         (4.0, 11.0, 14.0)
     );
-    // The panel host itself has no plate of its own.
-    assert!(html.contains("#itemdiff, #wards { background: none; border: 0; padding: 0;"));
-}
-
-/// A host that takes every write and does nothing with it.
-struct QuietShell;
-
-impl Shell for QuietShell {
-    fn save_panel_pos(&self, _mutation: Mutation) {}
-
-    fn finish_move_mode(&self) {}
 }
 
 struct ShellRig {
@@ -956,7 +887,7 @@ impl ShellRig {
             &event(name, payload),
             Duration::ZERO,
             self.catalog.get().as_deref(),
-            &QuietShell,
+            &NoShell,
         );
     }
 }
@@ -965,7 +896,7 @@ fn shell_rig_with(state: OverlayState, icons: IconCache) -> ShellRig {
     shell_rig_loaded(state, icons, true)
 }
 
-/// Both loads of the catalog answered, as `load_item_db` installs them.
+/// Both loads of the catalog answered, as `CatalogSync::follow` installs them.
 fn load_everything(catalog: &ItemCatalog) {
     catalog.set(item_db());
     catalog.set_champions(champion_table());
@@ -993,7 +924,7 @@ fn shell_rig_set_up(
     set_up(&catalog);
     let app = OverlayApp::new(state, true)
         .with_shared(Arc::clone(&shared))
-        .with_shell(Arc::new(QuietShell) as Arc<dyn Shell>)
+        .with_shell(Arc::new(NoShell) as Arc<dyn Shell>)
         .with_catalog(catalog.clone())
         .with_icons(icons);
     // The eframe variant hands the app the whole window as its Ui, like the

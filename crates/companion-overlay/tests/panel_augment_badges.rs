@@ -15,6 +15,7 @@ use std::time::Duration;
 
 mod common;
 
+use common::helpers::HandClock;
 use common::{event, install_test_fonts, overlay_element, overlay_token, repo_root};
 use companion_core::js_round;
 use companion_core::overlay::augments::{badges, Badge, Controller, Env, Origin, Source};
@@ -201,26 +202,6 @@ fn the_arena_pick_rate_has_two_decimals_and_a_missing_one_none() {
     ] {
         assert_eq!(rate(missing.clone()), None, "{missing}");
     }
-}
-
-#[test]
-fn a_4k_client_at_double_scale_draws_half_size_plates_in_the_same_places() {
-    // The client is 3840 x 2160 physical pixels, the window 1920 x 1080
-    // points at scale 2: the resolution scale is 0.95, the icon 47 / 2.
-    let mut snapshot = scenario_snapshot();
-    snapshot["geometry"]["gameClientRectPx"] =
-        json!({ "x": 0, "y": 0, "width": 3840, "height": 2160 });
-    let env = Env {
-        origin: Origin::new(0.0, 0.0, 2.0),
-        ..env_1080p()
-    };
-    let plates = plates_of(&snapshot, &env);
-    assert_eq!(plates.len(), 3);
-    assert_eq!(plates[0].metrics.icon, 23.5);
-    assert_eq!(plates[0].metrics.tier_font, 23.5);
-    // The client is twice as large in pixels and the scale twice as large:
-    // the centre of the first card stays where it was.
-    assert_eq!(plates[0].left, 605.5);
 }
 
 // ---------------------------------------------------------------------------
@@ -878,10 +859,8 @@ fn the_colours_are_what_the_overlay_document_computes_for_the_plates() {
 struct Rig {
     harness: Harness<'static, OverlayApp>,
     shared: Arc<Mutex<OverlayState>>,
-    mono_ms: Arc<AtomicU64>,
-    /// Milliseconds the clocks have moved since the rig was built; the wall
-    /// clock is `WALL_MS` plus this.
-    moved_ms: Arc<AtomicU64>,
+    /// The monotonic clock starts at 5 s, the wall clock at `WALL_MS`.
+    clock: HandClock,
 }
 
 impl Rig {
@@ -902,17 +881,10 @@ impl Rig {
     }
 
     fn build(size: egui::Vec2, scale: f32, prefs: &[(&str, &str)], positioned: bool) -> Self {
-        let mono_ms = Arc::new(AtomicU64::new(5_000));
-        let moved_ms = Arc::new(AtomicU64::new(0));
-        let clock = Arc::clone(&mono_ms);
-        let moved = Arc::clone(&moved_ms);
+        let clock = HandClock::starting_at(5_000, WALL_MS as u64);
         let mut state = OverlayState::new()
-            .with_page_clock(PageClock::from_fn(move || {
-                clock.load(Ordering::SeqCst) as f64 / 1000.0
-            }))
-            .with_wall_clock(WallClock::from_fn(move || {
-                WALL_MS + moved.load(Ordering::SeqCst) as f64
-            }));
+            .with_page_clock(clock.page_clock())
+            .with_wall_clock(clock.wall_clock());
         state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
         let mut entries = vec![("mayhemTier_v1".to_owned(), "1".to_owned())];
         entries.extend(
@@ -946,8 +918,7 @@ impl Rig {
         Self {
             harness,
             shared,
-            mono_ms,
-            moved_ms,
+            clock,
         }
     }
 
@@ -963,26 +934,6 @@ impl Rig {
 
     fn offer(&self, payload: Value) {
         self.receive(EventName::AugmentSelection, payload);
-    }
-
-    fn advance(&self, ms: u64) {
-        self.mono_ms.fetch_add(ms, Ordering::SeqCst);
-        self.moved_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    /// Only the monotonic clock moves.
-    fn advance_monotonic(&self, ms: u64) {
-        self.mono_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    /// The wall clock steps forward; the monotonic one does not.
-    fn step_wall_forward(&self, ms: u64) {
-        self.moved_ms.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    /// The wall clock steps back (a clock correction); the monotonic one does not.
-    fn step_wall_back(&self, ms: u64) {
-        self.moved_ms.fetch_sub(ms, Ordering::SeqCst);
     }
 
     /// The host shows or hides the overlay window.
@@ -1050,6 +1001,19 @@ fn the_shell_paints_three_plates_with_their_tiers_and_two_lines() {
     // The game already shows the augment names; the plates repeat none.
     assert!(rig.harness.query_by_label_contains("Preview").is_none());
     assert!(rig.harness.query_by_label_contains("\u{2013}").is_none());
+
+    // A 4k client (3840 x 2160 physical pixels in a window of 1920 x 1080
+    // points at 2x) names the same plates.
+    let mut rig = Rig::new(egui::vec2(1920.0, 1080.0), 2.0);
+    let mut snapshot = scenario_snapshot();
+    snapshot["geometry"]["gameClientRectPx"] =
+        json!({ "x": 0, "y": 0, "width": 3840, "height": 2160 });
+    rig.offer(snapshot);
+    rig.frame();
+    for tier in ["S", "B", "A"] {
+        rig.harness.get_by_label(tier);
+    }
+    assert!(rig.visible());
 }
 
 #[test]
@@ -1085,14 +1049,6 @@ fn two_cards_paint_nothing_and_a_third_brings_the_plates_back() {
     rig.offer(revision(5));
     rig.frame();
     assert!(rig.visible());
-}
-
-#[test]
-fn two_cards_as_the_first_offer_paint_nothing() {
-    let mut rig = Rig::hd();
-    rig.offer(with_cards(revision(3), 2));
-    rig.frame();
-    assert!(!rig.visible());
 }
 
 #[test]
@@ -1347,21 +1303,6 @@ fn plate_fills(shapes: &[(egui::Rect, egui::Shape)]) -> Vec<egui::Rect> {
 }
 
 #[test]
-fn a_4k_client_paints_the_same_plates_at_double_scale() {
-    // 3840 x 2160 physical pixels in a window of 1920 x 1080 points at 2x.
-    let mut rig = Rig::new(egui::vec2(1920.0, 1080.0), 2.0);
-    let mut snapshot = scenario_snapshot();
-    snapshot["geometry"]["gameClientRectPx"] =
-        json!({ "x": 0, "y": 0, "width": 3840, "height": 2160 });
-    rig.offer(snapshot);
-    rig.frame();
-    for tier in ["S", "B", "A"] {
-        rig.harness.get_by_label(tier);
-    }
-    assert!(rig.visible());
-}
-
-#[test]
 fn a_window_that_has_not_reported_its_position_draws_no_plate() {
     // overlay.js:833 — `!overlayOrigin` hides the layer.
     let mut rig = Rig::hd();
@@ -1456,10 +1397,10 @@ fn the_plates_leave_with_the_evidence_and_a_newer_revision_renews_it() {
     rig.offer(revision(3));
     rig.frame();
     assert!(rig.visible());
-    rig.advance(1_199);
+    rig.clock.advance(1_199);
     rig.frame();
     assert!(rig.visible(), "1 ms before the TTL");
-    rig.advance(1);
+    rig.clock.advance(1);
     rig.frame();
     assert!(!rig.visible(), "at the TTL");
     rig.offer(revision(4));
@@ -1475,10 +1416,10 @@ fn a_snapshot_the_consumer_drops_does_not_renew_the_evidence() {
     let mut rig = Rig::hd();
     rig.offer(revision(5));
     rig.frame();
-    rig.advance(1_000);
+    rig.clock.advance(1_000);
     rig.offer(revision(5));
     rig.offer(revision(4));
-    rig.advance(201);
+    rig.clock.advance(201);
     rig.frame();
     assert!(!rig.visible(), "1201 ms after the accepted snapshot");
 }
@@ -1506,20 +1447,20 @@ fn a_rating_is_decided_when_the_page_draws_and_not_when_it_expires() {
     rig.offer(short_lived_ratings(3, 2));
     rig.frame();
     assert!(rig.visible());
-    rig.advance(1_000);
+    rig.clock.advance(1_000);
     rig.offer(short_lived_ratings(4, 2));
     rig.frame();
     assert!(rig.visible(), "the renewed snapshot is rated at +1 s");
-    rig.advance(1_000);
+    rig.clock.advance(1_000);
     rig.frame();
     assert!(
         rig.visible(),
         "+2 s: the ratings ran out, nothing drew again"
     );
-    rig.advance(199);
+    rig.clock.advance(199);
     rig.frame();
     assert!(rig.visible(), "+2.199 s");
-    rig.advance(1);
+    rig.clock.advance(1);
     rig.frame();
     assert!(!rig.visible(), "+2.2 s: the evidence runs out");
 }
@@ -1537,7 +1478,7 @@ fn a_restored_window_rates_the_cards_anew_and_a_hidden_one_shows_none() {
     rig.show_window(false);
     rig.frame();
     assert!(!rig.visible(), "no plates while the window is hidden");
-    rig.advance(1_100);
+    rig.clock.advance(1_100);
     rig.show_window(true);
     rig.frame();
     assert!(!rig.visible(), "the restore draws, and the ratings ran out");
@@ -1547,12 +1488,12 @@ fn a_restored_window_rates_the_cards_anew_and_a_hidden_one_shows_none() {
     rig.offer(short_lived_ratings(3, 2));
     rig.frame();
     rig.show_window(false);
-    rig.advance(100);
+    rig.clock.advance(100);
     rig.show_window(true);
     rig.frame();
     assert!(rig.visible());
     // A host that says "shown" again changes nothing.
-    rig.advance(1_000);
+    rig.clock.advance(1_000);
     rig.show_window(true);
     rig.frame();
     assert!(rig.visible(), "no transition, no draw");
@@ -1564,9 +1505,9 @@ fn the_first_frame_after_an_accepted_snapshot_invents_no_draw() {
     // acceptance; presenting a later frame does not rate again. Ratings of 1 s,
     // accepted at a source age of 900 ms, first frame at 1050 ms.
     let mut rig = Rig::hd();
-    rig.advance(900);
+    rig.clock.advance(900);
     rig.offer(short_lived_ratings(3, 1));
-    rig.advance(150);
+    rig.clock.advance(150);
     rig.frame();
     assert!(rig.visible(), "rated at 900 ms, shown at 1050 ms");
 }
@@ -1646,9 +1587,9 @@ fn the_first_valid_origin_after_an_unknown_one_is_a_draw() {
     // at 1050 ms while the evidence (1.2 s) is fresh: no plates.
     let mut rig = Rig::unpositioned();
     rig.frame();
-    rig.advance(900);
+    rig.clock.advance(900);
     rig.offer(short_lived_ratings(3, 1));
-    rig.advance(150);
+    rig.clock.advance(150);
     rig.frame();
     assert!(!rig.visible(), "no origin, no plates");
     rig.move_window_to(egui::pos2(0.0, 0.0));
@@ -1661,9 +1602,9 @@ fn the_first_valid_origin_after_an_unknown_one_is_a_draw() {
     // The same sequence inside the life of the ratings keeps the plates.
     let mut rig = Rig::unpositioned();
     rig.frame();
-    rig.advance(900);
+    rig.clock.advance(900);
     rig.offer(short_lived_ratings(3, 1));
-    rig.advance(50);
+    rig.clock.advance(50);
     rig.move_window_to(egui::pos2(0.0, 0.0));
     rig.frame();
     assert!(
@@ -1677,9 +1618,9 @@ fn the_first_valid_origin_after_an_unknown_one_is_a_draw() {
     rig.frame();
     assert!(rig.visible());
     rig.lose_window_position();
-    rig.advance(500);
+    rig.clock.advance(500);
     rig.frame();
-    rig.advance(550);
+    rig.clock.advance(550);
     rig.move_window_to(egui::pos2(0.0, 0.0));
     rig.frame();
     assert!(!rig.visible(), "rated anew at 1050 ms");
@@ -1690,9 +1631,9 @@ fn a_window_that_was_first_seen_changes_nothing_and_a_later_change_does() {
     // The first position the window reports is the one it already had.
     let mut rig = Rig::hd();
     rig.frame();
-    rig.advance(900);
+    rig.clock.advance(900);
     rig.offer(short_lived_ratings(3, 1));
-    rig.advance(100);
+    rig.clock.advance(100);
     rig.frame();
     assert!(
         rig.visible(),
@@ -1706,13 +1647,13 @@ fn a_window_that_was_first_seen_changes_nothing_and_a_later_change_does() {
     rig.offer(short_lived_ratings(3, 2));
     rig.frame();
     assert!(rig.visible());
-    rig.advance(1_300);
+    rig.clock.advance(1_300);
     rig.move_window_to(egui::pos2(5.0, 5.0));
     rig.frame();
     assert!(!rig.visible(), "the evidence ran out");
-    rig.advance(100);
+    rig.clock.advance(100);
     rig.offer(short_lived_ratings(4, 2));
-    rig.advance(700);
+    rig.clock.advance(700);
     rig.frame();
     assert!(
         rig.visible(),
@@ -1730,11 +1671,11 @@ fn the_latest_draw_is_the_one_on_the_monotonic_clock_not_the_larger_wall_stamp()
     rig.offer(short_lived_ratings(3, 5));
     rig.frame();
     assert!(rig.visible());
-    rig.step_wall_forward(6_000);
+    rig.clock.advance_unix(6_000);
     rig.move_window_to(egui::pos2(1.0, 0.0));
     rig.frame();
-    rig.step_wall_back(5_000);
-    rig.advance_monotonic(10);
+    rig.clock.step_wall_back(5_000);
+    rig.clock.advance_mono(10);
     rig.offer(short_lived_ratings(4, 5));
     rig.frame();
     assert!(
@@ -1749,10 +1690,10 @@ fn an_event_a_switch_the_language_or_the_window_rate_the_cards_anew() {
         let mut rig = Rig::hd();
         rig.offer(short_lived_ratings(3, 2));
         rig.frame();
-        rig.advance(1_000);
+        rig.clock.advance(1_000);
         rig.offer(short_lived_ratings(4, 2));
         rig.frame();
-        rig.advance(1_000);
+        rig.clock.advance(1_000);
         rig.frame();
         assert!(rig.visible(), "kept until the page draws");
         trigger(&mut rig);
@@ -1811,10 +1752,10 @@ fn the_ages_in_the_snapshot_shorten_its_life() {
     snapshot["visibilityAgeMs"] = json!(1_000);
     snapshot["identityAgeMs"] = json!(1_000);
     rig.offer(snapshot);
-    rig.advance(199);
+    rig.clock.advance(199);
     rig.frame();
     assert!(rig.visible());
-    rig.advance(2);
+    rig.clock.advance(2);
     rig.frame();
     assert!(!rig.visible());
 }

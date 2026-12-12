@@ -15,7 +15,9 @@ use companion_ipc::protocol::message::{Message, Role, PROTOCOL};
 use companion_ipc::protocol::session::{ClientSession, EventStream, Ordered};
 use companion_overlay::hydration::{Call, OpenCalls};
 use serde_json::Value;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::io::{
+    AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
+};
 
 /// What the host does when a command arrives: the events it publishes first,
 /// then its answer.
@@ -109,9 +111,17 @@ pub async fn play_queue(
     met
 }
 
-/// Opens a session with a host that answers by `script` (a command without an
-/// entry gets `null`), and the log of the commands it read.
-pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<DuplexStream>, Received) {
+/// The lines the raw host reads from the client.
+pub type PeerLines = Lines<BufReader<ReadHalf<DuplexStream>>>;
+
+/// A client session with a raw host on the other end that has answered the
+/// handshake and does nothing else: the lines it reads and the half it
+/// writes with are the caller's.
+pub async fn handshake() -> (
+    ClientSession<DuplexStream>,
+    PeerLines,
+    WriteHalf<DuplexStream>,
+) {
     let (client_io, peer_io) = tokio::io::duplex(1 << 20);
     let (peer_read, mut peer_write) = tokio::io::split(peer_io);
     let mut lines = BufReader::new(peer_read).lines();
@@ -131,8 +141,29 @@ pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<Duplex
         .await
         .expect("io");
     let client = client.await.expect("joins").expect("client handshake");
+    (client, lines, peer_write)
+}
+
+/// The requests the host received, in order: each command with its
+/// arguments as they came over the wire.
+pub type Requests = Arc<Mutex<Vec<(String, Value)>>>;
+
+/// Opens a session with a host that answers by `script` (a command without an
+/// entry gets `null`), and the log of the commands it read.
+pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<DuplexStream>, Received) {
+    let (client, received, _requests) = host_with_requests(script).await;
+    (client, received)
+}
+
+/// [`host`], with the log of the requests and their arguments as well.
+pub async fn host_with_requests(
+    script: HashMap<&'static str, Reply>,
+) -> (ClientSession<DuplexStream>, Received, Requests) {
+    let (client, mut lines, mut peer_write) = handshake().await;
     let received: Received = Arc::default();
     let log = Arc::clone(&received);
+    let requests: Requests = Arc::default();
+    let request_log = Arc::clone(&requests);
     tokio::spawn(async move {
         while let Ok(Some(line)) = lines.next_line().await {
             let request: Value = serde_json::from_str(&line).expect("JSON");
@@ -141,6 +172,10 @@ pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<Duplex
             };
             let command = request["cmd"].as_str().unwrap_or_default().to_owned();
             log.lock().expect("log").push(command.clone());
+            request_log
+                .lock()
+                .expect("requests")
+                .push((command.clone(), request["args"].clone()));
             let reply = script
                 .get(command.as_str())
                 .cloned()
@@ -168,5 +203,5 @@ pub async fn host(script: HashMap<&'static str, Reply>) -> (ClientSession<Duplex
             }
         }
     });
-    (client, received)
+    (client, received, requests)
 }

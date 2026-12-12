@@ -58,11 +58,6 @@ impl Call {
             Self::Snapshot(Snapshot::Augments(_)) => CommandName::GetAugmentSelectionSnapshot,
         }
     }
-
-    fn args(self) -> Value {
-        // Every snapshot call takes no arguments.
-        serde_json::json!({})
-    }
 }
 
 /// The calls that went out and wait for their answer in the event queue, by
@@ -88,13 +83,14 @@ impl OpenCalls {
         Some((call, outcome.map_err(|error| error.to_string())))
     }
 
-    /// How many calls wait for their answer.
-    fn len(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).len()
-    }
-
+    /// Whether no call waits for its answer.
+    // Test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
     }
 }
 
@@ -112,8 +108,9 @@ where
         .insert(id, call);
     let session = session.clone();
     runtime.spawn(async move {
+        // Every snapshot call takes no arguments.
         session
-            .send_ordered(id, call.command().as_str(), call.args())
+            .send_ordered(id, call.command().as_str(), serde_json::json!({}))
             .await;
     });
 }

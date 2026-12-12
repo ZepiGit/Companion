@@ -14,13 +14,11 @@ mod common;
 use common::helpers::{pos, SIZE, VIEW};
 use companion_core::overlay::panels::PanelPos;
 use companion_overlay::gate::Panel;
-use companion_overlay::layout::{self, Stack};
+use companion_overlay::layout;
 
-/// `applyPanelPositions` for one panel with no saved position: a fresh stack
-/// is created the way the JS creates one per call.
+/// `applyPanelPositions` for one panel with no saved position.
 fn start_of(panel: Panel) -> PanelPos {
-    let mut stack = Stack::new(VIEW.0);
-    layout::position(panel, None, SIZE, VIEW, &mut stack)
+    layout::position(panel, None, SIZE, VIEW)
 }
 
 #[test]
@@ -73,15 +71,8 @@ fn the_anchor_fractions_match_overlay_js() {
 fn a_saved_position_wins_over_the_anchor() {
     // overlay.js:140-141 — a saved entry is clamped and applied, never replaced
     // by the anchor. 300/200 is far from the timers anchor (40/240).
-    let mut stack = Stack::new(VIEW.0);
     assert_eq!(
-        layout::position(
-            Panel::Timers,
-            Some(pos(300.0, 200.0)),
-            SIZE,
-            VIEW,
-            &mut stack
-        ),
+        layout::position(Panel::Timers, Some(pos(300.0, 200.0)), SIZE, VIEW),
         pos(300.0, 200.0)
     );
 }
@@ -91,7 +82,6 @@ fn a_saved_position_is_clamped_on_all_four_edges() {
     // The monitor or resolution may have shrunk since the save
     // (overlay.js:109-112). Left and top clamp to 0, right and bottom to
     // view minus panel size.
-    let mut stack = Stack::new(VIEW.0);
     let cases = [
         (pos(-50.0, -20.0), pos(0.0, 0.0), "off the top left"),
         (
@@ -108,7 +98,7 @@ fn a_saved_position_is_clamped_on_all_four_edges() {
     ];
     for (saved, expected, what) in cases {
         assert_eq!(
-            layout::position(Panel::Items, Some(saved), SIZE, VIEW, &mut stack),
+            layout::position(Panel::Items, Some(saved), SIZE, VIEW),
             expected,
             "{what} must clamp back into the viewport"
         );
@@ -119,9 +109,8 @@ fn a_saved_position_is_clamped_on_all_four_edges() {
 fn the_clamp_never_produces_a_negative_position_on_a_tiny_viewport() {
     // clampPanelPos keeps the panel on screen even when the panel is larger
     // than the viewport: max(0, view - panel) floors at 0.
-    let mut stack = Stack::new(200.0);
     assert_eq!(
-        layout::position(Panel::JungleRoute, None, SIZE, (200.0, 100.0), &mut stack),
+        layout::position(Panel::JungleRoute, None, SIZE, (200.0, 100.0)),
         pos(40.0, 8.0)
     );
 }
@@ -134,32 +123,12 @@ fn an_unanchored_panel_takes_the_old_stack() {
 }
 
 #[test]
-fn the_stack_advances_by_panel_height_plus_gap() {
-    // overlay.js:147 — every stacked panel moves the next one down by its
-    // height plus the old 4px gap (PANEL_GAP, overlay.js:97).
-    let mut stack = Stack::new(VIEW.0);
-    stack.advance(SIZE.1);
-    assert_eq!(stack.y, 72.0);
-}
-
-#[test]
-fn a_saved_position_does_not_advance_the_stack() {
-    // overlay.js:147 — the stack only advances for panels that took a stack
-    // slot, so a moved panel leaves the stack where it was.
-    let mut stack = Stack::new(VIEW.0);
-    layout::position(
-        Panel::Items,
-        Some(pos(300.0, 200.0)),
-        SIZE,
-        VIEW,
-        &mut stack,
-    );
-    assert_eq!(stack.y, 8.0);
-}
-
-#[test]
-fn an_anchored_panel_does_not_advance_the_stack() {
-    let mut stack = Stack::new(VIEW.0);
-    layout::position(Panel::Timers, None, SIZE, VIEW, &mut stack);
-    assert_eq!(stack.y, 8.0);
+fn every_movable_panel_but_the_jungle_route_has_an_anchor() {
+    // The stack keeps a single slot: overlay.js:147 moves a second stacked
+    // panel below the first, and no second one exists.
+    let stacked: Vec<Panel> = Panel::MOVABLE
+        .into_iter()
+        .filter(|panel| layout::anchor_of(*panel).is_none())
+        .collect();
+    assert_eq!(stacked, [Panel::JungleRoute]);
 }

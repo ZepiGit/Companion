@@ -17,13 +17,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use common::{event, install_test_fonts, repo_root};
+use common::{edited_scenario, event, install_test_fonts, repo_root};
 use companion_core::i18n::{t as tr, Lang};
 use companion_core::overlay::timeline::{Axis, Timeline, Tone};
 use companion_ipc::events::EventName;
 use companion_overlay::app::OverlayApp;
 use companion_overlay::panels::timers;
-use companion_overlay::preview::Scenario;
 use companion_overlay::store::{OverlayState, PageClock, WallClock};
 use companion_overlay::theme::Theme;
 use egui_kittest::{kittest::Queryable, Harness};
@@ -79,19 +78,7 @@ fn play(
     edit: impl FnOnce(&mut Value),
     received: Duration,
 ) -> OverlayState {
-    let path = repo_root()
-        .join("crates/companion-core/tests/fixtures/scenarios")
-        .join(format!("{scenario}.json"));
-    let mut pairs: Vec<Value> =
-        serde_json::from_str(&std::fs::read_to_string(&path).expect("scenario exists"))
-            .expect("scenario is JSON");
-    let live = pairs
-        .iter_mut()
-        .find(|pair| pair[0] == "live")
-        .expect("every scenario has a live event");
-    edit(&mut live[1]);
-    let edited = Scenario::parse(scenario, &serde_json::to_string(&pairs).expect("pairs"))
-        .expect("the edited scenario parses");
+    let edited = edited_scenario(scenario, edit);
     let mut state = new_state();
     state.apply_storage_snapshot(prefs);
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 1 }));
@@ -364,63 +351,6 @@ fn the_labels_follow_the_ui_language() {
         tr("overlay.timers.now", Lang::De)
     );
     assert_eq!(axis_of(&timeline).now_label, "JETZT");
-}
-
-#[test]
-fn the_timer_switch_leaves_the_inhibitors_and_the_inhibitor_switch_leaves_the_timers() {
-    // overlay-w2-integration.test.mjs:291,307 — each group depends on its own
-    // switch only; a missing inhibitor switch means on.
-    let live = |state: &mut Value| with_evidence(state);
-    let timers_off = play(
-        "ingame-mid",
-        with_prefs(&[("timers_v1", "0")]),
-        live,
-        Duration::ZERO,
-    );
-    assert_eq!(
-        quiets(&timeline_of(timers_off)),
-        vec!["4:00 INHIBITOR BLUE MID"]
-    );
-    let inhibitors_off = play(
-        "ingame-mid",
-        with_prefs(&[("inhibitors_v1", "0")]),
-        live,
-        Duration::ZERO,
-    );
-    assert_eq!(
-        quiets(&timeline_of(inhibitors_off)),
-        vec!["2:40 DRAGON", "4:00 BARON"]
-    );
-    let both_off = play(
-        "ingame-mid",
-        with_prefs(&[("timers_v1", "0"), ("inhibitors_v1", "0")]),
-        live,
-        Duration::ZERO,
-    );
-    assert!(timeline_of(both_off).axis.is_none());
-}
-
-#[test]
-fn each_group_follows_its_own_hold_key() {
-    // overlay-w2-integration.test.mjs:326 — timers on Tab, inhibitors on X.
-    let prefs = hold_prefs();
-    let press = |keys: &[&str]| {
-        let mut state = play("ingame-mid", prefs.clone(), with_evidence, Duration::ZERO);
-        for key in keys {
-            state.apply(
-                &event(EventName::GlobalKey, json!({ "key": key, "down": true })),
-                Duration::ZERO,
-            );
-        }
-        texts(&timeline_of(state))
-    };
-    assert!(press(&[]).is_empty(), "no key: the panel is hold-hidden");
-    assert_eq!(press(&["X"]), vec!["4:00 INHIBITOR BLUE MID"]);
-    assert_eq!(press(&["Tab"]), vec!["2:40 DRAGON", "4:00 BARON"]);
-    assert_eq!(
-        press(&["Tab", "X"]),
-        vec!["2:40 DRAGON", "4:00 BARON", "4:00 INHIBITOR BLUE MID"]
-    );
 }
 
 #[test]

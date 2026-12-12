@@ -17,32 +17,6 @@ use std::path::PathBuf;
 use companion_overlay::system_fonts::FaceLocation;
 use companion_overlay::theme::{install_fonts_and_faces, FontFiles, SystemFaces};
 
-/// `install_fonts` of the panel tests: the JetBrains Mono faces and the Hangul
-/// face behind every family, as `install_overlay_fonts_from` puts the system's
-/// there on Windows.
-pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
-    install_files(
-        ctx,
-        FontFiles {
-            regular: Some(regular),
-            bold: Some(bold),
-            system_mono: None,
-        },
-    );
-}
-
-/// [`install_fonts`] for any set of font files.
-fn install_files(ctx: &egui::Context, files: FontFiles) {
-    install_fonts_and_faces(
-        ctx,
-        files,
-        SystemFaces {
-            hangul: Some(hangul_test_font().into()),
-            ..SystemFaces::default()
-        },
-    );
-}
-
 /// Unicode ranges of the Hangul font: Hangul Jamo, Hangul Compatibility Jamo
 /// and the Hangul Syllables block.
 const HANGUL_RANGES: [(u16, u16); 3] = [(0x1100, 0x11FF), (0x3130, 0x318F), (0xAC00, 0xD7A3)];

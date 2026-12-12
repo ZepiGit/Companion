@@ -288,6 +288,7 @@ fn drawn_text(
                 visible,
                 "de",
                 "none",
+                companion_overlay::theme::Theme::overlay().gold,
             );
         },
     );

@@ -13,6 +13,7 @@ use companion_core::overlay::timeline::{Axis, EventRow, Quiet, Tone};
 use egui::text::LayoutJob;
 use egui::{Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 
+use super::paint_labelled_text;
 use crate::theme::{
     css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_SOFT_TEXT,
 };
@@ -287,14 +288,6 @@ fn text(
 /// Paints a laid-out text and gives it an accessible label, so a screen
 /// reader (and the tests) read what the page's `textContent` holds.
 fn place(ui: &mut egui::Ui, kind: &str, index: usize, pos: Pos2, galley: Arc<Galley>, label: &str) {
-    let rect = Rect::from_min_size(pos, galley.size());
-    ui.painter().galley(pos, galley, Color32::PLACEHOLDER);
-    let response = ui.interact(
-        rect,
-        ui.scope_id().with(("timers_text", kind, index)),
-        Sense::hover(),
-    );
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::accesskit::Role::Label, true, label.to_owned())
-    });
+    let id = ui.scope_id().with(("timers_text", kind, index));
+    paint_labelled_text(ui, pos, galley, id, Some(label));
 }

@@ -71,20 +71,15 @@ pub struct Theme {
     pub card: Color32,
     pub text: Color32,
     pub muted: Color32,
-    pub off: Color32,
     pub accent: Color32,
     pub accent2: Color32,
-    pub ok: Color32,
     pub warn: Color32,
-    pub danger: Color32,
     pub gold: Color32,
     pub line: Color32,
     /// `rgba(2, 3, 5, α)` — the plate behind every panel (ui/overlay.html:61).
     pub plate_rgb: [u8; 3],
     /// Text on the plate, `#e6e6e6` (ui/overlay.html:67).
     pub plate_text: Color32,
-    /// `--r-sm`, in px.
-    pub radius_sm: f32,
     /// `--fs-sm`, in px.
     pub font_size_sm: f32,
     /// Plate font size, in px (ui/overlay.html:66).
@@ -146,10 +141,9 @@ pub struct JunglerPalette {
     pub danger: JunglerLevelPalette,
     pub info: JunglerLevelPalette,
     pub safe: JunglerLevelPalette,
-    /// `.ov-jungler` without a level tint, and `--muted`'s text.
+    /// `.ov-jungler` without a level tint.
     pub muted_border: Color32,
     pub muted_background: Color32,
-    pub muted_text: Color32,
     /// The glow of a danger card (`box-shadow` of its `::after`), at full
     /// opacity of the animation.
     pub glow: Color32,
@@ -209,7 +203,6 @@ impl JunglerPalette {
             },
             muted_border: css_color("#2a2a2a"),
             muted_background: bottom,
-            muted_text: css_color("#a9a9a9"),
             glow: css_color("#ff3b4773"),
             strip_pulse: css_color("#f5c4512e"),
             heat_tag_fill: css_color("#0a0b0d99"),
@@ -338,19 +331,16 @@ impl Theme {
             card: css_color("#16161f"),
             text: css_color("#ededf2"),
             muted: css_color("#a0a0b0"),
-            off: css_color("#868695"),
             accent: css_color("#6e7bff"),
-            // ui/overlay.html:16-20 — the overlay window lightens these three
-            // for AA contrast on the plate.
+            // ui/overlay.html:16-20 — the overlay window lightens `--accent2`
+            // (with `--ok` and `--danger`, which no panel paints) for AA
+            // contrast on the plate.
             accent2: css_color("#cfc0ff"),
-            ok: css_color("#52e39c"),
             warn: css_color("#f5c451"),
-            danger: css_color("#ffb3b3"),
             gold: css_color("#c8aa6e"),
             line: css_color("#25252f"),
             plate_rgb: [2, 3, 5],
             plate_text: css_color("#e6e6e6"),
-            radius_sm: 6.0,
             font_size_sm: 12.0,
             plate_font_px: 12.0,
             line_strong: css_color("#34343f"),
@@ -393,7 +383,7 @@ impl Theme {
 
     /// Installs the palette and the monospace body size on `ctx`.
     ///
-    /// Fonts are registered separately (`install_fonts`): a test that only
+    /// Fonts are registered separately ([`install_overlay_fonts`]): a test that only
     /// checks colours should not have to ship a font file.
     pub fn apply(&self, ctx: &egui::Context) {
         let mut visuals = Visuals::dark();
@@ -436,25 +426,6 @@ impl Theme {
             );
         });
     }
-}
-
-/// Registers the bundled JetBrains Mono files as the monospace family.
-///
-/// The overlay plate spells `font-family: "JetBrains Mono", …` (ui/overlay.html:65).
-/// The files live in `crates/companion-app/assets/fonts`; the caller passes the bytes so this
-/// module does no I/O of its own.
-// Test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
-pub fn install_fonts(ctx: &egui::Context, regular: Vec<u8>, bold: Vec<u8>) {
-    install_fonts_and_faces(
-        ctx,
-        FontFiles {
-            regular: Some(regular),
-            bold: Some(bold),
-            system_mono: None,
-        },
-        SystemFaces::default(),
-    );
 }
 
 /// The font files the overlay process can use. Every one is optional and
@@ -534,7 +505,7 @@ pub fn league_sans(ctx: &egui::Context) -> FontFamily {
 
 /// The family a panel that follows `--font-mono` draws with: [`CSS_MONO_FAMILY`]
 /// once the fonts are installed, else the plain monospace family (a context
-/// that never ran [`install_fonts`], like a bare test harness).
+/// that never ran [`install_overlay_fonts`], like a bare test harness).
 pub fn css_mono(ctx: &egui::Context) -> FontFamily {
     installed_or(ctx, CSS_MONO_FAMILY, FontFamily::Monospace)
 }
@@ -853,15 +824,18 @@ pub fn system_face_paths(
 /// install (a damaged file is skipped like a missing one, the next candidate
 /// takes over). The Hangul face is the stock Malgun Gothic pair; see
 /// [`read_system_faces_with`] for the lookup by family name.
+// Test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 pub fn read_system_faces_from(paths: &SystemFacePaths) -> SystemFaces {
     read_system_faces_with(paths, |_| None)
 }
 
-/// [`read_system_faces_from`] with the Hangul face looked up by family name
-/// first: Chromium takes the first installed family of
+/// Reads the faces at `paths` like `read_system_faces_from`, with the Hangul
+/// face looked up by family name first: Chromium takes the first installed family of
 /// [`crate::system_fonts::HANGUL_FAMILIES`], and `lookup` says where a family
 /// keeps its files. The Malgun Gothic files of `paths` are what is left when
 /// no family can be used.
+#[cfg_attr(not(any(windows, test, feature = "test-support")), allow(dead_code))]
 pub(crate) fn read_system_faces_with(
     paths: &SystemFacePaths,
     lookup: impl FnMut(&str) -> Option<crate::system_fonts::FamilyFiles>,

@@ -14,7 +14,7 @@ mod jungler_replay;
 
 use std::time::Duration;
 
-use common::jungler_golden;
+use common::{jungler_golden, GAME};
 use companion_core::overlay::jungler_page::{Layer, LayerBody, Rect};
 use companion_overlay::panels::heatmap::{self, compose, HeatTexture, CANVAS_OPACITY};
 use companion_overlay::panels::PanelCtx;
@@ -358,9 +358,6 @@ fn a_hidden_window_paints_no_layer() {
 }
 
 // -- Pictures --------------------------------------------------------------
-
-/// A dark square under the painted layer, as the game would show it.
-const GAME: &str = "#1d2a24";
 
 /// The layer of a golden case after `ops` ops (`advance` ops step the page
 /// display by display), at the top left of a picture.

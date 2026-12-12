@@ -15,7 +15,7 @@ use egui::{
     Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2, WidgetInfo,
 };
 
-use super::PanelCtx;
+use super::{paint_labelled_text, PanelCtx};
 use crate::theme::{
     css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_PLATE_BORDER,
 };
@@ -226,7 +226,8 @@ pub fn paint(ui: &mut egui::Ui, model: &SkillsModel, ctx: &PanelCtx<'_>) {
     let origin = plate.min + Vec2::new(BORDER, BORDER) + PLATE_PADDING;
     let title_rect = Rect::from_min_size(origin, title.size());
     let rule_top = title_rect.bottom() + TITLE_PADDING_BOTTOM;
-    paint_text(ui, title_rect, title, "skills_title", &skills.title);
+    let title_id = ui.scope_id().with("skills_title");
+    paint_labelled_text(ui, title_rect.min, title, title_id, Some(&skills.title));
 
     ui.painter().rect_filled(
         Rect::from_min_size(
@@ -247,21 +248,15 @@ pub fn paint(ui: &mut egui::Ui, model: &SkillsModel, ctx: &PanelCtx<'_>) {
     }
 
     let line_top = keys_top + KEY_SIZE.y + LINE_MARGIN_TOP;
-    let line_rect = Rect::from_min_size(Pos2::new(origin.x, line_top), line.size());
+    let line_at = Pos2::new(origin.x, line_top);
+    let line_id = ui.scope_id().with("skills_line");
     match &skills.line {
-        Line::Maxed(text) => paint_text(ui, line_rect, line, "skills_line", text),
+        Line::Maxed(text) => paint_labelled_text(ui, line_at, line, line_id, Some(text)),
         Line::Next { label, key } => {
             let line_text = format!("{label}{key}");
-            paint_text(ui, line_rect, line, "skills_line", &line_text);
+            paint_labelled_text(ui, line_at, line, line_id, Some(&line_text));
         }
     }
-}
-
-/// A laid-out text at `rect` with its accessible name.
-fn paint_text(ui: &mut egui::Ui, rect: Rect, galley: Arc<Galley>, id: &str, name: &str) {
-    ui.painter().galley(rect.min, galley, Color32::WHITE);
-    let response = ui.interact(rect, ui.scope_id().with(id), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(egui::accesskit::Role::Label, true, name));
 }
 
 /// One key: its border, its letter centred, and the state the colours carry

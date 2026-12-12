@@ -27,15 +27,21 @@ pub use crate::common::helpers::{
     assert_close, event, install_test_fonts, seeded_storage, Case, HandClock,
 };
 
-/// The host side: records the route requests.
+/// The host side: records the route requests and the minimap frames the
+/// shell publishes.
 #[derive(Default)]
 pub struct Host {
     pub requests: Mutex<Vec<RouteRequest>>,
+    pub frames: Mutex<Vec<Value>>,
 }
 
 impl Shell for Host {
     fn fetch_jungle_route(&self, request: RouteRequest) {
         self.requests.lock().expect("requests").push(request);
+    }
+
+    fn publish_minimap(&self, frame: Value) {
+        self.frames.lock().expect("frames").push(frame);
     }
 }
 
@@ -50,7 +56,8 @@ impl Host {
     }
 }
 
-pub fn cases() -> Vec<Case> {
+/// The cases of the golden, read and parsed once per test binary.
+pub fn cases() -> &'static [Case] {
     static CACHE: std::sync::LazyLock<Vec<Case>> = std::sync::LazyLock::new(|| {
         helpers::golden_cases(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -58,15 +65,7 @@ pub fn cases() -> Vec<Case> {
             "overlay_jungle_route_panel",
         )
     });
-    CACHE
-        .iter()
-        .map(|case| Case {
-            id: case.id.clone(),
-            setup: case.setup.clone(),
-            ops: case.ops.clone(),
-            snapshots: case.snapshots.clone(),
-        })
-        .collect()
+    &CACHE
 }
 
 pub fn case(id: &str) -> Case {
@@ -82,21 +81,6 @@ fn state_of(setup: &Value, clock: &HandClock) -> OverlayState {
     state.apply_control_snapshot(&json!({ "enabled": true, "revision": 0 }));
     state.apply_storage_snapshot(seeded_storage(setup));
     state
-}
-
-/// The window's place on the desktop: at the corner unless the case says
-/// otherwise; a coordinate the oracle could not write (NaN) reads as null.
-fn origin_of(setup: &Value) -> Origin {
-    let coordinate = |value: &Value| value.as_f64().unwrap_or(f64::NAN);
-    let (x, y) = match setup.get("origin") {
-        Some(origin) => (coordinate(&origin["x"]), coordinate(&origin["y"])),
-        None => (0.0, 0.0),
-    };
-    Origin {
-        x,
-        y,
-        scale: setup["dpr"].as_f64().unwrap_or(1.0),
-    }
 }
 
 /// One op of the oracle on `state`, the way the shell meets it. The window's
@@ -159,7 +143,7 @@ impl Run {
             state: state_of(setup, &clock),
             clock,
             host: Arc::new(Host::default()),
-            origin: origin_of(setup),
+            origin: helpers::origin_of(setup),
             ring: RingClock::default(),
             reported: 0,
         }
@@ -271,7 +255,7 @@ impl Rig {
     pub fn new(setup: &Value, size: egui::Vec2) -> Self {
         let clock = HandClock::new();
         let state = state_of(setup, &clock);
-        let origin = origin_of(setup);
+        let origin = helpers::origin_of(setup);
         let shared = Arc::new(Mutex::new(state.clone()));
         let host = Arc::new(Host::default());
         let app = OverlayApp::new(state, false)

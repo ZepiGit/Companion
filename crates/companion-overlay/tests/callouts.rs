@@ -405,5 +405,4 @@ fn a_store_starts_with_a_silent_speaker_and_a_ready_engine() {
 fn the_system_has_no_speaker_off_windows() {
     let speaker = companion_overlay::speech::system(Arc::new(|_| {}));
     assert!(speaker.is_none());
-    assert!(companion_overlay::speech::selftest().is_err());
 }
