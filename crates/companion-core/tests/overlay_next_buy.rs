@@ -170,10 +170,10 @@ fn comparable(case: &GoldenCase) -> Value {
 #[test]
 fn the_next_buy_model_reproduces_the_js_golden() {
     let cases = load_golden("overlay_next_buy");
-    assert!(
-        cases.len() >= 150,
-        "the golden file records at least 150 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        188,
+        "the golden file is frozen: exactly 188 cases"
     );
     // Every divergence is named, not just the first.
     // The `itemLoad` scripts need the loader of the host and replay there:

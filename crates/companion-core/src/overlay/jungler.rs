@@ -456,7 +456,6 @@ fn unseen_factor(unseen_s: f64) -> f64 {
 }
 
 pub(crate) fn frame_factor(frame: &Value) -> f64 {
-    let frame = obj(frame).cloned().unwrap_or_default();
     let spread = frame.get("spread").and_then(Value::as_f64).unwrap_or(0.0);
     let unseen = frame.get("unseen_s").and_then(Value::as_f64).unwrap_or(0.0);
     spread_factor(spread) * unseen_factor(unseen)
@@ -493,7 +492,6 @@ fn blob_alpha(base: f64, factor: f64) -> f64 {
 /// no transpose and no mirroring. A cell whose alpha falls to zero is dropped.
 /// The radius is 7 % of the minimap width.
 pub(crate) fn blob_specs(cells: &[Value], size: &Value, factor: f64) -> Vec<Value> {
-    let size = obj(size).cloned().unwrap_or_default();
     let width = size.get("width").and_then(Value::as_f64).unwrap_or(0.0);
     let height = size.get("height").and_then(Value::as_f64).unwrap_or(0.0);
     let max_p = max_probability(cells);
@@ -548,7 +546,6 @@ fn probability_fresh(received_at: Option<f64>, now_ms: f64) -> bool {
 /// a respawn chip, or the probability cells.
 pub(crate) fn heatmap_plan(snapshot: Option<&Value>, ctx: &Value) -> Value {
     let hidden = |reason: &str| json!({"mode": "hidden", "reason": reason});
-    let ctx = obj(ctx).cloned().unwrap_or_default();
     let now_ms = ctx.get("nowMs").and_then(Value::as_f64).unwrap_or(0.0);
     let game_live = ctx.get("gameLive") == Some(&Value::Bool(true));
     let moving = ctx.get("moving") == Some(&Value::Bool(true));

@@ -46,12 +46,6 @@ pub struct TrendsNext {
     pub region: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
-    #[serde(default)]
-    pub game_mode: Option<String>,
-    #[serde(default)]
-    pub map_id: Option<i64>,
-    #[serde(default)]
-    pub queue_id: Option<i64>,
 }
 
 /// One champion table entry (LolData.champs[id]).
@@ -63,57 +57,33 @@ pub struct TrendsChamp {
 
 /// The normalized trends context: the shared context fields plus the trends
 /// overrides (name, slug, position, region, tier).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TrendsContext {
     pub champion_id: i64,
     pub mode: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub queue_id: Option<i64>,
-    pub game_mode: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mode_variant: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub map_id: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub tier: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source_patch: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub asset_version: Option<String>,
-    pub runes_applicable: bool,
-    pub augments_applicable: bool,
     pub name: String,
     pub slug: String,
     pub position: String,
 }
 
-/// ui/shared.js:34 `LolData.normalizeContext` restricted to the queue-less
-/// inputs of the trends UI: the mode falls out of the named game mode (and the
-/// CLASSIC+map11 Rift rule); a queueId never arrives here.
-fn shared_mode(game_mode: &str, map_id: Option<i64>) -> String {
-    let raw = game_mode.trim().to_uppercase();
-    // SWIFTPLAY only becomes RIFT with queueId 480 (ui/shared.js:36); the
-    // queue-less trends inputs never satisfy that, so it stays unknown.
-    let named = match raw.as_str() {
-        "CLASSIC" | "RIFT" | "SR" => "RIFT",
+/// ui/shared.js:34 `LolData.normalizeContext` for the inputs the trends UI
+/// sends: a lane (or AUTO) is CLASSIC on map 11, the Rift; any other position
+/// is read as a named game mode. No queueId, game mode or map ever arrives.
+fn shared_mode(position: &str, lane_context: bool) -> String {
+    if lane_context {
+        return "RIFT".to_string();
+    }
+    match position.trim().to_uppercase().as_str() {
         "ARAM" => "ARAM",
         "KIWI" | "MAYHEM" => "MAYHEM",
         "CHERRY" | "ARENA" => "ARENA",
-        "" => "",
+        // CLASSIC without map 11, SWIFTPLAY without queue 480 and the rest.
         _ => "UNKNOWN",
-    };
-    if raw == "CLASSIC" && map_id == Some(11) {
-        "RIFT".to_string()
-    } else if !named.is_empty() && named != "RIFT" {
-        named.to_string()
-    } else {
-        "UNKNOWN".to_string()
     }
+    .to_string()
 }
 
 /// ui/trends.js:95 `normalizeContext`. `champ` is the LolData.champs lookup
@@ -131,10 +101,6 @@ pub fn normalize_context(
     }
     let champ = champ?;
     let id = id as i64;
-    // A queueId-bearing input is the shared context module's contract.
-    if next.queue_id.is_some() {
-        return None;
-    }
     let position = normalize_role(next.position.as_deref().unwrap_or("AUTO"));
     let stored_tier = next
         .tier
@@ -146,20 +112,7 @@ pub fn normalize_context(
     // The position is already normalized, so the canonical-role test is the
     // valid-roles membership test.
     let lane_context = crate::context::canonical_role(&position).is_some() || position == "AUTO";
-    let game_mode = next
-        .game_mode
-        .as_deref()
-        .filter(|m| !m.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| {
-            if lane_context {
-                "CLASSIC".to_string()
-            } else {
-                position.clone()
-            }
-        });
-    let map_id = next.map_id.or_else(|| lane_context.then_some(11));
-    let mode = shared_mode(&game_mode, map_id);
+    let mode = shared_mode(&position, lane_context);
     let region = next
         .region
         .as_deref()
@@ -178,10 +131,6 @@ pub fn normalize_context(
     Some(TrendsContext {
         champion_id: id,
         mode: mode.clone(),
-        queue_id: None,
-        game_mode: game_mode.clone(),
-        mode_variant: None,
-        map_id,
         role: if mode == "RIFT" {
             crate::context::canonical_role(&position).map(str::to_owned)
         } else {
@@ -189,10 +138,6 @@ pub fn normalize_context(
         },
         region: Some(region),
         tier: Some(tier),
-        source_patch: None,
-        asset_version: None,
-        runes_applicable: mode == "RIFT" || mode == "ARAM",
-        augments_applicable: mode == "MAYHEM" || mode == "ARENA",
         name: next
             .name
             .clone()
@@ -211,8 +156,6 @@ pub fn same_context(left: Option<&TrendsContext>, right: Option<&TrendsContext>)
                 && left.slug == right.slug
                 && left.position == right.position
                 && left.mode == right.mode
-                && left.mode_variant == right.mode_variant
-                && left.queue_id == right.queue_id
                 && left.region == right.region
                 && left.tier == right.tier
         }
@@ -357,9 +300,6 @@ pub fn default_context_at(
         tier: None,
         region: None,
         name: None,
-        game_mode: None,
-        map_id: None,
-        queue_id: None,
     };
     normalize_context(&next, Some(found.1), stored_tier, stored_region)
 }

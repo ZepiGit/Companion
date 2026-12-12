@@ -7,14 +7,12 @@
 //! never a guess, and a rate needs a duration between one minute and three
 //! hours.
 
-use serde_json::json;
-
 use super::data::HistoryRow;
 use super::runes::{runes_preview, RunesPreview};
 use super::time::profile_time_ago;
 use super::{Icon, UNKNOWN};
 use crate::assets_url::Assets;
-use crate::context::{normalize_context, GameContext};
+use crate::context::{canonical_role, mode_with_map, GameContext};
 use crate::format::{fmt_time, js_fixed, js_number_string};
 use crate::profile::{
     fmt_compact, match_badges, profile_duration_minutes, profile_kda, profile_number,
@@ -66,11 +64,25 @@ pub fn game_context(
     game_mode: Option<&str>,
     position: Option<&str>,
 ) -> GameContext {
-    normalize_context(&json!({
-        "queueId": queue_id,
-        "gameMode": game_mode,
-        "position": position,
-    }))
+    let game_mode = game_mode.unwrap_or("").to_owned();
+    let mode = mode_with_map(queue_id, &game_mode, None);
+    GameContext {
+        champion_id: None,
+        mode,
+        queue_id,
+        game_mode,
+        mode_variant: None,
+        map_id: None,
+        role: (mode == "RIFT")
+            .then(|| canonical_role(position.unwrap_or("")))
+            .flatten(),
+        region: None,
+        tier: None,
+        source_patch: None,
+        asset_version: None,
+        runes_applicable: mode == "RIFT" || mode == "ARAM",
+        augments_applicable: mode == "MAYHEM" || mode == "ARENA",
+    }
 }
 
 /// `profileMatchResult`: the state of the game and its label. An Arena
@@ -117,10 +129,7 @@ pub fn queue_label(row: &HistoryRow, context: &GameContext, t: &dyn Fn(&str) -> 
     let key = match row.queue_id.get() {
         Some(420) => Some("queue.solo"),
         Some(440) => Some("queue.flex"),
-        Some(450) => Some("queue.aram"),
         Some(400 | 430 | 490) => Some("queue.normal"),
-        Some(1700) => Some("queue.arena"),
-        Some(900 | 1900) => Some("queue.urf"),
         _ => None,
     };
     key.map_or_else(|| mode_label(context.mode, t), t)

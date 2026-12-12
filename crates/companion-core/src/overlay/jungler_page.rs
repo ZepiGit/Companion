@@ -264,7 +264,7 @@ pub struct Canvas {
 
 /// `HEAT.gameStaleMs`: the game counts as over after this long without a
 /// moving game clock.
-const GAME_STALE_MS: f64 = 15_000.0;
+pub(crate) const GAME_STALE_MS: f64 = 15_000.0;
 /// `HEAT.fadeMs`.
 pub const FADE_MS: f64 = 350.0;
 /// The interval of the 30 Hz draw targets, `1000 / HEAT.drawHz`.
@@ -274,7 +274,7 @@ const TIMER_MARGIN_MS: f64 = 5.0;
 /// The refresh of the card while a sighting strip counts seconds.
 const STRIP_TICK_MS: f64 = 1000.0;
 /// Statuses in which a game is running (`LIVE_STATUSES`).
-const LIVE_STATUSES: [&str; 4] = [
+pub(crate) const LIVE_STATUSES: [&str; 4] = [
     "unsupported",
     "needs_calibration",
     "loading_icons",
@@ -633,7 +633,7 @@ fn fill(text: &str, vars: &[(&str, String)]) -> String {
 }
 
 /// `tr(key, vars)`: the dictionary's text in `lang`, then the variables.
-fn tr(lang: Lang, key: &str, vars: &[(&str, String)]) -> String {
+pub(crate) fn tr(lang: Lang, key: &str, vars: &[(&str, String)]) -> String {
     fill(&i18n::t(key, lang), vars)
 }
 
@@ -902,6 +902,8 @@ struct Fade {
     anim: Option<Anim>,
     canvas: Option<Canvas>,
     generation: u64,
+    /// The recorded canvas commands while a test records them.
+    #[cfg(any(test, feature = "test-support"))]
     log: Option<Vec<Draw>>,
 }
 
@@ -932,10 +934,15 @@ impl Fade {
             .collect()
     }
 
-    fn record(&mut self, draw: Draw) {
+    /// Keeps a canvas command while a test records them; the shipped build
+    /// never builds one.
+    fn record(&mut self, draw: impl FnOnce() -> Draw) {
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(log) = &mut self.log {
-            log.push(draw);
+            log.push(draw());
         }
+        #[cfg(not(any(test, feature = "test-support")))]
+        let _ = draw;
     }
 
     /// `draw`: the old image fades out under the new one coming in.
@@ -957,18 +964,12 @@ impl Fade {
             ));
         }
         blobs.extend(Self::blobs(&to.cells, size, to.factor * progress));
-        // The recorded copy is only kept while recording; without a log the
-        // draw is discarded by `record` anyway.
-        let recorded = if self.log.is_some() {
-            blobs.clone()
-        } else {
-            Vec::new()
-        };
-        self.record(Draw {
+        // The recorded copy is only made while recording.
+        self.record(|| Draw {
             at_ms: now_ms,
             transform: [dpr, 0.0, 0.0, dpr, 0.0, 0.0],
             clear: Some([0.0, 0.0, size.0, size.1]),
-            blobs: recorded,
+            blobs: blobs.clone(),
         });
         self.canvas = Some(Canvas { size, blobs });
         self.generation += 1;
@@ -1023,7 +1024,7 @@ impl Fade {
         self.anim = None;
         self.committed = None;
         if let Some(backing) = self.backing {
-            self.record(Draw {
+            self.record(|| Draw {
                 at_ms: now_ms,
                 transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
                 clear: Some([0.0, 0.0, backing.width, backing.height]),
@@ -1501,6 +1502,7 @@ impl Page {
     }
 
     /// The layer's elements.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn heat(&self) -> &HeatNode {
         &self.heat
     }
@@ -1534,6 +1536,7 @@ impl Page {
     }
 
     /// The canvas size in device pixels, as the element carries it.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn backing(&self) -> (f64, f64) {
         self.fade
             .backing
@@ -1555,5 +1558,23 @@ impl Page {
             .as_mut()
             .map(std::mem::take)
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill;
+
+    /// `{name}` takes its variable; a name without one, an empty or a
+    /// malformed brace stays as written. The settings card and the page share
+    /// this one filler.
+    #[test]
+    fn the_filler_replaces_only_known_well_formed_names() {
+        let vars = [("a", "1".to_owned()), ("b_2", "two".to_owned())];
+        assert_eq!(fill("x {a} y {b_2}", &vars), "x 1 y two");
+        assert_eq!(fill("{c} {a}", &vars), "{c} 1");
+        assert_eq!(fill("{a b} {} {", &vars), "{a b} {} {");
+        assert_eq!(fill("{a{b_2}}", &vars), "{atwo}");
+        assert_eq!(fill("{{a}}", &vars), "{1}");
     }
 }

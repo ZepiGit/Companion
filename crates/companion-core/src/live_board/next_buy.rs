@@ -12,8 +12,8 @@ use crate::build::{component_gold_rows, net_cost, remaining_build_targets};
 use crate::builds_model::grouped_number;
 use crate::format::js_number_string;
 use crate::i18n::{t, Lang};
-use crate::items::{ItemContext, ItemDb, Purpose};
-use crate::overlay::next_buy::{active_build, resolve_target};
+use crate::items::{ItemContext, ItemDb};
+use crate::overlay::next_buy::{active_build, percent, shown_target};
 use crate::prefs::{keys, PrefStore};
 use crate::rec_model::Img;
 
@@ -151,25 +151,10 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         .db
         .map(|db| active_build(db, store, input.live_champion, context))
         .unwrap_or_default();
-    let mut target = None;
-    if let Some(db) = input.db {
-        if store.get(keys::TARGET_MODE_V1) == Some("manual") {
-            let manual: Option<i64> = store.get_json(keys::FLEX_TARGET_V1);
-            if let Some(manual) = manual.filter(|id| db.item_allowed(*id, context, Purpose::Target))
-            {
-                target = Some(manual);
-            }
-        }
-        if target.is_none() {
-            target = resolve_target(db, store, &build, input.owned, context);
-        }
-    }
-    let shown = match (target, input.db) {
-        (Some(id), Some(db)) if db.item_allowed(id, context, Purpose::Target) => {
-            db.item(id).map(|item| (id, item, db))
-        }
-        _ => None,
-    };
+    let shown = input.db.and_then(|db| {
+        let id = shown_target(db, store, &build, input.owned, context)?;
+        db.item(id).map(|item| (id, item, db))
+    });
     let Some((target, item, db)) = shown else {
         view.row_hidden = true;
         view.components_hidden = true;
@@ -181,11 +166,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         .max(0);
     let gold = input.gold;
     let missing = (net as f64 - gold).max(0.0);
-    let progress = if net > 0 {
-        (gold / net as f64 * 100.0).clamp(0.0, 100.0)
-    } else {
-        100.0
-    };
+    let progress = percent(gold, net);
     view.row_hidden = false;
     view.name = item.name.clone();
     let total = if item.gold != 0 { item.gold } else { net };
@@ -223,11 +204,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
                         &crate::rec_model::locale_number(row.missing.ceil(), lang),
                     )
                 };
-                let pct = if row.cost > 0 {
-                    (row.gold_before / row.cost as f64 * 100.0).clamp(0.0, 100.0)
-                } else {
-                    100.0
-                };
+                let pct = percent(row.gold_before, row.cost);
                 ComponentRow {
                     affordable: row.affordable,
                     img: Img::new(item_icon(input.assets, row.id), None, Some(&row.name)),

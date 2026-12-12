@@ -179,10 +179,10 @@ fn run(case: &GoldenCase) -> Value {
 #[test]
 fn the_item_diff_view_reproduces_the_js_golden() {
     let cases = load_golden("overlay_item_diff_view");
-    assert!(
-        cases.len() >= 70,
-        "the golden file records at least 70 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        96,
+        "the golden file is frozen: exactly 96 cases"
     );
     // Every divergence is named, not just the first.
     let diverging = diverging_cases(&cases, run, |case| {

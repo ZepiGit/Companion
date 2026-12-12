@@ -501,7 +501,7 @@ impl<P> DetailPage<P> {
         let rec = compatible_recommendation(&raw, &attempt.requested, page.db);
         self.last_rec = Some(rec.clone());
         self.last_champ = Some(champ.clone());
-        self.render(rec.clone(), Some(&champ), page);
+        self.render(&rec, Some(&champ), page);
         let syn = (attempt.requested.mode == "RIFT").then(|| {
             let position = rec
                 .get("position")
@@ -527,7 +527,7 @@ impl<P> DetailPage<P> {
 
     /// `renderRecommendations(rec, champ)`: the sections, the visibility, the
     /// data line and the head, then the content shows.
-    pub fn render(&mut self, rec: Value, champ: Option<&ChampionAsset>, page: &PageInputs<'_>) {
+    pub fn render(&mut self, rec: &Value, champ: Option<&ChampionAsset>, page: &PageInputs<'_>) {
         let ctx = RenderCtx {
             assets: page.assets,
             db: page.db,
@@ -535,13 +535,13 @@ impl<P> DetailPage<P> {
             mode: page.mode,
             rec_pos: page.rec_pos,
         };
-        let view = render_recommendation(&rec, champ, &ctx, &mut self.sticky);
+        let view = render_recommendation(rec, champ, &ctx, &mut self.sticky);
         self.hidden = view.hidden;
         self.spells_not_applicable = view.spells_not_applicable;
         self.view = Some(view);
         self.render_gen += 1;
         self.apply_visibility(page.mode, page.rec_pos, page.on);
-        self.update_meta(&rec, page);
+        self.update_meta(rec, page);
         self.empty_hidden = true;
         self.content_hidden = false;
     }

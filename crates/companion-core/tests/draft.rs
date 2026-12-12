@@ -105,10 +105,10 @@ fn dispatch(function: &str, args: &[Value], case_id: &str) -> Value {
 #[test]
 fn draft_reproduces_the_js_golden() {
     let cases = load_golden("draft");
-    assert!(
-        cases.len() >= 170,
-        "at least 170 draft cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        180,
+        "the golden file is frozen: exactly 180 cases"
     );
     for case in &cases {
         let args = case.args.as_array().expect("args is a JSON array");

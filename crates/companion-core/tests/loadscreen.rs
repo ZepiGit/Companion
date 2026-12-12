@@ -63,7 +63,7 @@ fn dom(render: &Render) -> Value {
                 "left": track.left,
                 "top": track.top,
                 "height": track.height,
-                "settled": track.settled,
+                "settled": track.delay_ms.is_none(),
                 "delayMs": track.delay_ms,
                 "fields": track.fields.iter().map(|field| json!({
                     "kind": field.kind.class(),
@@ -154,7 +154,7 @@ fn replay(case: &GoldenCase) -> Value {
 #[test]
 fn loadscreen_reproduces_the_js_golden() {
     let cases = load_golden("overlay_loadscreen");
-    check(&cases, 40, |case| {
+    check(&cases, 46, |case| {
         assert_eq!(case.function, "Date.__loadscreenOracle");
         replay(case)
     });
@@ -248,7 +248,7 @@ fn the_first_render_that_places_tracks_starts_the_fly_in_at_that_time() {
     assert!(controller.receive(&roster_payload(1, 1)));
     let render = controller.render_event(&game_window(), 12.5);
 
-    assert!(render.tracks.iter().all(|track| !track.settled));
+    assert!(render.tracks.iter().all(|track| track.delay_ms.is_some()));
     let fly_in = controller.fly_in().expect("the first render started it");
     assert_eq!(fly_in.started(), 12.5);
     // Own team in the top row: slot 0 at once, the other team's slot 4 last.
@@ -273,7 +273,7 @@ fn a_later_render_ends_the_fly_in_of_its_generation_for_good() {
     // The same environment rendered again, a time far inside the animation.
     let again = controller.render_event(&game_window(), 1.1);
     assert!(controller.fly_in().is_none());
-    assert!(again.tracks.iter().all(|track| track.settled));
+    assert!(again.tracks.iter().all(|track| track.delay_ms.is_none()));
     assert!(again.tracks.iter().all(|track| track.delay_ms.is_none()));
 
     // Neither another render nor a newer snapshot of the generation brings it back.
@@ -300,7 +300,7 @@ fn a_render_without_tracks_leaves_the_first_render_to_a_later_one() {
     assert!(controller.fly_in().is_none());
 
     let on = controller.render_event(&game_window(), 2.0);
-    assert!(on.tracks.iter().all(|track| !track.settled));
+    assert!(on.tracks.iter().all(|track| track.delay_ms.is_some()));
     assert_eq!(controller.fly_in().map(FlyIn::started), Some(2.0));
 }
 

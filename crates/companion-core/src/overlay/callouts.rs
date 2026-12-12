@@ -21,6 +21,7 @@ use std::collections::VecDeque;
 use serde_json::Value;
 
 use super::jungler_page::{Source, Speech};
+use crate::overlay_cards::loadscreen::js_number;
 
 /// `SPEECH_MAX_AGE_MS`: a sighting older than this on the wall clock is not
 /// spoken.
@@ -80,9 +81,6 @@ impl Outcome {
 pub struct Callouts {
     available: bool,
     state: Speech,
-    // Read only through the test-support `spoken()` getter.
-    #[allow(dead_code)]
-    spoken: u64,
     seen: VecDeque<String>,
 }
 
@@ -97,7 +95,6 @@ impl Callouts {
             } else {
                 Speech::Unavailable
             },
-            spoken: 0,
             seen: VecDeque::new(),
         }
     }
@@ -105,12 +102,6 @@ impl Callouts {
     /// `getState()`.
     pub fn state(&self) -> &Speech {
         &self.state
-    }
-
-    /// How many utterances the engine took.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn spoken(&self) -> u64 {
-        self.spoken
     }
 
     /// `consider(snapshot, { source, allowed })` with the language
@@ -137,6 +128,8 @@ impl Callouts {
             return Outcome::None;
         };
         let stamp = sighting["timestamp"].as_f64().unwrap_or(0.0);
+        // `String(number)`: the shortest text that reads back as the same
+        // number, negative zero as `0`.
         let key = format!("{session}|{}", js_number(stamp));
         if self.seen.contains(&key) {
             return Outcome::Duplicate;
@@ -171,7 +164,6 @@ impl Callouts {
         match speak(&utterance) {
             Ok(()) => {
                 self.state = Speech::Ready;
-                self.spoken += 1;
                 Outcome::Spoken(utterance)
             }
             Err(error) => {
@@ -194,16 +186,6 @@ impl Callouts {
         self.state = Speech::Failed(reason.to_owned());
         true
     }
-}
-
-/// `String(number)` for the stamps the page keys its alerts by: the shortest
-/// text that reads back as the same number, as both languages print it.
-/// JavaScript prints negative zero as `0`.
-fn js_number(number: f64) -> String {
-    if number == 0.0 {
-        return "0".to_owned();
-    }
-    format!("{number}")
 }
 
 /// The spoken languages: `SPEECH.templates` has these three.
@@ -670,12 +652,6 @@ fn match_level(voice: Option<&(String, String)>, target: Option<&(String, String
         1
     }
 }
-
-/// Chromium's last resort when no application locale resolves
-/// (`GetApplicationLocaleInternal` in ui/base/l10n/l10n_util.cc).
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
-pub const FALLBACK_APP_LOCALE: &str = super::app_locale::FALLBACK;
 
 /// The application locale the WebView scored voices with. The shell handed
 /// WebView2 the user's default UI language as its `Language` (wry

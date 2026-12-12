@@ -321,7 +321,9 @@ impl<'a> Page<'a> {
     }
 
     fn sync_draft(&mut self) {
-        let visible = self.session.view(self.lang).visible;
+        let visible = self.session.visible();
+        // The accessor and the built view never disagree.
+        assert_eq!(visible, self.session.view(self.lang).visible);
         self.board.sync_draft(visible);
     }
 

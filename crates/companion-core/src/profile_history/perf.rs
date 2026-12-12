@@ -9,7 +9,8 @@ use super::{SvgShape, UNKNOWN};
 use crate::assets_url::Assets;
 use crate::format::{js_fixed, js_number_string};
 use crate::profile::{
-    fmt_compact, perf_segments, perf_window, perf_y, profile_kda, profile_number, MatchRow,
+    fmt_compact, perf_axes, perf_segments, perf_window, perf_y, profile_kda, profile_number,
+    MatchRow,
 };
 
 const WIDTH: f64 = 600.0;
@@ -111,19 +112,7 @@ pub fn perf_chart(
         .collect();
     let has_kda = kdas.iter().any(Option::is_some);
     let has_damage = damages.iter().any(Option::is_some);
-    // The axes of `perf_axes`, read off the series above instead of
-    // recomputing them: the KDA maximum (at least 1, never a clamp) and the
-    // damage maximum (at least 1, from the measured values only).
-    let kmax = kdas
-        .iter()
-        .filter_map(|kda| *kda)
-        .fold(0.0_f64, f64::max)
-        .ceil()
-        .max(1.0);
-    let dmax = damages
-        .iter()
-        .filter_map(|damage| *damage)
-        .fold(1.0_f64, f64::max);
+    let (kmax, dmax) = perf_axes(&games);
 
     let mut legend = Vec::new();
     if has_damage {

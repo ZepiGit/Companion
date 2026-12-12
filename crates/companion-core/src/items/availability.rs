@@ -56,6 +56,8 @@ pub enum Reason {
 
 impl Reason {
     /// Every reason, so a test can check the golden file exercises them all.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub const ALL: [Reason; 17] = [
         Self::UnknownMode,
         Self::ContextMapMismatch,

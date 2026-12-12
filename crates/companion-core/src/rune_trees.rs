@@ -107,7 +107,7 @@ pub fn parse_rune_trees(value: Option<&Value>) -> Option<Vec<RuneTree>> {
     let rows = value?.as_array()?;
     Some(
         rows.iter()
-            .map(|row| serde_json::from_value(row.clone()).unwrap_or_default())
+            .map(|row| serde::Deserialize::deserialize(row).unwrap_or_default())
             .collect(),
     )
 }

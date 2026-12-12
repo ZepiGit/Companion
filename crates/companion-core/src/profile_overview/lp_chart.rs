@@ -7,6 +7,7 @@
 
 use crate::format::{js_fixed, js_number_string};
 use crate::profile::LpPoint;
+use crate::profile_history::SvgShape;
 use crate::profile_overview::replace_tokens;
 
 const WIDTH: f64 = 220.0;
@@ -14,55 +15,6 @@ const HEIGHT: f64 = 44.0;
 const PAD: f64 = 4.0;
 /// The window of snapshots the curve shows.
 const WINDOW: usize = 24;
-
-/// One drawn shape of the sparkline.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SparkShape {
-    /// The filled area below the curve.
-    Path { d: String },
-    /// The curve itself.
-    Polyline { points: String },
-    /// The marker on the latest snapshot.
-    Circle { cx: String, cy: String },
-}
-
-impl SparkShape {
-    /// The SVG element name.
-    pub fn tag(&self) -> &'static str {
-        match self {
-            Self::Path { .. } => "path",
-            Self::Polyline { .. } => "polyline",
-            Self::Circle { .. } => "circle",
-        }
-    }
-
-    /// Every attribute of the element, in the order the JS sets them.
-    pub fn attrs(&self) -> Vec<(&'static str, String)> {
-        let text = |value: &str| value.to_owned();
-        match self {
-            Self::Path { d } => vec![
-                ("d", d.clone()),
-                ("fill", text("var(--accent2)")),
-                ("fill-opacity", text("0.12")),
-                ("stroke", text("none")),
-            ],
-            Self::Polyline { points } => vec![
-                ("points", points.clone()),
-                ("fill", text("none")),
-                ("stroke", text("currentColor")),
-                ("stroke-width", text("2")),
-                ("stroke-linecap", text("round")),
-                ("stroke-linejoin", text("round")),
-            ],
-            Self::Circle { cx, cy } => vec![
-                ("cx", cx.clone()),
-                ("cy", cy.clone()),
-                ("r", text("2.5")),
-                ("fill", text("currentColor")),
-            ],
-        }
-    }
-}
 
 /// The delta chip next to the sparkline label.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,7 +32,9 @@ pub struct LpSparkline {
     /// and a division, because raw LP is comparable within one division only.
     pub delta: Option<f64>,
     pub view_box: String,
-    pub shapes: Vec<SparkShape>,
+    /// The filled area below the curve, the curve itself and the marker on
+    /// the latest snapshot.
+    pub shapes: Vec<SvgShape>,
 }
 
 impl LpSparkline {
@@ -160,12 +114,35 @@ pub fn lp_sparkline(entries: &[LpPoint]) -> Option<LpSparkline> {
         delta,
         view_box: format!("0 0 {WIDTH} {HEIGHT}"),
         shapes: vec![
-            SparkShape::Path { d: area },
-            SparkShape::Polyline { points: line },
-            SparkShape::Circle {
-                cx: js_fixed(last.0, 1),
-                cy: js_fixed(last.1, 1),
-            },
+            SvgShape::new(
+                "path",
+                &[
+                    ("d", &area),
+                    ("fill", "var(--accent2)"),
+                    ("fill-opacity", "0.12"),
+                    ("stroke", "none"),
+                ],
+            ),
+            SvgShape::new(
+                "polyline",
+                &[
+                    ("points", &line),
+                    ("fill", "none"),
+                    ("stroke", "currentColor"),
+                    ("stroke-width", "2"),
+                    ("stroke-linecap", "round"),
+                    ("stroke-linejoin", "round"),
+                ],
+            ),
+            SvgShape::new(
+                "circle",
+                &[
+                    ("cx", &js_fixed(last.0, 1)),
+                    ("cy", &js_fixed(last.1, 1)),
+                    ("r", "2.5"),
+                    ("fill", "currentColor"),
+                ],
+            ),
         ],
     })
 }

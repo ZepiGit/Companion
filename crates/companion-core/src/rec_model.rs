@@ -62,6 +62,6 @@ pub use runes::{
 pub(crate) use skills::skills_view;
 pub use skills::{PrioItem, SkillGridRow, SkillHead, SkillsView};
 pub use visibility::{
-    element_key, element_on, is_alt_game_mode, legacy_element_writes, mode_hides_runes, visibility,
-    Visibility, VisibilityInput, ELEMENTS, LEGACY_ITEMS_KEY,
+    element_key, element_on, is_alt_game_mode, legacy_element_writes, visibility, Visibility,
+    VisibilityInput, ELEMENTS, LEGACY_ITEMS_KEY,
 };

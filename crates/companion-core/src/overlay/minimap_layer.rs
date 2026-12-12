@@ -18,7 +18,7 @@
 //! payload, and whether the evidence is fresh is the shell's gate decision,
 //! handed in. Geometry comes only from [`minimap::resolve_geometry`].
 
-use super::{inhibitors, relics, timeline, timers};
+use super::{inhibitors, relics, timeline, timers, valid_unit};
 use crate::builds_model::js_ordered;
 use crate::i18n::{t, Lang};
 use crate::minimap::{self, Calibration, Geometry, GeometrySource, Hud, Point, Rect};
@@ -77,13 +77,6 @@ fn rect_of(value: &Value) -> Option<Rect> {
 fn unit_point(value: &Value) -> Option<Point> {
     let (x, y) = (number(value.get("x"))?, number(value.get("y"))?);
     ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some(Point { x, y })
-}
-
-fn valid_unit(point: &Point) -> bool {
-    point.x.is_finite()
-        && point.y.is_finite()
-        && (0.0..=1.0).contains(&point.x)
-        && (0.0..=1.0).contains(&point.y)
 }
 
 /// The view of a `live` payload `minimap::resolve_geometry` reads, built as
@@ -777,6 +770,10 @@ fn marker_badges(input: &LayerInput<'_>) -> Vec<MarkerBadge> {
     let Some(origin) = input.origin else {
         return Vec::new();
     };
+    // No running camp, no badge: the targets are only read to name one.
+    if input.frame.markers.is_empty() {
+        return Vec::new();
+    }
     let options = targets(input.live);
     input
         .frame
@@ -844,19 +841,13 @@ fn inhibitor_layer(
     (!spans.is_empty()).then_some(InhibitorLayer { host, spans })
 }
 
-/// `healContextAllowed`: the bridge queues on Map12's default terrain. That
-/// is the Map12 branch of `timeline::context_allowed` (which reads the same
-/// BRIDGE_QUEUES), fenced to Map12 so the Map11 branch never admits a heal.
-fn heal_context_allowed(live: &Map<String, Value>) -> bool {
-    timeline::context_allowed(live) && timeline::map_allowed(live, 12.0)
-}
-
 fn heal_layer(input: &LayerInput<'_>, geometry: &OnceCell<Option<Geometry>>) -> Option<HealLayer> {
     if !input.heals_open {
         return None;
     }
     let (live, origin) = base(input)?;
-    if !heal_context_allowed(live) {
+    // `healContextAllowed`: the bridge queues on Map12's default terrain.
+    if !timeline::bridge_context_allowed(live) {
         return None;
     }
     let raw = input.live?;

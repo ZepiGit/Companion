@@ -1065,36 +1065,6 @@ impl IdlePose {
 /// (`plant_sprite_is_the_page_literal` reads it out of the page source).
 pub const PLANT_SPRITE: &str = "4px 0 0 0 #8c8c8c,4px 1px 0 0 #8c8c8c,3px 2px 0 0 #8c8c8c,5px 2px 0 0 #6f6f6f,3px 3px 0 0 #8c8c8c,5px 3px 0 0 #6f6f6f,1px 4px 0 0 #6f6f6f,3px 4px 0 0 #8c8c8c,6px 4px 0 0 #6f6f6f,1px 5px 0 0 #6f6f6f,3px 5px 0 0 #8c8c8c,6px 5px 0 0 #6f6f6f,2px 6px 0 0 #6f6f6f,4px 6px 0 0 #8c8c8c,6px 6px 0 0 #6f6f6f,2px 7px 0 0 #3c3c3c,4px 7px 0 0 #3c3c3c,6px 7px 0 0 #3c3c3c";
 
-/// Grass tufts. Hidden time grows nothing; visible time grows the second tuft
-/// after 45 s. A second offer inside 30 s does not eat the first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Tufts {
-    pub count: u32,
-    pub meals: u32,
-}
-
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
-pub fn grass_after(hidden: bool, seconds: f64, start: u32) -> u32 {
-    if hidden || seconds < 45.0 {
-        start
-    } else {
-        start.saturating_add(1).min(2)
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn second_offer(now: f64, last_meal: f64, meals: u32, food: u32) -> Tufts {
-    if now - last_meal < 30.0 {
-        Tufts { count: food, meals }
-    } else {
-        Tufts {
-            count: food.saturating_sub(1),
-            meals: meals.saturating_add(1),
-        }
-    }
-}
-
 /// The `(name, value)` pairs of a query string; a pair without `=` has no
 /// value. Leading `?` characters are stripped like the page's search string.
 fn query_pairs(search: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
@@ -1104,27 +1074,12 @@ fn query_pairs(search: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
     })
 }
 
-/// `?pethour` is its own parameter. A longer name that merely contains the
-/// letters does not count, matching `URLSearchParams.has`.
-#[cfg(any(test, feature = "test-support"))]
-pub fn hour_override(search: &str) -> bool {
-    query_pairs(search).any(|(name, _)| name == "pethour")
-}
-
-/// What the settings draw. `reduce: "on"` and a reduced-motion query are
-/// static; animations off is quiet. The five switches only change the drawing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Drawing {
-    pub mode: &'static str,
-    pub bubbles: bool,
-    pub e1: bool,
-    pub e4: bool,
-    pub e6: bool,
-    pub horizon: bool,
-}
-
-pub fn drawing(settings: &Settings, anim_on: bool, reduced_motion: bool) -> Drawing {
-    let mode = if !settings.on {
+/// What the settings draw: `off`, `static-quiet`, `static` or `normal`.
+/// `reduce: "on"` and a reduced-motion query are static; animations off is
+/// quiet. The five decorative switches only change the drawing, never the
+/// mode.
+pub fn drawing(settings: &Settings, anim_on: bool, reduced_motion: bool) -> &'static str {
+    if !settings.on {
         "off"
     } else if !anim_on {
         "static-quiet"
@@ -1132,22 +1087,7 @@ pub fn drawing(settings: &Settings, anim_on: bool, reduced_motion: bool) -> Draw
         "static"
     } else {
         "normal"
-    };
-    Drawing {
-        mode,
-        bubbles: settings.bubbles,
-        e1: settings.e1,
-        e4: settings.e4,
-        e6: settings.e6,
-        horizon: settings.horizon,
     }
-}
-
-/// Turning animations back on writes `uiAnim_v1` only. An explicit `reduce`
-/// stays in `petSettings_v1`.
-#[cfg(any(test, feature = "test-support"))]
-pub fn anim_restored_keeps_reduce(stored: &str) -> bool {
-    stored.contains("\"reduce\":\"on\"") || !stored.contains("\"reduce\":\"off\"")
 }
 
 /// `petSettings_v1`. Missing keys keep the defaults from `pet.js`.

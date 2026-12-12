@@ -19,7 +19,7 @@ fn minimap_reproduces_the_js_golden() {
     let cases = load_golden("minimap");
     // Porting contract: all six geometry functions, both maps, with and
     // without calibration, every dpi factor and viewport.
-    check(&cases, 50, |case| {
+    check(&cases, 62, |case| {
         // The minimap golden records through the Date.__minimapOracle bridge;
         // the real function name travels in args[0] (see dispatch below).
         assert_eq!(

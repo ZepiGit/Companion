@@ -113,10 +113,10 @@ fn next_deviation(mut expected: Value, next: char) -> Option<Value> {
 #[test]
 fn the_skills_model_reproduces_the_js_golden() {
     let cases = load_golden("overlay_skills");
-    assert!(
-        cases.len() >= 100,
-        "the golden file records at least 100 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        103,
+        "the golden file is frozen: exactly 103 cases"
     );
     // Every divergence is named, not just the first.
     let diverging = diverging_cases(&cases, run, |case| {

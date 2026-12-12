@@ -15,41 +15,17 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{diverging_cases, load_golden, prefs_of, preview_fixture, GoldenCase};
+use common::{
+    champion_meta_of, diverging_cases, load_golden, prefs_of, preview_item_db, GoldenCase,
+};
 use companion_core::i18n::{ui_lang, Lang};
 use companion_core::items::ItemDb;
 use companion_core::overlay::item_diff::view::AssetVersions;
-use companion_core::overlay::next_buy::item_db_from_replies;
 use companion_core::overlay::skills::ChampionTable;
 use companion_core::overlay::wards::{self, Cell, WardState, WardTick, WardsModel};
 use serde_json::{json, Value};
 
 const VERSION: &str = "16.18.1";
-
-/// `{ path, set } | { path, delete: true } | { path, copy }` on dotted paths,
-/// the edit list of the oracle cases. `copy` names a sibling of the last path
-/// segment and puts a deep copy of it there.
-fn apply_edits(root: &mut Value, edits: &Value) {
-    for edit in edits.as_array().into_iter().flatten() {
-        let path = edit["path"].as_str().expect("edit path");
-        let mut keys: Vec<&str> = path.split('.').collect();
-        let last = keys.pop().expect("a path");
-        let mut parent = &mut *root;
-        for key in keys {
-            parent = &mut parent[key];
-        }
-        let map = parent.as_object_mut().expect("an object to edit");
-        if let Some(value) = edit.get("set") {
-            map.insert(last.to_owned(), value.clone());
-        } else if let Some(sibling) = edit.get("copy").and_then(Value::as_str) {
-            let copy = map[sibling].clone();
-            map.insert(last.to_owned(), copy);
-        } else {
-            assert_eq!(edit["delete"], json!(true), "unknown edit {edit}");
-            map.remove(last);
-        }
-    }
-}
 
 /// The three things the shell hands the model next to the roster: the item
 /// table, the champion table and the patches. Each can be missing on its own.
@@ -72,26 +48,8 @@ fn catalog_of(spec: &Value) -> Catalog {
             versions: AssetVersions::default(),
         };
     }
-    let items = (kind != "meta-only").then(|| {
-        let fixture = preview_fixture();
-        let normalized = ItemDb::from_data_dragon(
-            &fixture["dataDragon"],
-            Some(&fixture["evidence"]),
-            VERSION,
-            "en_US",
-        )
-        .expect("the preview catalog normalizes");
-        let mut items = serde_json::to_value(normalized.items()).expect("items serialize");
-        apply_edits(&mut items, &spec["itemEdits"]);
-        item_db_from_replies(&items, None).expect("the table is a catalog")
-    });
-    let champions = spec["champs"].as_object().and_then(|champs| {
-        let champions: serde_json::Map<String, Value> = champs
-            .iter()
-            .map(|(id, slug)| (id.clone(), json!({ "slug": slug })))
-            .collect();
-        ChampionTable::from_meta(&json!({ "champions": champions }))
-    });
+    let items = (kind != "meta-only").then(|| preview_item_db(&spec["itemEdits"], None));
+    let champions = champion_meta_of(spec).and_then(|meta| ChampionTable::from_meta(&meta));
     let patch = (kind != "no-version").then(|| VERSION.to_owned());
     let version = |name: &str| match spec["versions"].get(name) {
         Some(told) => told.as_str().map(str::to_owned),
@@ -189,10 +147,10 @@ fn run(case: &GoldenCase) -> Value {
 #[test]
 fn the_ward_panel_model_reproduces_the_js_golden() {
     let cases = load_golden("overlay_wards_panel");
-    assert!(
-        cases.len() >= 60,
-        "the golden file records at least 60 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        74,
+        "the golden file is frozen: exactly 74 cases"
     );
     // Every divergence is named, not just the first.
     let diverging = diverging_cases(&cases, run, |case| {

@@ -139,7 +139,7 @@ pub(crate) fn valid_unit(point: &Point) -> bool {
 
 /// `unit_point` of the scripts: a raw anchor value read as a usable point.
 pub(crate) fn unit_point(value: &Value) -> Option<Point> {
-    let point: Point = serde_json::from_value(value.clone()).ok()?;
+    let point: Point = serde::Deserialize::deserialize(value).ok()?;
     valid_unit(&point).then_some(point)
 }
 

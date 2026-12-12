@@ -13,7 +13,7 @@
 
 mod common;
 
-use common::{assert_json_close, load_golden, GoldenCase};
+use common::{assert_cases_present, assert_json_close, load_golden, GoldenCase};
 use companion_core::build::{
     component_discount, component_gold_rows, credit_tree, cycle_build_target, effective_build,
     net_cost, next_targets, remaining_build_targets, BuildData, BuildStore, GoldRow, NextTargets,
@@ -62,12 +62,8 @@ const REQUIRED_EXTRAS: [&str; 8] = [
 
 fn cases() -> Vec<GoldenCase> {
     let cases = load_golden("build");
-    for id in REQUIRED_CASES.iter().chain(REQUIRED_EXTRAS.iter()) {
-        assert!(
-            cases.iter().any(|case| case.id == *id),
-            "golden file is missing {id}"
-        );
-    }
+    assert_cases_present(&cases, &REQUIRED_CASES);
+    assert_cases_present(&cases, &REQUIRED_EXTRAS);
     assert!(
         cases
             .iter()

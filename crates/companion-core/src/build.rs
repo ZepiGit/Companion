@@ -22,16 +22,18 @@ use crate::js_value::JsNumber;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
+#[cfg(any(test, feature = "test-support"))]
 use std::fmt;
 
 /// The `builds_v2` document, held as the JSON object the JS stored.
 ///
-/// Parsing into typed fields and serializing them back would reorder keys:
-/// `serde_json`'s `Map` sorts, and the JS object keeps insertion order. The
-/// boundary of this module is that the document stays byte-identical, so it is
-/// kept as the parsed object and checked against the shape instead of being
-/// rebuilt. Readers borrow the scopes from this object when they need the
-/// fields.
+/// Parsing into typed fields and serializing them back would rebuild the
+/// keys the JS object keeps in insertion order. The boundary of this module
+/// is that the document stays byte-identical, so it is kept as the parsed
+/// object (the crate's `Map` keeps insertion order) instead of being rebuilt.
+/// The product accepts any JSON object here; the shape check of
+/// [`BuildData::parse`] is test support. Readers borrow the scopes from this
+/// object when they need the fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct BuildData {
@@ -74,6 +76,16 @@ impl BuildData {
     #[cfg(any(test, feature = "test-support"))]
     pub fn to_json(&self) -> String {
         serde_json::to_string(&Value::Object(self.object.clone())).expect("map serializes")
+    }
+
+    /// A copy of the document's object, for an edit that may be refused.
+    pub(crate) fn object_copy(&self) -> Map<String, Value> {
+        self.object.clone()
+    }
+
+    /// The document an edited object becomes.
+    pub(crate) fn from_object(object: Map<String, Value>) -> Self {
+        Self { object }
     }
 
     /// The container of one champion (`perChamp[<id>]`) when the stored
@@ -137,6 +149,8 @@ fn check_build(value: &Value) -> Result<(), BuildError> {
 
 /// Why a `builds_v2` document was refused. The stored text is left untouched
 /// by the parser; dropping it is the caller's decision, as in the JS.
+// Replay/test support kept out of the shipped build.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BuildError {
     /// The text is not JSON.
@@ -145,6 +159,7 @@ pub enum BuildError {
     Corrupt(String),
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -154,6 +169,7 @@ impl fmt::Display for BuildError {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl std::error::Error for BuildError {}
 
 /// The next open buy and the next finished item. `final` equals `step` when

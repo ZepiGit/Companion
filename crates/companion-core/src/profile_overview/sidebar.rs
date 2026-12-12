@@ -7,8 +7,6 @@
 
 use serde_json::Value;
 
-#[cfg(any(test, feature = "test-support"))]
-use crate::context::normalize_context;
 use crate::format::js_fixed;
 use crate::profile::{
     champion_summary_from_matches, profile_kda, profile_recap, stats_winrate, teammate_rows,
@@ -24,7 +22,7 @@ use crate::profile_overview::{replace_tokens, sample_suffix, UNKNOWN};
 pub fn match_rows(values: &[Value]) -> Vec<MatchRow> {
     values
         .iter()
-        .map(|value| serde_json::from_value(value.clone()).unwrap_or_default())
+        .map(|value| serde::Deserialize::deserialize(value).unwrap_or_default())
         .collect()
 }
 
@@ -231,16 +229,6 @@ impl RecapModel {
         ];
         replace_tokens(&t(key), &tokens)
     }
-}
-
-/// `profileRecap`: aggregates the raw match rows. The mode of every row (the
-/// Arena economy carries no CS rate) comes from the shared context rules.
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
-pub fn recap_model(rows: &[Value]) -> RecapModel {
-    let matches = match_rows(rows);
-    let modes: Vec<&str> = rows.iter().map(|row| normalize_context(row).mode).collect();
-    recap_of(&matches, &modes)
 }
 
 /// `profileRecap` over the typed rows of the match history: the same

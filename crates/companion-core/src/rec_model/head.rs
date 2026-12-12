@@ -2,7 +2,6 @@
 //! data line of the action row with its provenance disclosure
 //! (`updateRecActionMeta`, `renderRecommendationProvenance`).
 
-use serde::Serialize;
 use serde_json::Value;
 
 use super::chain::PageInputs;
@@ -15,7 +14,7 @@ use crate::live_board::mayhem::mode_label;
 use crate::shell::Mode;
 
 /// The head: portrait, name and the context line.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HeadView {
     pub hidden: bool,
     pub icon: Option<String>,
@@ -120,14 +119,14 @@ pub(super) fn head_view(
 
 /// The provenance disclosure: one `dt`/`dd` pair per section that has data,
 /// and the status of each section the mode has no source for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provenance {
     pub summary: String,
     pub rows: Vec<(String, String)>,
 }
 
 /// The data line of the action row.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MetaView {
     pub text: String,
     pub provenance: Option<Provenance>,

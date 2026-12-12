@@ -211,10 +211,10 @@ fn items_reproduce_the_js_golden() {
     let cases = load_golden("items");
     // Porting contract: the whole fixture through normalizeItemData, every
     // item in every mode and purpose, and the four lookup functions.
-    assert!(
-        cases.len() >= 500,
-        "the golden file must record at least 500 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        529,
+        "the golden file is frozen: exactly 529 cases"
     );
     let count = |op: &str| {
         cases

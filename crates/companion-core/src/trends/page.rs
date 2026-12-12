@@ -332,15 +332,8 @@ impl TrendsPage {
         shown: Option<i64>,
     ) -> Option<(Handoff, Vec<Step>)> {
         let handoff = self.take_link(link, env)?;
-        let stored = |value: Option<&str>, fallback: &str| {
-            value
-                .filter(|value| !value.is_empty())
-                .unwrap_or(fallback)
-                .to_owned()
-        };
-        // `recTier()` and `recRegion()`.
-        let tier = stored(env.stored_tier, "emerald");
-        let region = stored(env.stored_region, "GLOBAL");
+        let tier = crate::champs_model::rec_tier(env.stored_tier);
+        let region = crate::champs_model::rec_region(env.stored_region);
         let mut hash = env.hash.to_owned();
         let mut steps = Vec::new();
         let mut record = |step: Step, hash: &mut String| {
@@ -374,7 +367,6 @@ impl TrendsPage {
                 position: Some(handoff.role.clone()),
                 tier: Some(tier.clone()),
                 region: Some(region.clone()),
-                ..TrendsNext::default()
             };
             let step = self.set_context(
                 &next,

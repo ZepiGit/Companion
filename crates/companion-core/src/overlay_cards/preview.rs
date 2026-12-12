@@ -19,14 +19,13 @@ use crate::build::{
 };
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb, Purpose};
-use crate::overlay::next_buy::{active_build, flex_target, manual_mode, resolve_target};
+use crate::overlay::next_buy::{active_build, percent, resolve_target, shown_target};
 use crate::prefs::keys as K;
 use crate::prefs::PrefStore;
 
 use super::hold::HoldDoc;
 use super::loadscreen::js_number;
-
-const CDN: &str = "https://ddragon.leagueoflegends.com/cdn";
+use crate::assets_url::{item_icon_url_at, DDRAGON_CDN};
 
 /// What the page knows about the running state besides the stored values.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -179,23 +178,9 @@ impl PreviewState {
         self.page.gold = if gold.is_nan() { 0.0 } else { gold };
         let db = self.page.db.clone();
         let build = self.live_build(store);
-        let mut target = None;
-        if let Some(db) = db.as_deref() {
-            if manual_mode(store) {
-                if let Some(manual) = flex_target(store) {
-                    if legal(db, manual, self.page.context()) {
-                        target = Some(manual);
-                    }
-                }
-            }
-            if target.is_none() {
-                target = resolve_target(db, store, &build, &self.page.owned, self.page.context());
-            }
-        }
-        let legal_target = target.filter(|id| {
-            db.as_deref()
-                .is_some_and(|db| legal(db, *id, self.page.context()))
-        });
+        let legal_target = db
+            .as_deref()
+            .and_then(|db| shown_target(db, store, &build, &self.page.owned, self.page.context()));
         match (legal_target, db.as_deref()) {
             (Some(id), Some(db)) => {
                 let missing = self.missing(db, id);
@@ -206,9 +191,9 @@ impl PreviewState {
         self.draw(store, None);
     }
 
-    /// `cycleSettingsPreview(direction)`. Returns `false` when there is no
-    /// open target to cycle through: the buttons switch off.
-    pub fn cycle(&mut self, direction: i64, store: &PrefStore) -> bool {
+    /// `cycleSettingsPreview(direction)`. Without an open target to cycle
+    /// through the buttons switch off (`frame.can_cycle`).
+    pub fn cycle(&mut self, direction: i64, store: &PrefStore) {
         let db = self.page.db.clone();
         let build = self.settings_build(store);
         let next = db.as_deref().and_then(|db| {
@@ -229,13 +214,12 @@ impl PreviewState {
         });
         let (Some(next), Some(db)) = (next, db.as_deref()) else {
             self.frame.can_cycle = false;
-            return false;
+            return;
         };
         self.dataset_target = Some(next);
         let missing = self.missing(db, next);
         self.update_diagram(Some(next), missing, &build);
         self.draw(store, Some(next));
-        true
     }
 
     /// The gold still missing for `id` against the page's gold.
@@ -309,7 +293,7 @@ impl PreviewState {
             (None, None) => None,
         };
         let shown = match (target, db.as_deref()) {
-            (Some(id), Some(db)) if legal(db, id, self.page.context()) => {
+            (Some(id), Some(db)) if db.item_allowed(id, self.page.context(), Purpose::Target) => {
                 Some(self.target_of(db, id, store))
             }
             _ => None,
@@ -324,11 +308,7 @@ impl PreviewState {
         let net = net_cost(db, id, &self.page.owned, Some(context))
             .unwrap_or(0)
             .max(0);
-        let progress = if net > 0 {
-            (self.page.gold / net as f64 * 100.0).clamp(0.0, 100.0)
-        } else {
-            100.0
-        };
+        let progress = percent(self.page.gold, net);
         let listed = item.map_or(0, |item| item.gold);
         let components = component_gold_rows(
             db,
@@ -354,10 +334,6 @@ impl PreviewState {
             hold_key,
         }
     }
-}
-
-fn legal(db: &ItemDb, id: i64, context: &ItemContext) -> bool {
-    db.availability(id, context, Purpose::Target).legal
 }
 
 fn component_of(db: &ItemDb, row: GoldRow) -> Component {
@@ -411,10 +387,10 @@ fn icon_url(db: &ItemDb, id: i64) -> Option<String> {
         .and_then(|item| item.image.as_deref())
         .filter(|image| !image.is_empty())
         .zip(version.as_deref())
-        .map(|(image, version)| format!("{CDN}/{version}/img/item/{image}"));
+        .map(|(image, version)| format!("{DDRAGON_CDN}/{version}/img/item/{image}"));
     named.or_else(|| {
         (id > 0)
-            .then(|| version.map(|version| format!("{CDN}/{version}/img/item/{id}.png")))
+            .then(|| version.map(|version| item_icon_url_at(&version, id)))
             .flatten()
     })
 }
@@ -527,19 +503,15 @@ fn paint_component(component: &Component, lang: Lang) -> PaintedComponent {
             &crate::builds_model::grouped_number(component.missing, lang),
         )
     };
-    let percent = if component.cost > 0 {
-        (component.gold_before / component.cost as f64 * 100.0).clamp(0.0, 100.0)
-    } else {
-        100.0
-    };
+    let filled = percent(component.gold_before, component.cost);
     PaintedComponent {
         affordable: component.affordable,
         icon: component.icon.clone(),
         name: component.name.clone(),
         label: format!("{} · {missing}", component.name),
         missing,
-        now: percent.round() as i64,
-        width: format!("{}%", js_number(percent)),
+        now: filled.round() as i64,
+        width: format!("{}%", js_number(filled)),
     }
 }
 

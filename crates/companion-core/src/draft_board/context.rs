@@ -68,14 +68,14 @@ impl MatchContext {
                 .and_then(champ_id_of)
                 .map_or(Value::Null, Value::from)
         };
-        let mut input = payload.clone();
-        if let Some(object) = input.as_object_mut() {
-            object.insert("championId".to_owned(), champion);
-        } else {
-            input = serde_json::json!({ "championId": champion });
-        }
+        // `normalize_context` of the payload with `championId` replaced: the
+        // same reading of the one member, without a copy of the payload.
+        let mut game = normalize_context(payload);
+        game.champion_id = crate::overlay::js_integer(&champion)
+            .map(|n| n as i64)
+            .filter(|id| *id > 0);
         Self {
-            game: normalize_context(&input),
+            game,
             game_patch: member(payload, "gamePatch"),
             session_key: member(payload, "sessionKey"),
             game_id: member(payload, "gameId"),
@@ -143,19 +143,20 @@ impl MatchContext {
         .to_string()
     }
 
-    /// The item rules of the match (`itemAvailability(id, activeMatchContext)`).
+    /// The item rules of the match (`itemAvailability(id, activeMatchContext)`):
+    /// what `ItemContext::from_json(&self.to_json())` reads, taken from the
+    /// typed context directly.
     pub fn item_context(&self) -> ItemContext {
-        ItemContext::from_json(&self.to_json())
+        self.item_context_with(self.asset_version.as_deref())
     }
 
     /// The item rules of `compatibleRecommendation`: the context with the
     /// version of the loaded item table.
     pub(crate) fn item_context_with(&self, asset_version: Option<&str>) -> ItemContext {
-        // `to_json` inserts or drops the asset version exactly like the
-        // manual key edit this replaces, so the clone takes the same path.
-        let mut context = self.clone();
-        context.asset_version = asset_version.map(str::to_owned);
-        context.item_context()
+        ItemContext {
+            asset_version: asset_version.map(str::to_owned),
+            ..ItemContext::from(&self.game)
+        }
     }
 }
 
@@ -195,4 +196,92 @@ pub fn recommendation_matches(rec: &Value, context: &MatchContext) -> bool {
         && crate::builds_model::recommendation_mode(rec) == context.mode()
         && variant == wanted
         && lane_ok
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The payload with `championId` replaced, normalized: the path
+    /// `from_payload` took before it stopped copying the payload.
+    fn game_of_a_copy(payload: &Value, champion: Value) -> GameContext {
+        let mut input = payload.clone();
+        match input.as_object_mut() {
+            Some(object) => {
+                object.insert("championId".to_owned(), champion);
+            }
+            None => input = json!({ "championId": champion }),
+        }
+        normalize_context(&input)
+    }
+
+    fn payloads() -> Vec<Value> {
+        vec![
+            json!({"queueId": 420, "gameMode": "CLASSIC", "mapId": 11, "position": "MIDDLE", "championId": 103, "players": [{"x": 1}], "events": [1, 2, 3]}),
+            json!({"queueId": 2400, "gameMode": "KIWI", "mapId": 12, "modeVariant": "mayhem-v2", "champion": "Ahri"}),
+            json!({"queueId": 450, "gameMode": "ARAM", "mapId": 12, "championId": 0, "champion": "Unknown"}),
+            json!({"gameMode": "TUTORIAL", "mapId": 99, "championId": 7.0, "assetVersion": "16.1.1"}),
+            json!({"queueId": 1700, "gameMode": "CHERRY", "mapId": 30, "championId": "12"}),
+            json!({}),
+            json!(null),
+            json!([1, 2]),
+        ]
+    }
+
+    fn champ(name: &str) -> Option<i64> {
+        (name == "Ahri").then_some(103)
+    }
+
+    /// The champion comes from the numeric id, then the name, then nothing;
+    /// reading it without a copy of the payload gives the same context.
+    #[test]
+    fn the_context_without_a_payload_copy_is_the_same() {
+        for payload in payloads() {
+            let context = MatchContext::from_payload(&payload, &champ, "euw", "emerald", None);
+            let by_name = payload
+                .get("champion")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())
+                .and_then(champ)
+                .map_or(Value::Null, Value::from);
+            let number = number_or_zero(payload.get("championId"));
+            let raw = if number != 0.0 {
+                if number.fract() == 0.0 && number.abs() < 9e15 {
+                    Value::from(number as i64)
+                } else {
+                    Value::from(number)
+                }
+            } else {
+                by_name
+            };
+            assert_eq!(context.game, game_of_a_copy(&payload, raw), "{payload}");
+        }
+    }
+
+    /// The typed item rules equal the JSON round trip they replace, for
+    /// every mode, an unknown one, a variant, a missing champion and each
+    /// asset version form.
+    #[test]
+    fn the_item_rules_equal_the_json_round_trip() {
+        for payload in payloads() {
+            for version in [None, Some(""), Some("16.2.1")] {
+                let context = MatchContext::from_payload(&payload, &champ, "euw", "gold", version);
+                assert_eq!(
+                    context.item_context(),
+                    ItemContext::from_json(&context.to_json()),
+                    "{payload} {version:?}"
+                );
+                for table in [None, Some("16.3.1")] {
+                    let mut copy = context.clone();
+                    copy.asset_version = table.map(str::to_owned);
+                    assert_eq!(
+                        context.item_context_with(table),
+                        ItemContext::from_json(&copy.to_json()),
+                        "{payload} {table:?}"
+                    );
+                }
+            }
+        }
+    }
 }

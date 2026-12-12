@@ -1,5 +1,5 @@
 //! Typed preferences: the storage-mirror logic of `ui/storage.js` plus the
-//! key catalog of contract.md section 4.
+//! storage key catalog.
 //!
 //! `PrefStore` owns the in-memory map, applies `app-storage-changed` events,
 //! ignores its own echoes and rolls a visible value back when the backend
@@ -28,10 +28,10 @@ use serde::{Deserialize, Serialize};
 /// after at least one failed write (ui/storage.js).
 pub const WRITE_FAILURE_MESSAGE: &str = "Mindestens ein SQLite-Schreibvorgang ist fehlgeschlagen";
 
-/// Storage keys from contract.md section 4. The spelling is a byte-level
-/// contract: keys are never renamed, values keep their exact shape. The three
-/// parametric families are built from a suffix; `KEYS` lists every contract
-/// key once for the count test.
+/// The storage keys. The spelling is a byte-level contract: keys are never
+/// renamed, values keep their exact shape. The three parametric families are
+/// built from a suffix; `KEYS` (test support) lists every key once for the
+/// count test.
 pub mod keys {
     /// Overlay-Schalter (`"1"`/`"0"`).
     pub const TIMERS_V1: &str = "timers_v1";
@@ -108,8 +108,6 @@ pub mod keys {
     }
 
     /// Runtime key of the `recElem_<elem>_v1` recommendation switches.
-    // Replay/test support kept out of the shipped build.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn rec_elem(elem: &str) -> String {
         format!("recElem_{elem}_v1")
     }
@@ -119,9 +117,11 @@ pub mod keys {
         format!("profile_cache_v1_{puuid}")
     }
 
-    /// All 55 contract keys exactly once: the 52 constants plus the three
-    /// parametric families written as in contract.md. The count test pins
-    /// this list.
+    /// All 55 keys exactly once: the 52 constants plus the three parametric
+    /// families written with their placeholder. The count test pins this
+    /// list.
+    // Replay/test support kept out of the shipped build.
+    #[cfg(any(test, feature = "test-support"))]
     pub const KEYS: [&str; 55] = [
         TIMERS_V1,
         INHIBITORS_V1,
@@ -323,13 +323,6 @@ impl PrefStore {
         }
     }
 
-    /// Typed write of the `"1"`/`"0"` switches.
-    // Replay/test support kept out of the shipped build.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_bool(&mut self, key: &str, value: bool) -> Option<Mutation> {
-        self.set_item(key, if value { "1" } else { "0" })
-    }
-
     /// Typed read of a decimal number string (`overlayOpacity_v1`,
     /// `minimapDuration_v1`). Absent or unparsable is `None` — the UI's
     /// `Number(x || default)` keeps its default at the caller. An empty string
@@ -351,14 +344,6 @@ impl PrefStore {
     /// the store does not mutate on read.
     pub fn get_json<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
         serde_json::from_str(self.get(key)?).ok()
-    }
-
-    /// Typed write of a JSON value, serialized compact like
-    /// `JSON.stringify`.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_json<T: Serialize>(&mut self, key: &str, value: &T) -> Option<Mutation> {
-        let raw = serde_json::to_string(value).expect("JSON value serializes");
-        self.set_item(key, &raw)
     }
 
     /// `AppStorage.setItem`: writing the visible value again is a no-op,
@@ -647,12 +632,3 @@ fn default_hold_config() -> HoldConfig {
 /// Value of `loadingCalibration_v1`: the switch plus scale, x and y in
 /// percent. One definition with the loadscreen's reader.
 pub use crate::overlay::loadscreen::Calibration as LoadingCalibration;
-
-/// Value of `relicTracker_v1`: the backend-owned heal-relic opt-in.
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub struct RelicTrackerSettings {
-    #[serde(default)]
-    pub enabled: bool,
-}

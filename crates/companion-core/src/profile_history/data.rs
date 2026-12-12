@@ -181,7 +181,7 @@ pub(crate) mod records {
                 value
                     .as_array()?
                     .iter()
-                    .map(|entry| serde_json::from_value(entry.clone()).unwrap_or_default())
+                    .map(|entry| serde::Deserialize::deserialize(entry).unwrap_or_default())
                     .collect(),
             )
         })
@@ -282,7 +282,7 @@ impl HistoryRow {
     pub fn from_values(values: &[Value]) -> Vec<Self> {
         values
             .iter()
-            .map(|value| serde_json::from_value(value.clone()).unwrap_or_default())
+            .map(|value| serde::Deserialize::deserialize(value).unwrap_or_default())
             .collect()
     }
 

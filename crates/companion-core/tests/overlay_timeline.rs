@@ -83,10 +83,10 @@ fn run(case: &GoldenCase) -> Value {
 #[test]
 fn the_timeline_model_reproduces_the_js_golden() {
     let cases = load_golden("overlay_timeline");
-    assert!(
-        cases.len() >= 120,
-        "the golden file records at least 120 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        127,
+        "the golden file is frozen: exactly 127 cases"
     );
     // Every divergence is named, not just the first.
     let diverging = diverging_cases(&cases, run, |case| Some(case.result.clone()));

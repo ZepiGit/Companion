@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::{lang_of_code as lang_of, load_golden, GoldenCase};
+use common::{golden, lang_of_code as lang_of, GoldenCase};
 use companion_core::i18n::{t, Lang};
 use companion_core::overlay_cards::card::{status_text, CardRecord, CardView};
 use companion_core::overlay_cards::illustration::{illustration, Content, Kind, Shape};
@@ -21,18 +21,20 @@ use companion_core::overlay_cards::registry::{
 use serde_json::{json, Value};
 
 fn cases(prefix: &str) -> Vec<GoldenCase> {
-    load_golden("overlay_cards")
-        .into_iter()
+    golden("overlay_cards")
+        .iter()
         .filter(|case| case.id.starts_with(prefix))
+        .cloned()
         .collect()
 }
 
 fn one(id: &str) -> Value {
-    load_golden("overlay_cards")
-        .into_iter()
+    golden("overlay_cards")
+        .iter()
         .find(|case| case.id == id)
         .unwrap_or_else(|| panic!("golden case {id} exists"))
         .result
+        .clone()
 }
 
 /// Compares a replay with the recorded observations step by step and names
@@ -403,17 +405,18 @@ fn illustrations_use_token_classes_and_stay_inside_the_safe_area() {
 // ---- record: the switch state machine of one card -------------------------------
 
 /// The DOM projection the oracle records for one card.
+/// Every projected card here is a built-in one (`view(None)`).
 fn project_card(view: &CardView, lang: Lang) -> Value {
     json!({
         "state": view.state,
-        "error": view.error.to_string(),
-        "rootBusy": if view.external && view.busy { json!("true") } else { Value::Null },
+        "error": view.failed.to_string(),
+        "rootBusy": Value::Null,
         "toggle": {
             "checked": view.checked,
             "disabled": view.disabled,
-            "busy": if !view.external && view.busy { json!("true") } else { Value::Null },
-            "title": if view.failed_title { json!(t("settings.overlay.cards.failed", lang)) } else { Value::Null },
-            "titleKey": if view.failed_title { json!("settings.overlay.cards.failed") } else { Value::Null },
+            "busy": if view.busy { json!("true") } else { Value::Null },
+            "title": if view.failed { json!(t("settings.overlay.cards.failed", lang)) } else { Value::Null },
+            "titleKey": if view.failed { json!("settings.overlay.cards.failed") } else { Value::Null },
         },
         "status": status_text(view, lang),
     })
@@ -1376,7 +1379,7 @@ fn the_tracker_settings_reproduce_the_js_golden() {
                     "proposalHidden": view.proposal_hidden, "proposalText": view.proposal_text.clone(),
                     "confirm": view.confirm_disabled,
                     "card": {
-                        "state": card.state, "error": card.error.to_string(),
+                        "state": card.state, "error": card.failed.to_string(),
                         "rootBusy": if card.busy { json!("true") } else { Value::Null },
                         "toggle": { "checked": view.enabled_checked, "disabled": view.switches_disabled, "busy": null, "title": null, "titleKey": null },
                         "status": status_text(&card, lang),

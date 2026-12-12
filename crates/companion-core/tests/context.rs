@@ -17,10 +17,10 @@ fn context_reproduces_the_js_golden() {
     // pass-through) and the normalizeContext section (every
     // mode-context.json entry, the augmentMode inputs and the
     // default-argument call).
-    assert!(
-        cases.len() >= 8,
-        "the golden file must record at least 8 cases, has {}",
-        cases.len()
+    assert_eq!(
+        cases.len(),
+        59,
+        "the golden file is frozen: exactly 59 cases"
     );
     for case in &cases {
         let actual = dispatch(case);

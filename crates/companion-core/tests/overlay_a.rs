@@ -40,7 +40,7 @@ fn number(value: Option<&Value>) -> f64 {
 
 #[test]
 fn item_diff_reproduces_the_js_golden() {
-    check(&load_golden("overlay_item_diff"), 60, |case| {
+    check(&load_golden("overlay_item_diff"), 61, |case| {
         assert_eq!(case.function, "Date.__itemDiffOracle");
         let a = args(case);
         let live: item_diff::ItemDiffLive = parse(&a[0]);
@@ -51,7 +51,7 @@ fn item_diff_reproduces_the_js_golden() {
 
 #[test]
 fn wards_reproduce_the_js_golden() {
-    check(&load_golden("overlay_wards"), 70, |case| {
+    check(&load_golden("overlay_wards"), 72, |case| {
         assert_eq!(case.function, "Date.__wardOracle");
         let mut state = wards::WardState::default();
         let mut states = Vec::new();
@@ -80,7 +80,7 @@ fn inhibitor_span(span: &inhibitors::InhibitorSpan) -> Value {
 
 #[test]
 fn inhibitors_reproduce_the_js_golden() {
-    check(&load_golden("overlay_inhibitors"), 100, |case| {
+    check(&load_golden("overlay_inhibitors"), 102, |case| {
         assert_eq!(case.function, "Date.__inhibitorOracle");
         let a = args(case);
         match a[0].as_str().expect("args[0] names the function") {
@@ -120,7 +120,7 @@ fn relic_span(span: &relics::HealSpan) -> Value {
 
 #[test]
 fn relics_reproduce_the_js_golden() {
-    check(&load_golden("overlay_relics"), 120, |case| {
+    check(&load_golden("overlay_relics"), 127, |case| {
         assert_eq!(case.function, "Date.__healOracle");
         let a = args(case);
         match a[0].as_str().expect("args[0] names the function") {
@@ -145,7 +145,7 @@ fn relics_reproduce_the_js_golden() {
 
 #[test]
 fn timers_reproduce_the_js_golden() {
-    check(&load_golden("overlay_timers"), 100, |case| {
+    check(&load_golden("overlay_timers"), 107, |case| {
         assert_eq!(case.function, "Date.__timersOracle");
         let a = args(case);
         match a[0].as_str().expect("args[0] names the function") {

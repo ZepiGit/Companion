@@ -118,7 +118,7 @@ fn the_live_board_reproduces_the_old_page_after_every_step() {
             checked += 1;
         }
     }
-    assert!(checked > 150, "the golden file has its steps ({checked})");
+    assert_eq!(checked, 217, "the golden file has its steps");
 }
 
 /// One deliberate deviation from the recorded JS: its `onI18nApply` did not

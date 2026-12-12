@@ -6,7 +6,6 @@
 //! [`Sticky`]: the chosen variant, the `data-data-state` of a section that
 //! once showed its no-data card and the row class of the spells.
 
-use serde::Serialize;
 use serde_json::Value;
 
 use super::context::recommendation_mode;
@@ -22,7 +21,7 @@ use crate::shell::Mode;
 /// An `img` the way `imgEl(url, cls, title)` builds it: no `src` without a
 /// source (the image then hides), the title only when there is one, the alt
 /// text equal to the title.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Img {
     pub src: Option<String>,
     pub title: Option<String>,
@@ -47,8 +46,7 @@ impl Img {
 }
 
 /// One part of an item icon row (`itemIconRow`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IconPart {
     Arrow,
     Img(Img),
@@ -61,7 +59,7 @@ pub enum IconPart {
 
 /// The statistics of a row (`statTag`). `rich` wraps the win rate in its own
 /// strong element (the variant heads).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stat {
     pub wr: Option<String>,
     pub rest: Vec<String>,
@@ -125,14 +123,14 @@ fn item_title(item: Option<&Item>, id: &Value) -> String {
 }
 
 /// One line of item options: the icons and, when known, the statistics.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OptionRow {
     pub icons: Vec<IconPart>,
     pub stat: Option<Stat>,
 }
 
 /// One summoner spell pair.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpellRow {
     pub icons: Vec<Img>,
     pub label: Option<String>,
@@ -141,7 +139,7 @@ pub struct SpellRow {
 }
 
 /// One build variant card.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VariantCard {
     pub name: String,
     pub stat: Option<Stat>,
@@ -149,20 +147,20 @@ pub struct VariantCard {
 }
 
 /// The variants of a recommendation and the identity of each (`ids.join(",")`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VariantsView {
     pub cards: Vec<VariantCard>,
     pub keys: Vec<String>,
 }
 
 /// One published item tier entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TierItem {
     pub title: String,
     pub icons: Vec<IconPart>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TierGroup {
     /// `S`..`D` or `?` (the class suffix of the badge).
     pub tier: String,
@@ -173,7 +171,7 @@ pub struct TierGroup {
 }
 
 /// The published item tiers below the completed items.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TiersView {
     pub heading: String,
     pub hint: String,
@@ -181,7 +179,7 @@ pub struct TiersView {
     pub groups: Vec<TierGroup>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletedView {
     pub rows: Vec<OptionRow>,
     pub tiers: Option<TiersView>,
@@ -189,14 +187,14 @@ pub struct CompletedView {
 
 /// The body line of a state card: an i18n key (translated on every language
 /// switch) or a text written once.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BodyText {
     Key(&'static str),
     Frozen { tag: &'static str, text: String },
 }
 
 /// The diagnostics disclosure (`providerDiagnostic`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub summary: String,
     pub text: String,
@@ -204,7 +202,7 @@ pub struct Diagnostic {
 
 /// A state card (`stateCard(kind, titleKey, bodyKey, action)`); the title and
 /// the action carry `data-i18n`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardView {
     pub kind: &'static str,
     pub title_key: &'static str,
@@ -244,7 +242,7 @@ impl CardView {
 }
 
 /// What a section host holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostView<T> {
     Empty,
     Card(CardView),
@@ -258,7 +256,7 @@ impl<T> HostView<T> {
 }
 
 /// `lastHiddenSections`: the elements Arena and Mayhem have no source for.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HiddenSections {
     pub variants: bool,
     pub starter: bool,
@@ -302,9 +300,9 @@ pub struct RecView {
     pub completed: HostView<CompletedView>,
     /// The core rows "Save as build" takes the chosen one from.
     pub cores: Vec<Value>,
+    /// "Save as build" is hidden; while it shows it has a handler (the
+    /// variants rendered).
     pub adopt_hidden: bool,
-    /// Whether "Save as build" has a handler (the variants rendered).
-    pub adopt_active: bool,
     pub save_hidden: bool,
     pub spells_not_applicable: bool,
     pub hidden: HiddenSections,
@@ -323,7 +321,7 @@ impl RecView {
 
     /// The core "Save as build" adopts: the chosen variant.
     pub fn chosen_core(&self) -> Option<&Value> {
-        if !self.adopt_active {
+        if self.adopt_hidden {
             return None;
         }
         self.cores.get(self.selected)
@@ -599,7 +597,6 @@ pub fn render_recommendation(
     };
 
     let mut adopt_hidden = true;
-    let mut adopt_active = false;
     let mut selected = 0;
     let variants = if hidden.variants {
         HostView::Empty
@@ -613,7 +610,6 @@ pub fn render_recommendation(
                     .unwrap_or(0);
                 sticky.selected_core = view.keys.get(selected).cloned();
                 adopt_hidden = false;
-                adopt_active = true;
                 HostView::Content(view)
             }
             None => HostView::Card(CardView::new("nodata", "state.nodata", None)),
@@ -659,7 +655,6 @@ pub fn render_recommendation(
         completed,
         cores: list(rec, "core").to_vec(),
         adopt_hidden,
-        adopt_active,
         save_hidden: list(rec, "core").is_empty(),
         spells_not_applicable,
         hidden,

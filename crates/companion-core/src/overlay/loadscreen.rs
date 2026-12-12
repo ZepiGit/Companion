@@ -419,11 +419,9 @@ pub struct Track {
     pub left: f64,
     pub top: f64,
     pub height: f64,
-    /// `true` once a render of this generation has placed tracks: the JS then
-    /// sets `animation: none`, so an incremental update does not fly in again.
-    pub settled: bool,
     /// Fly-in delay of the first render of a generation that placed tracks;
-    /// none once settled.
+    /// none once settled (a later render of the same generation: the JS then
+    /// sets `animation: none`, so an incremental update does not fly in again).
     pub delay_ms: Option<u32>,
     pub fields: Vec<Field>,
     /// The form glyphs (`+` win, `.` loss), newest first, with a label.
@@ -614,7 +612,7 @@ impl Controller {
                     .and_then(Value::as_array)
                     .map(|rows| {
                         rows.iter()
-                            .map(|row| serde_json::from_value(row.clone()).unwrap_or_default())
+                            .map(|row| serde::Deserialize::deserialize(row).unwrap_or_default())
                             .collect()
                     })
                     .unwrap_or_default()
@@ -829,7 +827,6 @@ impl Controller {
                 left: layout.left + f64::from(slot) * layout.pitch + layout.scale,
                 top: layout.top + ([CARD_TOP_OWN, CARD_TOP_OTHER][row] + 4.0) * layout.scale,
                 height: CARD_ART * layout.scale,
-                settled: self.has_rendered_generation,
                 delay_ms: (!self.has_rendered_generation)
                     .then(|| (row as u32 * 5 + u32::from(slot)) * ENTRY_STAGGER_MS),
                 fields,

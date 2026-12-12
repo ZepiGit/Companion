@@ -20,7 +20,7 @@
 use serde_json::{Map, Value};
 
 use super::minimap_layer::{self, Calibrations, Origin};
-use super::timeline;
+use super::{timeline, timers};
 use crate::i18n::{t, Lang};
 use crate::js_value::finite;
 #[cfg(any(test, feature = "test-support"))]
@@ -37,134 +37,31 @@ const ORANGE: &str = "rgba(255,148,23,0.47058823529411764)";
 #[cfg(any(test, feature = "test-support"))]
 const WHITE: &str = "rgba(255,255,255,0.47058823529411764)";
 
-/// One camp locator: the Riot id, world position and the i18n label key.
-struct Camp {
-    id: &'static str,
-    x: f64,
-    z: f64,
-    label_key: &'static str,
-}
-
-/// The twelve camps, in the order `CAMP_ROWS` declares them.
-const CAMPS: &[(i32, Camp)] = &[
-    (
-        1,
-        Camp {
-            id: "OrderBlueBuff1",
-            x: 3821.488525,
-            z: 7901.054199,
-            label_key: "minimap.blueBuff",
-        },
-    ),
-    (
-        2,
-        Camp {
-            id: "OrderWolves1",
-            x: 3780.627930,
-            z: 6443.983887,
-            label_key: "minimap.wolves",
-        },
-    ),
-    (
-        3,
-        Camp {
-            id: "OrderVultures1",
-            x: 6706.678223,
-            z: 5521.043945,
-            label_key: "minimap.raptors",
-        },
-    ),
-    (
-        4,
-        Camp {
-            id: "OrderRedBuff1",
-            x: 7765.244141,
-            z: 4020.187012,
-            label_key: "minimap.redBuff",
-        },
-    ),
-    (
-        5,
-        Camp {
-            id: "OrderGolems1",
-            x: 8482.470703,
-            z: 2705.947998,
-            label_key: "minimap.krugs",
-        },
-    ),
-    (
-        7,
-        Camp {
-            id: "ChaosBlueBuff1",
-            x: 11031.728516,
-            z: 6990.844238,
-            label_key: "minimap.blueBuff",
-        },
-    ),
-    (
-        8,
-        Camp {
-            id: "ChaosWolves1",
-            x: 11008.152344,
-            z: 8387.408203,
-            label_key: "minimap.wolves",
-        },
-    ),
-    (
-        9,
-        Camp {
-            id: "ChaosVultures1",
-            x: 7986.997070,
-            z: 9471.388672,
-            label_key: "minimap.raptors",
-        },
-    ),
-    (
-        10,
-        Camp {
-            id: "ChaosRedBuff1",
-            x: 7101.869141,
-            z: 10900.546875,
-            label_key: "minimap.redBuff",
-        },
-    ),
-    (
-        11,
-        Camp {
-            id: "ChaosGolems1",
-            x: 6317.092285,
-            z: 12146.458008,
-            label_key: "minimap.krugs",
-        },
-    ),
-    (
-        13,
-        Camp {
-            id: "OrderOwlBear",
-            x: 2110.627930,
-            z: 8450.984375,
-            label_key: "minimap.gromp",
-        },
-    ),
-    (
-        14,
-        Camp {
-            id: "ChaosOwlBear",
-            x: 12703.628906,
-            z: 6443.983887,
-            label_key: "minimap.gromp",
-        },
-    ),
+/// The twelve camps, in the order `CAMP_ROWS` declares them: the numeric
+/// camp id and its Riot locator in [`timers::SR_LOCATORS`], which holds the
+/// world position and the camp label.
+const CAMPS: [(i32, &str); 12] = [
+    (1, "OrderBlueBuff1"),
+    (2, "OrderWolves1"),
+    (3, "OrderVultures1"),
+    (4, "OrderRedBuff1"),
+    (5, "OrderGolems1"),
+    (7, "ChaosBlueBuff1"),
+    (8, "ChaosWolves1"),
+    (9, "ChaosVultures1"),
+    (10, "ChaosRedBuff1"),
+    (11, "ChaosGolems1"),
+    (13, "OrderOwlBear"),
+    (14, "ChaosOwlBear"),
 ];
 
 /// The numeric camp ids of [`CAMPS`], in table order.
 pub const CAMP_IDS: [i32; 12] = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14];
 
-fn camp(id: i32) -> Option<&'static Camp> {
-    CAMPS
-        .iter()
-        .find(|(camp_id, _)| *camp_id == id)
-        .map(|(_, camp)| camp)
+/// The locator row of a camp id: Riot id, camp label, side, world x and z.
+fn camp(id: i32) -> Option<&'static timers::Locator> {
+    let (_, name) = CAMPS.iter().find(|(camp_id, _)| *camp_id == id)?;
+    timers::SR_LOCATORS.iter().find(|row| row.0 == *name)
 }
 
 /// A champion key the live client would actually send: 1 to 64 ASCII letters or digits.
@@ -385,14 +282,15 @@ fn step_json(step: &Step) -> Value {
 #[cfg(any(test, feature = "test-support"))]
 fn camp_locators() -> Value {
     let mut out = Map::new();
-    for (id, camp) in CAMPS {
+    for id in CAMP_IDS {
+        let &(name, label, _, x, z) = camp(id).expect("every camp id has a locator");
         out.insert(
             id.to_string(),
             json_map(&[
-                ("id", Value::String(camp.id.to_string())),
-                ("x", num(camp.x)),
-                ("z", num(camp.z)),
-                ("labelKey", Value::String(camp.label_key.to_string())),
+                ("id", Value::String(name.to_string())),
+                ("x", num(x)),
+                ("z", num(z)),
+                ("labelKey", Value::String(format!("minimap.{label}"))),
             ]),
         );
     }
@@ -487,10 +385,10 @@ fn project_points(steps: &[Step], frame: &Frame, anchor: AnchorOf<'_>) -> Option
     } = *frame;
     let mut points = Vec::with_capacity(steps.len());
     for step in steps {
-        let loc = camp(step.camp_id)?;
-        let key = format!("jungle:{}", loc.id);
+        let &(name, _, _, loc_x, loc_z) = camp(step.camp_id)?;
+        let key = format!("jungle:{name}");
         let (u, v) = match anchor(&key) {
-            None => (loc.x / MAP11_WORLD_SIZE.x, 1.0 - loc.z / MAP11_WORLD_SIZE.z),
+            None => (loc_x / MAP11_WORLD_SIZE.x, 1.0 - loc_z / MAP11_WORLD_SIZE.z),
             Some(Some(uv)) => uv,
             Some(None) => return None,
         };
@@ -1286,7 +1184,7 @@ pub fn view(input: &ViewInput<'_>) -> Option<RouteView> {
     if game_time > limit || admitted.game_time > limit {
         return None;
     }
-    let camps: Vec<&Camp> = snapshot
+    let camps: Vec<&timers::Locator> = snapshot
         .steps
         .iter()
         .map(|step| camp(step.camp_id))
@@ -1318,7 +1216,7 @@ pub fn view(input: &ViewInput<'_>) -> Option<RouteView> {
             .map(|(index, (step, camp))| Row {
                 camp_id: step.camp_id,
                 number: index + 1,
-                name: tr(camp.label_key),
+                name: tr(&format!("minimap.{}", camp.1)),
                 time: format!(
                     "{expected} {}",
                     super::timers::clock_text(step.expected_time)
@@ -1344,21 +1242,7 @@ fn iso_string(ms: f64) -> String {
     let ms = ms as i64;
     let days = ms.div_euclid(DAY_MS);
     let rest = ms.rem_euclid(DAY_MS);
-    // Civil date from days since 1970-01-01 (proleptic Gregorian).
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 {
-        shifted_month + 3
-    } else {
-        shifted_month - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let (year, month, day) = crate::profile_overview::clock::civil_from_days(days);
     let year = if (0..=9999).contains(&year) {
         format!("{year:04}")
     } else if year < 0 {
@@ -1396,5 +1280,26 @@ pub fn dispatch(args: &Value) -> Value {
             marker_metrics(count, args[2].as_f64().unwrap_or(0.0))
         }
         other => panic!("no jungle route port dispatches {other}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every route camp id names one of the twelve camp locators, in the
+    /// timer table's own camp rows.
+    #[test]
+    fn every_route_camp_resolves_in_the_locator_table() {
+        for (id, name) in CAMPS {
+            let row = camp(id).unwrap_or_else(|| panic!("camp {id} has no locator"));
+            assert_eq!(row.0, name);
+            assert!(
+                timers::SR_LOCATORS[..12].contains(row),
+                "camp {id} is a camp row"
+            );
+        }
+        assert_eq!(CAMP_IDS, CAMPS.map(|(id, _)| id));
+        assert!(camp(6).is_none() && camp(12).is_none());
     }
 }

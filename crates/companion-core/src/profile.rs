@@ -734,22 +734,6 @@ pub fn perf_y(value: f64, max: f64) -> f64 {
 
 // ---- champion pool (ui/profile-view.js:2163) --------------------------------
 
-/// The recent games of one champion in the pool detail: ranked queues only,
-/// Mayhem and Arena modes excluded, five games at most.
-// Replay/test support kept out of the shipped build.
-#[cfg(any(test, feature = "test-support"))]
-pub fn pool_matches(champion_id: i64, matches: &[MatchRow]) -> Vec<MatchRow> {
-    matches
-        .iter()
-        .filter(|m| {
-            m.champion_id == Some(champion_id)
-                && !pool_match_excluded(m.queue_id, m.game_mode.as_deref())
-        })
-        .take(5)
-        .cloned()
-        .collect()
-}
-
 /// The augment queues and modes the champion pool leaves out: the pool
 /// aggregate of the backend skips them, and so does the list of recent games
 /// in the detail panel.
