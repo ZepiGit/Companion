@@ -536,8 +536,15 @@ fn retry_url(url: &str) -> String {
 /// A remote game image (`imgEl`): one cache-busting retry after a failed
 /// load, then the image hides instead of showing a broken glyph. A missing URL
 /// renders a hidden image — never an empty `src`, which would reload the page.
+/// `loading: "lazy"` is for the long grids: an image in a hidden tab or far
+/// below the fold is fetched and decoded only when it comes near the viewport.
 #[component]
-pub(crate) fn GameImg(url: Option<String>, class: String, title: Option<String>) -> Element {
+pub(crate) fn GameImg(
+    url: Option<String>,
+    class: String,
+    title: Option<String>,
+    loading: Option<&'static str>,
+) -> Element {
     let mut phase = use_signal(|| (String::new(), ImgPhase::Primary));
     let alt = title.clone().unwrap_or_default();
     let Some(url) = url.filter(|url| !url.trim().is_empty()) else {
@@ -588,6 +595,7 @@ pub(crate) fn GameImg(url: Option<String>, class: String, title: Option<String>)
             alt: "{alt}",
             title: title.clone(),
             decoding: "async",
+            loading,
             src,
             hidden,
             onerror: on_error,
@@ -627,8 +635,9 @@ impl ChampsCtx {
 /// The left column of `#tab-recs` plus the (right column's) grid hull. Mounts
 /// the effects that drive the loads: the champion text follows the selection,
 /// the mode moves the position scope, the tier list loads when the tab opens,
-/// the mode or the region changes, the Mayhem pools load at start and on every
-/// `mayhem-tiers` event, and the quick pick profile loads once at start.
+/// the mode or the region changes, the Mayhem pools load with the first
+/// alternate mode and on every `mayhem-tiers` event after it, and the quick
+/// pick profile loads once at start.
 #[component]
 pub fn ChampsTab() -> Element {
     let state = use_context::<AppState>();
@@ -777,16 +786,30 @@ pub fn ChampsTab() -> Element {
         });
     }
 
-    // Mayhem pools: once the storage snapshot is in, then on every
-    // `mayhem-tiers` event.
+    // Mayhem pools: only the hub shows them, and Rift never does. They load
+    // with the first alternate mode: the Mayhem button sits in the ARAM &
+    // Arena group, whose click selects ARAM, so the pools arrive while the
+    // user picks Mayhem; a stored alternate mode loads them at start. From
+    // then on, on every `mayhem-tiers` event. A Rift user fetches nothing.
     {
         let champs = champs.clone();
         let state = state.clone();
+        let mode_state = state.clone();
+        let alternate = use_memo(move || mode_state.mode() != Mode::Rift);
+        // The event count of the last refresh; `None` until the first one.
+        let mut refreshed_at = use_signal(|| None::<u64>);
         use_effect(move || {
             if !state.boot_ready() {
                 return;
             }
-            let _event_count = *champs.mayhem_events.read();
+            let events = *champs.mayhem_events.read();
+            let alternate = alternate();
+            match *refreshed_at.peek() {
+                None if !alternate => return,
+                Some(count) if count == events => return,
+                _ => {}
+            }
+            refreshed_at.set(Some(events));
             champs.refresh_mayhem();
         });
     }

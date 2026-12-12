@@ -173,6 +173,44 @@ pub struct PageTick {
     pub anim: bool,
     /// `prefers-reduced-motion: reduce`.
     pub reduced: bool,
+    /// The milestone preview the settings card asked for on this tick, if
+    /// any: the walk tick reads and clears `window.__companionPetPreview`,
+    /// so a request plays once and never repeats on its own.
+    pub preview: Option<PreviewRequest>,
+}
+
+/// One settings preview request as the walk tick carries it: the gesture or
+/// the pose a milestone unlocked. The name on the page is the milestone id;
+/// the earned check happens against the bond here, never on the page's word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewRequest {
+    Gesture(pet::Gesture),
+    Pose(&'static str),
+}
+
+impl PreviewRequest {
+    fn from_preview(preview: pet::MilestonePreview) -> Self {
+        match preview {
+            pet::MilestonePreview::Gesture(gesture) => Self::Gesture(gesture),
+            pet::MilestonePreview::Pose(pose) => Self::Pose(pose),
+        }
+    }
+
+    fn preview(self) -> pet::MilestonePreview {
+        match self {
+            Self::Gesture(gesture) => pet::MilestonePreview::Gesture(gesture),
+            Self::Pose(pose) => pet::MilestonePreview::Pose(pose),
+        }
+    }
+}
+
+/// Whether the bond has earned the milestone a preview request names. The
+/// preview of a milestone is unique in the table, so the request itself
+/// identifies which milestone it asks for.
+fn preview_earned(progress: &pet::BondProgress, request: PreviewRequest) -> bool {
+    pet::MILESTONES.iter().any(|milestone| {
+        milestone.preview == Some(request.preview()) && progress.is_earned(milestone.id)
+    })
 }
 
 impl PageTick {
@@ -185,6 +223,7 @@ impl PageTick {
             random: 0.5,
             anim: true,
             reduced: false,
+            preview: None,
         }
     }
 
@@ -211,6 +250,14 @@ impl PageTick {
             // animations, exactly like a missing `#anim-toggle`.
             anim: flag("anim", true),
             reduced: flag("reduced", false),
+            // The settings preview names a milestone; an id the table does
+            // not know, or one that unlocks no preview, plays nothing.
+            preview: value
+                .get("preview")
+                .and_then(serde_json::Value::as_str)
+                .and_then(pet::milestone_by_id)
+                .and_then(|milestone| milestone.preview)
+                .map(PreviewRequest::from_preview),
         }
     }
 
@@ -238,11 +285,20 @@ pub fn walks(settings: &pet::Settings, page: PageTick) -> bool {
 /// switched off (`window.__companionPetOn`, pushed by the host) a tick reports
 /// nothing: neither clock has anything to do then, and each report costs a
 /// serialisation, a message and a parse in the shell.
-fn page_timer(ms: u64) -> String {
+fn page_timer(ms: u64, with_preview: bool) -> String {
+    // Only the walk tick carries a settings preview: it reads and clears the
+    // request in the same tick, so the presence clock beside it can neither
+    // spend the request nor repeat it.
+    let preview_read = if with_preview {
+        "const preview = window.__companionPetPreview || null;\n               window.__companionPetPreview = null;"
+    } else {
+        "const preview = null;"
+    };
     format!(
         r#"return await new Promise((resolve) => {{
              const timer = setInterval(() => {{
                if (window.__companionPetOn === false) return;
+               {preview_read}
                dioxus.send(JSON.stringify({{
                  hidden: document.hidden,
                  busy: window.__companionPetBusy?.() === true,
@@ -250,6 +306,7 @@ fn page_timer(ms: u64) -> String {
                  anim: document.documentElement.classList.contains("no-anim") === false
                    && document.getElementById("anim-toggle")?.checked !== false,
                  reduced: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true,
+                 preview: preview,
                }}));
              }}, {ms});
              window.__companionPetShell = window.__companionPetShell || [];
@@ -1077,7 +1134,7 @@ pub fn PetHost() -> Element {
         let clock_state = clock_state.clone();
         let mut tick = measure_tick;
         spawn(async move {
-            let mut eval = dioxus::document::eval(&page_timer(1000));
+            let mut eval = dioxus::document::eval(&page_timer(1000, false));
             let mut in_match = false;
             while let Ok(raw) = eval.recv::<String>().await {
                 // A switched-off pet has no presence: its clock stands, like
@@ -1151,9 +1208,10 @@ pub fn PetHost() -> Element {
         let mut route_start = route_start;
         let presence = presence;
         let covered = covered;
+        let pet_bond = pet_bond;
         let walk_state = walk_state.clone();
         spawn(async move {
-            let mut eval = dioxus::document::eval(&page_timer(WALK_MS));
+            let mut eval = dioxus::document::eval(&page_timer(WALK_MS, true));
             while let Ok(raw) = eval.recv::<String>().await {
                 let page = PageTick::read(&raw);
                 if !page.free()
@@ -1205,7 +1263,18 @@ pub fn PetHost() -> Element {
                     // stands after a stretch.
                     let mut loop_now = *idle.peek();
                     let was = loop_now.gesture();
-                    let drawn = if *route_start.peek() && loop_now.holding() {
+                    // A settings preview plays only here, in a stand: the
+                    // gates above already kept a match, an away or covered
+                    // pet, a hidden page, an open input and a static or
+                    // quiet drawing out, and the bond must have earned the
+                    // milestone it names. It earns nothing itself.
+                    let preview = page
+                        .preview
+                        .filter(|request| preview_earned(&pet_bond.peek().progress(), *request));
+                    let drawn = if let Some(request) = preview {
+                        loop_now.play_preview(request.preview());
+                        loop_now.advance(TICK_S, page.random)
+                    } else if *route_start.peek() && loop_now.holding() {
                         loop_now.hold(TICK_S)
                     } else {
                         loop_now.advance(TICK_S, page.random)
@@ -1405,8 +1474,11 @@ pub fn PetHost() -> Element {
                 // target content-sized (109 x 16 px, overlapping the pet target
                 // and failing axe target-size). ui/pet.js sets the same 32 px box
                 // per frame and keeps the name in aria-label only; a coarse
-                // pointer gets the 44 px box of ui/pet.js:306.
-                style { "#pet-interactions .pet-target{{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;padding:0;margin:0;width:32px;height:32px;color:var(--text);cursor:pointer}}#pet-interactions .pet-target:focus:not(:focus-visible){{outline:none}}#pet-interactions button.pet-target:focus-visible{{outline:1px dashed var(--text);outline-offset:1px}}#pet-layer .pet-heart{{position:absolute;width:1px;height:1px;pointer-events:none}}@media (pointer: coarse){{#pet-interactions .pet-target{{width:44px;height:44px}}}}" }
+                // pointer gets the 44 px box of ui/pet.js:306. The generic
+                // button transition would ease every step of the invisible
+                // targets over 150 ms: the target trails the sprite, and each
+                // step keeps the compositor drawing frames.
+                style { "#pet-interactions .pet-target{{position:absolute;left:0;top:0;pointer-events:auto;touch-action:none;background:transparent;border:0;padding:0;margin:0;width:32px;height:32px;color:var(--text);cursor:pointer;transition:none}}#pet-interactions .pet-target:focus:not(:focus-visible){{outline:none}}#pet-interactions button.pet-target:focus-visible{{outline:1px dashed var(--text);outline-offset:1px}}#pet-layer .pet-heart{{position:absolute;width:1px;height:1px;pointer-events:none}}@media (pointer: coarse){{#pet-interactions .pet-target{{width:44px;height:44px}}}}" }
                 button {
                     id: "pet-grass",
                     class: "pet-target pet-grass-target",
@@ -1579,6 +1651,16 @@ fn machine_script(
     store: &str,
     degraded: &str,
 ) -> String {
+    // The milestone table and the meal bound come from core, interpolated
+    // once: the page machine derives its flags and the shell reads the same
+    // thresholds for the stage, so neither side keeps a second list.
+    let rules = pet::milestone_rules_js();
+    let u32_max = u32::MAX;
+    let meals_of = |id: &str| pet::milestone_by_id(id).expect("the milestone table").meals;
+    let stage_skeptical = meals_of("firstMeal");
+    let stage_familiar = meals_of("familiarMeals");
+    let stage_tame = meals_of("tameMeals");
+    let stage_connected = meals_of("connectedBond");
     format!(
         r##"(() => {{
   if (window.__companionPetHook) return;
@@ -1620,7 +1702,7 @@ fn machine_script(
       const value = JSON.parse(raw);
       const milestones = value && value.milestones;
       const valid = value && value.schemaVersion === 1
-        && Number.isSafeInteger(value.mealsAccepted) && value.mealsAccepted >= 0
+        && Number.isSafeInteger(value.mealsAccepted) && value.mealsAccepted >= 0 && value.mealsAccepted <= {u32_max}
         && typeof value.firstTouch === "boolean"
         && milestones !== null && typeof milestones === "object" && !Array.isArray(milestones)
         && Object.values(milestones).every((flag) => typeof flag === "boolean");
@@ -1659,7 +1741,36 @@ fn machine_script(
   const announce = (key) => {{ message = key; showNotice(currentNotice()); }};
   const grass = () => document.getElementById("pet-grass");
   const touch = () => document.getElementById("pet-touch");
-  const stage = () => bond.mealsAccepted >= 12 && bond.firstTouch ? "connected" : bond.mealsAccepted >= 6 ? "tame" : bond.mealsAccepted >= 3 ? "familiar" : bond.mealsAccepted >= 1 ? "skeptical" : "stranger";
+  // The milestone rules of core (`pet::milestone_rules_js`): id, meal
+  // threshold, touch condition and announcement key, in progression order.
+  // A write derives its flags through them in the same record, so an old
+  // record gains the milestones its counts already proved at its next meal
+  // or touch and never through a write of its own; unknown flags ride
+  // along untouched.
+  const MILESTONE_RULES = {rules};
+  const MAX_MEALS = {u32_max};
+  const deriveMilestones = (candidate) => {{
+    const milestones = {{ ...candidate.milestones }};
+    for (const rule of MILESTONE_RULES) {{
+      if (candidate.mealsAccepted >= rule.meals && (!rule.touch || candidate.firstTouch)) milestones[rule.id] = true;
+    }}
+    return milestones;
+  }};
+  // The highest prerequisite milestone the candidate newly proves, counted
+  // from the counts alone: a record that already proved a milestone
+  // announces it never again, however late its flags are written. The two
+  // confirmations keep their own lines (`pet.accepted`, `pet.petted`).
+  const highestFresh = (before, after) => {{
+    let found = null;
+    for (const rule of MILESTONE_RULES) {{
+      if (rule.id === "firstMeal" || rule.id === "firstTouch") continue;
+      const was = before.mealsAccepted >= rule.meals && (!rule.touch || before.firstTouch);
+      const is = after.mealsAccepted >= rule.meals && (!rule.touch || after.firstTouch);
+      if (is && !was) found = rule;
+    }}
+    return found;
+  }};
+  const stage = () => bond.mealsAccepted >= {stage_connected} && bond.firstTouch ? "connected" : bond.mealsAccepted >= {stage_tame} ? "tame" : bond.mealsAccepted >= {stage_familiar} ? "familiar" : bond.mealsAccepted >= {stage_skeptical} ? "skeptical" : "stranger";
   // The presence clock of the shell (`Presence` in companion-core): while the
   // pet is away nobody can touch it, the grass stays reachable.
   const present = () => (window.__companionPetPresence ?? "in") !== "off";
@@ -1827,14 +1938,21 @@ fn machine_script(
     activity = "feeding";
     const eaten = input.food;
     // The meal stamps its own time and records the milestone, like
-    // ui/pet.js:467.
-    const next = {{ ...bond, mealsAccepted: bond.mealsAccepted + 1, lastMealAt: Date.now(), milestones: {{ ...bond.milestones, firstMeal: true }} }};
+    // ui/pet.js:467. The count saturates at the bound both validators
+    // accept, so a record at `u32::MAX` stays writable and counts no meal
+    // past it; the derived flags ride this one write.
+    const candidate = {{ ...bond, mealsAccepted: Math.min(bond.mealsAccepted + 1, MAX_MEALS), lastMealAt: Date.now() }};
+    candidate.milestones = deriveMilestones(candidate);
+    const next = candidate;
+    const fresh = highestFresh(bond, next);
     if (await save(next)) {{
       food = food.filter((item) => item !== eaten);
       lastMeal = active;
       // ui/pet.js:473: the sixth meal is the invitation, a meal in the memory
-      // store says that it stays in this session.
-      announce(next.mealsAccepted === 6 ? "pet.invite" : degraded() ? "pet.memoryOnly" : "pet.accepted");
+      // store says that it stays in this session. Both outrank a milestone
+      // line; otherwise the highest newly earned milestone speaks, and a
+      // plain meal keeps its confirmation.
+      announce(next.mealsAccepted === 6 ? "pet.invite" : degraded() ? "pet.memoryOnly" : fresh ? fresh.key : "pet.accepted");
     }} else {{
       // ui/pet.js:474-476 returns only the tuft that was bitten: a regrown
       // second tuft must survive a refused write and the returned one keeps
@@ -1866,8 +1984,11 @@ fn machine_script(
     if (bond.mealsAccepted < 6) {{ announce("pet.shy"); return; }}
     if (bond.firstTouch) return;
     // The first touch records its milestone in the same write
-    // (ui/pet.js:509).
-    const next = {{ ...bond, firstTouch: true, milestones: {{ ...bond.milestones, firstTouch: true }} }};
+    // (ui/pet.js:509), with every milestone the touch proves now derived
+    // beside it. Its own line below outranks theirs.
+    const candidate = {{ ...bond, firstTouch: true }};
+    candidate.milestones = deriveMilestones(candidate);
+    const next = candidate;
     activity = "petting";
     if (await save(next)) {{
       announce("pet.petted");
@@ -2135,7 +2256,7 @@ pub enum StoreMessage {
 
 /// The notice keys the machine may name. A key outside this list is no notice:
 /// the channel is a page's message, and the shell only draws its own lines.
-pub const NOTICE_KEYS: [&str; 8] = [
+pub const NOTICE_KEYS: [&str; 13] = [
     "pet.memoryOnly",
     "pet.invalidBond",
     "pet.storageError",
@@ -2144,6 +2265,11 @@ pub const NOTICE_KEYS: [&str; 8] = [
     "pet.shy",
     "pet.accepted",
     "pet.petted",
+    "pet.progress.familiar",
+    "pet.progress.tame",
+    "pet.progress.connected",
+    "pet.progress.shared25",
+    "pet.progress.shared50",
 ];
 
 /// What one bridge message asks for. The id is read first: a malformed write
@@ -2654,6 +2780,7 @@ mod tests {
                 random: 0.5,
                 anim: true,
                 reduced: false,
+                preview: None,
             }
         );
         assert!(!busy.free(), "an open input or action holds the pet");
@@ -2668,7 +2795,7 @@ mod tests {
         // Both shell clocks report the same five fields, the two drawing
         // inputs included.
         for ms in [WALK_MS, 1000] {
-            let timer = page_timer(ms);
+            let timer = page_timer(ms, ms == WALK_MS);
             assert!(
                 timer.contains("window.__companionPetBusy?.() === true"),
                 "{timer}"
@@ -3043,8 +3170,9 @@ mod tests {
             "\"pet.full\"",
             "\"pet.shy\"",
             "\"pet.invite\"",
-            "milestones: { ...bond.milestones, firstMeal: true }",
-            "milestones: { ...bond.milestones, firstTouch: true }",
+            "candidate.milestones = deriveMilestones(candidate);",
+            "mealsAccepted: Math.min(bond.mealsAccepted + 1, MAX_MEALS)",
+            "const MAX_MEALS = 4294967295;",
             "milestones: { ...bond.milestones, invitation: true }",
             "food = [eaten, ...food.filter((item) => item !== eaten)]",
         ] {
@@ -3263,7 +3391,7 @@ mod tests {
             "the memory store keeps the value and reaches no queue: {script}"
         );
         assert!(
-            script.contains("announce(next.mealsAccepted === 6 ? \"pet.invite\" : degraded() ? \"pet.memoryOnly\" : \"pet.accepted\");"),
+            script.contains("announce(next.mealsAccepted === 6 ? \"pet.invite\" : degraded() ? \"pet.memoryOnly\" : fresh ? fresh.key : \"pet.accepted\");"),
             "{script}"
         );
         // The write the memory store keeps is a kept write: the meal counts.
@@ -3360,11 +3488,149 @@ mod tests {
             .find("if (bond.mealsAccepted < 6) { announce(\"pet.shy\"); return; }")
             .expect("below six meals the touch is shy");
         let touch = script
-            .find("const next = { ...bond, firstTouch: true")
+            .find("const candidate = { ...bond, firstTouch: true };")
             .expect("the first touch records its milestone");
         assert!(shy < touch, "the shy branch runs before the cutscene");
         assert!(script.contains("if (bond.firstTouch) return;"));
         assert!(script.contains("if (await save(next)) {\n      announce(\"pet.petted\");"));
+    }
+
+    /// Both machines read the milestone table from core: the same rules
+    /// JSON, the stage thresholds built from the table, and the meal bound
+    /// both validators accept. No threshold lives a second time in the page.
+    #[test]
+    fn both_machines_read_the_milestone_table_from_core() {
+        let rules = pet::milestone_rules_js();
+        for script in [hook_script(0, false, true), hook_script_native(0, false, true)] {
+            assert!(script.contains(&rules), "the core rules ride the machine");
+            assert!(
+                script.contains("value.mealsAccepted <= 4294967295"),
+                "the page validator stops at the same bound as Bond::read: {script}"
+            );
+            assert!(script.contains("candidate.milestones = deriveMilestones(candidate);"));
+            assert!(script.contains("const fresh = highestFresh(bond, next);"));
+            let connected = pet::milestone_by_id("connectedBond").expect("a milestone").meals;
+            assert!(
+                script.contains(&format!(
+                    "bond.mealsAccepted >= {connected} && bond.firstTouch ? \"connected\""
+                )),
+                "the stage reads the table: {script}"
+            );
+            // The invitation outranks the milestone line, the memory-only
+            // verdict outranks it too, and a refused write announces
+            // nothing because the announce sits behind the kept write.
+            let announce = script
+                .find("announce(next.mealsAccepted === 6 ? \"pet.invite\"")
+                .expect("the meal line");
+            let fresh_at = announce
+                + script[announce..]
+                    .find("fresh ? fresh.key")
+                    .expect("the milestone line");
+            let invite_at = announce + script[announce..].find("\"pet.invite\"").expect("invite");
+            let memory_at =
+                announce + script[announce..].find("\"pet.memoryOnly\"").expect("memory");
+            assert!(invite_at < fresh_at && memory_at < fresh_at, "{script}");
+            let kept = script.find("if (await save(next)) {").expect("the kept write");
+            assert!(kept < announce, "a rollback announces nothing");
+        }
+    }
+
+    /// The progress lines travel the notice channel like the confirmations:
+    /// whitelisted by name, anything else silent.
+    #[test]
+    fn the_progress_notices_travel_the_notice_channel() {
+        for key in [
+            "pet.progress.familiar",
+            "pet.progress.tame",
+            "pet.progress.connected",
+            "pet.progress.shared25",
+            "pet.progress.shared50",
+        ] {
+            assert!(NOTICE_KEYS.contains(&key), "{key} whitelisted");
+            assert_eq!(
+                store_message(&serde_json::json!({ "op": "notice", "key": key })),
+                StoreMessage::Notice { key },
+                "{key}"
+            );
+        }
+        assert_eq!(
+            store_message(&serde_json::json!({ "op": "notice", "key": "pet.progress.unknown" })),
+            StoreMessage::Silent
+        );
+    }
+
+    /// A settings preview rides the walk tick only: read and cleared there,
+    /// absent from the presence tick, and parsed by milestone id. An id
+    /// without a preview, or none at all, plays nothing.
+    #[test]
+    fn a_preview_rides_the_walk_tick_and_parses_by_milestone() {
+        let tame = PageTick::read(r#"{"hidden":false,"preview":"tameMeals"}"#);
+        assert_eq!(tame.preview, Some(PreviewRequest::Gesture(pet::Gesture::InspectSpot)));
+        let happy = PageTick::read(r#"{"preview":"sharedMeals50"}"#);
+        assert_eq!(happy.preview, Some(PreviewRequest::Pose("happy")));
+        let curious = PageTick::read(r#"{"preview":"familiarMeals"}"#);
+        assert_eq!(curious.preview, Some(PreviewRequest::Pose("curious")));
+        assert_eq!(PageTick::read(r#"{"preview":"firstMeal"}"#).preview, None);
+        assert_eq!(PageTick::read(r#"{"preview":"noSuchMilestone"}"#).preview, None);
+        assert_eq!(PageTick::read(r#"{}"#).preview, None);
+        assert_eq!(PageTick::read("nonsense").preview, None);
+
+        let walk = page_timer(WALK_MS, true);
+        assert!(
+            walk.contains("const preview = window.__companionPetPreview || null;"),
+            "{walk}"
+        );
+        assert!(walk.contains("window.__companionPetPreview = null;"), "{walk}");
+        assert!(walk.contains("preview: preview,"), "{walk}");
+        let presence = page_timer(1000, false);
+        assert!(presence.contains("const preview = null;"), "{presence}");
+        assert!(
+            !presence.contains("window.__companionPetPreview = null;"),
+            "the presence clock spends no preview: {presence}"
+        );
+
+        // The walk loop consults `walks` before any stand: a reduced-motion
+        // or quiet drawing parses the request and spends nothing on it, so
+        // only the standing frame shows. A match gates the same way in the
+        // loop head (`in_game_peek` continues before the stand branch).
+        let settings = pet::Settings::read(None);
+        let reduced =
+            PageTick::read(r#"{"hidden":false,"busy":false,"anim":true,"reduced":true,"preview":"tameMeals"}"#);
+        assert!(reduced.preview.is_some());
+        assert!(!walks(&settings, reduced), "reduced motion spends no preview");
+        let quiet =
+            PageTick::read(r#"{"hidden":false,"busy":false,"anim":false,"reduced":false,"preview":"tameMeals"}"#);
+        assert!(!walks(&settings, quiet), "UI animations off spends no preview");
+    }
+
+    /// The bond decides whether a preview may play: earned by its counts
+    /// or carried by its flag, never by the request alone. A preview earns
+    /// nothing itself — the request changes no count the progress reads.
+    #[test]
+    fn only_an_earned_milestone_plays_its_preview() {
+        let inspect = PreviewRequest::Gesture(pet::Gesture::InspectSpot);
+        let below = pet::bond_progress(5, false, &std::collections::BTreeMap::new());
+        assert!(!preview_earned(&below, inspect));
+        let at = pet::bond_progress(6, false, &std::collections::BTreeMap::new());
+        assert!(preview_earned(&at, inspect));
+        let carried = pet::bond_progress(
+            0,
+            false,
+            &std::collections::BTreeMap::from([("tameMeals".to_owned(), true)]),
+        );
+        assert!(preview_earned(&carried, inspect), "a carried flag stands");
+
+        let greet = PreviewRequest::Gesture(pet::Gesture::Greet);
+        let touchless = pet::bond_progress(50, false, &std::collections::BTreeMap::new());
+        assert!(!preview_earned(&touchless, greet), "greet needs the touch too");
+        let touched = pet::bond_progress(12, true, &std::collections::BTreeMap::new());
+        assert!(preview_earned(&touched, greet));
+
+        // Six weeks of pause change no progress: it is a pure read of the
+        // record, so the same bond derives the same earned previews again.
+        let again = pet::bond_progress(6, false, &std::collections::BTreeMap::new());
+        assert_eq!(again, at);
+        assert!(preview_earned(&again, inspect));
     }
 
     /// `setMatchActive(true)` stays off after the mode is applied again: the
@@ -3882,7 +4148,7 @@ mod tests {
             !PageTick::read("nonsense").free(),
             "a lost answer freezes instead of walking"
         );
-        let timer = page_timer(WALK_MS);
+        let timer = page_timer(WALK_MS, true);
         assert!(timer.contains("hidden: document.hidden"), "{timer}");
         assert_eq!(
             timer.matches("setInterval(").count(),
@@ -3906,7 +4172,7 @@ mod tests {
     #[test]
     fn an_off_pet_sends_no_page_tick() {
         for ms in [WALK_MS, 1000] {
-            let timer = page_timer(ms);
+            let timer = page_timer(ms, ms == WALK_MS);
             let gate = timer
                 .find("if (window.__companionPetOn === false) return;")
                 .expect("the switch gates the tick");

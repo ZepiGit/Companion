@@ -113,6 +113,7 @@ pub(crate) fn MayhemHubHost() -> Element {
                 view,
                 lang,
                 drawer,
+                shown: mode == Mode::Mayhem,
                 on_retry: move |_| retry_champs.retry_hub(),
                 on_card: move |card: AugmentCard| card_champs.toggle_drawer(card.entry, champion_scope),
             }
@@ -120,12 +121,16 @@ pub(crate) fn MayhemHubHost() -> Element {
     }
 }
 
-/// The scope note, the state cards and the augment list.
+/// The scope note, the state cards and the augment list. `shown` is whether
+/// the hub is the selected mode: only then are the cards built. The pool holds
+/// every augment of the mode (about 240 cards, 60 % of the document at start
+/// in the default mode); the containers stay either way, so the ids do too.
 #[component]
 pub fn HubBody(
     view: HubView,
     lang: Lang,
     drawer: DrawerState,
+    #[props(default = true)] shown: bool,
     on_retry: EventHandler<()>,
     on_card: EventHandler<AugmentCard>,
 ) -> Element {
@@ -173,13 +178,15 @@ pub fn HubBody(
                     StateCard { kind: "nodata".to_owned(), title_key: "state.nodata".to_owned(), body_key: Some("mayhem.empty".to_owned()), lang }
                 },
                 HubView::Cards { cards, .. } => rsx! {
-                    for card in cards {
-                        AugmentCardView {
-                            key: "{card.key}",
-                            expanded: drawer.key.as_deref() == Some(card.key.as_str()) && drawer.open,
-                            card,
-                            lang,
-                            on_card,
+                    if shown {
+                        for card in cards {
+                            AugmentCardView {
+                                key: "{card.key}",
+                                expanded: drawer.key.as_deref() == Some(card.key.as_str()) && drawer.open,
+                                card,
+                                lang,
+                                on_card,
+                            }
                         }
                     }
                 },
@@ -199,7 +206,9 @@ fn note_text(note: &ScopeNote, lang: Lang) -> Cow<'_, str> {
 }
 
 /// The icon box of an augment card or of the detail drawer: the icon when
-/// the source serves one, the sparkle symbol when it does not.
+/// the source serves one, the sparkle symbol when it does not. The card grid
+/// passes `loading: "lazy"`: it holds every augment of the mode in a window
+/// of ten, and the Champions tab may be hidden while it fills.
 #[component]
 fn AugmentIcon(
     icon: Option<String>,
@@ -207,12 +216,13 @@ fn AugmentIcon(
     box_class: &'static str,
     icon_class: &'static str,
     symbol_class: &'static str,
+    loading: Option<&'static str>,
 ) -> Element {
     rsx! {
         div { class: "{box_class}",
             match icon {
                 Some(icon) => rsx! {
-                    GameImg { url: Some(icon), class: icon_class.to_owned(), title: Some(name) }
+                    GameImg { url: Some(icon), class: icon_class.to_owned(), title: Some(name), loading }
                 },
                 None => rsx! {
                     span { class: symbol_class, "✦" }
@@ -258,6 +268,7 @@ fn AugmentCardView(
                         box_class: "aug-card-iconbox",
                         icon_class: "aug-card-icon",
                         symbol_class: "aug-card-symbol",
+                        loading: Some("lazy"),
                     }
                     span { class: "aug-card-labels",
                         span { class: "aug-card-name", "{card.name}" }

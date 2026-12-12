@@ -7,7 +7,6 @@
 use crate::backend::Backend;
 use crate::lock_ext::LockExt;
 use crate::recommendations::{now_secs, tier_rank};
-use companion_ipc::events::EventName;
 use futures_util::lock::Mutex as AsyncMutex;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -71,12 +70,6 @@ impl RefreshReport {
         self.aram.ready || self.arena.ready
     }
 
-    fn fully_cached(&self) -> bool {
-        [self.aram.clone(), self.arena.clone()]
-            .iter()
-            .all(|s| s.ready && s.cached && !s.stale && s.error.is_none())
-    }
-
     fn as_json(&self) -> Value {
         json!({ "aram": pool_status_json(&self.aram), "arena": pool_status_json(&self.arena) })
     }
@@ -96,7 +89,7 @@ impl RefreshReport {
     }
 }
 
-/// Cached Augment tiers plus a refresh lock shared by preload and Tauri calls.
+/// Cached Augment tiers plus a refresh lock shared by concurrent commands.
 pub struct MayhemTiers {
     data: Mutex<Value>,
     report: Mutex<RefreshReport>,
@@ -201,8 +194,8 @@ impl MayhemTiers {
     }
 
     async fn refresh_if_needed(&self) -> RefreshReport {
-        // `preload` and both webviews may arrive together. One fetch populates
-        // the state; the others wait and then consume it.
+        // Several commands may arrive together. One fetch populates the state;
+        // the others wait and then consume it.
         let _guard = self.refresh.lock().await;
         let now = now_secs();
         if self.cached_fresh_at(now) {
@@ -384,8 +377,8 @@ fn merge_pool(
     }
 }
 
-/// Awaitable command: a cold-start caller waits for the same refresh as
-/// preload, so an early empty snapshot cannot become a permanent UI state.
+/// Awaitable command and the only path to the network: a caller waits for the
+/// refresh, so an early empty snapshot cannot become a permanent UI state.
 pub async fn get_mayhem_tiers(backend: &Backend<'_>) -> Result<Value, String> {
     let state = backend.mayhem_tiers;
     let report = state.refresh_if_needed().await;
@@ -394,23 +387,6 @@ pub async fn get_mayhem_tiers(backend: &Backend<'_>) -> Result<Value, String> {
     } else {
         Err(report.error_message())
     }
-}
-
-/// Warm both pools at startup and notify already-mounted webviews. The command
-/// above remains authoritative if this event is emitted before a listener is
-/// registered.
-pub async fn preload(backend: &Backend<'_>) {
-    let report = backend.mayhem_tiers.refresh_if_needed().await;
-    let error = (!report.any_ready()).then(|| report.error_message());
-    let _ = backend.events.publish(
-        EventName::MayhemTiers,
-        json!({
-            "ready": report.any_ready(),
-            "cached": report.fully_cached(),
-            "status": report.as_json(),
-            "error": error,
-        }),
-    );
 }
 
 fn http() -> &'static reqwest::Client {

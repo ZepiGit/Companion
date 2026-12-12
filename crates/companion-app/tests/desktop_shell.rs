@@ -5,7 +5,7 @@
 //! second start is, what closing does, and the exact string the Run key gets.
 
 use companion_app::desktop::{
-    close_action, is_show_request, navigation_allowed, overlay_process_wanted,
+    close_action, instance_names, is_show_request, navigation_allowed, overlay_process_wanted,
     pipe_missing_or_busy, registry_value, respawn_pause, restore_steps, retry_show,
     stored_after_click, tray_action, webview_data_dir, win32_error_code, win32_io_error,
     CloseAction, ShowStep, TrayAction, APP_ORIGIN, MENU_QUIT, MENU_SHOW, MINIMIZE_TRAY_ON,
@@ -268,6 +268,35 @@ fn the_show_request_is_the_fixed_pipe_message() {
     assert!(is_show_request(b"show\n"));
     assert!(!is_show_request(b"quit"));
     assert!(!is_show_request(b"show-extra"));
+}
+
+#[test]
+fn a_data_dir_override_is_its_own_instance() {
+    let shipped = (
+        r"Local\LoLCompanion.SingleInstance".to_owned(),
+        r"\\.\pipe\LoLCompanion.Show".to_owned(),
+    );
+    assert_eq!(
+        instance_names(None),
+        shipped,
+        "a normal start keeps the shipped names"
+    );
+    assert_eq!(
+        instance_names(Some("")),
+        shipped,
+        "an empty override is no override"
+    );
+    let (mutex, pipe) = instance_names(Some(r"C:\perf\a"));
+    assert!(mutex.starts_with(&format!("{}.", shipped.0)), "{mutex}");
+    assert!(pipe.starts_with(&format!("{}.", shipped.1)), "{pipe}");
+    assert_eq!(
+        instance_names(Some(r"C:\perf\a")),
+        (mutex.clone(), pipe.clone()),
+        "the same directory is the same instance"
+    );
+    let (other_mutex, other_pipe) = instance_names(Some(r"C:\perf\b"));
+    assert_ne!(mutex, other_mutex, "another directory is another instance");
+    assert_ne!(pipe, other_pipe);
 }
 
 #[test]

@@ -522,6 +522,29 @@ fn hub_body(view: HubView, drawer: DrawerState) -> String {
     })
 }
 
+/// Outside the Mayhem mode the hub builds no cards; its containers and their
+/// ids stay, so the document contract holds in every mode.
+#[test]
+fn ssr_builds_no_hub_cards_while_another_mode_is_selected() {
+    let cards = vec![card(entry(1001, "Critical Missile", Some("S"), None), None)];
+    let html = render(move || {
+        let cards = cards.clone();
+        rsx! {
+            HubBody {
+                view: HubView::Cards { note: ScopeNote::Mode, cards },
+                lang: Lang::En,
+                drawer: DrawerState::default(),
+                shown: false,
+                on_retry: |_| {},
+                on_card: |_| {},
+            }
+        }
+    });
+    assert!(html.contains(r#"id="mayhem-scope-note""#));
+    assert!(html.contains(r#"id="mayhem-augment-grid""#));
+    assert_eq!(count(&html, r#"class="aug-card""#), 0, "{html}");
+}
+
 #[test]
 fn ssr_renders_the_hub_cards_with_tier_badges_and_the_scope_note() {
     let cards = vec![

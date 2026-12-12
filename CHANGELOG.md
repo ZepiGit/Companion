@@ -1,5 +1,101 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Leistung: Speicher, Bytes, Leerlauf
+
+Gemessen mit dem neuen `scripts/perf/desktop.mjs` (`docs/MEASURING.md` §6): je Build ein kalter
+und drei bis vier warme Starts, 30 s Leerlauf, Tabwechsel, Netzverkehr über einen Zähl-Proxy.
+Vorher → nachher (warm als Median):
+
+| Größe | vorher | nachher |
+|---|---|---|
+| Private Bytes App-Prozess | 210 MB | 38,5 MB |
+| Private Bytes ganzer Prozessbaum (WebView2 eingeschlossen) | 420 MB | 233 MB |
+| Netz beim Kaltstart, bis der Ladebildschirm weg ist | 7,0 MB | 2,51 MB |
+| Netz beim Kaltstart samt erstem Wechsel durch alle Tabs | 7,2 MB | 3,2 MB |
+| Netz beim Warmstart | 58 KB | 12 KB |
+| GPU-Prozess im Leerlauf (vorher: Messung nach L1, der Baseline-Lauf hatte keine Aufteilung je Prozess) | 18 ms/s | 6 ms/s |
+| Leerlauf-CPU des Baums, Fenster sichtbar (Median; im Rauschen, das Haustier läuft zufällig: zwei Builds mit gleichem Leerlauf-Code lagen bei 35 und 49) | 35 ms/s (8,7–51) | 27 ms/s (20–33) |
+| Leerlauf-CPU des Baums, Fenster verdeckt oder minimiert (Zustand im Spiel; nur nachher gemessen) | — | 2,6–6,2 ms/s |
+| Knoten im Dokument beim Start | 4116 | 1808 |
+| Start bis Ladebildschirm weg | 446 ms | 454 ms (im Rauschen) |
+| Tabwechsel | 27 ms | 27 ms (zwei Frames, Untergrenze der Messung) |
+| Exe (gleicher Stand ohne den Overlay-Commit `3032173`, der sie auf 55,2 MB bringt) | 52,4 MB | 52,9 MB (Brotli-Decoder) |
+
+- **Statische Daten reduziert:** Der CDragon-Itemkatalog (16 MB), das CDragon-Plugin und
+  `championFull.json` werden vor dem Speichern auf die gelesenen Felder reduziert (85 KB,
+  148 KB, 161 KB). Der App-Prozess hielt die vollen Dokumente im Speicher. Eine volle Kopie
+  im Cache wird beim Lesen reduziert und neu geschrieben. Dieselben 863 Items und dieselbe
+  Champion-Meta aus voller und reduzierter Fassung.
+- **Haustier:** Die zwei unsichtbaren Klickflächen erbten die `button`-Transition (150 ms).
+  Jeder Schritt ließ den Compositor 150 ms zeichnen, und die Klickfläche hinkte dem Sprite
+  nach. GPU-Prozess im Leerlauf 16–20 → 3–8 ms/s.
+- **Verborgene Raster:** Augment-Symbole (Mayhem) und Item-Raster (Builds-Suche) laden `lazy`.
+  Beim Start holte die WebView 366 Bilder (3,2 MB) für verborgene Tabs; jetzt lädt der Start
+  kein Remote-Bild. Der Mayhem-Hub baut seine ≈ 240 Karten nur im Mayhem-Modus; Container und
+  IDs bleiben. Der Wechsel nach Mayhem dauert dafür etwa einen Frame länger (Median 39 → 51 ms),
+  ohne zusätzlichen langen Frame.
+- **Champion-Liste:** `data_dragon` nimmt das gemeinsame Versions-Manifest der Kataloge (eine
+  Anfrage statt zwei) und hält `champion.json` je Patch und Sprache im Cache der Kataloge.
+- **Brotli:** `reqwest` dekodiert `br` (neue Crates `brotli`, `brotli-decompressor`,
+  `alloc-stdlib`, `alloc-no-stdlib`; BSD-3-Clause/MIT). CommunityDragon liefert br nur ohne
+  gzip im Angebot und wird darum allein nach `br` gefragt: Itemkatalog 2,49 → 1,85 MB je Patch.
+  Blitz-Augmentseiten −12 %. Data Dragon und op.gg bieten kein br und behalten gzip.
+- **Messinstanz neben der App:** Mit gesetztem `COMPANION_DATA_DIR` tragen Mutex und
+  Show-Pipe der Einzelinstanz einen Hash des Ordners. Ohne die Variable sind die Namen
+  unverändert.
+- **Geprüft und verworfen:**
+  - Fat LTO: Exe −16 %, Laufzeit unverändert, jeder Release-Build gut sechs Minuten länger.
+    Ein eigenes `dist`-Profil für `dx bundle` steht zur Entscheidung.
+  - Thin LTO macht die Exe größer.
+  - `--disable-gpu`: −70 MB Speicher, aber 3–6× CPU beim Scrollen und Tabwechsel.
+- **Mayhem-Pools bei Bedarf:** Der Start lädt die Mayhem-/Arena-Tiers von Blitz nicht mehr vor
+  (Startaufgabe `MayhemPreload` entfernt). Der Hub fragt `get_mayhem_tiers` beim ersten
+  Nebenmodus. Der Klick auf „ARAM & Arena“ wählt ARAM, also laufen die Pools schon, während
+  Mayhem gewählt wird; ein gespeicherter Nebenmodus lädt sie beim Start. Wer nur Rift nutzt,
+  lädt sie nie: −338 KB je Kaltstart und je Ablauf des 24-h-Caches. Das Event `mayhem-tiers`
+  bleibt Teil der Naht, hat aber derzeit keinen Sender.
+- **Offen, gemessen und nicht gebaut:** `championFull.json` (429 KB gz) liefert nur die
+  Dateinamen der Q/W/E/R-Symbole. `champion.json` (35 KB) plus `champion/<Id>.json` je
+  geöffnetem Champion (3–4 KB) spart kalt ≈ 390 KB je Patch und Sprache. Dafür braucht es
+  einen neuen Command und ein Nachladen in der Meta-Kette der App.
+- **Untergrenze an der Quelle:** Der CDragon-Itemkatalog (1,85 MB br) ist die einzige
+  öffentliche Quelle für `epicness`, `mRequiredLevel` und `mInStore`. Er entscheidet auch auf
+  Rift über „kaufbar“ und wird bereits reduziert gespeichert. Warm bleiben 12 KB: die
+  TLS-Handshakes der Versionsprüfung (Data Dragon) und des Update-Checks (GitHub).
+- **Tests:** neue Rust-Tests für die reduzierten Belege (gleiche Item-Tabelle, gleiche
+  Champion-Meta, Umschreiben einer vollen Kopie), den Champion-Listen-Cache, das
+  Versions-Manifest, das Brotli-Angebot beider Clients und die CDragon-Regel, die
+  Instanznamen mit Datenordner und die Mayhem-Karten außerhalb des Modus (SSR).
+  `champs-left.spec.js` prüft 0 Karten in Rift, 12 in Mayhem und wieder 0. Ein neuer Fall
+  prüft, dass Rift `get_mayhem_tiers` nie ruft (auch nicht auf ein `mayhem-tiers`-Event), der
+  erste Nebenmodus genau einmal und jedes spätere Event einmal mehr. Das
+  Interaktions-Manifest führt die Karten als modusabhängig; der Startplan-Vertrag in
+  `contract.rs` ist ohne `MayhemPreload` nachgezogen.
+- **Gates** (geprüft in einem eigenen Worktree: HEAD plus nur diese Änderung):
+  - `cargo fmt --check` und `clippy -D warnings` beider Workspaces grün.
+  - Tests mit `--no-fail-fast`:
+    - Wurzel: 2441 bestanden, 0 fehlgeschlagen, 18 ignoriert. Drei Overlay-Testdateien
+      brachen in diesem Lauf ab, bevor sie ein Ergebnis meldeten (nächster Punkt).
+    - App: 684 bestanden in allen 22 Testdateien samt Doctests, 0 fehlgeschlagen.
+  - Vier Overlay-Testdateien (`minimap_tool`, `heatmap`, `move_mode_shell`,
+    `panel_next_buy`) brechen mit mehreren Threads zeitweise mit Zugriffsverletzung ab. Das
+    ist unabhängig von dieser Änderung:
+    - `companion-overlay` hängt nicht an `companion-backend`; die Testdatei ist mit und ohne
+      Änderung bytegleich.
+    - HEAD bricht genauso ab: 3 von 4 Läufen, mit Änderung 2 von 4.
+    - Mit `--test-threads=1` laufen alle vier durch, 157/157.
+  - `cargo audit` beider Lockfiles grün. Die Lizenzen der vier neuen Crates stehen in der
+    Allowlist von `deny.toml`; `cargo deny` lief lokal nicht (nicht installiert).
+  - `npm run verify`: Familie `app` 409/418; nach der Manifest-Korrektur `champs-left` und
+    Interaktionsvertrag 41/41, Standalone 4/4.
+  - Die übrigen 8 Fälle sind Screenshots ohne Windows-Baseline. Gegenprobe auf derselben
+    Maschine: Die Bilder dieser Änderung als Referenz, dann HEAD neu gebaut — 111/111,
+    die Darstellung ist unverändert.
+  - Mayhem-Pools bei Bedarf, geprüft auf HEAD `3032173` plus diese Änderung: `fmt` und
+    `clippy -D warnings` beider Workspaces grün; Backend und IPC 981 bestanden, 18 ignoriert;
+    App 684 bestanden; `champs-left` und Interaktionsvertrag 42/42, die drei Mayhem-Fälle fünfmal wiederholt 15/15.
+  - Nicht gelaufen: die Linux-Baselines, der CI-Job `linux-core` und `cargo deny`.
+
 ## [Unveröffentlicht] – Overlay-Einstellungen und Spielanzeigen
 
 - Zuerst kommen die Karten für Summoner's Rift, danach Augment-Wertungen und Heilrelikte unter ARAM & Arena. Die Spielkonfiguration steht separat. Die Suche findet auch die Spielmodi und blendet leere Gruppen aus.

@@ -63,7 +63,7 @@ mod tests {
 
     /// Serves one connection with `response` and returns the request head the
     /// client sent. `None` keeps the connection silent until the client gives up.
-    fn serve_once(response: Option<&'static str>) -> (String, std::thread::JoinHandle<String>) {
+    fn serve_once(response: Option<&'static [u8]>) -> (String, std::thread::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         let handle = std::thread::spawn(move || {
@@ -77,7 +77,7 @@ mod tests {
                 head.push(byte[0]);
             }
             if let Some(response) = response {
-                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.write_all(response);
             } else {
                 // Stay silent until the client gives up. The read is bounded because
                 // the test thread joins this one while the client's connection task
@@ -90,9 +90,55 @@ mod tests {
         (url, handle)
     }
 
-    const OK: &str = "HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
-    const REDIRECT: &str =
-        "HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:1/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const OK: &[u8] = b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    const REDIRECT: &[u8] =
+        b"HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:1/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+    /// `{"ok":true,"pad":"abab…"}` (220 bytes) as brotli, 44 bytes.
+    const BROTLI_JSON: &[u8] = b"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-encoding: br\r\ncontent-length: 44\r\nconnection: close\r\n\r\n\
+        \x1b\xdb\x00\xf8\x9d\x09\xb6\x4d\xe2\xad\x0b\x69\xe8\x83\x21\xc3\x52\x84\x6c\x2f\xc3\xde\
+        \xe0\x4a\xa7\xaf\xc4\xd6\x5a\x12\x50\x66\xd9\x4c\x06\xc0\xc0\x2e\x59\x59\xb4\x0c\x40\x08";
+
+    /// Both client kinds offer brotli next to gzip and decode a br body: the
+    /// static catalogs and the augment pages come smaller as br.
+    #[tokio::test]
+    async fn clients_offer_brotli_and_decode_it() {
+        for client in [
+            anonymous(Duration::from_secs(5)).unwrap(),
+            external(Duration::from_secs(5)).unwrap(),
+        ] {
+            let (url, server) = serve_once(Some(BROTLI_JSON));
+            let body: serde_json::Value =
+                client.get(&url).send().await.unwrap().json().await.unwrap();
+            let head = server.join().unwrap();
+            let offered = head
+                .lines()
+                .find_map(|line| line.strip_prefix("accept-encoding:"))
+                .unwrap_or_default();
+            assert!(offered.contains("br") && offered.contains("gzip"), "{head}");
+            assert_eq!(body["ok"], true);
+            assert_eq!(body["pad"].as_str().map(str::len), Some(200));
+        }
+    }
+
+    /// A request that offers brotli alone (CommunityDragon, `fetch.rs`) sends
+    /// exactly that offer and still gets its body decoded.
+    #[tokio::test]
+    async fn a_brotli_only_offer_is_sent_as_is_and_decoded() {
+        let (url, server) = serve_once(Some(BROTLI_JSON));
+        let client = anonymous(Duration::from_secs(5)).unwrap();
+        let body: serde_json::Value = client
+            .get(&url)
+            .header(reqwest::header::ACCEPT_ENCODING, "br")
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let head = server.join().unwrap();
+        assert!(head.contains("accept-encoding: br\r\n"), "{head}");
+        assert_eq!(body["pad"].as_str().map(str::len), Some(200));
+    }
 
     #[tokio::test]
     async fn external_clients_send_the_browser_user_agent() {

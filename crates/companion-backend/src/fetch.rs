@@ -82,17 +82,29 @@ impl ReqwestFetch {
     }
 }
 
+/// The `Accept-Encoding` a host gets in place of the client's `gzip, br`.
+/// Cloudflare in front of CommunityDragon answers any offer that includes
+/// gzip with gzip and serves brotli only to a client that does not take gzip:
+/// the item catalog then arrives in 1.85 MB instead of 2.49 MB. Data Dragon
+/// has no brotli at all and keeps the default offer.
+fn accept_encoding(url: &str) -> Option<&'static str> {
+    url.starts_with("https://raw.communitydragon.org/")
+        .then_some("br")
+}
+
 impl Fetch for ReqwestFetch {
     async fn get(&self, url: &str) -> Result<Vec<u8>, FetchError> {
-        let response =
-            self.client
-                .get(url)
-                .send()
-                .await
-                .map_err(|error| FetchError::Transport {
-                    message: error.to_string(),
-                    retryable: true,
-                })?;
+        let mut request = self.client.get(url);
+        if let Some(encoding) = accept_encoding(url) {
+            request = request.header(reqwest::header::ACCEPT_ENCODING, encoding);
+        }
+        let response = request
+            .send()
+            .await
+            .map_err(|error| FetchError::Transport {
+                message: error.to_string(),
+                retryable: true,
+            })?;
         let status = response.status();
         if !status.is_success() {
             let retry_after = if status.as_u16() == 429 || status.as_u16() == 503 {
@@ -288,6 +300,23 @@ mod tests {
             .expect("every header yields a retry time")
             .duration_since(SystemTime::now())
             .unwrap_or(Duration::ZERO)
+    }
+
+    /// Only CommunityDragon is asked for brotli alone; Data Dragon would
+    /// answer that offer uncompressed.
+    #[test]
+    fn only_communitydragon_is_asked_for_brotli_alone() {
+        assert_eq!(
+            accept_encoding("https://raw.communitydragon.org/16.24/game/items.cdtb.bin.json"),
+            Some("br")
+        );
+        for url in [
+            "https://ddragon.leagueoflegends.com/cdn/16.24.1/data/en_US/item.json",
+            "https://ddragon.leagueoflegends.com/api/versions.json",
+            "http://raw.communitydragon.org/16.24/game/items.cdtb.bin.json",
+        ] {
+            assert_eq!(accept_encoding(url), None, "{url}");
+        }
     }
 
     #[test]

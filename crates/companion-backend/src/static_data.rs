@@ -862,6 +862,44 @@ fn parse_versions(value: Value) -> anyhow::Result<Vec<String>> {
     Ok(versions)
 }
 
+/// champion.json of the newest patch in `locale`, the champion map of
+/// `data_dragon`. The patch comes from the shared manifest, so one versions
+/// request serves this loader and the catalogs, and the document is kept with
+/// the patch's other files: after the first start of a patch it comes from
+/// disk.
+pub(crate) async fn champion_list<F: Fetch>(
+    fetch: &F,
+    cache_dir: &Path,
+    locale: &str,
+) -> anyhow::Result<Value> {
+    let manifest = versions_cache()
+        .manifest(fetch, &Instant::now)
+        .await
+        .map_err(|failure| failure.error)?;
+    let version = manifest
+        .versions
+        .first()
+        .context("keine Patch-Version gefunden")?;
+    champion_list_at(fetch, cache_dir, version, locale).await
+}
+
+/// [`champion_list`] of a known patch: from disk when this patch and locale
+/// were loaded before, otherwise fetched once and kept.
+async fn champion_list_at<F: Fetch>(
+    fetch: &F,
+    cache_dir: &Path,
+    version: &str,
+    locale: &str,
+) -> anyhow::Result<Value> {
+    let dir = cache_root(cache_dir).join(version).join(locale);
+    read_json(
+        fetch,
+        &dir.join("champion.json"),
+        &format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/{locale}/champion.json"),
+    )
+    .await
+}
+
 /// Drops the remembered manifest. Tests call this between cases; production
 /// never does, because a process restart is the revalidation.
 #[cfg(any(test, feature = "test-support"))]
@@ -990,8 +1028,10 @@ where
     C: Fn() -> Instant + Send + Sync,
 {
     let [(plugin_path, plugin_url), (catalog_path, catalog_url)] = files;
-    let (plugin_copy, catalog_copy) =
-        futures_util::join!(read_cached(plugin_path), read_cached(catalog_path));
+    let (plugin_copy, catalog_copy) = futures_util::join!(
+        read_reduced(plugin_path, project_plugin),
+        read_reduced(catalog_path, project_catalog)
+    );
     let mut plugin = plugin_copy.filter(plugin_usable);
     let mut catalog = catalog_copy.filter(catalog_usable);
     // A usable disk copy is already the document there.
@@ -1022,10 +1062,24 @@ where
         return (plugin, catalog, until);
     }
     if plugin.is_none() {
-        plugin = fetch_usable(fetch, plugin_url, plugin_path, plugin_usable).await;
+        plugin = fetch_usable(
+            fetch,
+            plugin_url,
+            plugin_path,
+            plugin_usable,
+            project_plugin,
+        )
+        .await;
     }
     if catalog.is_none() {
-        catalog = fetch_usable(fetch, catalog_url, catalog_path, catalog_usable).await;
+        catalog = fetch_usable(
+            fetch,
+            catalog_url,
+            catalog_path,
+            catalog_usable,
+            project_catalog,
+        )
+        .await;
     }
     let window = if plugin.is_some() && catalog.is_some() {
         VERSIONS_TTL
@@ -1047,23 +1101,106 @@ where
     (plugin, catalog, until)
 }
 
-/// One attempt at an optional document: kept on disk when it is usable,
-/// `None` when it failed or is not usable.
+/// One attempt at an optional document: kept on disk, reduced to what the
+/// item table reads, when it is usable; `None` when it failed or is not usable.
 async fn fetch_usable<F: Fetch>(
     fetch: &F,
     url: &str,
     path: &Path,
     usable: fn(&Value) -> bool,
+    project: fn(Value) -> Value,
 ) -> Option<Value> {
     let bytes = fetch::get_with_retry(fetch, url, 1, tokio::time::sleep)
         .await
         .ok()?;
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    let value = project(serde_json::from_slice(&bytes).ok()?);
     if !usable(&value) {
         return None;
     }
     let _ = write_cached(path, &value);
     Some(value)
+}
+
+/// The catalog fields `ItemDb::from_data_dragon` reads from an `ItemData` row.
+const CATALOG_FIELDS: [&str; 4] = ["__type", "itemID", "epicness", "mRequiredLevel"];
+
+/// The plugin fields `ItemDb::from_data_dragon` reads from a row.
+const PLUGIN_FIELDS: [&str; 6] = [
+    "id",
+    "iconPath",
+    "specialRecipe",
+    "inStore",
+    "requiredChampion",
+    "requiredAlly",
+];
+
+/// The item catalog reduced to the `ItemData` rows and the fields the item
+/// table reads (`CATALOG_FIELDS` and `mItemDataAvailability.mInStore`). The
+/// full document runs to 16 MB; this is what stays on disk and in memory, so
+/// a start parses a few hundred KB. A row of another type never verifies an
+/// item, so dropping it changes no decision, and `catalog_usable` answers the
+/// same for both forms.
+fn project_catalog(value: Value) -> Value {
+    let Value::Object(rows) = value else {
+        return value;
+    };
+    let kept = rows
+        .into_iter()
+        .filter(|(_, row)| row.get("__type").and_then(Value::as_str) == Some("ItemData"))
+        .map(|(key, row)| {
+            let mut fields = serde_json::Map::new();
+            for field in CATALOG_FIELDS {
+                if let Some(value) = row.get(field) {
+                    fields.insert(field.to_owned(), value.clone());
+                }
+            }
+            if let Some(in_store) = row.pointer("/mItemDataAvailability/mInStore") {
+                fields.insert(
+                    "mItemDataAvailability".to_owned(),
+                    serde_json::json!({ "mInStore": in_store }),
+                );
+            }
+            (key, Value::Object(fields))
+        })
+        .collect();
+    Value::Object(kept)
+}
+
+/// The plugin list with each row reduced to `PLUGIN_FIELDS`. Every row stays,
+/// so `plugin_usable` answers the same for both forms.
+fn project_plugin(value: Value) -> Value {
+    let Value::Array(rows) = value else {
+        return value;
+    };
+    let kept = rows
+        .into_iter()
+        .map(|row| match row {
+            Value::Object(mut fields) => {
+                fields.retain(|field, _| PLUGIN_FIELDS.contains(&field.as_str()));
+                Value::Object(fields)
+            }
+            other => other,
+        })
+        .collect();
+    Value::Array(kept)
+}
+
+/// The disk copy of a document, reduced by `project`. A copy an older build
+/// stored in full is rewritten in the reduced form, so the next start reads
+/// the small file.
+async fn read_reduced(path: &Path, project: fn(Value) -> Value) -> Option<Value> {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let bytes = std::fs::read(&path).ok()?;
+        let value = project(serde_json::from_slice(&bytes).ok()?);
+        if serde_json::to_vec(&value).is_ok_and(|reduced| reduced.len() < bytes.len()) {
+            let _ = write_cached(&path, &value);
+        }
+        Some(value)
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// The evidence document the item table reads. It takes the parts over rather
@@ -1093,10 +1230,11 @@ async fn load_meta<F: Fetch>(
     let base = format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/{locale}");
     // All three are required. A failure of one fails the patch, so the caller
     // can fall back without mixing languages or versions.
-    let champs = read_json(
+    let champs = read_json_reduced(
         fetch,
         &dir.join("championFull.json"),
         &format!("{base}/championFull.json"),
+        project_champions,
     )
     .await
     .context("championFull")?;
@@ -1382,6 +1520,67 @@ async fn read_json<F: Fetch>(fetch: &F, path: &Path, url: &str) -> anyhow::Resul
     Ok(value)
 }
 
+/// Like [`read_json`], with the document reduced by `project` before it is
+/// kept on disk, and a full copy on disk read reduced and rewritten.
+async fn read_json_reduced<F: Fetch>(
+    fetch: &F,
+    path: &Path,
+    url: &str,
+    project: fn(Value) -> Value,
+) -> anyhow::Result<Value> {
+    if let Some(cached) = read_reduced(path, project).await {
+        return Ok(cached);
+    }
+    let value = project(
+        fetch::get_json(fetch, url)
+            .await
+            .with_context(|| url.to_owned())?,
+    );
+    write_cached(path, &value)?;
+    Ok(value)
+}
+
+/// The champion fields `parse_meta` reads: the champion table keeps id, key,
+/// name, title, blurb, tags, info, stats and the image file of each spell.
+/// championFull.json carries lore, skins, tips and spell texts as well and
+/// runs to 2 MB; the reduced copy is a tenth of that.
+fn project_champions(value: Value) -> Value {
+    let Value::Object(mut doc) = value else {
+        return value;
+    };
+    if let Some(Value::Object(table)) = doc.get_mut("data") {
+        for champ in table.values_mut() {
+            let Value::Object(fields) = champ else {
+                continue;
+            };
+            fields.retain(|field, _| {
+                matches!(
+                    field.as_str(),
+                    "id" | "key"
+                        | "name"
+                        | "title"
+                        | "blurb"
+                        | "tags"
+                        | "info"
+                        | "stats"
+                        | "spells"
+                )
+            });
+            if let Some(Value::Array(spells)) = fields.get_mut("spells") {
+                for spell in spells.iter_mut() {
+                    let image = spell.pointer("/image/full").cloned();
+                    *spell = match image {
+                        Some(full) => serde_json::json!({ "image": { "full": full } }),
+                        None => serde_json::json!({}),
+                    };
+                }
+            }
+        }
+    }
+    doc.retain(|field, _| matches!(field.as_str(), "version" | "data" | "type" | "format"));
+    Value::Object(doc)
+}
+
 /// The disk copy of a document, `None` when it is absent or no JSON. Read and
 /// parsed on the blocking pool: every catalog load reads these files, the item
 /// catalog runs to several MB, and a parse that size must not hold up an async
@@ -1443,6 +1642,47 @@ mod tests {
         }
     }
 
+    /// The patch is the first well-formed entry; an empty list, `null` and an
+    /// empty string are no patch (an empty one would request `/cdn//data/`).
+    #[test]
+    fn the_manifest_takes_the_first_well_formed_patch() {
+        assert!(parse_versions(serde_json::json!([])).is_err());
+        assert!(parse_versions(serde_json::json!([null])).is_err());
+        assert!(parse_versions(serde_json::json!([""])).is_err());
+        assert_eq!(
+            parse_versions(serde_json::json!(["14.15.1", "14.14.1"])).unwrap()[0],
+            "14.15.1"
+        );
+    }
+
+    /// The champion list of a patch is fetched once per locale; the next
+    /// start reads it from the patch folder without a request.
+    #[tokio::test]
+    async fn the_champion_list_is_fetched_once_per_patch_and_locale() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = "https://ddragon.leagueoflegends.com/cdn/16.24.1/data/en_US/champion.json";
+        let doc = serde_json::json!({ "version": "16.24.1", "data": { "Ahri": { "key": "103", "id": "Ahri", "name": "Ahri" } } });
+        let mut fetch = Documents::default();
+        fetch
+            .files
+            .insert(url.to_owned(), serde_json::to_vec(&doc).unwrap());
+
+        let first = champion_list_at(&fetch, dir.path(), "16.24.1", "en_US")
+            .await
+            .unwrap();
+        let second = champion_list_at(&fetch, dir.path(), "16.24.1", "en_US")
+            .await
+            .unwrap();
+
+        assert_eq!(first, doc);
+        assert_eq!(second, doc, "the kept copy is the document");
+        assert_eq!(fetch.hits(), [url], "the second load is served from disk");
+        assert!(dir
+            .path()
+            .join("cache/static/16.24.1/en_US/champion.json")
+            .is_file());
+    }
+
     /// A load in another language reuses the evidence the check of its patch
     /// remembers and writes it into its own folder, also over an unusable copy
     /// an older build left there, so that folder holds the document from then on.
@@ -1502,8 +1742,102 @@ mod tests {
         let stored = |name: &str| -> Value {
             serde_json::from_slice(&std::fs::read(german.join(name)).unwrap()).unwrap()
         };
-        assert_eq!(stored("items-plugin.json"), fixture["evidence"]["plugin"]);
-        assert_eq!(stored("items-catalog.json"), fixture["evidence"]["catalog"]);
+        assert_eq!(
+            stored("items-plugin.json"),
+            project_plugin(fixture["evidence"]["plugin"].clone())
+        );
+        assert_eq!(
+            stored("items-catalog.json"),
+            project_catalog(fixture["evidence"]["catalog"].clone())
+        );
+    }
+
+    /// The reduced evidence builds the same item table as the full documents.
+    #[test]
+    fn the_reduced_evidence_builds_the_same_item_table() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../companion-core/tests/fixtures/items-16.18.1.json"
+        ))
+        .unwrap();
+        let version = fixture["dataDragon"]["version"].as_str().unwrap();
+        let full = fixture["evidence"].clone();
+        let mut reduced = full.clone();
+        reduced["plugin"] = project_plugin(full["plugin"].clone());
+        reduced["catalog"] = project_catalog(full["catalog"].clone());
+        assert!(plugin_usable(&reduced["plugin"]) && catalog_usable(&reduced["catalog"]));
+        let of = |evidence: &Value| {
+            ItemDb::from_data_dragon(&fixture["dataDragon"], Some(evidence), version, "en_US")
+                .unwrap()
+        };
+        assert_eq!(of(&reduced), of(&full));
+        let full_len = serde_json::to_vec(&full).unwrap().len();
+        let reduced_len = serde_json::to_vec(&reduced).unwrap().len();
+        assert!(reduced_len <= full_len, "{reduced_len} > {full_len}");
+    }
+
+    /// The reduced championFull builds the same static meta as the full one.
+    #[test]
+    fn the_reduced_champion_table_builds_the_same_meta() {
+        let full = serde_json::json!({
+            "type": "champion", "format": "full", "version": "16.24.1",
+            "keys": { "103": "Ahri" },
+            "data": {
+                "Ahri": {
+                    "id": "Ahri", "key": "103", "name": "Ahri", "title": "the Nine-Tailed Fox",
+                    "blurb": "Innately connected", "lore": "A long text", "tags": ["Mage", "Assassin"],
+                    "info": { "attack": 3, "defense": 4, "magic": 8, "difficulty": 5 },
+                    "stats": { "hp": 590, "armor": 21 },
+                    "skins": [{ "id": "103000", "num": 0, "name": "default" }],
+                    "allytips": ["tip"], "enemytips": ["tip"], "partype": "Mana",
+                    "passive": { "name": "Essence Theft", "image": { "full": "Ahri_P.png" } },
+                    "spells": [
+                        { "id": "AhriQ", "description": "x", "tooltip": "y", "image": { "full": "AhriQ.png", "w": 64 } },
+                        { "id": "AhriW", "image": { "full": "AhriW.png" } },
+                        { "id": "AhriE", "image": { "full": "" } },
+                        { "id": "AhriR" }
+                    ]
+                },
+                "Broken": { "id": "Broken", "key": "x", "name": "Broken" }
+            }
+        });
+        let runes =
+            serde_json::json!([{ "id": 8100, "icon": "d.png", "name": "Domination", "slots": [] }]);
+        let spells = serde_json::json!({ "version": "16.24.1", "data": {
+            "SummonerFlash": { "key": "4", "name": "Flash", "image": { "full": "SummonerFlash.png" } }
+        }});
+        let reduced = project_champions(full.clone());
+        assert!(reduced.get("keys").is_none() && reduced["data"]["Ahri"].get("lore").is_none());
+        assert_eq!(
+            parse_meta("16.24.1", reduced, runes.clone(), spells.clone()).unwrap(),
+            parse_meta("16.24.1", full, runes, spells).unwrap()
+        );
+    }
+
+    /// A full catalog an older build stored is read in the reduced form and
+    /// rewritten that way; a reduced copy is left as it is.
+    #[tokio::test]
+    async fn a_full_disk_copy_is_rewritten_reduced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("items-catalog.json");
+        let full = serde_json::json!({
+            "Items/1001": {
+                "__type": "ItemData", "itemID": 1001, "epicness": 1, "mRequiredLevel": 0,
+                "mItemDataAvailability": { "mInStore": true, "mHidden": false },
+                "mDisplayName": "Boots", "mItemCalculations": { "a": [1, 2, 3] }
+            },
+            "Spells/Foo": { "__type": "SpellObject", "mScriptName": "Foo" }
+        });
+        std::fs::write(&path, serde_json::to_vec(&full).unwrap()).unwrap();
+        let read = read_reduced(&path, project_catalog).await.unwrap();
+        let expected = serde_json::json!({
+            "Items/1001": {
+                "__type": "ItemData", "itemID": 1001, "epicness": 1, "mRequiredLevel": 0,
+                "mItemDataAvailability": { "mInStore": true }
+            }
+        });
+        assert_eq!(read, expected);
+        let on_disk: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(on_disk, expected, "the reduced form replaced the full copy");
     }
 
     /// The named patch is a folder of the disk cache and a segment of the URL. A

@@ -47,7 +47,7 @@ export const interactionManifest = Object.freeze([
   { key: "external-repository-link", selector: "a[href='https://github.com/ZepiGit/LoLCompanion']", count: 1, coverage: "static", reason: "External navigation is not followed by autonomous tests." },
   { key: "tier-controls", selector: ".seg-icon-btn, #tier-search", count: 10, coverage: "automated", reason: "Roving-Tier-Steuerung und Filter: next/champs-left.spec.js (:108, :134, :184, :319, :985)." },
   { key: "mayhem-controls", selector: "#mayhem-search, #mayhem-champ, #mayhem-champ-clear", count: 3, coverage: "automated", reason: "Mayhem-Hub-Filter und Autocomplete: next/champs-left.spec.js (:441, :475, :514)." },
-  { key: "mayhem-augment-cards", selector: ".aug-card", count: 12, coverage: "automated", reason: "Augment deep-dive cards from the preloaded global ARAM pool (mock get_mayhem_tiers, 12 Einträge > Scroll-Cap 10); the deep-dive modal itself is covered by modal-controls and the interaction contract." },
+  { key: "mayhem-augment-cards", selector: ".aug-card", count: 12, dynamic: true, coverage: "automated", reason: "Augment deep-dive cards from the preloaded global ARAM pool (mock get_mayhem_tiers, 12 Einträge > Scroll-Cap 10). Built only in the Mayhem mode, so the dashboard (Rift) holds none; next/champs-left.spec.js pins 0 in Rift and 12 in Mayhem (:52). The deep-dive modal itself is covered by modal-controls and the interaction contract." },
   { key: "modal-controls", selector: "#close-deep-dive", count: 1, coverage: "automated" },
   // The fullscreen warning renders only while the warning is active; the
   // contract classifies it but must not pin its count.

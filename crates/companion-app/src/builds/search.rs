@@ -232,7 +232,9 @@ pub fn ItemSearch() -> Element {
                                 title: "{title}",
                                 onclick: move |_| add_item(&ctx, id),
                                 if let Some(url) = icon_of(id) {
-                                    FallbackImg { class: String::new(), title: hit.name.clone(), primary: Some(url) }
+                                    // The whole item catalog, in a tab hidden at
+                                    // start: fetched when the grid is shown.
+                                    FallbackImg { class: String::new(), title: hit.name.clone(), primary: Some(url), loading: Some("lazy".to_owned()) }
                                 }
                                 span { class: "cost", "{hit.gold}" }
                             }

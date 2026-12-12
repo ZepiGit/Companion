@@ -15,6 +15,9 @@ serde_json = "1"
 # Since 0.13 the default TLS backend is rustls (aws-lc); the shipped client
 # keeps native-tls (schannel on Windows) and the HTTP/1.1-only behaviour of
 # 0.12, hence default-features = false with the old default set spelled out.
+# "brotli" lets a server pick br over gzip: CommunityDragon's item catalog
+# arrives in 1.85 MB instead of 2.49 MB, Blitz's augment pages 12 % smaller;
+# Data Dragon and op.gg only offer gzip and keep it.
 reqwest = { version = "0.13", default-features = false, features = [
     "charset",
     "http2",
@@ -22,6 +25,7 @@ reqwest = { version = "0.13", default-features = false, features = [
     "native-tls-no-alpn",
     "json",
     "gzip",
+    "brotli",
 ] }
 # "rt" because the backend spawns tasks on the runtime handle
 # (`runtime().spawn`).
@@ -41,6 +45,11 @@ tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 native-tls = "0.2"
 # The jungle vision decodes the champion icon PNGs.
 png = "0.18.1"
+# Official patch-notes HTML only (patch_notes.rs): html5ever DOM + CSS
+# selectors for the index/article pages. 0.23 pins html5ever 0.29, the
+# version already present in the app lockfile graph, so the backend adds
+# no second HTML parser line. Backend-only by design (feature 06-B).
+scraper = "0.23"
 
 # The capture, OCR, registry, key-state and named-pipe modules are Windows-only.
 # `net` and `io-util` are what the native overlay bridge's named pipe needs from

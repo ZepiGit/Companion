@@ -36,7 +36,7 @@ stage_next() { (cd "$ROOT" && npm run next:build && npm run test:next); }
 # only surface as a red Playwright run, or not at all for the standalone page.
 # Whole directories by extension, so a new tool or config joins on its own.
 stage_js() {
-  (cd "$ROOT" && for file in *.js *.mjs scripts/*.mjs scripts/*.cjs \
+  (cd "$ROOT" && for file in *.js *.mjs scripts/*.mjs scripts/*.cjs scripts/perf/*.mjs \
       tools/*/*.js tools/*/*.mjs tests/preview/*.js tests/preview/next/*.js \
       tests/preview/fixtures/*.js .design-sync/*.mjs; do
     [ -e "$file" ] || continue

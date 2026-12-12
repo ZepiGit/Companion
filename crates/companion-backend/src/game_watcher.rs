@@ -1831,10 +1831,11 @@ pub(crate) async fn get_collection_asset(
 
 /// Starts the watcher: loads Data Dragon metadata, polls the live client and keeps the
 /// LCU connection alive for its whole life. Runs until the process exits.
-pub(crate) async fn run(app: Handle, champs: ChampMap) {
+/// `data_dir` is the folder of the static catalogs the champion list is kept in.
+pub(crate) async fn run(app: Handle, champs: ChampMap, data_dir: std::path::PathBuf) {
     let loader = app.clone();
     app.runtime()
-        .spawn(async move { crate::data_dragon::load(&loader.backend()).await });
+        .spawn(async move { crate::data_dragon::load(&loader.backend(), &data_dir).await });
     app.runtime().spawn(poll_live_client(app.clone()));
     lcu_lifecycle(app, champs).await;
 }

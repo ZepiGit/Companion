@@ -366,12 +366,15 @@ mod instance {
         is_show_request, pipe_missing_or_busy, wide_nul_terminated, win32_io_error, InstanceRole,
         SHOW_MESSAGE,
     };
-    use crate::desktop::{retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
-    use std::sync::Mutex;
-
-    const MUTEX_NAME: &str = r"Local\LoLCompanion.SingleInstance";
-    const PIPE_NAME: &str = r"\\.\pipe\LoLCompanion.Show";
+    use crate::desktop::{instance_names, retry_show, single_instance::SHOW_RETRY, SHOW_ATTEMPTS};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, OnceLock};
+
+    /// The mutex and show-pipe names of this start, read once.
+    fn names() -> &'static (String, String) {
+        static NAMES: OnceLock<(String, String)> = OnceLock::new();
+        NAMES.get_or_init(|| instance_names(std::env::var("COMPANION_DATA_DIR").ok().as_deref()))
+    }
 
     /// The show pipe set this. The shell effect, which runs inside the Dioxus
     /// scope, consumes it. The pipe thread itself never calls `window()`.
@@ -417,7 +420,7 @@ mod instance {
         use windows::core::PCWSTR;
         use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
         use windows::Win32::System::Threading::CreateMutexW;
-        let wide = wide_nul_terminated(MUTEX_NAME);
+        let wide = wide_nul_terminated(&names().0);
         let created = unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) };
         created.is_ok() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
     }
@@ -459,7 +462,7 @@ mod instance {
         use windows::Win32::Storage::FileSystem::{
             CreateFileW, WriteFile, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, OPEN_EXISTING,
         };
-        let wide = wide_nul_terminated(PIPE_NAME);
+        let wide = wide_nul_terminated(&names().1);
         let handle = unsafe {
             CreateFileW(
                 PCWSTR(wide.as_ptr()),
@@ -488,7 +491,7 @@ mod instance {
             ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
             PIPE_TYPE_BYTE, PIPE_WAIT,
         };
-        let wide = wide_nul_terminated(PIPE_NAME);
+        let wide = wide_nul_terminated(&names().1);
         let handle = unsafe {
             CreateNamedPipeW(
                 PCWSTR(wide.as_ptr()),

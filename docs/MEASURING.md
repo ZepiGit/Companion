@@ -127,3 +127,31 @@ Dreimal messen, Median nennen, die drei Einzelwerte in eine Zeile schreiben (`76
 - **Netzwerk:** Provider-Abrufe im Hintergrund verfälschen die CPU-Zeit; für Vergleichsmessungen
   den Live-Tab im Dashboard lassen (kein Champ Select, keine Empfehlungsabrufe).
 - **Nichts aufrunden, nichts schätzen:** fehlt eine Zahl, steht „nicht gemessen" im Bericht.
+
+## 6. Automatisch: `scripts/perf/desktop.mjs`
+
+Für Vergleiche zwischen zwei Builds misst ein Skript dieselben Größen ohne Handarbeit, an einer
+beliebigen Exe und neben einer laufenden Companion-Instanz:
+
+```powershell
+node scripts/perf/desktop.mjs --exe <pfad\lol-companion.exe> --label <name> [--runs 5] [--idle 30] [--cycles 5]
+node scripts/perf/summary.mjs <label-a> <label-b>      # Mediane je Label: kalt einzeln, warm als Median
+```
+
+- **Isolation:** jeder Lauf bekommt ein eigenes `COMPANION_DATA_DIR` (Lauf 1 kalt mit leerem
+  Profil, die weiteren warm auf demselben). Mit gesetztem `COMPANION_DATA_DIR` hängen Mutex und
+  Show-Pipe der Einzelinstanz einen Hash des Ordners an, die laufende Nutzer-Instanz bleibt also
+  unberührt. Das Overlay ist aus (`COMPANION_OVERLAY=off`), weil seine Pipe nur am Nutzer hängt.
+- **Netz:** ein eigener Zähl-Proxy (`scripts/perf/count-proxy.mjs`) sieht den Verkehr von Backend
+  (`HTTPS_PROXY`) und WebView (`--proxy-server`), getrennt nach Phase (`boot`, `idle`, `interact`)
+  und Host. Die WebView-Antworten stehen zusätzlich je Host und Typ aus CDP im Datensatz.
+- **Zeiten:** `cdp` (WebView-Browserprozess erreichbar), `nav`, `ready` (Ladebildschirm bekommt
+  `fade-out`, gemessen per MutationObserver), `settled` (3 s ohne Netzverkehr), Tabwechsel als
+  Klick → `.active` → zwei Frames, also mit Frame-Raster (2 × 16,7 ms bei 60 Hz).
+- **Leerlauf:** CPU-ms/s und Private Bytes über `--idle` Sekunden aus dem Prozessbaum
+  (`scripts/perf/proc-tree.ps1`), aufgeteilt nach Rolle (`main`, `renderer`, `gpu-process`, ...).
+  Das Haustier läuft zufällig: Lauf- und Ruhephasen unterscheiden sich um das Vierfache, darum
+  Median über mehrere Läufe.
+- **Ausgabe:** eine JSON-Zeile je Lauf in `.scratch/perf-hillclimb/ledger.jsonl`. Beendet wird die
+  App über den eigenen Schließen-Knopf; nur wenn sie nach 10 s noch läuft, beendet das Skript
+  genau ihren Prozessbaum.

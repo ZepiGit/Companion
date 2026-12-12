@@ -6,11 +6,13 @@
 //! German names in an otherwise localized UI.
 
 use crate::backend::Backend;
+use crate::fetch::{Fetch, ReqwestFetch};
 use crate::lock_ext::RwLockExt;
 use crate::storage::Storage;
 use companion_ipc::events::EventName;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -42,13 +44,15 @@ async fn load_failed(backend: &Backend<'_>, error: &(dyn std::fmt::Display + Syn
     tokio::time::sleep(Duration::from_secs(15)).await;
 }
 
-pub(crate) async fn load(backend: &Backend<'_>) {
+/// `data_dir` is the folder of the static catalogs (`cache/static/<patch>/`),
+/// where champion.json is kept per patch and locale.
+pub(crate) async fn load(backend: &Backend<'_>, data_dir: &Path) {
     loop {
         // No expect() here: the task must never panic. A panic during client
         // build (in practice only TLS backend init) would kill the loader without
         // emitting any status event. The error takes the same 15 s retry path as
         // a fetch error.
-        let http = match crate::http::anonymous(Duration::from_secs(10)) {
+        let http = match ReqwestFetch::new() {
             Ok(http) => http,
             Err(e) => {
                 load_failed(backend, &e).await;
@@ -60,7 +64,7 @@ pub(crate) async fn load(backend: &Backend<'_>) {
         // back silently and only a later retry sees uiLang_v1. After the first
         // success the names are fixed, and a language change applies on next start.
         let locale = ddragon_locale(&ui_locale(backend.storage));
-        match fetch_champions(&http, locale).await {
+        match fetch_champions(&http, data_dir, locale).await {
             Ok(champs) => {
                 let count = champs.len();
                 *backend.champions.write_recover() = champs;
@@ -102,41 +106,12 @@ fn ddragon_locale(app_locale: &str) -> &'static str {
     }
 }
 
-/// Returns the first (latest) patch version from versions.json. It is a pure
-/// function so the edge cases are testable offline. An empty array, null, and an
-/// empty string are not versions. An empty string would otherwise produce a
-/// request to /cdn//data/....
-fn pick_version(versions: &Value) -> Option<&str> {
-    versions
-        .get(0)
-        .and_then(|v| v.as_str())
-        .filter(|v| !v.is_empty())
-}
-
-async fn fetch_champions(
-    http: &reqwest::Client,
+async fn fetch_champions<F: Fetch>(
+    fetch: &F,
+    data_dir: &Path,
     locale: &str,
 ) -> anyhow::Result<HashMap<i64, ChampInfo>> {
-    let versions: Value = http
-        .get("https://ddragon.leagueoflegends.com/api/versions.json")
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    let ver =
-        pick_version(&versions).ok_or_else(|| anyhow::anyhow!("keine Patch-Version gefunden"))?;
-
-    let data: Value = http
-        .get(format!(
-            "https://ddragon.leagueoflegends.com/cdn/{ver}/data/{locale}/champion.json"
-        ))
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-
+    let data = crate::static_data::champion_list(fetch, data_dir, locale).await?;
     parse_champion_data(&data)
 }
 
@@ -246,17 +221,6 @@ mod tests {
     fn parse_champ_ohne_id_liefert_leeren_slug() {
         let champ = parse_champ("Ohne", &serde_json::json!({ "name": "Ohne" }));
         assert_eq!(champ.slug, "");
-    }
-
-    #[test]
-    fn pick_version_lehnt_leer_null_und_leerstring_ab() {
-        assert_eq!(pick_version(&serde_json::json!([])), None);
-        assert_eq!(pick_version(&serde_json::json!([null])), None);
-        assert_eq!(pick_version(&serde_json::json!([""])), None);
-        assert_eq!(
-            pick_version(&serde_json::json!(["14.15.1", "14.14.1"])),
-            Some("14.15.1")
-        );
     }
 
     #[test]

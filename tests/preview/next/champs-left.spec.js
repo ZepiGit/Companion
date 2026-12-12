@@ -51,10 +51,11 @@ async function holdRequests(page, command, matches = () => true) {
 
 test("the tier list stays in the left column and the mode decides the host", async ({ page }) => {
   await openChamps(page);
-  // Rift: the tier list, not the hub.
+  // Rift: the tier list, not the hub. The hidden hub builds no augment cards.
   await expect(page.locator("#ov-tiers-host")).toBeVisible();
   await expect(page.locator("#ov-mayhem-host")).toBeHidden();
   await expect(page.locator("body")).toHaveAttribute("data-mode", "rift");
+  await expect(page.locator("#mayhem-augment-grid .aug-card")).toHaveCount(0);
   // Mayhem sits in a hidden subgroup, so the parent group opens first.
   await page.locator("#mode-alt-toggle").click();
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
@@ -62,9 +63,39 @@ test("the tier list stays in the left column and the mode decides the host", asy
   await expect(page.locator("#ov-mayhem-host")).toBeVisible();
   await expect(page.locator("#ov-tiers-host")).toBeHidden();
   await expect(page.locator("#mayhem-search")).toBeVisible();
+  await expect(page.locator("#mayhem-augment-grid .aug-card")).toHaveCount(12);
   await page.locator('.mode-btn[data-mode="rift"]').click();
   await expect(page.locator("#mode-alt-options")).toBeHidden();
   await expect(page.locator("#ov-tiers-host")).toBeVisible();
+  await expect(page.locator("#mayhem-augment-grid .aug-card")).toHaveCount(0);
+});
+
+const tiersReady = { ready: true, cached: true, status: { aram: { ready: true, cached: true, stale: false, error: null }, arena: { ready: true, cached: true, stale: false, error: null } }, error: null };
+
+test("the Mayhem pools load with the first alternate mode, never in Rift", async ({ page }) => {
+  await openChamps(page);
+  // Rift shows no hub: nothing is fetched, not even on a mayhem-tiers event.
+  await page.evaluate((payload) => window.previewRuntime.emit("mayhem-tiers", payload), tiersReady);
+  await page.waitForTimeout(250);
+  expect(await callsOf(page, "get_mayhem_tiers")).toHaveLength(0);
+  // The ARAM & Arena group selects ARAM first, so the pools load before
+  // Mayhem is picked.
+  await page.locator("#mode-alt-toggle").click();
+  await expect(page.locator("body")).toHaveAttribute("data-mode", "aram");
+  await expect.poll(async () => (await callsOf(page, "get_mayhem_tiers")).length).toBe(1);
+  await page.locator('.mode-btn[data-mode="mayhem"]').click();
+  await expect(page.locator("#mayhem-augment-grid .aug-card")).toHaveCount(12);
+  // Moving between the modes loads nothing again; a new event does. The
+  // alternate group hides only after Rift is drawn, so wait for it before
+  // setMode reopens it.
+  await setMode(page, "rift");
+  await expect(page.locator("body")).toHaveAttribute("data-mode", "rift");
+  await expect(page.locator("#mode-alt-options")).toBeHidden();
+  await setMode(page, "mayhem");
+  await expect(page.locator("#mayhem-augment-grid .aug-card")).toHaveCount(12);
+  expect(await callsOf(page, "get_mayhem_tiers")).toHaveLength(1);
+  await page.evaluate((payload) => window.previewRuntime.emit("mayhem-tiers", payload), tiersReady);
+  await expect.poll(async () => (await callsOf(page, "get_mayhem_tiers")).length).toBe(2);
 });
 
 test("the Top-20 scenario shows twenty rows and the toggle expands to all 25", async ({ page }) => {

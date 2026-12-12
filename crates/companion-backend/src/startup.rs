@@ -18,7 +18,7 @@ use crate::inproc::InProcBackend;
 use crate::lock_ext::LockExt;
 use crate::relic_tracker::RelicTimersSnapshot;
 use crate::settings;
-use crate::{jungle_tracker, mayhem, relic_tracker};
+use crate::{jungle_tracker, relic_tracker};
 use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -35,10 +35,10 @@ pub enum Task {
     StorageInit,
     /// `settings.json` into the runtime state.
     Settings,
-    /// Provider and Mayhem caches from the cache directory.
+    /// Provider and Mayhem caches from the cache directory. The Mayhem pools
+    /// are not fetched here: the hub asks for them (`get_mayhem_tiers`) once
+    /// an alternate mode is selected, so a Rift user never downloads them.
     Caches,
-    /// Warms the Mayhem and Arena augment tiers once.
-    MayhemPreload,
     /// Data Dragon loader, live-client poller and LCU client.
     GameWatcher,
     /// Global key state for the overlay hold and the item-target hotkeys.
@@ -56,7 +56,6 @@ pub fn plan() -> Vec<Task> {
         Task::StorageInit,
         Task::Settings,
         Task::Caches,
-        Task::MayhemPreload,
         Task::GameWatcher,
     ];
     if cfg!(windows) {
@@ -106,19 +105,16 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
         }
         Task::Settings => load_settings(handle, backend.config_dir())?,
         Task::Caches => init_caches(handle),
-        Task::MayhemPreload => {
-            let task_handle = handle.clone();
-            handle
-                .runtime()
-                .spawn(async move { mayhem::preload(&task_handle.backend()).await });
-        }
         Task::GameWatcher => {
             // The watcher fills the shared champion map from Data Dragon; the
             // `get_draft_intel` command reads it.
             let champions = handle.backend().champions.clone();
-            handle
-                .runtime()
-                .spawn(crate::game_watcher::run(handle.clone(), champions));
+            let data_dir = backend.config_dir().to_owned();
+            handle.runtime().spawn(crate::game_watcher::run(
+                handle.clone(),
+                champions,
+                data_dir,
+            ));
         }
         Task::HoldKeyPoller => {
             // Idle until the UI registers keys through `set_monitored_keys`.

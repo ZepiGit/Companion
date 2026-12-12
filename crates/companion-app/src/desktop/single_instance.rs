@@ -18,6 +18,38 @@ pub enum InstanceRole {
 /// different payload is ignored.
 pub const SHOW_MESSAGE: &str = "show";
 
+/// The instance mutex of a normal start.
+const MUTEX_NAME: &str = r"Local\LoLCompanion.SingleInstance";
+
+/// The show pipe of a normal start.
+const SHOW_PIPE_NAME: &str = r"\\.\pipe\LoLCompanion.Show";
+
+/// The mutex and the show pipe for this start. A start with
+/// `COMPANION_DATA_DIR` keeps all of its files under that directory, so it is
+/// its own instance: both names carry a hash of the directory. A smoke or
+/// measurement run then neither exits into a running Companion nor brings its
+/// window forward. Without the override both names are the shipped ones.
+pub fn instance_names(data_dir_override: Option<&str>) -> (String, String) {
+    match data_dir_override.filter(|dir| !dir.is_empty()) {
+        None => (MUTEX_NAME.to_owned(), SHOW_PIPE_NAME.to_owned()),
+        Some(dir) => {
+            let scope = fnv1a64(dir.as_bytes());
+            (
+                format!("{MUTEX_NAME}.{scope:016x}"),
+                format!("{SHOW_PIPE_NAME}.{scope:016x}"),
+            )
+        }
+    }
+}
+
+/// FNV-1a: a stable hash without a dependency. It only separates names; it is
+/// not a security boundary (the pipe refuses remote clients either way).
+fn fnv1a64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
 /// Whether `bytes` are the show request, with or without the trailing newline
 /// a pipe writer appends.
 pub fn is_show_request(bytes: &[u8]) -> bool {

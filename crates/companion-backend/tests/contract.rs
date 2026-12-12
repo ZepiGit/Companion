@@ -554,7 +554,6 @@ fn startup_launches_the_neutral_tasks_first_and_the_windows_ones_last() {
         Task::StorageInit,
         Task::Settings,
         Task::Caches,
-        Task::MayhemPreload,
         Task::GameWatcher,
     ];
     assert_eq!(&plan[..neutral.len()], &neutral);
