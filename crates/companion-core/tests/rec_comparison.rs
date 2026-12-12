@@ -62,7 +62,7 @@ fn shared_core_ids_agree_and_differing_ids_are_marked() {
     let first = view.core[0].as_ref().expect("op.gg core cell");
     assert_eq!(
         first.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(),
-        ["Item 3071", "Item 3156"]
+        ["#3071", "#3156"]
     );
     assert!(first[0].shared, "3071 is in every compared row");
     assert!(!first[1].shared, "3156 is op.gg only");
@@ -193,29 +193,30 @@ fn a_missing_patch_or_tier_is_a_missing_label_not_a_refusal() {
 }
 
 #[test]
-fn mayhem_rows_compare_without_a_lane() {
-    let mayhem = |provider: &str, core: &[i64]| {
-        let mut row = source(provider, "GLOBAL", "all", "16.19", core);
-        row["mode"] = json!("MAYHEM");
-        row["queue"] = json!("MAYHEM");
-        row["position"] = Value::Null;
-        row
-    };
-    let rec = json!({
-        "championId": 131, "position": "MAYHEM",
-        "context": {"championId":131,"mode":"MAYHEM","queue":"MAYHEM","position":null,"region":"GLOBAL","tier":"all","patch":"16.19","modeVariant":null},
-        "requestedContext": {"championId":131,"mode":"MAYHEM","queue":"MAYHEM","position":"MAYHEM","region":"GLOBAL","tier":"all","modeVariant":null},
-        "sources": [mayhem("op.gg", &[3071, 3156]), mayhem("blitz.gg", &[3071, 3089])]
-    });
-    let view = run(&rec);
-    assert_eq!(
-        view.status,
-        ComparisonStatus::Compared,
-        "Mayhem Blitz fallback compares: {view:?}"
-    );
-    assert_eq!(view.rows.len(), 2);
-    assert!(view.core[0].as_ref().expect("cell")[0].shared);
-    assert!(!view.core[0].as_ref().expect("cell")[1].shared);
+fn non_rift_rows_accept_only_null_or_their_own_legacy_queue_marker() {
+    for queue in ["ARAM", "ARENA", "MAYHEM"] {
+        let row = |provider: &str, position: Option<&str>| {
+            json!({"provider":provider, "championId":131, "mode":queue, "queue":queue,
+                "position":position, "core":[3071,3156], "stale":false})
+        };
+        let view = run(&json!({
+            "position":queue,
+            "context":{"championId":131, "mode":queue, "queue":queue, "position":null},
+            "sources":[row("current", None), row("legacy", Some(queue)), row("foreign", Some("MID"))]
+        }));
+        assert_eq!(view.status, ComparisonStatus::Compared, "{queue}");
+        assert_eq!(view.rows.len(), 2);
+        assert_eq!(view.rows[1].provider, "legacy");
+    }
+}
+
+#[test]
+fn a_single_item_is_not_a_complete_core() {
+    let rec = rift_rec(json!([
+        source("op.gg", "EUW", "emerald", "16.19", &[3071, 3156]),
+        source("lolalytics", "GLOBAL", "emerald", "16.19", &[3071]),
+    ]));
+    assert_eq!(run(&rec).status, ComparisonStatus::Single);
 }
 
 #[test]

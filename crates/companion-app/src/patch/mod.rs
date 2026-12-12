@@ -12,55 +12,42 @@
 
 pub mod model;
 
-use std::cell::RefCell;
+#[cfg(test)]
+mod tests;
+
 use std::rc::Rc;
 
-use companion_core::assets_url::ChampionAsset;
 use companion_core::i18n::Lang;
 use companion_core::patch::{CacheStatus, PatchBlock, PatchFamily, PatchRelease};
-use companion_core::profile::champion_summary_from_matches;
+use companion_core::profile::{champion_summary_from_matches, ChampionSummary};
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::accounts::own_account;
 use companion_core::sequence::LoadSequence;
 use companion_core::shell::TabId;
 use companion_ipc::backend::Backend;
+use companion_ipc::payloads::catalog::manifest_answer_of;
 use companion_ipc::payloads::patch::PatchNotesPayload;
 use companion_ipc::{CommandName, PatchNotesUnavailable};
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
+use crate::data::static_data::{CatalogState, Clock, SystemClock};
 use crate::i18n_ctx;
 use crate::state::AppState;
 use model::{top_champion_hits, TopChampionHit};
 
-/// What the tab shows: loading, a failed load, or the payload with its
-/// personal hits computed from the history that was loaded beside it.
-#[derive(Clone)]
-enum PatchView {
-    Loading,
-    Error,
-    Ready {
-        payload: Box<PatchNotesPayload>,
-        top: Vec<TopChampionHit>,
-    },
-}
-
-/// The identity one load chain serves; a change anywhere restarts it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LoadKey {
-    family: Option<String>,
-    lang: String,
+    family: Option<PatchFamily>,
+    lang: Lang,
     puuid: Option<String>,
     tick: u64,
 }
 
-/// What the two tasks of one load chain have gathered so far: the notes
-/// payload and the match history, whichever landed first. The second
-/// finisher reads the slot and completes the personal block.
-#[derive(Default)]
-struct LoadProgress {
-    payload: Option<PatchNotesPayload>,
-    history: Option<Value>,
+enum Personal<'a> {
+    Loading,
+    Error(&'a str),
+    Ready(Vec<TopChampionHit>),
 }
 
 /// The title line's date: the article's published day, verbatim.
@@ -81,174 +68,147 @@ fn unavailable_key(reason: PatchNotesUnavailable) -> &'static str {
 #[component]
 pub fn PatchTab() -> Element {
     let state = use_context::<AppState>();
+    patch_view(state.backend(), state)
+}
+
+fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
     let lang = state.lang();
     let mut seq = use_signal(LoadSequence::default);
-    let mut view = use_signal(|| PatchView::Loading);
-    let reload_tick = use_signal(|| 0u64);
-    let load_key = use_hook(|| Rc::new(RefCell::new(None::<LoadKey>)));
-
-    {
-        let load_key = load_key.clone();
-        use_effect(move || {
-            // Reading lang/assets/prefs subscribes the effect: a language
-            // switch, a newer manifest family or an account change all
-            // restart the chain below.
-            let lang = state.lang();
-            let assets = state.data.static_data.read_assets();
-            let family = assets
-                .version
+    let mut article = use_signal(|| CatalogState::<Rc<PatchNotesPayload>>::Loading);
+    let mut history = use_signal(|| CatalogState::<Vec<ChampionSummary>>::Loading);
+    let mut reload_tick = use_signal(|| 0u64);
+    let key = use_memo({
+        let state = state.clone();
+        move || {
+            if *state.active_tab.read() != TabId::Patch {
+                return None;
+            }
+            let catalogs = state.data.static_data.state.read();
+            let family = catalogs
+                .latest_patch()
                 .as_deref()
                 .and_then(PatchFamily::parse_version);
-            let puuid = own_account(&*state.prefs().read()).map(|own| own.puuid);
-            let tick = *reload_tick.read();
-            let key = LoadKey {
-                family: family.map(|family| family.as_str()),
-                lang: lang.code().to_owned(),
-                puuid: puuid.clone(),
-                tick,
-            };
-            if load_key.borrow().as_ref() == Some(&key) {
-                return;
+            if family.is_none() && catalogs.manifest_call().is_some() {
+                return None;
             }
-            // The hidden tab loads nothing: the first load waits until
-            // the patch tab is active (reading the signals subscribes
-            // this effect, so opening the tab starts the chain; a
-            // language, family or account change while hidden only
-            // changes the key and loads on the next open).
-            let patch_open =
-                *state.active_tab.read() == TabId::Patch || *state.patch_visited.read();
-            if !patch_open {
-                return;
-            }
-            *load_key.borrow_mut() = Some(key);
-            let ticket = seq.write().begin();
-            view.set(PatchView::Loading);
-            let (Some(family), puuid) = (family, puuid) else {
-                // No manifest family yet: the loading card waits for the
-                // catalogs' patch, then the effect runs again.
-                return;
-            };
-            let backend = state.backend();
-            let lang_code = lang.code().to_owned();
-            let champs = assets.champs.clone();
-            // The notes and the history race on this one chain: whichever
-            // answer lands second fills the personal block in. The full
-            // article renders as soon as the notes arrive — it never
-            // waits for the history.
-            let progress = Rc::new(RefCell::new(LoadProgress::default()));
-            let history_champs = champs.clone();
-            {
-                let progress = progress.clone();
-                let puuid = puuid.clone();
-                let backend = backend.clone();
-                spawn(async move {
-                    let notes = backend
-                        .invoke(
-                            CommandName::GetPatchNotes,
-                            json!({ "family": family.as_str(), "lang": lang_code }),
-                        )
-                        .await;
-                    if !seq.read().is_current(ticket) {
-                        return;
+            Some(LoadKey {
+                family,
+                lang: state.lang(),
+                puuid: own_account(&*state.prefs().read()).map(|own| own.puuid),
+                tick: *reload_tick.read(),
+            })
+        }
+    });
+    let catalogs = state.data.static_data.clone();
+    use_effect(move || {
+        let ticket = seq.write().begin();
+        article.set(CatalogState::Loading);
+        history.set(CatalogState::Loading);
+        let Some(key) = key.read().clone() else {
+            return;
+        };
+        let Some(family) = key.family else {
+            // A failed cold boot can leave the shared loader with no version
+            // and no next check. An explicit retry must still reach the host.
+            let backend = backend.clone();
+            let catalogs = catalogs.clone();
+            spawn(async move {
+                let answer = backend
+                    .invoke(CommandName::GetDataDragonVersion, json!({}))
+                    .await;
+                if !seq.peek().is_current(ticket) || catalogs.state.peek().manifest_call().is_some()
+                {
+                    return;
+                }
+                let news = manifest_answer_of(answer).ok().filter(|news| {
+                    news.version
+                        .as_deref()
+                        .and_then(PatchFamily::parse_version)
+                        .is_some()
+                });
+                if let Some(news) = news {
+                    let mut data = catalogs.state;
+                    data.write().manifest_told(news, SystemClock.now_ms());
+                    if matches!(data.peek().meta, CatalogState::Error(_)) {
+                        catalogs.open_meta();
                     }
-                    let payload = notes
+                } else {
+                    article.set(CatalogState::Error("patch.error.catalog".into()));
+                }
+            });
+            return;
+        };
+        let notes_backend = backend.clone();
+        spawn(async move {
+            let notes = notes_backend
+                .invoke(
+                    CommandName::GetPatchNotes,
+                    json!({ "family": family.as_str(), "lang": key.lang.code() }),
+                )
+                .await;
+            if seq.peek().is_current(ticket) {
+                article.set(
+                    match notes
                         .ok()
-                        .and_then(|value| serde_json::from_value::<PatchNotesPayload>(value).ok());
-                    match payload {
-                        Some(payload) => {
-                            let top = {
-                                let mut progress = progress.borrow_mut();
-                                progress.payload = Some(payload.clone());
-                                match &progress.history {
-                                    Some(history) => top_hits(
-                                        &payload,
-                                        Some(history.clone()),
-                                        puuid.as_deref(),
-                                        champs.as_ref(),
-                                    ),
-                                    None => Vec::new(),
-                                }
-                            };
-                            view.set(PatchView::Ready {
-                                payload: Box::new(payload),
-                                top,
-                            });
-                        }
-                        None => view.set(PatchView::Error),
-                    }
-                });
-            }
-            // The local history of the stored own account, all queues, in
-            // its own guarded task under the same ticket; without an own
-            // account there is no personal block and no request.
-            if let Some(puuid) = puuid.clone() {
-                let progress = progress.clone();
-                let backend = backend.clone();
-                let champs = history_champs.clone();
-                spawn(async move {
-                    let history = backend
-                        .invoke(
-                            CommandName::GetMatchHistory,
-                            json!({ "limit": 100, "offset": 0, "queueId": null }),
-                        )
-                        .await;
-                    if !seq.read().is_current(ticket) {
-                        return;
-                    }
-                    let Ok(history) = history else {
-                        return;
-                    };
-                    let payload = {
-                        let mut progress = progress.borrow_mut();
-                        progress.history = Some(history.clone());
-                        progress.payload.clone()
-                    };
-                    // Only the notes task can still be missing; when it
-                    // lands it finds the history in the slot and fills
-                    // the block itself. Here the article is already shown.
-                    if let Some(payload) = payload {
-                        if !seq.read().is_current(ticket) {
-                            return;
-                        }
-                        let top = top_hits(&payload, Some(history), Some(&puuid), champs.as_ref());
-                        view.set(PatchView::Ready {
-                            payload: Box::new(payload),
-                            top,
-                        });
-                    }
-                });
+                        .and_then(|value| serde_json::from_value(value).ok())
+                    {
+                        Some(payload) => CatalogState::Ready(Rc::new(payload)),
+                        None => CatalogState::Error("patch.error".into()),
+                    },
+                );
             }
         });
-    }
+        if let Some(puuid) = key.puuid {
+            let backend = backend.clone();
+            spawn(async move {
+                let result = backend
+                    .invoke(
+                        CommandName::GetMatchHistory,
+                        json!({ "limit": 100, "offset": 0, "queueId": null }),
+                    )
+                    .await;
+                if seq.peek().is_current(ticket) {
+                    history.set(match result {
+                        Ok(Value::Array(rows)) => CatalogState::Ready(own_summaries(&rows, &puuid)),
+                        _ => CatalogState::Error("patch.top.historyError".into()),
+                    });
+                }
+            });
+        } else {
+            history.set(CatalogState::Ready(Vec::new()));
+        }
+    });
 
     let retry = move |_| {
-        let mut tick = reload_tick;
-        tick += 1;
+        if key.peek().as_ref().is_some_and(|key| key.family.is_some())
+            && matches!(
+                state.data.static_data.state.peek().meta,
+                CatalogState::Error(_)
+            )
+        {
+            state.data.static_data.open_meta();
+        }
+        reload_tick += 1;
     };
     let t = |key: &str| i18n_ctx::tr(lang, key).into_owned();
-
     rsx! {
         div { class: "patch-tab",
             h2 { class: "patch-title", {t("patch.title")} }
-            match &*view.read() {
-                PatchView::Loading => rsx! {
+            match &*article.read() {
+                CatalogState::Loading => rsx! {
                     div { class: "state-card", role: "status", {t("patch.loading")} }
                 },
-                PatchView::Error => rsx! {
-                    div { class: "state-card state-card--error patch-error",
-                        p { {t("patch.error")} }
-                        button {
-                            class: "chip",
-                            onclick: retry,
-                            {t("patch.action.retry")}
-                        }
+                CatalogState::Error(message) => rsx! {
+                    div { class: "state-card state-card--error patch-error", role: "alert",
+                        p { {t(message)} }
+                        button { class: "chip", onclick: retry, {t("patch.action.retry")} }
                     }
                 },
-                PatchView::Ready { payload, top } => rsx! {
+                CatalogState::Ready(payload) => rsx! {
                     PatchReady {
-                        payload: (**payload).clone(),
-                        top: top.clone(),
-                        lang: lang,
+                        payload: payload.clone(),
+                        history,
+                        lang,
                         on_retry: retry,
                     }
                 },
@@ -257,28 +217,13 @@ pub fn PatchTab() -> Element {
     }
 }
 
-/// The most-played champions of the own account above the full article:
-/// history rows the stored puuid confirms, ranked by
-/// `champion_summary_from_matches`, then exactly matched sections.
-fn top_hits(
-    payload: &PatchNotesPayload,
-    history: Option<Value>,
-    puuid: Option<&str>,
-    champs: Option<&std::collections::BTreeMap<i64, ChampionAsset>>,
-) -> Vec<TopChampionHit> {
-    let (Some(puuid), Some(release)) = (puuid, payload.release.as_ref()) else {
-        return Vec::new();
-    };
-    let Some(rows) = history.and_then(|value| value.as_array().cloned()) else {
-        return Vec::new();
-    };
-    let rows: Vec<HistoryRow> = HistoryRow::from_values(&rows)
+fn own_summaries(rows: &[Value], puuid: &str) -> Vec<ChampionSummary> {
+    let matches: Vec<_> = HistoryRow::from_values(rows)
         .into_iter()
         .filter(|row| row.puuid.value().map(String::as_str) == Some(puuid))
+        .map(|row| row.match_row())
         .collect();
-    let match_rows: Vec<_> = rows.iter().map(HistoryRow::match_row).collect();
-    let summaries = champion_summary_from_matches(Some(&match_rows));
-    top_champion_hits(&summaries, champs, &release.champion_changes)
+    champion_summary_from_matches(Some(&matches))
 }
 
 /// Opens the official index or article through the backend command —
@@ -309,8 +254,8 @@ fn open_patch_link(
 
 #[component]
 fn PatchReady(
-    payload: PatchNotesPayload,
-    top: Vec<TopChampionHit>,
+    payload: Rc<PatchNotesPayload>,
+    history: Signal<CatalogState<Vec<ChampionSummary>>>,
     lang: Lang,
     on_retry: EventHandler<MouseEvent>,
 ) -> Element {
@@ -343,34 +288,8 @@ fn PatchReady(
             }
         }
 
-        section { class: "patch-top", aria_label: t("patch.top.title"),
-            h3 { class: "patch-section-title", {t("patch.top.title")} }
-            if top.is_empty() {
-                p { class: "patch-muted", {t("patch.top.empty")} }
-            }
-            for hit in &top {
-                article { class: "patch-top-card", key: "{hit.champion_id}",
-                    h4 { class: "patch-champ-name",
-                        "{hit.name} "
-                        span { class: "patch-muted",
-                            "({hit.games} "
-                            {t("patch.top.games")}
-                            ")"
-                        }
-                    }
-                    if hit.changes.is_empty() {
-                        p { class: "patch-muted", {t("patch.top.noChanges")} }
-                    }
-                    for change in &hit.changes {
-                        div { class: "patch-change",
-                            h5 { class: "patch-change-title", "{change.title}" }
-                            for block in &change.blocks {
-                                BlockView { block: block.clone() }
-                            }
-                        }
-                    }
-                }
-            }
+        if release.is_some() {
+            PatchPersonal { payload: payload.clone(), history, lang, on_retry }
         }
 
         section { class: "patch-notes", aria_label: t("patch.notes.title"),
@@ -439,10 +358,78 @@ fn PatchReady(
     }
 }
 
-/// One typed article block as text elements. The strings are RSX text,
-/// never markup: the official page cannot inject anything through the
-/// notes, and no remote image URL is ever loaded — an image block
-/// shows its alt text.
+// Subscribe separately: late names and history only update the personal
+// cards, without fetching or rendering the full article a second time.
+#[component]
+fn PatchPersonal(
+    payload: Rc<PatchNotesPayload>,
+    history: Signal<CatalogState<Vec<ChampionSummary>>>,
+    lang: Lang,
+    on_retry: EventHandler<MouseEvent>,
+) -> Element {
+    let state = use_context::<AppState>();
+    let t = |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    let Some(release) = payload.release.as_ref() else {
+        return rsx! {};
+    };
+    let history = history.read();
+    let top = match &*history {
+        CatalogState::Loading => Personal::Loading,
+        CatalogState::Error(message) => Personal::Error(message),
+        CatalogState::Ready(rows) if rows.is_empty() => Personal::Ready(Vec::new()),
+        CatalogState::Ready(rows) => match &state.data.static_data.state.read().meta {
+            CatalogState::Loading => Personal::Loading,
+            CatalogState::Ready(meta) if !meta.champions.is_empty() => Personal::Ready(
+                top_champion_hits(rows, Some(&meta.champions), &release.champion_changes),
+            ),
+            _ => Personal::Error("patch.top.catalogError"),
+        },
+    };
+    rsx! {
+        section { class: "patch-top", aria_label: t("patch.top.title"),
+            h3 { class: "patch-section-title", {t("patch.top.title")} }
+            match top {
+                Personal::Loading => rsx! { p { class: "patch-muted", role: "status", {t("patch.top.loading")} } },
+                Personal::Error(message) => rsx! {
+                    div { class: "state-card state-card--error", role: "alert",
+                        p { {t(message)} }
+                        button { class: "chip", onclick: move |event| on_retry.call(event), {t("patch.action.retry")} }
+                    }
+                },
+                Personal::Ready(top) => rsx! {
+                    if top.is_empty() {
+                        p { class: "patch-muted", {t("patch.top.empty")} }
+                    }
+                    for hit in &top {
+                        article { class: "patch-top-card", key: "{hit.champion_id}",
+                            h4 { class: "patch-champ-name",
+                                "{hit.name} "
+                                span { class: "patch-muted",
+                                    "({hit.games} "
+                                    {t("patch.top.games")}
+                                    ")"
+                                }
+                            }
+                            if hit.changes.is_empty() {
+                                p { class: "patch-muted", {t("patch.top.noChanges")} }
+                            }
+                            for change in &hit.changes {
+                                div { class: "patch-change",
+                                    h5 { class: "patch-change-title", "{change.title}" }
+                                    for block in &change.blocks {
+                                        BlockView { block: block.clone() }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+            }
+        }
+    }
+}
+
+/// The official article is rendered as text, never markup or remote images.
 #[component]
 fn BlockView(block: PatchBlock) -> Element {
     match block {
@@ -479,13 +466,17 @@ fn BlockView(block: PatchBlock) -> Element {
                 }
             }
         }
-        PatchBlock::Table { rows } => rsx! {
+        PatchBlock::Table { rows, headers } => rsx! {
             table { class: "patch-table",
                 tbody {
-                    for row in rows {
+                    for (r, row) in rows.iter().enumerate() {
                         tr {
-                            for cell in row {
-                                td { {cell} }
+                            for (c, cell) in row.iter().enumerate() {
+                                if headers.get(r).and_then(|row| row.get(c)) == Some(&true) {
+                                    th { "{cell}" }
+                                } else {
+                                    td { "{cell}" }
+                                }
                             }
                         }
                     }

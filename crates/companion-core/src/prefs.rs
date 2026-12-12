@@ -282,6 +282,7 @@ pub struct PrefStore {
     /// the write; the late echo of a write retired this way is counted off
     /// here instead of retiring the next write of the key.
     unechoed: BTreeMap<String, usize>,
+    revisions: BTreeMap<String, u64>,
     next_seq: u64,
     /// Keys of the writes the backend reported as failed, in failure order
     /// (the writeFailures list of ui/storage.js).
@@ -296,6 +297,7 @@ impl PrefStore {
             values: BTreeMap::new(),
             pending: BTreeMap::new(),
             unechoed: BTreeMap::new(),
+            revisions: BTreeMap::new(),
             next_seq: 0,
             write_errors: Vec::new(),
         }
@@ -319,6 +321,20 @@ impl PrefStore {
 
     pub fn get(&self, key: &str) -> Option<&str> {
         self.values.get(key).map(String::as_str)
+    }
+
+    /// Snapshot requests pin this generation, including same-value foreign
+    /// events: an intervening A → B → A must still invalidate an old answer.
+    pub fn key_revision(&self, key: &str) -> u64 {
+        self.revisions.get(key).copied().unwrap_or_default()
+    }
+
+    fn advance_revision(&mut self, key: &str) {
+        if let Some(revision) = self.revisions.get_mut(key) {
+            *revision += 1;
+        } else {
+            self.revisions.insert(key.to_owned(), 1);
+        }
     }
 
     /// Every visible entry in key order; the web build mirrors them into the
@@ -422,20 +438,19 @@ impl PrefStore {
             // wins.
             return None;
         }
-        let old_value = self.values.get(&change.key).cloned();
-        match &change.value {
+        self.advance_revision(&change.key);
+        if self.get(&change.key) == change.value.as_deref() {
+            return None;
+        }
+        let old_value = match &change.value {
             None => self.values.remove(&change.key),
             Some(value) => self.values.insert(change.key.clone(), value.clone()),
         };
-        if old_value == change.value {
-            None
-        } else {
-            Some(StorageChange {
-                key: change.key.clone(),
-                old_value,
-                new_value: change.value.clone(),
-            })
-        }
+        Some(StorageChange {
+            key: change.key.clone(),
+            old_value,
+            new_value: change.value.clone(),
+        })
     }
 
     /// The backend confirmed the write. Removing an already-consumed ticket
@@ -511,9 +526,9 @@ impl PrefStore {
 
     /// Retires one pending write and rolls its visible value back to the
     /// ticket's issue-time value, unless a newer write for the key is
-    /// queued or the visible value moved on. Shared by the failure and
-    /// the conflict path; recording stays with the caller.
-    fn rollback_ticket(&mut self, ticket: &WriteTicket) -> Option<StorageChange> {
+    /// queued or the visible value moved on. Callers with per-ticket results
+    /// use this directly instead of accumulating failures for a global flush.
+    pub fn rollback_ticket(&mut self, ticket: &WriteTicket) -> Option<StorageChange> {
         let has_newer_operation = self
             .pending
             .get_mut(&ticket.key)
@@ -539,6 +554,7 @@ impl PrefStore {
                 Some(old) => self.values.insert(ticket.key.clone(), old.clone()),
             };
             if visible != ticket.old_value {
+                self.advance_revision(&ticket.key);
                 rolled_back = Some(StorageChange {
                     key: ticket.key.clone(),
                     old_value: visible,
@@ -562,6 +578,7 @@ impl PrefStore {
         old_value: Option<String>,
         desired_value: Option<String>,
     ) -> WriteTicket {
+        self.advance_revision(&key);
         let seq = self.next_seq;
         self.next_seq += 1;
         self.pending

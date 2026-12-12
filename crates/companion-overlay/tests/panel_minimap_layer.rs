@@ -201,6 +201,31 @@ fn map11_with_a_frame_shows_dragon_and_baron_on_their_pits() {
 }
 
 #[test]
+fn profile_hides_objective_markers_but_not_inhibitors() {
+    let mut rig = shell_after("markers-map11-point-anchors", 1, (1920.0, 1080.0));
+    let before = rig.harness.state().painted();
+    assert!(before.contains("minimap-timers") && before.contains("inhibitor-timers"));
+    rig.play(&json!({"op":"storage", "key":"overlayProfiles_v1",
+        "value":r#"{"defaultLayout":{"hidden":["timers"]}}"#}));
+    let after = rig.harness.state().painted();
+    assert!(!after.contains("minimap-timers"));
+    assert!(after.contains("inhibitor-timers") && after.contains("timers"));
+    assert!(!rig.painted("4:20"));
+}
+
+#[test]
+fn profile_hides_relics_without_changing_the_tracker() {
+    let mut rig = shell_after("heals-map12-measured", 2, (2560.0, 1440.0));
+    assert!(rig.harness.state().painted().contains("aram-heal-timers"));
+    rig.play(&json!({"op":"storage", "key":"overlayProfiles_v1",
+        "value":r#"{"defaultLayout":{"hidden":["aram-heal"]}}"#}));
+    assert!(!rig.harness.state().painted().contains("aram-heal-timers"));
+    assert!(!rig.painted("53"));
+    rig.play(&json!({"op":"storage", "key":"overlayProfiles_v1", "value":null}));
+    assert!(rig.painted("53"));
+}
+
+#[test]
 fn map12_without_a_frame_uses_the_measured_profile() {
     let mut rig = shell_after("heals-map12-measured", 2, (2560.0, 1440.0));
     assert!(rig.painted("53"));

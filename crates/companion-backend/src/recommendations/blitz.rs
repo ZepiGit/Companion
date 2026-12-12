@@ -131,7 +131,7 @@ fn push_unique_ids(late: &mut Vec<i64>, rows: &[Value], take: usize) {
     }
 }
 
-fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::Result<Value> {
+pub(super) fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::Result<Value> {
     anyhow::ensure!(
         raw["meta"]["query"] == "aram_mayhem_champion",
         "context-mismatch: Blitz mode"

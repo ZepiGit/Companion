@@ -34,13 +34,13 @@ use companion_core::overlay::minimap_layer::{
 use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
 use companion_core::overlay::next_buy::press_build_hotkey;
 use companion_core::overlay::profiles::{
-    resolve_stored, EffectiveLayout, LiveContextRef, ProfileSession, ProfileSessionUpdate,
-    ProfileTarget, Resolution, PROFILES_KEY,
+    EffectiveLayout, LiveContextRef, ProfileSession, ProfileSessionUpdate, ProfileTarget,
+    Resolution, PROFILES_KEY,
 };
 use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
-use companion_core::prefs::{keys, Mutation, OverlayHold, PrefStore, RemoteChange};
+use companion_core::prefs::{keys, Mutation, OverlayHold, PrefStore, RemoteChange, WriteTicket};
 use companion_ipc::events::{AppEvent, EventName};
 use companion_ipc::payloads::{GlobalKeyPayload, LocalePayload, MoveModePayload};
 use serde::Deserialize;
@@ -412,22 +412,22 @@ pub struct OverlayState {
     /// one, frozen while move mode runs.
     profile_resolution: Resolution,
     /// The move-mode freeze: the profile target and the document string as
-    /// they stood when the mode began. A drop writes only into that target;
-    /// `None` outside move mode or when no profile layer was applied.
+    /// they stood when the mode began. Kept until the shell ends any held drag.
     move_freeze: Option<MoveFreeze>,
     /// A live snapshot broke the session (or changed target) while a drag
     /// ran: the shell discards the drag instead of saving it.
     drag_invalidated: bool,
-    /// A profile-document write is with the host: the next drop waits for
-    /// its ticket instead of stacking a second guarded write on top.
-    profile_write_in_flight: bool,
+    /// Revision issued by our one pending drop. A conflict stays pending
+    /// until the winning value is known, not just until rollback.
+    pending_profile_revision: Option<u64>,
 }
 
 /// What a native drop may write, frozen when move mode began.
 #[derive(Clone, Debug, PartialEq)]
 struct MoveFreeze {
-    /// The deepest applied profile layer at move-mode start; `None` when
-    /// no layer was configured (drops then keep the legacy position path).
+    /// Successful drops update only this context, even if a new live
+    /// snapshot arrived while waiting for the host.
+    context: LiveContextRef,
     target: Option<ProfileTarget>,
     /// The stored document at move-mode start, the revision the freeze
     /// was resolved from.
@@ -494,7 +494,7 @@ impl OverlayState {
             profile_resolution: Resolution::base(),
             move_freeze: None,
             drag_invalidated: false,
-            profile_write_in_flight: false,
+            pending_profile_revision: None,
         }
     }
 
@@ -638,15 +638,17 @@ impl OverlayState {
                 let was_moving = self.moving();
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
                 if self.moving() && !was_moving {
+                    // A second entry before the next frame cannot inherit a press.
+                    self.drag_invalidated |= self.move_freeze.is_some();
                     self.move_freeze = Some(MoveFreeze {
-                        target: (!self.profile_resolution.rejected_document)
-                            .then_some(self.profile_resolution.active_target)
-                            .flatten(),
+                        context: self.profile_context(),
+                        target: self.profile_resolution.active_target,
                         document_raw: self.prefs.get(PROFILES_KEY).map(str::to_owned),
                     });
-                } else if !self.moving() {
-                    self.move_freeze = None;
                 }
+                // Keep the frozen target through the first frame after exit so
+                // an open drag resolves against the document it started from.
+                // The shell clears it after the explicit end-drag step.
                 // The handler re-reads the window's origin, which draws.
                 self.redraw_augments();
                 // Entering the mode renders the jungler once, which hides the
@@ -1132,62 +1134,54 @@ impl OverlayState {
             })
     }
 
-    /// Accepts one live snapshot into the profile guard: the stored
-    /// document and the normalized context resolve the effective layout,
-    /// an identical `(mode, role, stamp, document)` reuses the cache, and
-    /// during move mode a change freezes the resolution instead of
-    /// switching under the drag (a broken session also invalidates it).
-    fn accept_profiles(&mut self, live: &Value) {
-        let stored = self.prefs.get(PROFILES_KEY).map(str::to_owned);
-        let update = self
-            .profile_session
-            .accept(stored.as_deref(), live, self.moving());
-        if matches!(
-            update,
-            ProfileSessionUpdate::Frozen {
-                context_broke: true,
-                ..
-            }
-        ) {
-            self.drag_invalidated = true;
-        }
-        self.profile_resolution = update.resolution().clone();
+    fn profile_context(&self) -> LiveContextRef {
+        LiveContextRef::from_live(
+            self.live
+                .as_ref()
+                .map_or(&Value::Null, |live| &live.value.raw),
+        )
     }
 
-    /// Re-resolves the profiles from the current mirror after the stored
-    /// document changed underneath the shell (snapshot, foreign change,
-    /// own conflict rollback). Never applies during move mode: the frozen
-    /// resolution stands until the mode ends.
-    pub(crate) fn refresh_profiles_now(&mut self) {
-        if self.moving() {
+    fn accept_profiles(&mut self, live: &Value) {
+        if let Some(freeze) = &self.move_freeze {
+            let context = LiveContextRef::from_live(live);
+            self.drag_invalidated |= !context.in_game || context != freeze.context;
             return;
         }
-        self.profile_session.invalidate();
-        let stored = self.prefs.get(PROFILES_KEY).map(str::to_owned);
-        let live = self.live.as_ref().map(|live| live.value.raw.clone());
-        self.profile_resolution = match &live {
-            Some(live) => self
+        if !self.profile_write_in_flight() {
+            let update = self
                 .profile_session
-                .accept(stored.as_deref(), live, false)
-                .resolution()
-                .clone(),
-            None => resolve_stored(
-                stored.as_deref(),
-                &LiveContextRef {
-                    in_game: false,
-                    mode: "UNKNOWN".to_owned(),
-                    role: None,
-                    session_key: None,
-                    context_generation: None,
-                },
-            ),
-        };
+                .accept(self.prefs.get(PROFILES_KEY), live, false);
+            self.apply_profile_update(update);
+        }
+    }
+
+    fn apply_profile_update(&mut self, update: ProfileSessionUpdate) {
+        match update {
+            ProfileSessionUpdate::Resolved(resolution)
+            | ProfileSessionUpdate::OutOfGame(resolution) => {
+                self.profile_resolution = resolution;
+            }
+            ProfileSessionUpdate::Unchanged(_) | ProfileSessionUpdate::Frozen { .. } => {}
+        }
+    }
+
+    /// The preference mirror is optimistic; the native surface is not.
+    fn refresh_profiles_now(&mut self) {
+        if self.move_freeze.is_some() || self.profile_write_in_flight() {
+            return;
+        }
+        let context = self.profile_context();
+        let update =
+            self.profile_session
+                .accept_context(self.prefs.get(PROFILES_KEY), &context, false);
+        self.apply_profile_update(update);
     }
 
     /// The effective layout of the last accepted resolution: hidden visual
     /// modules, per-panel placements and the completed movable order.
-    pub fn effective_layout(&self) -> EffectiveLayout {
-        self.profile_resolution.effective.clone()
+    pub fn effective_layout(&self) -> &EffectiveLayout {
+        &self.profile_resolution.effective
     }
 
     /// The last accepted profile resolution.
@@ -1195,20 +1189,12 @@ impl OverlayState {
         &self.profile_resolution
     }
 
-    /// The stored profile document string, if the key exists.
-    pub fn profiles_raw(&self) -> Option<String> {
-        self.prefs.get(PROFILES_KEY).map(str::to_owned)
-    }
-
-    /// Whether a profile document is stored (defective counts: its
-    /// resolution is the base layout, which seeds empty placements).
-    pub fn profiles_document_present(&self) -> bool {
-        self.prefs.get(PROFILES_KEY).is_some()
+    pub(crate) fn has_move_freeze(&self) -> bool {
+        self.move_freeze.is_some()
     }
 
     /// The profile target a native drop writes into: the one frozen when
-    /// move mode began. `None` outside move mode or without an applied
-    /// profile layer — drops then keep the legacy position path.
+    /// move mode began. A valid document without an active layer uses the default.
     pub(crate) fn move_freeze_target(&self) -> Option<ProfileTarget> {
         self.move_freeze.as_ref().and_then(|freeze| freeze.target)
     }
@@ -1222,6 +1208,21 @@ impl OverlayState {
             .and_then(|freeze| freeze.document_raw.as_deref())
     }
 
+    pub(crate) fn can_drag_panel(&self) -> bool {
+        !self.profile_write_in_flight()
+            && !self.profile_resolution.rejected_document
+            && self.prefs.get(PROFILES_KEY) == self.move_freeze_document_raw()
+    }
+
+    /// Drops the move-mode freeze after the shell has explicitly resolved any
+    /// drag that was still open when the mode ended.
+    pub(crate) fn clear_move_freeze(&mut self) {
+        if !self.moving() && self.move_freeze.take().is_some() {
+            self.touch();
+            self.refresh_profiles_now();
+        }
+    }
+
     /// Consumes the drag-invalidation flag: a live snapshot broke the
     /// session while a drag ran, so the shell discards that drag.
     pub(crate) fn take_drag_invalidation(&mut self) -> bool {
@@ -1230,54 +1231,77 @@ impl OverlayState {
 
     /// Whether a profile-document write is still with the host.
     pub(crate) fn profile_write_in_flight(&self) -> bool {
-        self.profile_write_in_flight
+        self.pending_profile_revision.is_some()
     }
 
-    /// Marks a profile-document write as handed to the host chain.
     pub(crate) fn mark_profile_write_pending(&mut self) {
-        self.profile_write_in_flight = true;
+        self.pending_profile_revision = Some(self.prefs.key_revision(PROFILES_KEY));
     }
 
-    /// Settles the pending profile-document write (success, failure or
-    /// conflict): the next drop may write again.
-    // This and the next two are driven by the Windows-only pipe shell; the
-    // other platforms reach them from tests only.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn settle_profile_write(&mut self) {
-        self.profile_write_in_flight = false;
-    }
-
-    /// Advances the move-mode freeze to the mirror's current document
-    /// after this shell's own profile write succeeded: the committed
-    /// document is the revision the next drop of the same move mode
-    /// merges into and guards with. A foreign revision landing later
-    /// still differs from the advanced freeze and refuses the drop.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn advance_move_freeze(&mut self) {
-        if let Some(freeze) = &mut self.move_freeze {
-            freeze.document_raw = self.prefs.get(PROFILES_KEY).map(str::to_owned);
-        }
-    }
-
-    /// Adopts the winning value of one conflicted key from a fresh
-    /// `storage_initialize` snapshot: applied through
-    /// [`PrefStore::apply_remote_change`] under a foreign source id (never
-    /// the whole-snapshot replace, which would drop this window's pending
-    /// writes on other keys), then the profiles re-resolve from the
-    /// adopted mirror when the key is the profile document. The caller
-    /// has already rolled the losing ticket back with `write_conflict`,
-    /// so no write failure is recorded and nothing is retried.
-    #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn adopt_conflict_value(&mut self, key: &str, value: Option<String>) {
-        self.touch();
-        let change = RemoteChange {
-            key: key.to_owned(),
-            value,
-            source_id: "backend".to_owned(),
+    /// Settle the FIFO ticket under the store lock. A conflict returns the key
+    /// revision against which the asynchronous winner read must be checked.
+    pub fn finish_write(
+        &mut self,
+        ticket: &WriteTicket,
+        outcome: &Result<Value, String>,
+    ) -> Option<u64> {
+        let key = ticket.key();
+        let committed = match outcome {
+            Ok(_) => {
+                self.prefs_mut().write_succeeded(ticket);
+                true
+            }
+            Err(error)
+                if error.strip_prefix(companion_ipc::commands::STORAGE_CONFLICT_PREFIX)
+                    == Some(key) =>
+            {
+                self.prefs_mut().write_conflict(ticket);
+                return Some(self.prefs.key_revision(key));
+            }
+            Err(_) => {
+                self.prefs_mut().write_failed(ticket);
+                false
+            }
         };
-        Arc::make_mut(&mut self.prefs).apply_remote_change(&change);
         if key == PROFILES_KEY {
+            let issued = self.pending_profile_revision.take();
+            if committed && issued == Some(self.prefs.key_revision(key)) {
+                if let Some(freeze) = &mut self.move_freeze {
+                    freeze.document_raw = self.prefs.get(key).map(str::to_owned);
+                    let update = self.profile_session.accept_context(
+                        freeze.document_raw.as_deref(),
+                        &freeze.context,
+                        false,
+                    );
+                    self.apply_profile_update(update);
+                }
+            }
             self.refresh_profiles_now();
+            self.request_event_repaint();
+        }
+        None
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn adopt_conflict_value(
+        &mut self,
+        key: &str,
+        revision: u64,
+        snapshot: Option<Option<String>>,
+    ) {
+        self.touch();
+        // A missing snapshot keeps the rollback; a missing key in a snapshot is a deletion.
+        if let Some(value) = snapshot.filter(|_| self.prefs.key_revision(key) == revision) {
+            Arc::make_mut(&mut self.prefs).apply_remote_change(&RemoteChange {
+                key: key.to_owned(),
+                value,
+                source_id: "backend".to_owned(),
+            });
+        }
+        if key == PROFILES_KEY {
+            self.pending_profile_revision = None;
+            self.refresh_profiles_now();
+            self.request_event_repaint();
         }
     }
 
@@ -1547,7 +1571,6 @@ impl OverlayState {
         }
     }
 
-    #[cfg(windows)]
     pub(crate) fn request_event_repaint(&self) {
         if let Some(ctx) = &self.repaint_context {
             ctx.request_repaint();
@@ -1970,6 +1993,77 @@ mod snapshot_tests {
     }
 
     #[test]
+    fn a_delayed_conflict_snapshot_cannot_replace_a_newer_profile_event() {
+        let mut state = OverlayState::new();
+        let ticket = state
+            .prefs_mut()
+            .set_item(PROFILES_KEY, "{}")
+            .expect("queued")
+            .ticket;
+        state.mark_profile_write_pending();
+        let conflict = format!(
+            "{}{}",
+            companion_ipc::commands::STORAGE_CONFLICT_PREFIX,
+            PROFILES_KEY
+        );
+        let revision = state
+            .finish_write(&ticket, &Err(conflict))
+            .expect("conflict");
+        let latest = r#"{"defaultLayout":{"hidden":["jungler"]}}"#;
+        state.apply_storage(
+            serde_json::json!({"key": PROFILES_KEY, "sourceId": "main", "value": latest}),
+            Duration::ZERO,
+        );
+        state.adopt_conflict_value(PROFILES_KEY, revision, Some(Some("{}".to_owned())));
+        assert_eq!(state.prefs().get(PROFILES_KEY), Some(latest));
+        assert!(state.effective_layout().is_hidden("jungler"));
+        assert!(!state.profile_write_in_flight());
+    }
+
+    #[test]
+    fn a_conflict_release_keeps_rollback_and_unblocks_profiles() {
+        let base = r#"{"version":1,"defaultLayout":{"hidden":[]}}"#;
+        let ours = r#"{"version":1,"defaultLayout":{"hidden":["skills"]}}"#;
+        let mut state = OverlayState::new();
+        state.apply_storage_snapshot([(PROFILES_KEY, base)]);
+        let mutation = state
+            .prefs_mut()
+            .set_item(PROFILES_KEY, ours)
+            .expect("our guarded write is queued");
+        let ticket = mutation.ticket;
+        state.mark_profile_write_pending();
+        let conflict = format!(
+            "{}{}",
+            companion_ipc::commands::STORAGE_CONFLICT_PREFIX,
+            PROFILES_KEY
+        );
+        let revision = state
+            .finish_write(&ticket, &Err(conflict))
+            .expect("conflict");
+        assert!(state.profile_write_in_flight());
+        state.adopt_conflict_value(PROFILES_KEY, revision, None);
+        assert!(!state.profile_write_in_flight());
+        assert_eq!(state.prefs().get(PROFILES_KEY), Some(base));
+        assert!(!state.effective_layout().is_hidden("skills"));
+        state.apply_storage(
+            serde_json::json!({"key": PROFILES_KEY, "sourceId": "main", "value": ours}),
+            Duration::ZERO,
+        );
+        assert!(state.effective_layout().is_hidden("skills"));
+    }
+
+    #[test]
+    fn a_conflict_snapshot_without_the_key_removes_the_rolled_back_document() {
+        let mut state = OverlayState::new();
+        state.apply_storage_snapshot([(PROFILES_KEY, r#"{"defaultLayout":{"hidden":["wards"]}}"#)]);
+        assert!(state.effective_layout().is_hidden("wards"));
+        let revision = state.prefs().key_revision(PROFILES_KEY);
+        state.adopt_conflict_value(PROFILES_KEY, revision, Some(None));
+        assert_eq!(state.prefs().get(PROFILES_KEY), None);
+        assert!(!state.effective_layout().is_hidden("wards"));
+    }
+
+    #[test]
     fn a_conflict_loser_adopts_the_winners_value_without_a_write_failure() {
         // The host's stored document moved past our guarded write's
         // `expected`: the winner's echo arrived while our ticket was
@@ -1998,11 +2092,20 @@ mod snapshot_tests {
             "foreign echo loses against the pending write"
         );
 
-        state.prefs_mut().write_conflict(&ticket);
-        state.settle_profile_write();
-        state.adopt_conflict_value(PROFILES_KEY, Some(winner.to_owned()));
+        state.mark_profile_write_pending();
+        let conflict = format!(
+            "{}{}",
+            companion_ipc::commands::STORAGE_CONFLICT_PREFIX,
+            PROFILES_KEY
+        );
+        let revision = state
+            .finish_write(&ticket, &Err(conflict))
+            .expect("conflict");
+        assert!(state.profile_write_in_flight());
+        state.adopt_conflict_value(PROFILES_KEY, revision, Some(Some(winner.to_owned())));
 
-        assert_eq!(state.profiles_raw().as_deref(), Some(winner));
+        assert!(!state.profile_write_in_flight());
+        assert_eq!(state.prefs().get(PROFILES_KEY), Some(winner));
         assert!(
             state.prefs_mut().take_write_errors().is_empty(),
             "a conflict is the other writer winning, not a write failure"

@@ -1235,6 +1235,7 @@ pub struct Bond {
     pub meals: u32,
     pub first_touch: bool,
     pub writable: bool,
+    pub last_meal_at: Option<u64>,
     pub milestones: BTreeMap<String, bool>,
 }
 
@@ -1244,14 +1245,13 @@ impl Bond {
             meals: 0,
             first_touch: false,
             writable: true,
+            last_meal_at: None,
             milestones: BTreeMap::new(),
         }
     }
 
     /// Schema 1, a safe meal count, a boolean touch, and an object of booleans.
-    /// The meal count is bounded by `u32::MAX` on purpose: the page machine
-    /// saturates its increment at the same bound, so both sides accept the
-    /// same records and neither overflows.
+    /// The meal counter saturates at the same bound on write.
     pub fn read(raw: Option<&str>) -> Self {
         let Some(raw) = raw else {
             return Self::fresh();
@@ -1286,6 +1286,7 @@ impl Bond {
                 meals: meals as u32,
                 first_touch,
                 writable: true,
+                last_meal_at: value.get("lastMealAt").and_then(serde_json::Value::as_u64),
                 milestones: stored,
             },
             _ => Self {
@@ -1293,6 +1294,19 @@ impl Bond {
                 ..Self::fresh()
             },
         }
+    }
+
+    pub fn record(&self) -> serde_json::Value {
+        let mut record = serde_json::json!({
+            "schemaVersion": 1,
+            "mealsAccepted": self.meals,
+            "firstTouch": self.first_touch,
+            "milestones": self.milestones,
+        });
+        if let Some(at) = self.last_meal_at {
+            record["lastMealAt"] = at.into();
+        }
+        record
     }
 
     /// The progress this bond proves: what the counts derive on their own,
@@ -1360,9 +1374,7 @@ impl Milestone {
     }
 }
 
-/// The milestone table of `petBond_v1`, in progression order. The page
-/// machine receives these values from [`milestone_rules_js`], so the shell
-/// and the page never keep two threshold lists.
+/// The milestone table of `petBond_v1`, in progression order.
 pub const MILESTONES: &[Milestone] = &[
     Milestone {
         id: "firstMeal",
@@ -1423,26 +1435,90 @@ pub fn milestone_by_id(id: &str) -> Option<Milestone> {
         .copied()
 }
 
-/// The milestone table as the page machine's rule list: id, meal threshold,
-/// touch condition and announcement key per milestone, in progression order.
-/// Built from [`MILESTONES`] at each mount, so the script and the shell read
-/// one table.
-pub fn milestone_rules_js() -> String {
-    let mut rules = String::from("[");
-    for (index, milestone) in MILESTONES.iter().enumerate() {
-        if index > 0 {
-            rules.push(',');
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BondAction {
+    /// The visible-time clock belongs to one stored meal stamp. A different
+    /// stamp means an import reached Rust before the page saw its snapshot.
+    Meal {
+        now_ms: u64,
+        visible_age_ms: Option<(u64, u64)>,
+    },
+    Touch,
+    Invite,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BondReaction {
+    pub changed: bool,
+    pub notice: Option<&'static str>,
+    pub preview: Option<&'static str>,
+}
+
+impl Bond {
+    /// Work on a candidate only. A changed reaction belongs to the caller
+    /// after confirmation, never to the optimistic storage mirror.
+    pub fn apply(&mut self, action: BondAction) -> BondReaction {
+        let mut reaction = BondReaction::default();
+        if !self.writable {
+            reaction.notice = Some("pet.invalidBond");
+            return reaction;
         }
-        rules.push_str(&format!(
-            r#"{{"id":{},"meals":{},"touch":{},"key":{}}}"#,
-            serde_json::to_string(milestone.id).expect("a string serializes"),
-            milestone.meals,
-            milestone.requires_first_touch,
-            serde_json::to_string(milestone.i18n_key).expect("a string serializes"),
-        ));
+        let tame = milestone_by_id("tameMeals")
+            .expect("the milestone table")
+            .meals;
+        match action {
+            BondAction::Meal {
+                now_ms,
+                visible_age_ms,
+            } => {
+                if let Some(stamp) = self.last_meal_at {
+                    let age = match visible_age_ms {
+                        Some((at, age)) if at == stamp => age,
+                        _ => now_ms.saturating_sub(stamp),
+                    };
+                    if age < 30_000 {
+                        reaction.notice = Some("pet.full");
+                        return reaction;
+                    }
+                }
+                let before = self.progress();
+                self.meals = self.meals.saturating_add(1);
+                self.last_meal_at = Some(now_ms);
+                let after = self.progress();
+                reaction.notice = Some(if self.meals == tame {
+                    "pet.invite"
+                } else {
+                    after
+                        .highest_new_since(&before)
+                        .map_or("pet.accepted", |m| m.i18n_key)
+                });
+                reaction.preview = ["sharedMeals25", "familiarMeals"]
+                    .into_iter()
+                    .find(|id| after.is_earned(id));
+            }
+            BondAction::Touch => {
+                if self.meals < tame {
+                    reaction.notice = Some("pet.shy");
+                    return reaction;
+                }
+                if self.first_touch {
+                    return reaction;
+                }
+                self.first_touch = true;
+                reaction.notice = Some("pet.petted");
+            }
+            BondAction::Invite => {
+                reaction.notice = Some("pet.invite");
+                if self.milestones.get("invitation") == Some(&true) {
+                    return reaction;
+                }
+                self.milestones.insert("invitation".to_owned(), true);
+            }
+        }
+        self.milestones = self.merged_milestones();
+        reaction.changed = true;
+        reaction
     }
-    rules.push(']');
-    rules
 }
 
 /// One milestone against a bond: proven by the counts, carried by the
@@ -1521,7 +1597,11 @@ impl BondProgress {
     /// The highest milestone `previous` had not earned, by progression
     /// order: at most one announcement per mutation names this one.
     pub fn highest_new_since(&self, previous: &BondProgress) -> Option<Milestone> {
-        self.newly_earned_since(previous).into_iter().last()
+        self.states
+            .iter()
+            .rev()
+            .find(|state| state.earned && !previous.is_earned(state.milestone.id))
+            .map(|state| state.milestone)
     }
 }
 
@@ -1846,16 +1926,6 @@ mod tests {
         }
         assert_eq!(milestone_by_id("invitation"), None);
         assert_eq!(milestone_by_id(""), None);
-        // The JS rule list is this table, byte for byte.
-        let rules = milestone_rules_js();
-        for fragment in [
-            r#"{"id":"firstMeal","meals":1,"touch":false,"key":"pet.accepted"}"#,
-            r#"{"id":"tameMeals","meals":6,"touch":false,"key":"pet.progress.tame"}"#,
-            r#"{"id":"connectedBond","meals":12,"touch":true,"key":"pet.progress.connected"}"#,
-            r#"{"id":"sharedMeals50","meals":50,"touch":true,"key":"pet.progress.shared50"}"#,
-        ] {
-            assert!(rules.contains(fragment), "{fragment} in {rules}");
-        }
     }
 
     /// Each threshold earns directly under and at its count, with and

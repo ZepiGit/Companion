@@ -528,8 +528,14 @@ fn permits_only_removes_visibility_never_grants_it() {
         .iter()
         .find(|module| module.id == "timers")
         .expect("timers module");
-    assert_eq!(timers.gate_panels, &["Timers", "Minimap"]);
+    assert_eq!(timers.global_key, companion_core::prefs::keys::TIMERS_V1);
     assert_eq!(timers.movable_panel, Some("timers"));
+    for module in VISUAL_MODULES {
+        assert_eq!(
+            companion_core::overlay::profiles::visual_module_for_global_key(module.global_key),
+            Some(module.id)
+        );
+    }
     let items = VISUAL_MODULES
         .iter()
         .find(|module| module.id == "items")
@@ -955,6 +961,7 @@ fn apply_target_edit_merges_other_targets_and_conflicts_on_the_same_one() {
         Some(&opened_raw),
         ProfileTarget::RiftRole("JUNGLE"),
         layout(Some(&["skills"])),
+        None,
     )
     .expect("merge through");
     assert!(merged.changes_document());
@@ -981,6 +988,7 @@ fn apply_target_edit_merges_other_targets_and_conflicts_on_the_same_one() {
         Some(&opened_raw),
         ProfileTarget::RiftRole("JUNGLE"),
         layout(Some(&["skills"])),
+        None,
     );
     assert!(matches!(
         conflict,
@@ -990,13 +998,55 @@ fn apply_target_edit_merges_other_targets_and_conflicts_on_the_same_one() {
     ));
 
     // First creation merges onto an absent key as well.
-    let created = apply_target_edit(None, None, ProfileTarget::Default, layout(Some(&["wards"])))
-        .expect("first creation");
+    let created = apply_target_edit(
+        None,
+        None,
+        ProfileTarget::Default,
+        layout(Some(&["wards"])),
+        None,
+    )
+    .expect("first creation");
     assert!(created.changes_document());
     assert_eq!(
         created.document().layer(ProfileTarget::Default),
         Some(&layout(Some(&["wards"])))
     );
+}
+
+#[test]
+fn a_sparse_edit_keeps_unknown_slots_and_observes_an_independent_automatic_change() {
+    let target = ProfileTarget::RiftRole("ADC");
+    let opened = r#"{"byContext":{"RIFT:ADC":{"hidden":["future","wards"],"order":["skills","future","wards"]}}}"#;
+    let stored = set_automatic(Some(opened), true)
+        .expect("foreign change")
+        .document()
+        .to_raw();
+    let mut edit = layout(Some(&["skills"]));
+    edit.order = Some(vec!["wards".into(), "skills".into()]);
+    let kept = apply_target_edit(Some(&stored), Some(opened), target, edit, None).expect("merge");
+    assert!(kept.document().automatic);
+    let layer = kept.document().layer(target).expect("ADC");
+    assert_eq!(
+        layer.hidden.as_ref(),
+        Some(&BTreeSet::from(["skills".into(), "future".into()]))
+    );
+    assert_eq!(
+        layer.order.as_ref().expect("order"),
+        &["wards", "future", "skills"]
+    );
+    assert!(matches!(
+        apply_target_edit(
+            Some(&stored),
+            Some(opened),
+            target,
+            ProfileLayout::default(),
+            Some(true)
+        ),
+        Err(ProfileEditError::TargetConflict { .. })
+    ));
+    let auto_only = apply_target_edit(None, None, target, ProfileLayout::default(), Some(true))
+        .expect("switch edit");
+    assert!(auto_only.document().layer(target).is_none());
 }
 
 #[test]
@@ -1078,7 +1128,8 @@ fn a_placement_update_touches_only_u_v_of_the_frozen_target() {
     .expect("repeat drop");
     assert!(!noop.changes_document());
 
-    // A drop never creates a profile layer, and fixed panels never move.
+    // A context-specific drop never creates a profile layer; the default
+    // target is the one attach path for a valid document.
     assert!(matches!(
         update_placement(
             Some(&stored),
@@ -1088,6 +1139,31 @@ fn a_placement_update_touches_only_u_v_of_the_frozen_target() {
         ),
         Err(ProfileEditError::TargetNotConfigured { .. })
     ));
+    let attached = update_placement(
+        Some(&stored),
+        ProfileTarget::Default,
+        "panel",
+        Placement {
+            u: 0.3,
+            v: 0.4,
+            scale: 1.0,
+            extra: serde_json::Map::from_iter([("newField".to_owned(), json!(true))]),
+        },
+    )
+    .expect("default layer attaches");
+    let default_layer = attached
+        .document()
+        .layer(ProfileTarget::Default)
+        .expect("default layer");
+    assert_eq!(default_layer.hidden, None);
+    assert_eq!(
+        default_layer.placements.as_ref().expect("placements")["panel"].extra["newField"],
+        json!(true)
+    );
+    assert_eq!(
+        attached.document().layer(ProfileTarget::RiftRole("JUNGLE")),
+        document.layer(ProfileTarget::RiftRole("JUNGLE"))
+    );
     assert!(matches!(
         update_placement(
             Some(&stored),

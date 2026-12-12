@@ -17,10 +17,10 @@
 use std::collections::HashSet;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::js::truthy;
-use super::render::{icon_row, Img, RenderCtx};
+use super::render::{item_image, Img, RenderCtx};
 
 /// Hard bounds, mirrored from the backend snapshot: at most five provider
 /// rows and at most three core ids per row. A row beyond the core bound
@@ -160,24 +160,18 @@ fn field_of<'a>(values: &[&'a Value], key: &str) -> Option<&'a Value> {
 }
 
 fn refusal_context(rec: &Value) -> Option<RefusalContext> {
-    let mut both: Vec<&Value> = Vec::new();
-    for key in ["context", "requestedContext"] {
-        if let Some(value) = rec.get(key).filter(|value| value.is_object()) {
-            both.push(value);
-        }
-    }
-    both.push(rec);
+    let both = [&rec["context"], &rec["requestedContext"], rec];
     let queue = field_of(&both, "queue")?.as_str()?.to_owned();
     if !QUEUES.contains(&queue.as_str()) {
         return None;
     }
-    let position = field_of(&both, "position").and_then(text_of);
+    // Under AUTO only the answer's resolved lane is comparable.
     let position = if queue == "SR" {
-        // Under an AUTO request the answer's context names the resolved
-        // lane the primary build serves; only that lane is comparable.
-        position.filter(|lane| LANES.contains(&lane.as_str()))
+        field_of(&both, "position")
+            .and_then(text_of)
+            .filter(|lane| LANES.contains(&lane.as_str()))
     } else {
-        position
+        None
     };
     Some(RefusalContext {
         champion_id: field_of(&both, "championId").and_then(Value::as_i64),
@@ -192,11 +186,11 @@ fn refusal_context(rec: &Value) -> Option<RefusalContext> {
     })
 }
 
-/// The core ids of a wire row: one to `MAX_CORE_IDS` positive ids. A row
+/// The core ids of a wire row: two to `MAX_CORE_IDS` positive ids. A row
 /// without a valid core is incomplete and contributes nothing.
 fn core_ids(row: &Value) -> Option<Vec<i64>> {
     let ids = row.get("core")?.as_array()?;
-    if ids.is_empty() || ids.len() > MAX_CORE_IDS {
+    if !(2..=MAX_CORE_IDS).contains(&ids.len()) {
         return None;
     }
     let mut parsed = Vec::with_capacity(ids.len());
@@ -268,8 +262,10 @@ impl SourceEvidence {
             return lane.is_some_and(|lane| LANES.contains(&lane))
                 && context.position.as_deref() == lane;
         }
-        // Outside SR the row either names no lane or the queue itself.
-        self.position.is_none() || self.position == context.position
+        // Older cache snapshots used the queue marker instead of a null lane.
+        self.position
+            .as_deref()
+            .is_none_or(|lane| lane == context.queue)
     }
 
     /// Fresh rows decide agreement; stale rows are shown with their status
@@ -305,20 +301,14 @@ fn row_views(rows: &[SourceEvidence], compared: &[bool]) -> Vec<SourceRowView> {
         .collect()
 }
 
-/// The icon and text alternative of one core id, from the shared item
-/// icon row.
 fn id_token_view(ctx: &RenderCtx<'_>, id: i64) -> ComparedToken {
-    let parts = icon_row(ctx, &[json!(id)], false);
-    let img = parts.iter().find_map(|part| match part {
-        super::render::IconPart::Img(img) => Some(img.clone()),
-        _ => None,
-    });
-    let text = img
-        .as_ref()
-        .and_then(|img| img.title.clone())
-        .unwrap_or_else(|| id.to_string());
+    let text = ctx
+        .db
+        .item(id)
+        .filter(|item| !item.name.is_empty())
+        .map_or_else(|| format!("#{id}"), |item| item.name.clone());
     ComparedToken {
-        img: Some(img.unwrap_or_else(|| Img::new(None, None, Some(&text)))),
+        img: Some(item_image(ctx, Some(id), &text)),
         text,
         shared: false,
     }
@@ -358,16 +348,12 @@ pub fn source_comparison(ctx: &RenderCtx<'_>, rec: &Value) -> ComparisonView {
         .filter(|(_, compared)| **compared)
         .map(|(row, _)| &row.core)
         .collect();
-    let shared: HashSet<i64> = offered
-        .iter()
-        .flat_map(|ids| ids.iter().copied())
-        .filter(|id| offered.iter().all(|ids| ids.contains(id)))
-        .collect();
-    let sets_equal = offered
-        .iter()
-        .all(|ids| ids.iter().collect::<HashSet<_>>() == offered[0].iter().collect::<HashSet<_>>());
-    let agree = offered.iter().all(|ids| *ids == offered[0].as_slice());
-    let order_only = sets_equal && !agree;
+    let first = offered[0];
+    let agree = offered.iter().all(|ids| *ids == first);
+    let order_only = !agree
+        && offered.iter().all(|ids| {
+            ids.iter().all(|id| first.contains(id)) && first.iter().all(|id| ids.contains(id))
+        });
     let hints = if agree {
         Vec::new()
     } else if order_only {
@@ -384,7 +370,7 @@ pub fn source_comparison(ctx: &RenderCtx<'_>, rec: &Value) -> ComparisonView {
                     .iter()
                     .map(|id| {
                         let mut view = id_token_view(ctx, *id);
-                        view.shared = shared.contains(id);
+                        view.shared = offered.iter().all(|ids| ids.contains(id));
                         view
                     })
                     .collect()

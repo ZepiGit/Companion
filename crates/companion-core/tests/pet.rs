@@ -127,13 +127,58 @@ fn path(width: &Value, height: &Value, hard: &Value, from: &Value, to: &Value) -
     }
 }
 
-// The bond machine is the page script (`crates/companion-app/src/pet.rs`,
-// `machine_script`): one decider for meals, touch, cooldown and milestones,
-// driven against the real store by `tests/preview/pet-bond.spec.js` and
-// `tests/preview/next/pet-bond-store.spec.js`. The cases that used to pin the
-// Rust machine's orderings now read that script in the app's own tests
-// (`a_match_cancels_the_open_feeding...`, `a_meal_counts_only_after...`,
-// `the_first_touch_waits...`), so the decider and its proof live together.
+#[test]
+fn a_stored_unlock_is_not_announced_again_when_its_count_catches_up() {
+    for (earned, notice) in [(true, "pet.accepted"), (false, "pet.progress.familiar")] {
+        let raw = json!({
+            "schemaVersion": 1, "mealsAccepted": 2, "firstTouch": false,
+            "milestones": { "familiarMeals": earned, "future": false }
+        })
+        .to_string();
+        let mut bond = pet::Bond::read(Some(&raw));
+        assert_eq!(bond.progress().is_earned("familiarMeals"), earned);
+        let reaction = bond.apply(pet::BondAction::Meal {
+            now_ms: 51_000,
+            visible_age_ms: None,
+        });
+        assert_eq!(reaction.notice, Some(notice));
+        assert_eq!(reaction.preview, Some("familiarMeals"));
+        let stored = pet::Bond::read(Some(&bond.record().to_string()));
+        assert_eq!(stored.meals, 3);
+        assert!(stored.milestones["familiarMeals"]);
+        assert!(!stored.milestones["future"]);
+        assert_eq!(stored.last_meal_at, Some(51_000));
+    }
+}
+
+#[test]
+fn an_imported_stamp_replaces_the_visible_clock_but_touch_keeps_it() {
+    let mut bond = pet::Bond::read(Some(
+        r#"{"schemaVersion":1,"mealsAccepted":25,"firstTouch":false,"milestones":{},"lastMealAt":50000}"#,
+    ));
+    let full = bond.apply(pet::BondAction::Meal {
+        now_ms: 50_500,
+        visible_age_ms: Some((1_000, 45_000)),
+    });
+    assert_eq!(full.notice, Some("pet.full"));
+    assert!(!full.changed);
+    assert_eq!(bond.meals, 25);
+    let touch = bond.apply(pet::BondAction::Touch);
+    assert_eq!(touch.notice, Some("pet.petted"));
+    assert_eq!(bond.record()["lastMealAt"], 50_000);
+    assert!(bond.milestones["sharedMeals25"]);
+    let paused = bond.apply(pet::BondAction::Meal {
+        now_ms: 100_000,
+        visible_age_ms: Some((50_000, 29_999)),
+    });
+    assert_eq!(paused.notice, Some("pet.full"));
+    let meal = bond.apply(pet::BondAction::Meal {
+        now_ms: 100_001,
+        visible_age_ms: Some((50_000, 30_000)),
+    });
+    assert_eq!(meal.preview, Some("sharedMeals25"));
+    assert_eq!(bond.meals, 26);
+}
 
 /// The appearance switches paint and nothing else. `pet-bond.test.mjs` turns a
 /// switch while food is offered and the pet stands still; the port keeps that

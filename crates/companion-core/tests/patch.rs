@@ -228,6 +228,12 @@ fn release_matches_only_its_own_family_and_locale() {
     assert!(!tampered.matches(family(16, 24), PatchLocale::DeDe));
 
     let mut tampered = de;
+    tampered.blocks = vec![PatchBlock::Heading {
+        level: 2,
+        text: "Champions".into(),
+        anchor: None,
+    }];
+    assert!(!tampered.matches(family(16, 24), PatchLocale::DeDe));
     tampered.blocks.clear();
     assert!(!tampered.matches(family(16, 24), PatchLocale::DeDe));
 }

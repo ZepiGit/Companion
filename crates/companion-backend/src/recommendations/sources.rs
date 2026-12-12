@@ -86,12 +86,14 @@ pub(super) fn source_rows(candidates: &[Value], requested: &Value) -> Vec<Value>
             "mode": text("mode"),
             "modeVariant": text("modeVariant"),
             "queue": text("queue"),
-            // The candidate's actual lane. Under an AUTO request this is
-            // the resolved lane the candidate was built for.
-            "position": value["position"].clone(),
+            // The resolved lane for AUTO, null for modes with no lane.
+            "position": text("position"),
             "region": text("region"),
             "tier": text("tier"),
             "patch": value["patch"].clone(),
+            // Keep the source timestamp so a resolved comparison can re-evaluate
+            // this row when the composed cache is delivered later.
+            "fetchedAt": value["fetchedAt"].clone(),
             "stale": !candidate_fresh(value),
             "core": core,
         }));
@@ -103,6 +105,78 @@ pub(super) fn source_rows(candidates: &[Value], requested: &Value) -> Vec<Value>
 mod tests {
     use super::*;
     use serde_json::json;
+
+    use companion_core::rec_model::{
+        source_comparison, ComparisonStatus, ComparisonView, RenderCtx,
+    };
+    use companion_core::shell::Mode;
+
+    fn comparison(value: &Value, mode: Mode) -> ComparisonView {
+        source_comparison(
+            &RenderCtx {
+                assets: &Default::default(),
+                db: &Default::default(),
+                lang: companion_core::i18n::Lang::En,
+                mode,
+                rec_pos: value["position"].as_str().unwrap(),
+            },
+            value,
+        )
+    }
+
+    #[test]
+    fn non_rift_sources_reach_the_comparison_without_a_lane() {
+        for (queue, mode, fixture) in [
+            (
+                "ARAM",
+                Mode::Aram,
+                include_str!("../fixtures/provider-opgg-diana-aram-live.json"),
+            ),
+            (
+                "ARENA",
+                Mode::Arena,
+                include_str!("../fixtures/provider-opgg-diana-arena-live.json"),
+            ),
+            (
+                "MAYHEM",
+                Mode::Mayhem,
+                include_str!("../fixtures/provider-blitz-diana-mayhem-live.json"),
+            ),
+        ] {
+            let raw = serde_json::from_str(fixture).unwrap();
+            let (mut value, provider, expected) = if queue == "MAYHEM" {
+                (
+                    blitz_mayhem_normalize(&raw, 131).unwrap(),
+                    "blitz",
+                    ComparisonStatus::Empty,
+                )
+            } else {
+                (
+                    opgg_normalize(&raw, queue),
+                    "opgg",
+                    ComparisonStatus::Single,
+                )
+            };
+            value["context"] = source_context(&value, provider, queue, "all", "GLOBAL");
+            sanitize_rec(&mut value).unwrap();
+            value["fetchedAt"] = json!(now_secs());
+            let requested = json!({"championId":131,"mode":queue,"position":queue,"queue":queue,"tier":"all","region":"GLOBAL"});
+            let candidates = vec![value];
+            let rows = source_rows(&candidates, &requested);
+            let mut answer =
+                choose_candidate(candidates, &requested, CandidateKind::Build, None).unwrap();
+            if !rows.is_empty() {
+                answer["sources"] = Value::Array(rows);
+            }
+            assert_eq!(comparison(&answer, mode).status, expected, "{queue}");
+            if queue == "MAYHEM" {
+                assert_eq!(answer["core"], json!([]));
+                assert!(answer.get("sources").is_none());
+            } else {
+                assert_eq!(answer["sources"][0].get("position"), Some(&Value::Null));
+            }
+        }
+    }
 
     fn requested() -> Value {
         json!({"championId":131,"mode":"RIFT","modeVariant":null,"queue":"SR","position":"MID","tier":"emerald","region":"EUW"})
@@ -121,6 +195,38 @@ mod tests {
             "skills": { "priority": ["Q","W","E"], "order": ["Q","W","E","R"] },
             "late": [3071, 3156, 3031, 3089]
         })
+    }
+
+    #[test]
+    fn cached_comparison_expires_a_non_donor_without_aging_the_build() {
+        let cache = RecCache::default();
+        let request = requested();
+        let now = now_secs();
+        let mut base = candidate("op.gg", "EUW", &[3071, 3156]);
+        base["fetchedAt"] = json!(now);
+        let mut other = candidate("lolalytics", "GLOBAL", &[3071, 3156]);
+        other["fetchedAt"] = json!(now - TTL_SECS / 2);
+        let mut offline = candidate("deeplol", "KR", &[3071, 3031]);
+        offline["stale"] = json!(true);
+        let candidates = vec![base, other, offline];
+        let rows = source_rows(&candidates, &request);
+        let mut answer =
+            choose_candidate(candidates, &request, CandidateKind::Build, None).unwrap();
+        answer["sources"] = Value::Array(rows);
+        cache_put_resolved(&cache, "compare".into(), answer);
+        let at =
+            |time| auto_cached_at(&cache, "compare", &request, CandidateKind::Build, time).unwrap();
+        let expires = now + TTL_SECS / 2;
+        let before = at(expires - 1);
+        let view = comparison(&before, Mode::Rift);
+        assert!(view.agree && view.rows[2].stale);
+        let after = at(expires);
+        let view = comparison(&after, Mode::Rift);
+        assert_eq!(view.status, ComparisonStatus::Single);
+        assert!(view.rows[1].stale && !view.rows[0].stale);
+        assert_eq!(after["fetchedAt"], now);
+        assert_eq!(after["stale"], false);
+        assert!(after["sources"][1].get("fetchedAt").is_none());
     }
 
     #[test]

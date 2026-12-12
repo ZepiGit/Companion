@@ -31,7 +31,7 @@ use serde_json::{json, Value};
 use crate::data::{DataLayer, StoreAccess};
 use crate::profile::ProfileHandle;
 use crate::settings::overlay::runtime::OverlayHandle;
-use crate::write_queue::{SendWrite, SettleWrite, SpawnTask, WriteQueue};
+use crate::write_queue::{Receipt, SendWrite, SettleWrite, SpawnTask, WriteError, WriteQueue};
 
 #[cfg(target_arch = "wasm32")]
 pub type AppBackend = crate::backend_web::WebMockBackend;
@@ -176,18 +176,16 @@ impl AppState {
         let storage_verdict = Signal::new(StorageVerdict::Initialised);
         let settle: SettleWrite = {
             let overlay = overlay.clone();
-            // A conflict loser re-adopts its key from a fresh snapshot, which
-            // needs the backend and the spawn executor inside the sync settle.
-            let conflict_backend = backend.clone();
-            let conflict_spawn = spawn.clone();
-            let conflict_overlay = overlay.clone();
+            let refresh = send.clone();
             Rc::new(move |ticket, command, outcome| {
                 match outcome {
                     // `null` is the mock's success shape for storage writes.
                     // A confirmed write only retires its ticket: the value was
                     // visible since it was issued, so no reader wakes.
                     Ok(_) => change_store(prefs, |store| store.write_succeeded(ticket), |_| false),
-                    Err(error) if error == format!("{STORAGE_CONFLICT_PREFIX}{}", ticket.key()) => {
+                    Err(error)
+                        if error.strip_prefix(STORAGE_CONFLICT_PREFIX) == Some(ticket.key()) =>
+                    {
                         // Another writer won the guarded write: roll this
                         // ticket back WITHOUT recording a failure (no storage
                         // alert, no MemoryOnly), then adopt the winning value
@@ -202,48 +200,20 @@ impl AppState {
                         if let Some(change) = rolled_back {
                             overlay.storage_changed(&change.key, &prefs.peek());
                         }
-                        let key = ticket.key().to_owned();
-                        let conflict_backend = conflict_backend.clone();
-                        let conflict_overlay = conflict_overlay.clone();
-                        conflict_spawn(Box::pin(async move {
-                            let snapshot = conflict_backend
-                                .invoke(
-                                    CommandName::StorageInitialize,
-                                    serde_json::to_value(StorageInitializeArgs::default())
-                                        .expect("storage args serialize"),
-                                )
-                                .await
-                                .and_then(snapshot_entries);
-                            match snapshot {
-                                Ok(entries) => {
-                                    let remote = RemoteChange {
-                                        key: key.clone(),
-                                        value: entries.get(&key).cloned(),
-                                        source_id: "backend".to_owned(),
-                                    };
-                                    let adopted = change_store(
-                                        prefs,
-                                        |store| store.apply_remote_change(&remote),
-                                        Option::is_some,
-                                    );
-                                    if let Some(change) = adopted {
-                                        conflict_overlay
-                                            .storage_changed(&change.key, &prefs.peek());
-                                    }
-                                }
-                                Err(error) => log_error(&format!(
-                                    "storage conflict re-import for {key} failed: {error}"
-                                )),
-                            }
-                        }));
+                        return Some(Box::pin(refresh_key(
+                            prefs,
+                            overlay.clone(),
+                            refresh.clone(),
+                            ticket.key().to_owned(),
+                        )));
                     }
                     Err(error) => {
                         // The visible value rolls back while no newer write for
                         // the key is queued, like the failure path of persist().
-                        // The failure stays recorded and the chain goes on.
+                        // Only the receipt owns the result; durability is global.
                         let rolled_back = change_store(
                             prefs,
-                            |store| store.write_failed(ticket),
+                            |store| store.rollback_ticket(ticket),
                             Option::is_some,
                         );
                         log_error(&format!("storage write {command} failed: {error}"));
@@ -261,6 +231,7 @@ impl AppState {
                         overlay.persistence_error(ticket.key());
                     }
                 }
+                None
             })
         };
         Self {
@@ -344,56 +315,6 @@ impl AppState {
         &self.backend
     }
 
-    /// `AppStorage.flush()`: waits until every write issued so far was
-    /// answered, then fails if any write since the last flush failed. The
-    /// failure is the store's record of failed writes, so a write of another
-    /// surface that failed meanwhile makes this flush fail too, as in
-    /// ui/storage.js.
-    pub async fn flush(&self) -> Result<(), String> {
-        if self.flush_errors().await.is_empty() {
-            Ok(())
-        } else {
-            Err(companion_core::prefs::WRITE_FAILURE_MESSAGE.to_owned())
-        }
-    }
-
-    /// The same flush with the keys the store rolled back. A surface that
-    /// wrote one key needs the list: a failure of another surface's key must
-    /// not revoke its own write, and a rollback of its own key must.
-    async fn flush_errors(&self) -> Vec<String> {
-        self.writes.settled().await;
-        // The failure record is no value a reader shows.
-        change_store(self.prefs, PrefStore::take_write_errors, |_| false)
-    }
-
-    /// The issue position the next storage write will get. A surface takes it
-    /// right before its own write and hands it to [`Self::flush_errors_since`],
-    /// so the answer names only the writes it issued.
-    pub(crate) fn write_seq(&self) -> u64 {
-        self.writes.issued()
-    }
-
-    /// The flush of one writer: waits until the writes issued so far were
-    /// answered, then reports the keys of those from `seq` on that rolled
-    /// back. `seq` is the [`Self::write_seq`] read before the writer's own
-    /// write, so a failure of a surface that wrote earlier stays with that
-    /// surface instead of turning this writer's kept write into a rollback.
-    pub(crate) async fn flush_errors_since(&self, seq: u64) -> Vec<String> {
-        self.writes.settled().await;
-        self.writes.take_failures_since(seq)
-    }
-
-    /// The conflict sibling of [`Self::flush_errors_since`]: waits until
-    /// the writes issued so far were answered, then reports the keys of
-    /// those from `seq` on that another writer won. A conflicted write is
-    /// no failure (no storage warning, no MemoryOnly verdict); the writer
-    /// maps it to its own notice and keeps its draft, then saves again
-    /// onto the winner its settlement already adopted.
-    pub(crate) async fn flush_conflicts_since(&self, seq: u64) -> Vec<String> {
-        self.writes.settled().await;
-        self.writes.take_conflicts_since(seq)
-    }
-
     /// The item ids of the latest in-game snapshot (`ownedIds`).
     pub fn owned_items(&self) -> Vec<i64> {
         self.owned_items.read().clone()
@@ -454,25 +375,56 @@ impl AppState {
         self.enqueue_mutation(mutation);
     }
 
-    /// `AppStorage.setItem` with the compare-and-swap guard: `expected` is
-    /// the stored value the writer read when it decided on this write
-    /// (`None` expects no entry yet). The write queues with
-    /// `StorageExpected { value: expected }`, so a foreign commit between
-    /// the decision and the backend write wins instead of being silently
-    /// overwritten; the settlement then rolls this ticket back without a
-    /// storage warning and the writer reads the conflict from
-    /// [`Self::flush_conflicts_since`]. Legacy writers keep omitting the
-    /// field through [`Self::store_set`].
-    pub fn store_set_expected(&self, key: &str, value: &str, expected: Option<String>) {
-        // Writing the value already shown is no write and wakes nobody.
-        let Some(mutation) = change_store(
+    /// Enqueue synchronously; dropping the caller does not cancel the write.
+    pub(crate) fn store_set_tracked(
+        &self,
+        key: &str,
+        value: &str,
+    ) -> impl Future<Output = Result<(), WriteError>> + 'static {
+        self.track_set(key, value, None)
+    }
+
+    pub(crate) fn store_set_expected(
+        &self,
+        key: &str,
+        value: &str,
+        expected: Option<String>,
+    ) -> impl Future<Output = Result<(), WriteError>> + 'static {
+        self.track_set(key, value, Some(expected))
+    }
+
+    fn track_set(
+        &self,
+        key: &str,
+        value: &str,
+        expected: Option<Option<String>>,
+    ) -> impl Future<Output = Result<(), WriteError>> + 'static {
+        let mutation = change_store(
             self.prefs,
             |store| store.set_item(key, value),
             Option::is_some,
-        ) else {
-            return;
-        };
-        self.enqueue_mutation_expected(mutation, Some(expected));
+        );
+        let result = mutation.map(|mutation| {
+            let receipt = Receipt::default();
+            self.enqueue_mutation_expected(mutation, expected, Some(receipt.clone()));
+            self.writes.result(receipt)
+        });
+        async move {
+            match result {
+                Some(result) => result.await,
+                None => Ok(()),
+            }
+        }
+    }
+
+    pub(crate) async fn refresh_storage_key(&self, key: &str) -> bool {
+        refresh_key(
+            self.prefs,
+            self.overlay.clone(),
+            self.writes.sender(),
+            key.to_owned(),
+        )
+        .await
     }
 
     /// Runs storage helpers against the mirror and flushes every write they
@@ -510,10 +462,15 @@ impl AppState {
     }
 
     fn enqueue_mutation(&self, mutation: Mutation) {
-        self.enqueue_mutation_expected(mutation, None);
+        self.enqueue_mutation_expected(mutation, None, None);
     }
 
-    fn enqueue_mutation_expected(&self, mutation: Mutation, expected: Option<Option<String>>) {
+    fn enqueue_mutation_expected(
+        &self,
+        mutation: Mutation,
+        expected: Option<Option<String>>,
+        receipt: Option<Receipt>,
+    ) {
         // The page's `change` event: the overlay cards hear about the visible
         // change right away, before the write leaves.
         self.notify_overlay_storage_changed(&mutation.change.key);
@@ -540,7 +497,7 @@ impl AppState {
                 .expect("storage args serialize"),
             ),
         };
-        self.writes.push(command, args, mutation.ticket);
+        self.writes.enqueue(command, args, mutation.ticket, receipt);
     }
 
     /// The `storage_initialize` snapshot value. The legacy migration does
@@ -696,19 +653,19 @@ impl AppState {
         use companion_core::patch::StartDecision;
         match evaluation.decision {
             StartDecision::Initialise => {
-                let seq = self.write_seq();
-                self.store_set(PrefKeys::PATCH_SEEN_V1, &family.as_str());
-                let _ = self.flush_errors_since(seq).await;
+                let _ = self
+                    .store_set_tracked(PrefKeys::PATCH_SEEN_V1, &family.as_str())
+                    .await;
             }
             StartDecision::NewPatch => {
                 if !*self.patch_visited.peek() {
                     let mut patch_new = self.patch_new;
                     patch_new.set(true);
                 }
-                let seq = self.write_seq();
-                self.store_set(PrefKeys::PATCH_SEEN_V1, &family.as_str());
-                let failed = self.flush_errors_since(seq).await;
-                if failed.iter().any(|key| key == PrefKeys::PATCH_SEEN_V1) {
+                let result = self
+                    .store_set_tracked(PrefKeys::PATCH_SEEN_V1, &family.as_str())
+                    .await;
+                if result.is_err() {
                     log_error(&format!(
                         "persisting patchSeen_v1={} failed; the badge stays for this start",
                         family.as_str()
@@ -858,6 +815,46 @@ impl AppState {
     }
 }
 
+async fn refresh_key(
+    prefs: Signal<PrefStore>,
+    overlay: OverlayHandle,
+    send: SendWrite,
+    key: String,
+) -> bool {
+    let revision = prefs.peek().key_revision(&key);
+    let snapshot = send(
+        CommandName::StorageInitialize,
+        serde_json::to_value(StorageInitializeArgs::default()).expect("storage args serialize"),
+    )
+    .await
+    .and_then(snapshot_entries);
+    if prefs.peek().key_revision(&key) != revision {
+        return true;
+    }
+    let mut entries = match snapshot {
+        Ok(entries) => entries,
+        Err(error) => {
+            log_error(&format!(
+                "storage conflict re-import for {key} failed: {error}"
+            ));
+            return false;
+        }
+    };
+    let remote = RemoteChange {
+        value: entries.remove(&key),
+        key,
+        source_id: "backend".to_owned(),
+    };
+    if let Some(change) = change_store(
+        prefs,
+        |store| store.apply_remote_change(&remote),
+        Option::is_some,
+    ) {
+        overlay.storage_changed(&change.key, &prefs.peek());
+    }
+    true
+}
+
 impl Default for AppState {
     fn default() -> Self {
         Self::new()
@@ -1002,7 +999,7 @@ mod tests {
             let send: SendWrite = Rc::new(move |command, args| {
                 let call = Rc::new(Call {
                     command,
-                    key: args["key"].as_str().expect("a storage key").to_owned(),
+                    key: args["key"].as_str().unwrap_or_default().to_owned(),
                     value: args["value"].as_str().map(str::to_owned),
                     expected: args.get("expected").cloned(),
                     answer: RefCell::new(None),
@@ -1032,18 +1029,6 @@ mod tests {
                     break;
                 }
             }
-        }
-
-        /// One poll pass over the spawned tasks: newly spawned tasks wait
-        /// unpolled, so a test can inspect the settlement before the
-        /// conflict re-import it spawned runs.
-        fn poll_once(&self) {
-            let mut cx = Context::from_waker(Waker::noop());
-            let mut tasks = std::mem::take(&mut *self.tasks.borrow_mut());
-            tasks.retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
-            let mut spawned = std::mem::take(&mut *self.tasks.borrow_mut());
-            tasks.append(&mut spawned);
-            *self.tasks.borrow_mut() = tasks;
         }
 
         /// The keys of the invokes seen so far, in arrival order.
@@ -1339,8 +1324,8 @@ mod tests {
                 state.prefs().peek().get(PrefKeys::LIVE_LAYOUT_V1),
                 Some("[]")
             );
-            let mut prefs = state.prefs();
-            assert_eq!(prefs.write().take_write_errors(), [PrefKeys::MODE_V1]);
+            assert!(*state.storage_error.peek());
+            assert_eq!(*state.storage_verdict.peek(), StorageVerdict::MemoryOnly);
         });
     }
 
@@ -1393,86 +1378,71 @@ mod tests {
     }
 
     #[test]
-    fn flush_waits_for_the_writes_issued_before_it_and_reports_their_failures_once() {
+    fn an_overlay_card_reports_its_own_failure_but_not_a_failed_note() {
+        use crate::settings::overlay::{host::AppHost, runtime};
+        use companion_core::overlay_cards::model::ITEMS;
+        use futures_util::FutureExt;
+
         in_runtime(|| {
             let host = Rc::new(FakeHost::default());
             let state = host.state();
-            state.store_set(PrefKeys::UI_LANG_V1, "de");
-            state.store_set(PrefKeys::MODE_V1, "aram");
-            host.settle();
-            let mut flush: Pin<Box<dyn Future<Output = Result<(), String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush().await }
-            });
+            crate::settings::log::provide_diagnostic_log();
+            let app = AppHost::new(state.clone(), use_context());
+            runtime::bind(&app);
+            let note = state.store_set_tracked(PrefKeys::CHAMPION_NOTES_V1, "{}");
+            let mut save = Box::pin(runtime::change_card(&app, ITEMS, false));
             let mut cx = Context::from_waker(Waker::noop());
-            assert!(
-                flush.as_mut().poll(&mut cx).is_pending(),
-                "two writes are on their way"
-            );
-            host.answer(0, Ok(Value::Null));
-            assert!(
-                flush.as_mut().poll(&mut cx).is_pending(),
-                "the second one is still open"
-            );
-            host.answer(1, Err("disk full".to_owned()));
-            assert_eq!(
-                flush.as_mut().poll(&mut cx),
-                Poll::Ready(Err(companion_core::prefs::WRITE_FAILURE_MESSAGE.to_owned()))
-            );
-            // The failures were handed over: the next flush starts clean.
-            let mut again: Pin<Box<dyn Future<Output = Result<(), String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush().await }
-            });
-            assert_eq!(again.as_mut().poll(&mut cx), Poll::Ready(Ok(())));
+            assert!(save.as_mut().poll(&mut cx).is_pending());
+            host.settle();
+            host.answer(0, Err("note rejected".into()));
+            assert!(save.as_mut().poll(&mut cx).is_pending());
+            host.answer(1, Ok(Value::Null));
+            assert_eq!(save.now_or_never(), Some(()));
+            let view = state.overlay.peek(|model| model.card_view(ITEMS));
+            assert!(!view.failed, "the note failure reached the item card");
+            assert!(!view.checked);
+            assert_eq!(note.now_or_never(), Some(Err(WriteError::Failed)));
+            assert_eq!(*state.storage_verdict.peek(), StorageVerdict::MemoryOnly);
+
+            let mut retry = Box::pin(runtime::change_card(&app, ITEMS, true));
+            assert!(retry.as_mut().poll(&mut cx).is_pending());
+            host.settle();
+            host.answer(2, Err("card rejected".into()));
+            assert_eq!(retry.now_or_never(), Some(()));
+            let view = state.overlay.peek(|model| model.card_view(ITEMS));
+            assert!(view.failed, "the item card lost its own failure");
+            assert!(!view.checked, "the failed switch must roll back");
         });
     }
 
-    /// Two flushers, one failed key: the pet's rollback reaches the pet and not
-    /// the surface that started its flush later. The global
-    /// `take_write_errors` handed the one failure to whichever flush ran first,
-    /// so a pet that got an empty answer counted a meal of a refused write.
     #[test]
-    fn a_flush_reports_only_the_writes_its_own_caller_issued() {
+    fn each_ticket_keeps_its_own_result_in_either_poll_order() {
         in_runtime(|| {
-            let host = Rc::new(FakeHost::default());
-            let state = host.state();
-            // The pet takes its position right before its own write.
-            let pet = state.write_seq();
-            state.store_set(PrefKeys::PET_BOND_V1, "{\"mealsAccepted\":1}");
-            host.settle();
-            // The other surface starts after the pet's write is queued.
-            let other = state.write_seq();
-            state.store_set(PrefKeys::MODE_V1, "aram");
-            host.settle();
-            host.answer(0, Err("refused".to_owned()));
-            host.answer(1, Ok(Value::Null));
-
-            let mut cx = Context::from_waker(Waker::noop());
-            let mut later: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_errors_since(other).await }
-            });
-            assert_eq!(
-                later.as_mut().poll(&mut cx),
-                Poll::Ready(Vec::new()),
-                "a failure of a write issued earlier is not this caller's"
-            );
-            let mut mine: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_errors_since(pet).await }
-            });
-            assert_eq!(
-                mine.as_mut().poll(&mut cx),
-                Poll::Ready(vec![PrefKeys::PET_BOND_V1.to_owned()]),
-                "the pet hears about its own rollback"
-            );
-            // Both reports were handed over: nothing is left to report twice.
-            let mut again: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_errors_since(pet).await }
-            });
-            assert_eq!(again.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
+            for reverse in [false, true] {
+                for second_key in [PrefKeys::MODE_V1, PrefKeys::PET_BOND_V1] {
+                    let host = Rc::new(FakeHost::default());
+                    let state = host.state();
+                    let mut first = Box::pin(state.store_set_tracked(PrefKeys::MODE_V1, "first"));
+                    let mut second = Box::pin(state.store_set_tracked(second_key, "second"));
+                    host.settle();
+                    host.answer(0, Ok(Value::Null));
+                    host.answer(1, Err("disk full".to_owned()));
+                    let mut cx = Context::from_waker(Waker::noop());
+                    if reverse {
+                        assert_eq!(
+                            second.as_mut().poll(&mut cx),
+                            Poll::Ready(Err(WriteError::Failed))
+                        );
+                        assert_eq!(first.as_mut().poll(&mut cx), Poll::Ready(Ok(())));
+                    } else {
+                        assert_eq!(first.as_mut().poll(&mut cx), Poll::Ready(Ok(())));
+                        assert_eq!(
+                            second.as_mut().poll(&mut cx),
+                            Poll::Ready(Err(WriteError::Failed))
+                        );
+                    }
+                }
+            }
         });
     }
 
@@ -1492,8 +1462,7 @@ mod tests {
             host.settle();
             host.answer(0, Ok(Value::Null));
 
-            let seq = state.write_seq();
-            state.store_set_expected(key, "mine", Some("old".to_owned()));
+            let ticket = state.store_set_expected(key, "mine", Some("old".to_owned()));
             host.settle();
             assert_eq!(
                 host.calls.borrow()[1].expected,
@@ -1504,17 +1473,7 @@ mod tests {
             host.settle();
             assert_eq!(state.prefs().peek().get(key), Some("mine"));
 
-            let mut cx = Context::from_waker(Waker::noop());
-            let mut conflicts: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_conflicts_since(seq).await }
-            });
-            assert_eq!(conflicts.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
-            let mut failures: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_errors_since(seq).await }
-            });
-            assert_eq!(failures.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
+            assert_eq!(futures_util::FutureExt::now_or_never(ticket), Some(Ok(())));
 
             // A legacy write still carries no guard at all.
             state.store_set(key, "legacy");
@@ -1523,7 +1482,7 @@ mod tests {
             host.answer(2, Ok(Value::Null));
 
             // Expecting absence guards with a null value, not with no field.
-            state.store_set_expected("fresh-key", "v", None);
+            drop(state.store_set_expected("fresh-key", "v", None));
             host.settle();
             assert_eq!(
                 host.calls.borrow()[3].expected,
@@ -1545,39 +1504,61 @@ mod tests {
 
             // The decision read "old"; another writer committed meanwhile,
             // so the backend answers the conflict for this key.
-            let seq = state.write_seq();
-            state.store_set_expected(key, "mine", Some("old".to_owned()));
+            let mut ticket =
+                Box::pin(state.store_set_expected(key, "mine", Some("old".to_owned())));
             host.settle();
+            let publish = |value| {
+                state.apply_event(event(
+                    EventName::AppStorageChanged,
+                    &json!({"key": key, "value": value, "sourceId": "overlay"}),
+                ))
+            };
+            publish("winner");
+            assert_eq!(state.prefs().peek().get(key), Some("mine"));
             host.answer(1, Err(format!("{STORAGE_CONFLICT_PREFIX}{key}")));
-            // One pass settles the write and queues the winner re-import;
-            // the re-import itself stays unpolled here.
-            host.poll_once();
-
-            // The visible value rolled back to what stood before the write…
+            let mut cx = Context::from_waker(Waker::noop());
+            assert!(ticket.as_mut().poll(&mut cx).is_pending());
             assert_eq!(state.prefs().peek().get(key), Some("old"));
-            // …without a storage warning or the MemoryOnly downgrade…
+            assert_eq!(
+                host.calls.borrow()[2].command,
+                CommandName::StorageInitialize
+            );
+            publish("newer");
+            host.answer(2, Ok(json!({(key): "winner"})));
+            assert_eq!(
+                ticket.as_mut().poll(&mut cx),
+                Poll::Ready(Err(WriteError::Conflict))
+            );
+            assert_eq!(state.prefs().peek().get(key), Some("newer"));
             assert!(!*state.storage_error.peek());
             assert_eq!(*state.storage_verdict.peek(), StorageVerdict::Initialised);
+        });
+    }
 
+    #[test]
+    fn a_failed_conflict_refresh_can_be_retried_without_another_write() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            let key = companion_core::overlay::profiles::PROFILES_KEY;
+            let ticket = state.store_set_expected(key, "mine", None);
+            host.settle();
+            host.answer(0, Err(format!("{STORAGE_CONFLICT_PREFIX}{key}")));
+            host.answer(1, Err("offline".into()));
+            assert_eq!(
+                futures_util::FutureExt::now_or_never(ticket),
+                Some(Err(WriteError::RefreshFailed))
+            );
+            let mut retry = Box::pin(state.refresh_storage_key(key));
             let mut cx = Context::from_waker(Waker::noop());
-            let mut conflicts: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_conflicts_since(seq).await }
-            });
+            assert!(retry.as_mut().poll(&mut cx).is_pending());
             assert_eq!(
-                conflicts.as_mut().poll(&mut cx),
-                Poll::Ready(vec![key.to_owned()]),
-                "the losing writer is told about its conflict"
+                host.calls.borrow()[2].command,
+                CommandName::StorageInitialize
             );
-            let mut failures: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
-                let state = state.clone();
-                async move { state.flush_errors_since(seq).await }
-            });
-            assert_eq!(
-                failures.as_mut().poll(&mut cx),
-                Poll::Ready(Vec::new()),
-                "a conflict is no failure"
-            );
+            host.answer(2, Ok(json!({(key): "winner"})));
+            assert_eq!(retry.as_mut().poll(&mut cx), Poll::Ready(true));
+            assert_eq!(state.prefs().peek().get(key), Some("winner"));
         });
     }
 
@@ -1925,7 +1906,7 @@ mod tests {
     /// A reader of the whole store, the way the topbar, the pet host and the
     /// theme, body-mode and `<html lang>` effects read it: only a value that
     /// moved may wake it. A confirmed write, its own echo, a set to the value
-    /// already shown, a read-only pass, a drained failure list and a board
+    /// already shown, a read-only pass and a board
     /// call without a mutation move nothing a reader can see.
     #[test]
     fn only_a_visible_change_wakes_the_readers_of_the_store() {
@@ -1970,16 +1951,6 @@ mod tests {
             assert_eq!(shown.as_deref(), Some("aram"));
         };
         assert_eq!(wakes(&mut dom, &renders, read_only), 0, "a read-only pass");
-        let drain = || {
-            let mut flush = Box::pin(state.flush_errors());
-            let mut cx = Context::from_waker(Waker::noop());
-            assert_eq!(flush.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
-        };
-        assert_eq!(
-            wakes(&mut dom, &renders, drain),
-            0,
-            "a drained failure list"
-        );
         let board = || state.board.champion_tiers_failed(&state, 0);
         assert_eq!(
             wakes(&mut dom, &renders, board),

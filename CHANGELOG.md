@@ -1,5 +1,56 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Korrekturen an Patch-Tab, Notizen, Overlay-Editor und Profilen
+
+Korrekturrunde zu den neuen Funktionen (Patch-Tab, Champion-Notizbuch, Overlay-Editor und
+-Profile, situative Käufe, Quellenvergleich, Haustier-Meilensteine) nach zwei unabhängigen
+Reviews. Behoben sind sieben schwere, neun mittlere und vier leichte Befunde sowie die
+Nachbefunde des zweiten Reviews. Befehls- und Eventnamen, Speicherschlüssel und
+SQLite-Migrationen sind unverändert.
+
+Sichtbar:
+- **Overlay-Profile:** Ein im Profil ausgeblendetes Modul zeichnet nichts mehr auf die Minimap.
+  Das betrifft Timer-Marker, Relikte und die Jungler-Heatmap. Die Erfassung läuft weiter.
+- **Panels verschieben im Spiel:** Ein abgelehnter oder noch offener Drop bleibt nicht mehr
+  sichtbar stehen. Während eine Position gespeichert wird, startet kein zweiter Drag. Greift im
+  aktuellen Modus keine Profilebene, landet der Drop in der Standardebene, statt still verloren
+  zu gehen. Ein fehlerhaftes Profildokument lässt den Drag gar nicht erst beginnen.
+- **Speichern:** Jede Schreibung erfährt nur noch ihr eigenes Ergebnis. Der Fehler einer anderen
+  Schreibung (z. B. einer Notiz) erscheint nicht mehr auf einer Overlay-Karte, und ein Entwurf
+  gilt nicht mehr als gespeichert, weil eine andere Schreibung gelang.
+- **Overlay-Editor:** Wer in einer Rolle nur ein Panel verschiebt, legt nur diese Änderung in der
+  Ebene ab; geerbte Positionen, Ausblendungen und unbekannte Einträge bleiben erhalten. Die
+  Vorschau folgt dem Zeiger, Escape stellt Position und Größe wieder her, und ein Klick auf den
+  Größen-Griff ohne Bewegung ändert nichts. Während des Speicherns sind alle Eingaben gesperrt.
+- **Champion-Notizen:** Text, der während des Speicherns getippt wird, geht nicht mehr verloren.
+- **Patch-Tab:** Ohne Katalog lädt der Tab nicht mehr endlos, sondern zeigt einen Fehler mit
+  „Erneut versuchen“. Kommen die Champion-Daten später, füllen sich die persönlichen Karten nach.
+  Ein verdeckter Tab lädt nichts mehr nach. Tabellen behalten ihre Kopfzeilen.
+- **Patch-Parser:** Tief verschachteltes HTML (auch Inline-Text wie 10.000 `<span>`) wird
+  abgelehnt, statt den Prozess über einen Stacküberlauf zu beenden. Die Tiefe zählt erst ab dem
+  Artikel, damit das Seitengerüst darüber nicht mitzählt. Alle Listeneinträge und Tabellenzellen
+  zählen gegen das Textbudget. Gemischte Inhalte in Zitaten bleiben vollständig.
+- **Quellenvergleich:** ARAM- und Arena-Zeilen erscheinen wieder. Jede Zeile altert einzeln und
+  gilt nicht länger als frisch als ihre Quelle. Screenreader lesen Markierung und Gesamturteil.
+- **Situative Käufe:** Ein Item mit Ladungsanzahl 0 (z. B. ein Trinket) macht den Gegner nicht
+  mehr unbewertbar.
+- **Haustier:** Ein importierter Stand ist beim nächsten Füttern die Grundlage, statt wieder
+  überschrieben zu werden. Bereits verdiente Meilensteine werden nicht erneut gemeldet. Ein
+  Schreibkonflikt erscheint nicht mehr als Speicherfehler.
+- **Overlay-Konflikte:** Scheitert das Nachladen nach einem Schreibkonflikt dauerhaft, gibt das
+  Overlay nach fünf Versuchen auf, behält den alten Stand und lässt wieder Drags und
+  Profilwechsel zu, statt alle zwei Sekunden endlos zu wiederholen.
+
+Intern:
+- Die Write-Queue liefert Ergebnisse pro Ticket (`store_set_tracked`/`store_set_expected`). Der
+  globale `flush()` samt Fehlerliste ist entfernt; auch die Overlay-Karten schreiben pro Ticket.
+- Eine Tabelle für Panel→Profilmodul, abgeleitet aus der gemeinsamen Registry.
+- Ein leeres `expected` bedeutet überall „muss fehlen“ (nativ und in beiden Mocks).
+
+Gates: fmt und clippy `-D warnings` beider Workspaces grün; Tests: Wurzel 1779, Overlay 945
+(einfädig), App 740, je 0 Fehler. Doku-Zuordnung 1826 Referenzen, 0 Probleme. `npm run verify`
+unter Linux grün: Playwright-Familie `app` 434/434, Standalone 4/4.
+
 ## [Unveröffentlicht] – Aufräumrunde 3
 
 Dritte Aufräumrunde nach einem Audit der ganzen Codebase (24 Bereiche, je zwei Prüfer). Erst

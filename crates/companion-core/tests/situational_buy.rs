@@ -136,6 +136,50 @@ fn crit_target_suggests_mortal_reminder_on_two_lifesteal_enemies() {
 }
 
 #[test]
+fn zero_charge_trinkets_preserve_finished_items_in_either_order() {
+    let db = db();
+    let mut snapshot = live(lifesteal_pair());
+    let trinket = json!({"id":3340,"count":0,"slot":6});
+    for player in snapshot["players"].as_array_mut().unwrap() {
+        player["items"]
+            .as_array_mut()
+            .unwrap()
+            .push(trinket.clone());
+    }
+    for _ in 0..2 {
+        let alts = alternatives(&snapshot, &db, &context(), &[], &[], 3031);
+        assert_eq!(ids(&alts), [3033]);
+        assert_eq!(alts[0].enemy_count, 2);
+        for player in snapshot["players"].as_array_mut().unwrap() {
+            player["items"].as_array_mut().unwrap().reverse();
+        }
+    }
+    snapshot["players"][0]["items"][0]["count"] = json!(0);
+    assert!(alternatives(&snapshot, &db, &context(), &[], &[], 3031).is_empty());
+}
+
+#[test]
+fn malformed_counts_still_disqualify_the_inventory() {
+    let db = db();
+    let mut snapshot = live(lifesteal_pair());
+    for count in [json!(-1), json!("0"), json!(null), json!(0.5)] {
+        snapshot["players"][0]["items"][0]["count"] = count;
+        assert!(alternatives(&snapshot, &db, &context(), &[], &[], 3031).is_empty());
+    }
+}
+
+#[test]
+fn an_unnamed_alternative_uses_a_language_neutral_id() {
+    let real = db();
+    let mut items = real.items().clone();
+    items.get_mut(&3033).unwrap().name.clear();
+    let db = ItemDb::from_parts(items, real.name_index().clone())
+        .with_versions(Some(PATCH.to_owned()), Some(PATCH.to_owned()));
+    let alts = alternatives(&live(lifesteal_pair()), &db, &context(), &[], &[], 3031);
+    assert_eq!(alts[0].name, "#3033");
+}
+
+#[test]
 fn ap_target_suggests_morellonomicon() {
     let alts = run(lifesteal_pair(), 3089, &[], &[]);
     assert_eq!(ids(&alts), vec![3165]);

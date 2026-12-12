@@ -138,21 +138,13 @@ impl Backend for Script {
     }
 }
 
-/// The storage flush the chains await: it answers at once unless the test
-/// holds it.
-#[derive(Default)]
-struct FlushScript {
-    results: RefCell<VecDeque<Option<Result<(), String>>>>,
-    held: RefCell<VecDeque<Slot2>>,
-}
-
-type Slot2 = Rc<RefCell<Option<Result<(), String>>>>;
+type WriteSlot = Rc<RefCell<Option<Result<(), String>>>>;
 
 struct FakeHost {
     overlay: OverlayHandle,
     store: RefCell<PrefStore>,
     backend: Script,
-    flush: FlushScript,
+    replies: RefCell<VecDeque<WriteSlot>>,
     lang: Cell<Lang>,
     in_game: Cell<bool>,
     now: Cell<f64>,
@@ -174,7 +166,7 @@ impl FakeHost {
             overlay: OverlayHandle::new(),
             store: RefCell::new(PrefStore::with_snapshot("main", all)),
             backend: Script::default(),
-            flush: FlushScript::default(),
+            replies: RefCell::default(),
             lang: Cell::new(Lang::En),
             in_game: Cell::new(false),
             now: Cell::new(1_700_000_000_000.0),
@@ -189,19 +181,13 @@ impl FakeHost {
         self.store.borrow().get(key).map(str::to_owned)
     }
 
-    /// The write the page's flush would reject: the next flush fails and the
-    /// store rolls the value back like a failed storage write.
-    fn flush_fails_once(&self) {
-        self.flush
-            .results
-            .borrow_mut()
-            .push_back(Some(Err("disk full".to_owned())));
+    fn fail_next_write(&self) {
+        *self.hold_write().borrow_mut() = Some(Err("disk full".to_owned()));
     }
 
-    fn hold_flush(&self) -> Slot2 {
-        let slot: Slot2 = Rc::default();
-        self.flush.held.borrow_mut().push_back(slot.clone());
-        self.flush.results.borrow_mut().push_back(None);
+    fn hold_write(&self) -> WriteSlot {
+        let slot = WriteSlot::default();
+        self.replies.borrow_mut().push_back(slot.clone());
         slot
     }
 }
@@ -221,41 +207,35 @@ impl OverlayHost for FakeHost {
         read(&self.store.borrow())
     }
 
-    fn store_set(&self, key: &str, value: &str) {
-        let changed = self.store.borrow_mut().set_item(key, value).is_some();
+    async fn write_result(&self, key: &str, value: &str) -> Result<(), String> {
+        let mutation = self.store.borrow_mut().set_item(key, value);
+        let Some(mutation) = mutation else {
+            return Ok(());
+        };
         self.writes
             .borrow_mut()
             .push((key.to_owned(), Some(value.to_owned())));
-        if changed {
-            self.overlay.storage_changed(key, &self.store.borrow());
+        self.overlay.storage_changed(key, &self.store.borrow());
+        let reply = self.replies.borrow_mut().pop_front();
+        let result = match reply {
+            Some(slot) => Held(slot).await,
+            None => Ok(()),
+        };
+        if result.is_ok() {
+            self.store.borrow_mut().write_succeeded(&mutation.ticket);
+        } else {
+            let change = self.store.borrow_mut().rollback_ticket(&mutation.ticket);
+            if change.is_some() {
+                self.overlay.storage_changed(key, &self.store.borrow());
+            }
         }
+        result
     }
 
     fn store_remove(&self, key: &str) {
         self.store.borrow_mut().remove_item(key);
         self.writes.borrow_mut().push((key.to_owned(), None));
         self.overlay.storage_changed(key, &self.store.borrow());
-    }
-
-    async fn flush(&self) -> Result<(), String> {
-        let next = self.flush.results.borrow_mut().pop_front();
-        match next {
-            None => Ok(()),
-            Some(Some(Ok(()))) => Ok(()),
-            Some(Some(Err(error))) => {
-                // A failed write rolls its visible value back.
-                Err(error)
-            }
-            Some(None) => {
-                let slot = self
-                    .flush
-                    .held
-                    .borrow_mut()
-                    .pop_front()
-                    .expect("a held flush");
-                Held(slot).await
-            }
-        }
     }
 
     fn now_ms(&self) -> f64 {
@@ -754,10 +734,10 @@ fn the_master_switch_shows_the_confirmed_state_while_it_saves_and_after_a_refusa
 }
 
 #[test]
-fn a_storage_switch_confirms_after_the_flush_and_never_before() {
+fn a_storage_switch_confirms_after_the_ack_and_never_before() {
     in_runtime(|| {
         let host = bound_host(&[]);
-        let flush = host.hold_flush();
+        let reply = host.hold_write();
         let mut tasks = Tasks::new();
         let started = host.clone();
         tasks.spawn(async move { runtime::change_card(&*started, ITEMS, false).await });
@@ -776,7 +756,7 @@ fn a_storage_switch_confirms_after_the_flush_and_never_before() {
         let again = host.clone();
         tasks.spawn(async move { runtime::change_card(&*again, ITEMS, true).await });
         assert_eq!(host.writes.borrow().len(), 1);
-        *flush.borrow_mut() = Some(Ok(()));
+        *reply.borrow_mut() = Some(Ok(()));
         tasks.run();
         let view = view_of(&host, ITEMS);
         assert!(!view.busy && !view.checked && !view.failed);
@@ -785,18 +765,14 @@ fn a_storage_switch_confirms_after_the_flush_and_never_before() {
 }
 
 #[test]
-fn a_storage_switch_whose_flush_fails_stays_confirmed_and_shows_the_failure() {
+fn a_storage_switch_whose_write_fails_stays_confirmed_and_shows_the_failure() {
     in_runtime(|| {
         let host = bound_host(&[]);
-        let flush = host.hold_flush();
+        let reply = host.hold_write();
         let mut tasks = Tasks::new();
         let started = host.clone();
         tasks.spawn(async move { runtime::change_card(&*started, ITEMS, false).await });
-        // The store rolls the visible value back before the flush reports.
-        host.store.borrow_mut().set_item("itemProgress_v1", "1");
-        host.overlay
-            .storage_changed("itemProgress_v1", &host.store.borrow());
-        *flush.borrow_mut() = Some(Err("disk full".to_owned()));
+        *reply.borrow_mut() = Some(Err("disk full".to_owned()));
         tasks.run();
         let view = view_of(&host, ITEMS);
         assert!(view.checked && view.failed && !view.busy, "{view:?}");
@@ -813,7 +789,7 @@ fn a_storage_switch_whose_flush_fails_stays_confirmed_and_shows_the_failure() {
 }
 
 #[test]
-fn the_augment_switch_hands_over_after_the_flush_and_takes_a_refusal_back() {
+fn the_augment_switch_hands_over_after_the_ack_and_takes_a_refusal_back() {
     in_runtime(|| {
         for superseded in [false, true] {
             let host = bound_host(&[]);
@@ -939,10 +915,10 @@ fn an_opacity_write_that_fails_marks_the_global_line_and_a_good_one_clears_it() 
     in_runtime(|| {
         let host = bound_host(&[]);
         let mut tasks = Tasks::new();
-        host.flush_fails_once();
+        host.fail_next_write();
         let started = host.clone();
         tasks.spawn(async move { runtime::change_opacity(&*started, "75").await });
-        assert_eq!(host.stored("overlayOpacity_v1").as_deref(), Some("75"));
+        assert_eq!(host.stored("overlayOpacity_v1"), None);
         let view = host.overlay.peek(|model| model.control.view(false));
         assert_eq!(view.status_key, "settings.overlay.cards.failed");
         let started = host.clone();
@@ -953,7 +929,7 @@ fn an_opacity_write_that_fails_marks_the_global_line_and_a_good_one_clears_it() 
 }
 
 #[test]
-fn a_hold_row_change_writes_the_document_and_a_failed_flush_marks_its_card() {
+fn a_hold_row_change_writes_the_document_and_a_failed_write_marks_its_card() {
     in_runtime(|| {
         let host = bound_host(&[(
             "overlayHold_v1",
@@ -968,7 +944,7 @@ fn a_hold_row_change_writes_the_document_and_a_failed_flush_marks_its_card() {
             "the other rows are kept"
         );
         assert!(!view_of(&host, 0).failed);
-        host.flush_fails_once();
+        host.fail_next_write();
         let started = host.clone();
         tasks
             .spawn(async move { runtime::change_hold(&*started, 0, "panel", "always", "C").await });
@@ -1044,7 +1020,7 @@ fn a_hotkey_change_writes_the_pair_and_says_whether_it_cleared_the_other_one() {
             host.overlay.peek(|model| model.hotkey_status),
             Some("settings.hotkeys.conflict")
         );
-        host.flush_fails_once();
+        host.fail_next_write();
         let started = host.clone();
         tasks.spawn(async move {
             runtime::change_hotkey(&*started, "F5", "", Direction::Previous).await
@@ -1296,8 +1272,8 @@ fn a_calibration_is_proposed_read_only_and_written_only_when_the_user_confirms()
             .peek(|model| model.settings.proposal().cloned());
         assert!(proposal.is_some());
 
-        // A failing flush keeps the proposal and tells the user.
-        host.flush_fails_once();
+        // A failed write keeps the proposal and tells the user.
+        host.fail_next_write();
         let confirm = host.clone();
         tasks.spawn(async move { runtime::confirm_calibration(&*confirm).await });
         assert!(
@@ -1305,11 +1281,7 @@ fn a_calibration_is_proposed_read_only_and_written_only_when_the_user_confirms()
                 .peek(|model| model.settings.proposal().is_some()),
             "the proposal stays after a failed save"
         );
-        // The store rolled the value back.
-        host.store.borrow_mut().remove_item("minimapCalibration_v1");
-        host.store
-            .borrow_mut()
-            .set_item("minimapCalibration_v1", before.as_deref().unwrap_or("{}"));
+        assert_eq!(host.stored("minimapCalibration_v1"), before);
         let confirm = host.clone();
         tasks.spawn(async move { runtime::confirm_calibration(&*confirm).await });
         let stored: Value =

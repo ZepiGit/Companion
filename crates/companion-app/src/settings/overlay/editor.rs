@@ -6,7 +6,7 @@
 //! merged document, through [`apply_target_edit`] against the document the
 //! editor opened. Cancel reseeds and writes nothing. Reset removes the
 //! selected target's layer (one targeted mutation). The automatic switch
-//! rides the same single save through [`set_automatic`].
+//! rides the same single save only when explicitly edited.
 //!
 //! Geometry is pure Dioxus/Rust, with no script bridge: the stage size
 //! comes from `onmounted` → `MountedData::get_client_rect()`, pointer
@@ -24,12 +24,12 @@ use std::rc::Rc;
 use companion_core::i18n::Lang;
 use companion_core::overlay::editor::EditorDraft;
 use companion_core::overlay::panels::{
-    clamp_panel_scale, placement_position, read_panel_pos, resolve_panel_position_with_legacy,
-    PanelPlacement, PanelPos, PanelStack, MOVABLE_PANEL_IDS,
+    clamp_panel_scale, placement_from_position, placement_position, read_panel_pos,
+    resolve_panel_position_with_legacy, PanelPlacement, PanelPos, PanelStack, MOVABLE_PANEL_IDS,
 };
 use companion_core::overlay::profiles::{
-    apply_target_edit, remove_target, reset_target_to_factory, resolve_stored, set_automatic,
-    LiveContextRef, OverlayProfiles, ProfileLayout, ProfileMode, ProfileMutation, ProfileTarget,
+    apply_target_edit, remove_target, reset_target_to_factory, resolve_stored, LiveContextRef,
+    OverlayProfiles, ProfileEditError, ProfileLayout, ProfileMode, ProfileMutation, ProfileTarget,
     PROFILES_KEY, VISUAL_MODULES,
 };
 use companion_core::overlay_cards::model::LOADSCREEN;
@@ -41,6 +41,7 @@ use serde_json::{Map, Value};
 use super::Disclosures;
 use crate::settings::text;
 use crate::state::AppState;
+use crate::write_queue::WriteError;
 
 /// The simulated viewports, in logical pixels; index 3 is the custom size.
 const VIEWPORTS: [(f64, f64); 4] = [
@@ -90,6 +91,48 @@ struct ScaleDrag {
     id: &'static str,
     start_x: f64,
     start_scale: f64,
+    start_pos: PanelPos,
+}
+
+impl ScaleDrag {
+    fn preview(
+        self,
+        draft: &EditorDraft,
+        client_x: f64,
+        stage_width: f64,
+        view: (f64, f64),
+    ) -> PanelPlacement {
+        let size = panel_size(self.id);
+        let dx = (client_x - self.start_x) * view.0 / stage_width;
+        let scale = clamp_panel_scale(self.start_scale + dx / size.0);
+        draft
+            .placement(self.id)
+            .unwrap_or_else(|| {
+                placement_from_position(self.start_pos, size, view, self.start_scale)
+            })
+            .with_scale(scale)
+    }
+}
+
+/// Commits a scale drag only when the pointer changed the scale. Inherited
+/// panels must stay inherited when the handle is clicked without movement.
+fn commit_scale_drag(
+    draft: &mut EditorDraft,
+    drag: ScaleDrag,
+    preview: PanelPlacement,
+    view: (f64, f64),
+) -> bool {
+    if preview.scale == drag.start_scale {
+        return false;
+    }
+    draft.set_scale(
+        drag.id,
+        preview.scale,
+        drag.start_pos,
+        panel_size(drag.id),
+        view,
+        drag.start_scale,
+    )
 }
 
 /// The unscaled example size of each movable panel in the preview, logical
@@ -254,35 +297,28 @@ fn resolve_all(
     resolved
 }
 
-/// The layout a Save writes into the target layer: the draft's placements
-/// and order and the hidden set, over the layer as stored, so unknown
-/// fields and unknown placements of a newer build survive the edit.
-fn build_layout(
-    existing: Option<&ProfileLayout>,
+fn layout_edits(
+    seed: &EditorDraft,
     draft: &EditorDraft,
+    seed_hidden: &BTreeSet<String>,
     hidden: &BTreeSet<String>,
 ) -> ProfileLayout {
-    let mut layout = existing.cloned().unwrap_or_default();
-    layout.hidden = Some(hidden.clone());
-    let mut placements: BTreeMap<String, PanelPlacement> = BTreeMap::new();
-    for (id, placement) in draft.placements() {
-        // Keep the stored placement's unknown fields; only the editor's
-        // own numbers move.
-        let mut converted = existing
-            .and_then(|layer| layer.placements.as_ref())
-            .and_then(|stored| stored.get(*id))
-            .cloned()
-            .unwrap_or_else(|| placement.clone());
-        converted.u = placement.u;
-        converted.v = placement.v;
-        converted.scale = clamp_panel_scale(placement.scale);
-        if PanelPlacement::new(converted.u, converted.v, converted.scale).is_some() {
-            placements.insert((*id).to_owned(), converted);
+    let mut edits = ProfileLayout::default();
+    for (&id, placement) in draft.placements() {
+        if seed.placements().get(id) != Some(placement) {
+            edits
+                .placements
+                .get_or_insert_with(BTreeMap::new)
+                .insert(id.to_owned(), placement.clone());
         }
     }
-    layout.placements = Some(placements);
-    layout.order = Some(draft.order().iter().map(|id| id.to_string()).collect());
-    layout
+    if seed_hidden != hidden {
+        edits.hidden = Some(hidden.clone());
+    }
+    if seed.order() != draft.order() {
+        edits.order = Some(draft.order().iter().map(|id| id.to_string()).collect());
+    }
+    edits
 }
 
 /// The custom viewport size from its inputs, clamped to sane stage
@@ -309,15 +345,6 @@ fn same_content(a: &EditorDraft, b: &EditorDraft) -> bool {
     a.placements() == b.placements() && a.order() == b.order()
 }
 
-/// The keys of the guarded-save flush shared by Save and Reset: waits for
-/// the write issued from `seq`, then reports (conflicts, failures) for
-/// the writer's own writes.
-async fn flush_outcome(host: &AppState, seq: u64) -> (Vec<String>, Vec<String>) {
-    let conflicts = host.flush_conflicts_since(seq).await;
-    let failures = host.flush_errors_since(seq).await;
-    (conflicts, failures)
-}
-
 /// The stage section of the overlay settings: the layout editor over the
 /// profile document. Additive — the eleven cards and their disclosures
 /// above stay exactly as they were.
@@ -329,15 +356,16 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
     let mut disclosures = use_context::<Disclosures>();
 
     let initial_target = ProfileTarget::Default;
-    let initial = seed_from(stored_raw(&state).as_deref(), initial_target);
-    let mut draft = use_signal(|| initial.draft.clone());
-    let mut hidden = use_signal(|| initial.hidden.clone());
-    let mut automatic = use_signal(|| initial.automatic);
-    let mut rejected = use_signal(|| initial.rejected);
-    let mut target = use_signal(|| initial_target);
     let mut opened_from = use_signal(|| stored_raw(&state));
+    let mut seed = use_signal(|| seed_from(opened_from.peek().as_deref(), initial_target));
+    let mut draft = use_signal(|| seed.peek().draft.clone());
+    let mut hidden = use_signal(|| seed.peek().hidden.clone());
+    let mut automatic = use_signal(|| seed.peek().automatic);
+    let mut rejected = use_signal(|| seed.peek().rejected);
+    let mut target = use_signal(|| initial_target);
     let mut touched = use_signal(|| false);
     let mut saving = use_signal(|| false);
+    let mut needs_refresh = use_signal(|| false);
     let mut status = use_signal(|| None::<&'static str>);
     let mut viewport = use_signal(|| 0usize);
     let mut custom_w = use_signal(|| "1920".to_owned());
@@ -362,12 +390,28 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
     // The mounted elements focus moves through, by panel id.
     let mut panels_mounted = use_signal(BTreeMap::<&'static str, Rc<MountedData>>::new);
     let mut options_mounted = use_signal(BTreeMap::<&'static str, Rc<MountedData>>::new);
-    // The seed the draft started from: the dirty check compares against
-    // it, so selecting alone never counts as an edit.
-    let mut seed_draft = use_signal(|| initial.draft.clone());
-    let mut seed_hidden = use_signal(|| initial.hidden.clone());
-    let mut seed_automatic = use_signal(|| initial.automatic);
-    let mut factory = use_signal(|| initial.factory);
+    let mut layer_drag = use_signal(|| None::<&'static str>);
+    let factory = use_memo(move || seed.read().factory);
+    let mut cancel_drag = move || {
+        let next = *press_seq.peek() + 1;
+        press_seq.set(next);
+        release_seq.set(next);
+        draft.write().cancel_drag();
+        drag_preview.set(None);
+        scale_drag.set(None);
+        layer_drag.set(None);
+    };
+    let mut reseed = move |stored: Option<String>| {
+        cancel_drag();
+        let next = seed_from(stored.as_deref(), *target.peek());
+        draft.set(next.draft.clone());
+        hidden.set(next.hidden.clone());
+        automatic.set(next.automatic);
+        rejected.set(next.rejected);
+        seed.set(next);
+        opened_from.set(stored);
+        touched.set(false);
+    };
     // A target switch the user asked for while the draft is dirty: the
     // confirm bar decides before anything is reseeded.
     let mut pending_target = use_signal(|| None::<ProfileTarget>);
@@ -378,21 +422,20 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
         let state = state.clone();
         use_effect(move || {
             if state.boot_ready() && !*touched.peek() {
-                let stored = stored_raw(&state);
-                let seed = seed_from(stored.as_deref(), *target.peek());
-                seed_draft.set(seed.draft.clone());
-                seed_hidden.set(seed.hidden.clone());
-                seed_automatic.set(seed.automatic);
-                factory.set(seed.factory);
-                draft.set(seed.draft);
-                hidden.set(seed.hidden);
-                automatic.set(seed.automatic);
-                rejected.set(seed.rejected);
-                opened_from.set(stored);
+                reseed(stored_raw(&state));
             }
         });
     }
 
+    let subtab = use_memo({
+        let prefs = state.prefs();
+        move || {
+            prefs
+                .read()
+                .get(PrefKeys::SETTINGS_SUBTAB_V3)
+                .map(str::to_owned)
+        }
+    });
     // The stage size follows the mount, every viewport change (the
     // aspect changes its height) and the stage becoming visible: the
     // mount measurement ran while the tab was still hidden (0×0), so
@@ -406,11 +449,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
             let _ = custom_w();
             let _ = custom_h();
             let _ = host.active_tab.read();
-            {
-                let prefs = host.prefs();
-                let store = prefs.read();
-                let _ = store.get(PrefKeys::SETTINGS_SUBTAB_V3);
-            }
+            let _ = subtab.read();
             if let Some(data) = stage_mounted.peek().clone() {
                 spawn(async move { measure_stage(data, stage_size).await });
             }
@@ -423,18 +462,26 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
         VIEWPORTS[*viewport.read()]
     };
     let saved = legacy_positions(&state);
-    let resolved = resolve_all(&draft.read(), &saved, view, *factory.read());
+    let mut resolved = resolve_all(&draft.read(), &saved, view, *factory.read());
+    let preview_id = draft
+        .read()
+        .dragging()
+        .or_else(|| scale_drag.read().as_ref().map(|drag| drag.id));
+    if let (Some(id), Some(preview)) = (preview_id, drag_preview.read().as_ref()) {
+        resolved.insert(
+            id,
+            (
+                placement_position(preview.clone(), panel_size(id), view),
+                preview.scale,
+            ),
+        );
+    }
     let selected = draft.read().selected();
     let order: Vec<&'static str> = draft.read().order().to_vec();
     // The layer list shows the front panel first (the order reversed).
     let list_order: Vec<&'static str> = order.iter().rev().copied().collect();
     let hidden_now = hidden.read().clone();
-    let scale_of = |id: &'static str| {
-        draft
-            .peek()
-            .placement(id)
-            .map_or(1.0, |placement| placement.scale)
-    };
+    let selected_scale = selected.map_or(1.0, |id| resolved[id].1);
 
     // The "active: …" line: the stored document resolved against the last
     // accepted live snapshot (the draft session's), default layout outside
@@ -463,11 +510,26 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
 
     // Native move mode owns the profile document while it runs: app saves
     // stay locked until it ends, so neither writer overwrites the other.
-    let move_mode_active = state.overlay.read(|model| model.control.move_on());
+    let overlay = state.overlay.clone();
+    let move_mode = use_memo(move || overlay.read(|model| model.control.move_on()));
+    let move_mode_active = *move_mode.read();
     let can_write = bound && !*rejected.read() && !*saving.read() && !move_mode_active;
-    let dirty = !same_content(&draft.read(), &seed_draft.read())
-        || *hidden.read() != *seed_hidden.read()
-        || *automatic.read() != *seed_automatic.read();
+    let editable = move || bound && !*saving.peek() && !*rejected.peek() && !*move_mode.peek();
+    let dirty = !same_content(&draft.read(), &seed.read().draft)
+        || *hidden.read() != seed.read().hidden
+        || *automatic.read() != seed.read().automatic;
+    {
+        let host = state.clone();
+        use_effect(move || {
+            let _ = host.active_tab.read();
+            let _ = subtab.read();
+            let _ = move_mode.read();
+            let _ = viewport.read();
+            let _ = custom_w.read();
+            let _ = custom_h.read();
+            cancel_drag();
+        });
+    }
     // Focus moves through the mounted elements (no script bridge).
     let focus_panel_el = move |id: &'static str| {
         if let Some(mounted) = panels_mounted.peek().get(id).cloned() {
@@ -487,215 +549,105 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
         Some(key) => text(lang, key).into_owned(),
         None => String::new(),
     };
-    let selected_scale_text: String = match selected {
-        Some(id) => format!("×{:.2}", scale_of(id)),
-        None => "×1.00".to_owned(),
-    };
+    let selected_scale_text = format!("×{selected_scale:.2}");
 
     let save_host = state.clone();
-    let on_save = move |_| {
-        if *saving.peek() || save_host.overlay.peek(|model| model.control.move_on()) {
+    let commit = Callback::new(move |reset: bool| {
+        if !editable() {
+            return;
+        }
+        cancel_drag();
+        pending_target.set(None);
+        // Retry only the failed read. A merge still requires a separate confirmation.
+        if *needs_refresh.peek() {
+            saving.set(true);
+            let host = save_host.clone();
+            spawn(async move {
+                if host.refresh_storage_key(PROFILES_KEY).await {
+                    needs_refresh.set(false);
+                    opened_from.set(stored_raw(&host));
+                    status.set(Some("overlay.editor.conflict"));
+                } else {
+                    status.set(Some("overlay.editor.refreshFailed"));
+                }
+                saving.set(false);
+            });
             return;
         }
         let stored = stored_raw(&save_host);
-        let current = match OverlayProfiles::parse_stored(stored.as_deref()) {
-            Ok(document) => document,
-            Err(_) => {
-                rejected.set(true);
-                status.set(Some("overlay.editor.rejected"));
-                return;
-            }
-        };
-        let layout = build_layout(current.layer(*target.peek()), &draft.peek(), &hidden.peek());
-        let opened = opened_from.peek().clone();
-        let merged =
-            match apply_target_edit(stored.as_deref(), opened.as_deref(), *target.peek(), layout) {
-                Ok(mutation) => mutation,
-                Err(companion_core::overlay::profiles::ProfileEditError::TargetConflict {
-                    ..
-                }) => {
-                    // The target moved under the draft: keep the draft, point
-                    // the next save at the winner, and say so.
-                    opened_from.set(stored);
-                    status.set(Some("overlay.editor.conflict"));
-                    return;
-                }
-                Err(_) => {
-                    status.set(Some("overlay.editor.saveFailed"));
-                    return;
-                }
-            };
-        let mut raw = match &merged {
-            ProfileMutation::Changed { raw, .. } => Some(raw.clone()),
-            ProfileMutation::NoOp { .. } => stored.clone(),
-        };
-        if *automatic.peek() != current.automatic {
-            if let Ok(ProfileMutation::Changed {
-                raw: chained_raw, ..
-            }) = set_automatic(raw.as_deref(), *automatic.peek())
-            {
-                raw = Some(chained_raw);
-            }
-        }
-        match raw {
-            Some(raw) if stored.as_deref() != Some(raw.as_str()) => {
-                saving.set(true);
-                let seq = save_host.write_seq();
-                // Guarded by the stored value this save was decided
-                // against: a foreign commit since then wins instead of
-                // being overwritten, and the flush reports the conflict.
-                save_host.store_set_expected(PROFILES_KEY, &raw, stored.clone());
-                let host = save_host.clone();
-                spawn(async move {
-                    let (conflicts, failures) = flush_outcome(&host, seq).await;
-                    saving.set(false);
-                    if conflicts.iter().any(|key| key == PROFILES_KEY) {
-                        // The winner is already adopted in the mirror by
-                        // the settlement: point the next save at it and
-                        // keep the draft untouched.
-                        opened_from.set(stored_raw(&host));
-                        status.set(Some("overlay.editor.conflict"));
-                    } else if failures.iter().any(|key| key == PROFILES_KEY) {
-                        status.set(Some("overlay.editor.saveFailed"));
-                    } else {
-                        opened_from.set(Some(raw));
-                        seed_draft.set(draft.peek().clone());
-                        seed_hidden.set(hidden.peek().clone());
-                        seed_automatic.set(*automatic.peek());
-                        status.set(Some("overlay.editor.saved"));
-                    }
-                });
-            }
-            _ => {
-                // Nothing changed: say so instead of claiming a save
-                // that never wrote.
-                opened_from.set(stored);
-                seed_draft.set(draft.peek().clone());
-                seed_hidden.set(hidden.peek().clone());
-                seed_automatic.set(*automatic.peek());
-                status.set(Some("overlay.editor.unchanged"));
-            }
-        }
-    };
-
-    let reset_host = state.clone();
-    let on_reset = move |_| {
-        if *saving.peek() || reset_host.overlay.peek(|model| model.control.move_on()) {
-            return;
-        }
-        let stored = stored_raw(&reset_host);
-        // Reset goes through the same opened-from check as Save: a target
-        // that moved since the editor opened is a conflict, not a blind
-        // overwrite of the winner.
         let current_target = *target.peek();
-        let unchanged = match (
-            OverlayProfiles::parse_stored(stored.as_deref()),
-            OverlayProfiles::parse_stored(opened_from.peek().as_deref()),
-        ) {
-            (Ok(current), Ok(opened)) => {
-                current.layer(current_target) == opened.layer(current_target)
-            }
-            _ => false,
-        };
-        if !unchanged {
-            opened_from.set(stored);
-            status.set(Some("overlay.editor.conflict"));
-            return;
-        }
-        // The default target resets to factory placement (legacy
-        // coordinates ignored, never deleted); any other target drops
-        // its layer so the layer below inherits again.
-        let mutation = if current_target == ProfileTarget::Default {
-            reset_target_to_factory(stored.as_deref(), current_target)
+        let mutation = if reset {
+            reset_layout(
+                stored.as_deref(),
+                opened_from.peek().as_deref(),
+                current_target,
+            )
         } else {
-            remove_target(stored.as_deref(), current_target)
+            let original = seed.peek();
+            let edits = layout_edits(
+                &original.draft,
+                &draft.peek(),
+                &original.hidden,
+                &hidden.peek(),
+            );
+            let switch = (*automatic.peek() != original.automatic).then_some(*automatic.peek());
+            apply_target_edit(
+                stored.as_deref(),
+                opened_from.peek().as_deref(),
+                current_target,
+                edits,
+                switch,
+            )
         };
         match mutation {
             Ok(ProfileMutation::Changed { raw, .. }) => {
                 saving.set(true);
-                let seq = reset_host.write_seq();
-                reset_host.store_set_expected(PROFILES_KEY, &raw, stored.clone());
-                let host = reset_host.clone();
+                let ticket = save_host.store_set_expected(PROFILES_KEY, &raw, stored);
+                let host = save_host.clone();
                 spawn(async move {
-                    let (conflicts, failures) = flush_outcome(&host, seq).await;
-                    saving.set(false);
-                    if conflicts.iter().any(|key| key == PROFILES_KEY) {
-                        opened_from.set(stored_raw(&host));
-                        status.set(Some("overlay.editor.conflict"));
-                    } else if failures.iter().any(|key| key == PROFILES_KEY) {
-                        status.set(Some("overlay.editor.saveFailed"));
-                    } else {
-                        status.set(Some("overlay.editor.saved"));
-                        reseed_after(
-                            &host,
-                            draft,
-                            hidden,
-                            automatic,
-                            rejected,
-                            opened_from,
-                            drag_preview,
-                            scale_drag,
-                            seed_draft,
-                            seed_hidden,
-                            seed_automatic,
-                            factory,
-                            target,
-                        );
+                    match ticket.await {
+                        Err(WriteError::RefreshFailed) => {
+                            needs_refresh.set(true);
+                            status.set(Some("overlay.editor.refreshFailed"));
+                        }
+                        Err(WriteError::Conflict) => {
+                            opened_from.set(stored_raw(&host));
+                            status.set(Some("overlay.editor.conflict"));
+                        }
+                        Err(WriteError::Failed) => status.set(Some("overlay.editor.saveFailed")),
+                        Ok(()) => {
+                            // Acknowledge only what went over the wire, never a later draft.
+                            reseed(Some(raw));
+                            status.set(Some("overlay.editor.saved"));
+                        }
                     }
+                    saving.set(false);
                 });
             }
             Ok(ProfileMutation::NoOp { .. }) => {
-                // Already at the reset state: nothing wrote, so the
-                // status says unchanged instead of saved.
-                reseed_after(
-                    &reset_host,
-                    draft,
-                    hidden,
-                    automatic,
-                    rejected,
-                    opened_from,
-                    drag_preview,
-                    scale_drag,
-                    seed_draft,
-                    seed_hidden,
-                    seed_automatic,
-                    factory,
-                    target,
-                );
+                reseed(stored);
                 status.set(Some("overlay.editor.unchanged"));
+            }
+            Err(ProfileEditError::TargetConflict { .. }) => {
+                opened_from.set(stored);
+                status.set(Some("overlay.editor.conflict"));
             }
             Err(_) => {
                 rejected.set(true);
                 status.set(Some("overlay.editor.rejected"));
             }
         }
-    };
+    });
 
     let stage_state = state.clone();
-    let move_host = state.clone();
-    let leave_host = state.clone();
-    let drag_host = state.clone();
-    let surface_leave_host = state.clone();
     let switch_host = state.clone();
     let cancel_host = state.clone();
     let on_cancel = move |_| {
-        touched.set(false);
+        if !editable() {
+            return;
+        }
         pending_target.set(None);
-        reseed_after(
-            &cancel_host,
-            draft,
-            hidden,
-            automatic,
-            rejected,
-            opened_from,
-            drag_preview,
-            scale_drag,
-            seed_draft,
-            seed_hidden,
-            seed_automatic,
-            factory,
-            target,
-        );
+        reseed(stored_raw(&cancel_host));
         status.set(None);
     };
 
@@ -706,9 +658,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
             // focus to the selected layer-list option.
             onkeydown: move |event| {
                 if event.key() == Key::Escape {
-                    draft.write().cancel_drag();
-                    drag_preview.set(None);
-                    scale_drag.set(None);
+                    cancel_drag();
                     let peeked = draft.peek();
                     let chosen = peeked
                         .selected()
@@ -730,8 +680,11 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                     select {
                         id: "overlay-editor-target",
                         class: "lang-select",
-                        value: "{target_value(*target.peek())}",
+                        value: "{target_value(*target.read())}",
+                        disabled: !can_write,
                         onchange: move |event| {
+                            if !editable() { return; }
+                            cancel_drag();
                             let value = event.value();
                             if let Some(next) = ProfileTarget::ALL
                                 .into_iter()
@@ -750,22 +703,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                 target.set(next);
                                 touched.set(false);
                                 status.set(None);
-                                let host = state.clone();
-                                reseed_after(
-                                    &host,
-                                    draft,
-                                    hidden,
-                                    automatic,
-                                    rejected,
-                                    opened_from,
-                                    drag_preview,
-                                    scale_drag,
-                                    seed_draft,
-                                    seed_hidden,
-                                    seed_automatic,
-                                    factory,
-                                    target,
-                                );
+                                reseed(stored_raw(&state));
                             }
                         },
                         for candidate in ProfileTarget::ALL {
@@ -780,7 +718,9 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                             role: "switch",
                             id: "overlay-editor-automatic",
                             checked: *automatic.read(),
+                            disabled: !can_write,
                             onchange: move |event| {
+                                if !editable() { return; }
                                 automatic.set(event.checked());
                                 touched.set(true);
                             },
@@ -801,7 +741,9 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                         id: "overlay-editor-viewport",
                         class: "lang-select",
                         value: "{viewport.read()}",
+                        disabled: !can_write,
                         onchange: move |event| {
+                            if !editable() { return; }
                             if let Ok(index) = event.value().parse::<usize>() {
                                 if index < VIEWPORTS.len() {
                                     viewport.set(index);
@@ -822,7 +764,8 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                 max: "7680",
                                 step: "1",
                                 value: "{custom_w.read()}",
-                                oninput: move |event| custom_w.set(event.value()),
+                                disabled: !can_write,
+                                oninput: move |event| { if editable() { custom_w.set(event.value()); } },
                             }
                             span { aria_hidden: "true", "×" }
                             input {
@@ -833,7 +776,8 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                 max: "4320",
                                 step: "1",
                                 value: "{custom_h.read()}",
-                                oninput: move |event| custom_h.set(event.value()),
+                                disabled: !can_write,
+                                oninput: move |event| { if editable() { custom_h.set(event.value()); } },
                             }
                         }
                     }
@@ -846,7 +790,9 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                         id: "overlay-editor-scene",
                         class: "lang-select",
                         value: "{scene.read()}",
+                        disabled: !can_write,
                         onchange: move |event| {
+                            if !editable() { return; }
                             if let Ok(index) = event.value().parse::<usize>() {
                                 if index < SCENE_KEYS.len() {
                                     scene.set(index);
@@ -895,29 +841,17 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                             r#type: "button",
                             class: "btn secondary mini",
                             id: "overlay-editor-discard-confirm",
+                            disabled: !can_write,
                             "data-i18n": "overlay.editor.discardConfirm",
                             onclick: move |_| {
+                                if !editable() { return; }
                                 let pending = *pending_target.peek();
                                 if let Some(next) = pending {
                                     pending_target.set(None);
                                     target.set(next);
                                     touched.set(false);
                                     status.set(None);
-                                    reseed_after(
-                                        &switch_host,
-                                        draft,
-                                        hidden,
-                                        automatic,
-                                        rejected,
-                                        opened_from,
-                                        drag_preview,
-                                        scale_drag,
-                                        seed_draft,
-                                        seed_hidden,
-                                        seed_automatic,
-                                        factory,
-                                        target,
-                                    );
+                                    reseed(stored_raw(&switch_host));
                                 }
                             },
                             {text(lang, "overlay.editor.discardConfirm").into_owned()}
@@ -926,8 +860,9 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                             r#type: "button",
                             class: "btn secondary mini",
                             id: "overlay-editor-discard-keep",
+                            disabled: !can_write,
                             "data-i18n": "overlay.editor.discardKeep",
-                            onclick: move |_| pending_target.set(None),
+                            onclick: move |_| { if editable() { pending_target.set(None); } },
                             {text(lang, "overlay.editor.discardKeep").into_owned()}
                         }
                     }
@@ -950,6 +885,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                 class: format!("overlay-editor-stage {}", SCENE_CLASSES[*scene.read()]),
                 id: "overlay-editor-stage",
                 role: "group",
+                tabindex: "-1",
                 aria_label: text(lang, "overlay.editor.stage").into_owned(),
                 aria_describedby: "overlay-editor-keys-hint",
                 style: "aspect-ratio: {0} / {1};".replace("{0}", &view.0.to_string()).replace("{1}", &view.1.to_string()),
@@ -959,16 +895,14 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                     spawn(async move { measure_stage(data, stage_size).await });
                 },
                 onpointerdown: move |event| {
-                    if !can_write {
-                        return;
-                    }
+                    if !editable() { return; }
+                    cancel_drag();
                     let mut draft = draft;
                     let mut touched = touched;
                     let mut status = status;
                     let pointer = event.element_coordinates();
-                    let next_press = *press_seq.peek() + 1;
-                    press_seq.set(next_press);
-                    let my_press = *press_seq.peek();
+                    let my_press = *press_seq.peek() + 1;
+                    press_seq.set(my_press);
                     last_pointer.set(Some((pointer.x, pointer.y)));
                     // Fast path: a usable size is already stored (the
                     // visibility effect keeps it current), so the drag
@@ -1006,6 +940,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                         if let Some(data) = data {
                             measure_stage(data, stage_size).await;
                         }
+                        if !editable() || *press_seq.peek() != my_press { return; }
                         let Some(size) = usable_stage_size(*stage_size.peek()) else { return };
                         begin_drag_at(
                             size,
@@ -1018,7 +953,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                             &mut touched,
                             &mut status,
                         );
-                        if *release_seq.peek() >= my_press
+                        if *release_seq.peek() == my_press
                             && draft.peek().dragging().is_some()
                         {
                             let end = match *last_pointer.peek() {
@@ -1038,59 +973,50 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                     });
                 },
                 onpointermove: move |event| {
-                    let mut draft = draft;
-                    let mut drag_preview = drag_preview;
-                    let mut scale_drag = scale_drag;
+                    if !editable() { return; }
                     let pointer = event.element_coordinates();
-                    last_pointer.set(Some((pointer.x, pointer.y)));
-                    // Released outside the stage: the next move proves no
-                    // button is held any more — abandon the drag instead
-                    // of letting the panel follow the hover.
-                    let drag_active = draft.peek().dragging().is_some() || scale_drag.peek().is_some();
-                    if lost_pointer_cancels(drag_active, event.held_buttons().is_empty()) {
-                        let saved_now = legacy_positions(&move_host);
-                        cancel_active_drag(&mut draft, &mut drag_preview, &mut scale_drag, &saved_now, view, *factory.peek());
+                    let scaling = *scale_drag.peek();
+                    let active = draft.peek().is_dragging() || scaling.is_some();
+                    if lost_pointer_cancels(active, event.held_buttons().is_empty()) {
+                        cancel_drag();
                         return;
                     }
                     let Some(size) = usable_stage_size(*stage_size.peek()) else { return };
-                    let Some(point) = stage_point(size, view, pointer.x, pointer.y) else { return };
-                    let current = draft.peek();
-                    let Some(id) = current.dragging() else { return };
-                    if let Some(placement) = current.drag_placement(point, panel_size(id), view) {
-                        drag_preview.set(Some(placement));
+                    if let Some(drag) = scaling {
+                        drag_preview.set(Some(drag.preview(&draft.peek(), event.client_coordinates().x, size.0, view)));
+                    } else if let Some(point) = stage_point(size, view, pointer.x, pointer.y) {
+                        let current = draft.peek();
+                        let Some(id) = current.dragging() else { return };
+                        drag_preview.set(current.drag_placement(point, panel_size(id), view));
                     }
                 },
                 onpointerleave: move |_| {
-                    let mut draft = draft;
-                    let mut drag_preview = drag_preview;
-                    let mut scale_drag = scale_drag;
-                    // The pointer left the editor bounds mid-drag (no
-                    // capture reaches it any more): abandon the drag.
-                    let drag_active = draft.peek().dragging().is_some() || scale_drag.peek().is_some();
-                    if drag_active {
-                        let saved_now = legacy_positions(&leave_host);
-                        cancel_active_drag(&mut draft, &mut drag_preview, &mut scale_drag, &saved_now, view, *factory.peek());
+                    if draft.peek().is_dragging() || scale_drag.peek().is_some() || *press_seq.peek() != *release_seq.peek() {
+                        cancel_drag();
                     }
                 },
                 onpointerup: move |event| {
-                    let next_release = *release_seq.peek() + 1;
-                    release_seq.set(next_release);
+                    if !editable() { return; }
+                    release_seq.set(*press_seq.peek());
                     let pointer = event.element_coordinates();
                     last_pointer.set(Some((pointer.x, pointer.y)));
                     let Some(size) = usable_stage_size(*stage_size.peek()) else { return };
-                    let Some(point) = stage_point(size, view, pointer.x, pointer.y) else { return };
-                    let mut current = draft.write();
-                    let Some(id) = current.dragging() else { return };
-                    current.finish_drag(point, panel_size(id), view);
-                    drop(current);
+                    let scaling = *scale_drag.peek();
+                    if let Some(drag) = scaling {
+                        let preview = drag.preview(&draft.peek(), event.client_coordinates().x, size.0, view);
+                        if commit_scale_drag(&mut draft.write(), drag, preview, view) {
+                            touched.set(true);
+                        }
+                        scale_drag.set(None);
+                    } else if let Some(point) = stage_point(size, view, pointer.x, pointer.y) {
+                        let mut current = draft.write();
+                        let Some(id) = current.dragging() else { return };
+                        current.finish_drag(point, panel_size(id), view);
+                        touched.set(true);
+                    }
                     drag_preview.set(None);
-                    touched.set(true);
                 },
-                onpointercancel: move |_| {
-                    draft.write().cancel_drag();
-                    drag_preview.set(None);
-                    scale_drag.set(None);
-                },
+                onpointercancel: move |_| cancel_drag(),
                 // The fixed (never movable) layers as labelled outlines
                 // at their HUD areas — reference only, bound to their
                 // module switch like the panels' visibility.
@@ -1119,24 +1045,11 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                 }
                 for (index, &id) in order.iter().enumerate() {
                     {
-                        let (pos, scale) = resolved[id];
-                        let preview_pos =
-                            if draft.peek().dragging() == Some(id) {
-                                drag_preview.peek().clone().map(|preview| {
-                                    placement_position(preview, panel_size(id), view)
-                                })
-                            } else {
-                                None
-                            };
-                        let (shown_pos, shown_scale) = match preview_pos {
-                            Some(preview_pos) => (preview_pos, scale_of(id)),
-                            None => (pos, scale),
-                        };
+                        let (shown_pos, shown_scale) = resolved[id];
                         let (w, h) = panel_size(id);
                         let scale_text = format!("×{:.2}", shown_scale);
                         let saved_for_keys = saved.clone();
                         let factory_now = *factory.read();
-                        let handle_scale = scale_of(id);
                         let module_hidden = VISUAL_MODULES
                             .iter()
                             .find(|module| module.movable_panel == Some(id))
@@ -1173,14 +1086,11 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                         draft.write().select(id);
                                     },
                                     onkeydown: move |event| {
-                                        if event.key() == Key::Escape {
-                                            draft.write().cancel_drag();
-                                            drag_preview.set(None);
-                                            scale_drag.set(None);
-                                            return;
+                                        if !editable() || draft.peek().is_dragging() || scale_drag.peek().is_some() { return; }
+                                        if nudge_panel(event, &mut draft, &saved_for_keys, view, factory_now, id) {
+                                            touched.set(true);
+                                            status.set(None);
                                         }
-                                        let mut draft = draft;
-                                        nudge_panel(event, &mut draft, &saved_for_keys, view, factory_now, id);
                                     },
                                     span { class: "overlay-editor-panel-name", "{panel_name(lang, id)}" }
                                     span { class: "overlay-editor-panel-scale", "{scale_text}" }
@@ -1192,17 +1102,16 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                     tabindex: "-1",
                                     aria_label: text(lang, "overlay.editor.scaleHandle").replace("{panel}", &panel_name(lang, id)),
                                     onpointerdown: move |event| {
-                                        if !can_write {
-                                            return;
-                                        }
                                         event.stop_propagation();
+                                        if !editable() { return; }
+                                        cancel_drag();
                                         draft.write().select(id);
                                         scale_drag.set(Some(ScaleDrag {
                                             id,
                                             start_x: event.client_coordinates().x,
-                                            start_scale: handle_scale,
+                                            start_scale: shown_scale,
+                                            start_pos: shown_pos,
                                         }));
-                                        touched.set(true);
                                         status.set(None);
                                     },
                                 }
@@ -1218,74 +1127,47 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                         class: "overlay-editor-drag-surface",
                         id: "overlay-editor-drag-surface",
                         onpointermove: move |event| {
-                            let mut draft = draft;
-                            let mut drag_preview = drag_preview;
-                            let mut scale_drag = scale_drag;
-                            let surface_pointer = event.element_coordinates();
-                            last_pointer.set(Some((surface_pointer.x, surface_pointer.y)));
-                            // Released outside: no button held any more
-                            // proves the pointer was lost — abandon.
-                            let drag_active = draft.peek().dragging().is_some() || scale_drag.peek().is_some();
-                            if lost_pointer_cancels(drag_active, event.held_buttons().is_empty()) {
-                                let saved_now = legacy_positions(&drag_host);
-                                cancel_active_drag(&mut draft, &mut drag_preview, &mut scale_drag, &saved_now, view, *factory.peek());
-                                return;
-                            }
-                            if let Some(drag) = *scale_drag.peek() {
-                                let Some(size) = *stage_size.peek() else { return };
-                                if size.0 <= 0.0 { return; }
-                                let dx = (event.client_coordinates().x - drag.start_x) * view.0 / size.0;
-                                let next = clamp_panel_scale(drag.start_scale + dx / panel_size(drag.id).0);
-                                let saved_now = legacy_positions(&drag_host);
-                                let (pos, scale) = resolve_all(&draft.peek(), &saved_now, view, *factory.peek())[drag.id];
-                                draft.write().set_scale(drag.id, next, pos, panel_size(drag.id), view, scale);
-                                touched.set(true);
-                                return;
-                            }
-                            let Some(size) = *stage_size.peek() else { return };
+                            if !editable() { return; }
                             let pointer = event.element_coordinates();
-                            let Some(point) = stage_point(size, view, pointer.x, pointer.y) else { return };
-                            let current = draft.peek();
-                            let Some(id) = current.dragging() else { return };
-                            if let Some(placement) = current.drag_placement(point, panel_size(id), view) {
-                                drag_preview.set(Some(placement));
-                            }
-                        },
-                        onpointerup: move |event| {
-                            let next_release = *release_seq.peek() + 1;
-                    release_seq.set(next_release);
-                            let up_pointer = event.element_coordinates();
-                            last_pointer.set(Some((up_pointer.x, up_pointer.y)));
-                            if scale_drag.peek().is_some() {
-                                scale_drag.set(None);
+                            let scaling = *scale_drag.peek();
+                            let active = draft.peek().is_dragging() || scaling.is_some();
+                            if lost_pointer_cancels(active, event.held_buttons().is_empty()) {
+                                cancel_drag();
                                 return;
                             }
                             let Some(size) = usable_stage_size(*stage_size.peek()) else { return };
+                            if let Some(drag) = scaling {
+                                drag_preview.set(Some(drag.preview(&draft.peek(), event.client_coordinates().x, size.0, view)));
+                            } else if let Some(point) = stage_point(size, view, pointer.x, pointer.y) {
+                                let current = draft.peek();
+                                let Some(id) = current.dragging() else { return };
+                                drag_preview.set(current.drag_placement(point, panel_size(id), view));
+                            }
+                        },
+                        onpointerup: move |event| {
+                            if !editable() { return; }
+                            release_seq.set(*press_seq.peek());
                             let pointer = event.element_coordinates();
-                            let Some(point) = stage_point(size, view, pointer.x, pointer.y) else { return };
-                            let mut current = draft.write();
-                            let Some(id) = current.dragging() else { return };
-                            current.finish_drag(point, panel_size(id), view);
-                            drop(current);
+                            let Some(size) = usable_stage_size(*stage_size.peek()) else { return };
+                            let scale = *scale_drag.peek();
+                            if let Some(drag) = scale {
+                                let preview = drag.preview(&draft.peek(), event.client_coordinates().x, size.0, view);
+                                if commit_scale_drag(&mut draft.write(), drag, preview, view) {
+                                    touched.set(true);
+                                }
+                                scale_drag.set(None);
+                            } else if let Some(point) = stage_point(size, view, pointer.x, pointer.y) {
+                                let mut current = draft.write();
+                                let Some(id) = current.dragging() else { return };
+                                current.finish_drag(point, panel_size(id), view);
+                                touched.set(true);
+                            }
                             drag_preview.set(None);
-                            touched.set(true);
                         },
-                        onpointercancel: move |_| {
-                            draft.write().cancel_drag();
-                            drag_preview.set(None);
-                            scale_drag.set(None);
-                        },
-                        // Leaving the stage bounds mid-drag loses the
-                        // pointer (no capture): abandon the drag here,
-                        // the surface is the topmost element until it ends.
+                        onpointercancel: move |_| cancel_drag(),
                         onpointerleave: move |_| {
-                            let mut draft = draft;
-                            let mut drag_preview = drag_preview;
-                            let mut scale_drag = scale_drag;
-                            let drag_active = draft.peek().dragging().is_some() || scale_drag.peek().is_some();
-                            if drag_active {
-                                let saved_now = legacy_positions(&surface_leave_host);
-                                cancel_active_drag(&mut draft, &mut drag_preview, &mut scale_drag, &saved_now, view, *factory.peek());
+                            if draft.peek().is_dragging() || scale_drag.peek().is_some() {
+                                cancel_drag();
                             }
                         },
                     }
@@ -1326,6 +1208,29 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                         tabindex: if roving { "0" } else { "-1" },
                                         aria_selected: "{is_selected}",
                                         aria_label: panel_name(lang, id),
+                                        draggable: if can_write { "true" } else { "false" },
+                                        ondragstart: move |event| {
+                                            if !editable() { event.prevent_default(); return; }
+                                            layer_drag.set(Some(id));
+                                        },
+                                        ondragend: move |_| layer_drag.set(None),
+                                        ondragover: move |event| {
+                                            if editable() && layer_drag.peek().is_some() {
+                                                event.prevent_default();
+                                            }
+                                        },
+                                        ondrop: move |event| {
+                                            event.prevent_default();
+                                            let from = layer_drag.write().take();
+                                            if !editable() { return; }
+                                            if let Some(from) = from {
+                                                if move_layer(&mut draft.write(), from, id) {
+                                                    touched.set(true);
+                                                    status.set(None);
+                                                    focus_option_el(from);
+                                                }
+                                            }
+                                        },
                                         onmounted: move |event| {
                                             let data = event.data();
                                             options_mounted.write().insert(id, data);
@@ -1359,6 +1264,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                             ) as usize;
                                             let target_id = list_neighbors[neighbor];
                                             if event.modifiers().contains(Modifiers::CONTROL) {
+                                                if !editable() { return; }
                                                 // Keyboard reorder: Ctrl +
                                                 // arrows step the panel in
                                                 // the list (and the draft).
@@ -1390,9 +1296,10 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                         button {
                             r#type: "button",
                             class: "mini",
-                            disabled: selected.is_none(),
+                            disabled: !can_write || selected.is_none(),
                             "data-i18n": "overlay.editor.bringForward",
                             onclick: move |_| {
+                                if !editable() { return; }
                                 let chosen = draft.peek().selected();
                                 if let Some(id) = chosen {
                                     if draft.write().bring_forward(id) {
@@ -1405,9 +1312,10 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                         button {
                             r#type: "button",
                             class: "mini",
-                            disabled: selected.is_none(),
+                            disabled: !can_write || selected.is_none(),
                             "data-i18n": "overlay.editor.sendBackward",
                             onclick: move |_| {
+                                if !editable() { return; }
                                 let chosen = draft.peek().selected();
                                 if let Some(id) = chosen {
                                     if draft.write().send_backward(id) {
@@ -1432,9 +1340,10 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                     min: "0.75",
                                     max: "1.5",
                                     step: "0.05",
-                                    value: format!("{:.2}", scale_of(id)),
+                                    value: format!("{selected_scale:.2}"),
                                     disabled: !can_write,
                                     oninput: move |event| {
+                                        if !editable() { return; }
                                         if let Ok(value) = event.value().parse::<f64>() {
                                             let (pos, scale) = resolved[id];
                                             if draft.write().set_scale(id, value, pos, panel_size(id), view, scale) {
@@ -1482,6 +1391,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                                     checked: !hidden_now.contains(module.id),
                                     disabled: !can_write,
                                     onchange: move |event| {
+                                        if !editable() { return; }
                                         let mut set = hidden.peek().clone();
                                         if event.checked() {
                                             set.remove(module.id);
@@ -1505,7 +1415,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                     id: "overlay-editor-save",
                     disabled: !can_write,
                     "data-i18n": "overlay.editor.save",
-                    onclick: on_save,
+                    onclick: move |_| commit.call(false),
                     {text(lang, "overlay.editor.save").into_owned()}
                 }
                 button {
@@ -1514,7 +1424,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
                     id: "overlay-editor-reset",
                     disabled: !can_write,
                     "data-i18n": "overlay.editor.reset",
-                    onclick: on_reset,
+                    onclick: move |_| commit.call(true),
                     {text(lang, "overlay.editor.reset").into_owned()}
                 }
                 button {
@@ -1548,38 +1458,21 @@ fn target_value(target: ProfileTarget) -> &'static str {
     }
 }
 
-/// Reseeds the draft signals from the mirror for the current target signal.
-/// The handles are copied in, so the helper also runs inside the save
-/// flush's spawned task.
-#[allow(clippy::too_many_arguments)]
-fn reseed_after(
-    state: &AppState,
-    mut draft: Signal<EditorDraft>,
-    mut hidden: Signal<BTreeSet<String>>,
-    mut automatic: Signal<bool>,
-    mut rejected: Signal<bool>,
-    mut opened_from: Signal<Option<String>>,
-    mut drag_preview: Signal<Option<PanelPlacement>>,
-    mut scale_drag: Signal<Option<ScaleDrag>>,
-    mut seed_draft: Signal<EditorDraft>,
-    mut seed_hidden: Signal<BTreeSet<String>>,
-    mut seed_automatic: Signal<bool>,
-    mut factory: Signal<bool>,
-    target: Signal<ProfileTarget>,
-) {
-    let stored = stored_raw(state);
-    let seed = seed_from(stored.as_deref(), *target.peek());
-    seed_draft.set(seed.draft.clone());
-    seed_hidden.set(seed.hidden.clone());
-    seed_automatic.set(seed.automatic);
-    factory.set(seed.factory);
-    draft.set(seed.draft);
-    hidden.set(seed.hidden);
-    automatic.set(seed.automatic);
-    rejected.set(seed.rejected);
-    opened_from.set(stored);
-    drag_preview.set(None);
-    scale_drag.set(None);
+fn reset_layout(
+    stored: Option<&str>,
+    opened: Option<&str>,
+    target: ProfileTarget,
+) -> Result<ProfileMutation, ProfileEditError> {
+    if OverlayProfiles::parse_stored(stored)?.layer(target)
+        != OverlayProfiles::parse_stored(opened)?.layer(target)
+    {
+        return Err(ProfileEditError::TargetConflict { target });
+    }
+    if target == ProfileTarget::Default {
+        reset_target_to_factory(stored, target)
+    } else {
+        remove_target(stored, target)
+    }
 }
 
 /// Measures the stage from its mounted element into `stage_size`. A
@@ -1607,34 +1500,6 @@ fn lost_pointer_cancels(drag_active: bool, held_buttons_empty: bool) -> bool {
     drag_active && held_buttons_empty
 }
 
-/// Abandons whatever drag is running, by the one rule for a lost
-/// pointer (leave, release outside, cancel): a panel drag restores its
-/// pre-drag placement and a scale drag restores its starting scale —
-/// no half-finished value reaches the draft.
-fn cancel_active_drag(
-    draft: &mut Signal<EditorDraft>,
-    drag_preview: &mut Signal<Option<PanelPlacement>>,
-    scale_drag: &mut Signal<Option<ScaleDrag>>,
-    saved: &Map<String, Value>,
-    view: (f64, f64),
-    factory: bool,
-) {
-    if let Some(drag) = *scale_drag.peek() {
-        let (pos, scale) = resolve_all(&draft.peek(), saved, view, factory)[drag.id];
-        draft.write().set_scale(
-            drag.id,
-            drag.start_scale,
-            pos,
-            panel_size(drag.id),
-            view,
-            scale,
-        );
-    }
-    scale_drag.set(None);
-    draft.write().cancel_drag();
-    drag_preview.set(None);
-}
-
 /// Hit-tests a stage press and begins the drag on the frontmost panel
 /// under it. Runs synchronously on the stored size when there is one
 /// (the visibility effect keeps it current) — the asynchronous measure
@@ -1648,7 +1513,7 @@ fn begin_drag_at(
     element_y: f64,
     host: &AppState,
     draft: &mut Signal<EditorDraft>,
-    factory: Signal<bool>,
+    factory: Memo<bool>,
     touched: &mut Signal<bool>,
     status: &mut Signal<Option<&'static str>>,
 ) {
@@ -1714,6 +1579,23 @@ fn panel_style(
     )
 }
 
+fn move_layer(draft: &mut EditorDraft, from: &'static str, to: &str) -> bool {
+    let Some(start) = draft.order().iter().position(|&id| id == from) else {
+        return false;
+    };
+    let Some(end) = draft.order().iter().position(|&id| id == to) else {
+        return false;
+    };
+    for _ in start..end {
+        draft.bring_forward(from);
+    }
+    for _ in end..start {
+        draft.send_backward(from);
+    }
+    draft.select(from);
+    start != end
+}
+
 /// Arrow-key nudge of the focused panel: 8 logical pixels, 1 with Shift.
 /// The panel's standing position is resolved at its current scale first,
 /// so the nudge lands exactly where the draft arithmetic puts it.
@@ -1724,42 +1606,120 @@ fn nudge_panel(
     view: (f64, f64),
     factory: bool,
     id: &'static str,
-) {
+) -> bool {
     let step = if event.modifiers().shift() { 1.0 } else { 8.0 };
     let delta = match event.key() {
         Key::ArrowLeft => (-step, 0.0),
         Key::ArrowRight => (step, 0.0),
         Key::ArrowUp => (0.0, -step),
         Key::ArrowDown => (0.0, step),
-        _ => return,
+        _ => return false,
     };
     event.prevent_default();
-    let mut stack = PanelStack::new(view.0);
-    let mut resolved_now = BTreeMap::new();
-    {
-        let current = draft.peek();
-        for known in MOVABLE_PANEL_IDS {
-            let (pos, scale) = resolve_panel_position_with_legacy(
-                known,
-                current.placement(known),
-                read_panel_pos(saved, known),
-                panel_size(known),
-                view,
-                &mut stack,
-                factory,
-            );
-            resolved_now.insert(known, (pos, scale));
-        }
-    }
-    let (pos, scale) = resolved_now[id];
+    let (pos, scale) = resolve_all(&draft.peek(), saved, view, factory)[id];
     draft
         .write()
-        .nudge(id, delta, pos, panel_size(id), view, scale);
+        .nudge(id, delta, pos, panel_size(id), view, scale)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_only_wards_leaves_skills_hidden_and_order_inherited() {
+        let target = ProfileTarget::RiftRole("ADC");
+        let raw = r#"{"defaultLayout":{"hidden":["wards"],"order":["skills"],"placements":{"skills":{"u":0.2,"v":0.1,"scale":1}}}}"#;
+        let seed = seed_from(Some(raw), target);
+        let mut draft = seed.draft.clone();
+        draft.nudge(
+            "wards",
+            (8., 0.),
+            PanelPos { x: 10., y: 20. },
+            panel_size("wards"),
+            VIEWPORTS[0],
+            1.,
+        );
+        let edits = layout_edits(&seed.draft, &draft, &seed.hidden, &seed.hidden);
+        let saved = apply_target_edit(Some(raw), Some(raw), target, edits, None).expect("merge");
+        let mut document = saved.document().clone();
+        let default = document.default_layout.as_mut().expect("default");
+        default.hidden = Some(BTreeSet::from(["skills".into()]));
+        default.order = Some(vec!["wards".into()]);
+        default
+            .placements
+            .as_mut()
+            .expect("placements")
+            .get_mut("skills")
+            .expect("skills")
+            .u = 0.8;
+        let effective = document.effective_for_target(target);
+        assert_eq!(effective.placements["skills"].u, 0.8);
+        assert_eq!(effective.placements["wards"], draft.placements()["wards"]);
+        assert_eq!(effective.hidden, BTreeSet::from(["skills".into()]));
+        assert_eq!(effective.order[0], "wards");
+    }
+
+    #[test]
+    fn a_scale_preview_at_the_edge_keeps_the_original_draft_until_release() {
+        let view = VIEWPORTS[0];
+        let id = "panel";
+        let start_pos = PanelPos { x: 1600., y: 996. };
+        let drag = ScaleDrag {
+            id,
+            start_x: 100.,
+            start_scale: 1.,
+            start_pos,
+        };
+        let inherited = EditorDraft::new();
+        let preview = drag.preview(&inherited, 180., 960., view);
+        assert_eq!(preview.scale, 1.5);
+        assert_eq!(
+            placement_position(preview, panel_size(id), view),
+            PanelPos { x: 1440., y: 954. }
+        );
+        assert_eq!(inherited.placement(id), None);
+        let mut explicit = inherited;
+        explicit.set_scale(id, 1., start_pos, panel_size(id), view, 1.);
+        let before = explicit.placement(id);
+        let preview = drag.preview(&explicit, 60., 960., view);
+        assert_eq!(preview.scale, 0.75);
+        assert_eq!(explicit.placement(id), before);
+    }
+
+    #[test]
+    fn a_scale_click_without_movement_keeps_inherited_panel_inherited() {
+        let view = VIEWPORTS[0];
+        let drag = ScaleDrag {
+            id: "panel",
+            start_x: 100.,
+            start_scale: 1.,
+            start_pos: PanelPos { x: 160., y: 96. },
+        };
+        let mut draft = EditorDraft::new();
+        let preview = drag.preview(&draft, drag.start_x, 960., view);
+
+        assert!(!commit_scale_drag(&mut draft, drag, preview, view));
+        assert_eq!(draft.placement("panel"), None);
+        let edits = layout_edits(
+            &EditorDraft::new(),
+            &draft,
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+        );
+        assert!(edits.placements.is_none());
+    }
+
+    #[test]
+    fn layer_drops_use_the_same_order_as_the_arrow_keys() {
+        let mut draft = EditorDraft::new();
+        let before = draft.order().to_vec();
+        assert!(move_layer(&mut draft, "panel", "timers"));
+        assert_eq!(&draft.order()[..4], &["skills", "wards", "timers", "panel"]);
+        assert_eq!(draft.selected(), Some("panel"));
+        assert!(move_layer(&mut draft, "panel", "skills"));
+        assert_eq!(draft.order(), before);
+    }
 
     #[test]
     fn only_a_real_measurement_is_usable() {

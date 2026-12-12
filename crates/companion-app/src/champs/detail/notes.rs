@@ -7,7 +7,7 @@
 //! under a different champion than the one whose fields are on screen. The
 //! host re-reads the current stored document, applies the edit through
 //! `companion_core::notes` and writes it via the store queue; a failed
-//! write comes back as `save_error` and the draft stays on screen,
+//! write returns an error on its own ticket and the draft stays on screen,
 //! correctable, next to the untouched stored note.
 //!
 //! Drafts are held in the window: switching the viewed champion stashes the
@@ -21,6 +21,8 @@
 //! the stored note, never on a provider answer.
 
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 
 use companion_core::i18n::Lang;
 use companion_core::notes::{
@@ -49,6 +51,8 @@ pub enum NotesEdit {
         champion_id: ChampionId,
     },
 }
+
+pub type SaveResult = Pin<Box<dyn Future<Output = Result<(), NoteError>>>>;
 
 /// The matchup form that is open: a new matchup (enemy still to pick) or the
 /// edit of the stored matchup against one enemy.
@@ -121,10 +125,7 @@ fn enemy_label(enemies: &[(ChampionId, String)], enemy_id: ChampionId) -> String
 ///   offer no form at all, so a foreign value is never overwritten blind.
 /// * `enemies` — the champion catalog as `(id, name)` pairs for the enemy
 ///   picker and the matchup headings, ascending by id.
-/// * `save_error` — the last rejected write; the draft stays editable.
-/// * `save_pending` — the host's write for this champion is in flight: the
-///   form closes only when it falls, and only without an error.
-/// * `on_apply` — fires one keyed [`NotesEdit`] per confirmed mutation.
+/// * `on_apply` — submits one keyed [`NotesEdit`] and returns its own receipt.
 #[component]
 pub fn ChampionNotesEditor(
     champion_id: ChampionId,
@@ -132,9 +133,7 @@ pub fn ChampionNotesEditor(
     malformed: bool,
     enemies: Vec<(ChampionId, String)>,
     lang: Lang,
-    save_error: Option<NoteError>,
-    save_pending: bool,
-    on_apply: Callback<NotesEdit>,
+    on_apply: Callback<NotesEdit, SaveResult>,
 ) -> Element {
     let tr = |key: &str| i18n_ctx::tr(lang, key).into_owned();
 
@@ -142,6 +141,10 @@ pub fn ChampionNotesEditor(
     // the on-screen drafts belong to; the save handlers refuse to fire for
     // any other champion, so a late click can never write the wrong key.
     let mut draft_owner = use_signal(|| champion_id);
+    // A switch counts as a new revision, even on a round trip to the same champion.
+    let mut draft_revision = use_signal(|| 0_u64);
+    let mut pending = use_signal(|| false);
+    let mut save_error = use_signal(|| None::<(ChampionId, NoteError)>);
     let mut draft_build = use_signal(String::new);
     let mut draft_strategy = use_signal(String::new);
     // General drafts kept per champion while the wizard looks elsewhere.
@@ -187,6 +190,7 @@ pub fn ChampionNotesEditor(
                 matchup_stash.write().insert(key, draft);
             }
             draft_owner.set(current);
+            draft_revision += 1;
             draft_build.set(String::new());
             draft_strategy.set(String::new());
             editing_general.set(false);
@@ -206,50 +210,6 @@ pub fn ChampionNotesEditor(
             }
         }));
     }
-    // A completed save closes the form: the host's `save_pending` fell
-    // without an error, so the write is confirmed. A rejected one leaves
-    // the form open with the draft intact for correction. Reactive like
-    // the switch above: both props arrive as plain values.
-    {
-        let mut was_pending = use_signal(|| false);
-        let mut pending_owner = use_signal(|| None::<ChampionId>);
-        use_effect(use_reactive!(|save_pending, save_error| {
-            if save_pending {
-                was_pending.set(true);
-                pending_owner.set(Some(draft_owner()));
-                return;
-            }
-            if !was_pending() {
-                return;
-            }
-            was_pending.set(false);
-            // A save that settled after a champion switch belongs to the
-            // champion it started for: it must not close (or unstash) the
-            // forms of the champion now in view.
-            let owner = *pending_owner.peek();
-            pending_owner.set(None);
-            if owner != Some(draft_owner()) {
-                return;
-            }
-            if save_error.is_none() {
-                let owner = owner.expect("a pending save has its owner");
-                stash.write().remove(&owner);
-                if let Some(form) = *matchup_form.peek() {
-                    matchup_stash.write().remove(&matchup_stash_key(
-                        owner,
-                        form,
-                        *draft_enemy.peek(),
-                    ));
-                }
-                editing_general.set(false);
-                matchup_form.set(None);
-                draft_enemy.set(None);
-                draft_matchup.set(String::new());
-                confirm_delete.set(None);
-            }
-        }));
-    }
-
     let stored_note = stored.unwrap_or_default();
     let has_note = !stored_note.is_empty();
     let stored_build = stored_note.build.clone().unwrap_or_default();
@@ -262,22 +222,54 @@ pub fn ChampionNotesEditor(
     let matchup_over = matchup_len > MAX_FIELD_CHARS;
     let owner_matches = *draft_owner.read() == champion_id;
     let editing = *editing_general.read();
-    let error_text = save_error.as_ref().map(|e| error_hint(lang, e));
+    let saving = pending();
+    let error_text = save_error
+        .read()
+        .as_ref()
+        .filter(|(owner, _)| *owner == champion_id)
+        .map(|(_, error)| error_hint(lang, error));
 
-    let open_general = {
-        let stash_map = stash.read().clone();
-        let (build, strategy) = stash_map
-            .get(&champion_id)
-            .cloned()
-            .unwrap_or_else(|| (stored_build.clone(), stored_strategy.clone()));
-        move |_: MouseEvent| {
-            if *draft_owner.read() != champion_id {
+    let mut submit = move |edit: NotesEdit| {
+        // All champions share one document. Check synchronously too: a second
+        // click can arrive before the disabled button has rendered.
+        if *pending.peek() || *draft_owner.peek() != champion_id {
+            return;
+        }
+        let revision = *draft_revision.peek();
+        let deleting_champion = matches!(edit, NotesEdit::RemoveChampion { .. });
+        pending.set(true);
+        save_error.set(None);
+        let ticket = on_apply.call(edit);
+        spawn(async move {
+            let result = ticket.await;
+            pending.set(false);
+            if let Err(error) = result {
+                save_error.set(Some((champion_id, error)));
                 return;
             }
-            draft_build.set(build.clone());
-            draft_strategy.set(strategy.clone());
-            editing_general.set(true);
+            if *draft_owner.peek() != champion_id || *draft_revision.peek() != revision {
+                return;
+            }
+            if deleting_champion {
+                stash.write().remove(&champion_id);
+            }
+            editing_general.set(false);
+            matchup_form.set(None);
+        });
+    };
+
+    let open_general = move |_: MouseEvent| {
+        if *draft_owner.peek() != champion_id {
+            return;
         }
+        let (build, strategy) = stash
+            .write()
+            .remove(&champion_id)
+            .unwrap_or_else(|| (stored_build.clone(), stored_strategy.clone()));
+        draft_revision += 1;
+        draft_build.set(build);
+        draft_strategy.set(strategy);
+        editing_general.set(true);
     };
 
     rsx! {
@@ -298,7 +290,10 @@ pub fn ChampionNotesEditor(
                     id: "note-build",
                     rows: "4",
                     value: "{draft_build}",
-                    oninput: move |event| draft_build.set(event.value()),
+                    oninput: move |event| {
+                        draft_revision += 1;
+                        draft_build.set(event.value());
+                    },
                 }
                 label { r#for: "note-strategy",
                     span { "data-i18n": "notes.strategy", {tr("notes.strategy")} }
@@ -309,7 +304,10 @@ pub fn ChampionNotesEditor(
                     id: "note-strategy",
                     rows: "4",
                     value: "{draft_strategy}",
-                    oninput: move |event| draft_strategy.set(event.value()),
+                    oninput: move |event| {
+                        draft_revision += 1;
+                        draft_strategy.set(event.value());
+                    },
                 }
                 if build_over || strategy_over {
                     p { class: "notes-error", role: "alert",
@@ -338,12 +336,9 @@ pub fn ChampionNotesEditor(
                 div { class: "btn-row",
                     button {
                         id: "note-save",
-                        disabled: build_over || strategy_over || !owner_matches,
+                        disabled: saving || build_over || strategy_over || !owner_matches,
                         onclick: move |_| {
-                            if *draft_owner.read() != champion_id {
-                                return;
-                            }
-                            on_apply.call(NotesEdit::General {
+                            submit(NotesEdit::General {
                                 champion_id,
                                 build: blank_to_none(&draft_build.read()),
                                 strategy: blank_to_none(&draft_strategy.read()),
@@ -353,17 +348,10 @@ pub fn ChampionNotesEditor(
                     }
                     button {
                         id: "note-cancel",
-                        onclick: {
-                            let build = stored_build.clone();
-                            let strategy = stored_strategy.clone();
-                            move |_| {
-                                // Explicit discard: reset to the stored note
-                                // and forget the stashed draft.
-                                stash.write().remove(&champion_id);
-                                draft_build.set(build.clone());
-                                draft_strategy.set(strategy.clone());
-                                editing_general.set(false);
-                            }
+                        onclick: move |_| {
+                            draft_revision += 1;
+                            save_error.set(None);
+                            editing_general.set(false);
                         },
                         span { "data-i18n": "notes.cancel", {tr("notes.cancel")} }
                     }
@@ -377,13 +365,14 @@ pub fn ChampionNotesEditor(
                     select {
                         id: "note-enemy-select",
                         onchange: move |event| {
+                            draft_revision += 1;
                             draft_enemy.set(event.value().parse::<ChampionId>().ok());
                         },
                         option { value: "", disabled: true,
                             span { "data-i18n": "notes.pickEnemy", {tr("notes.pickEnemy")} }
                         }
                         for (enemy_id, name) in enemies.iter().filter(|(id, _)| {
-                            *id != champion_id && !stored_note.matchups.contains_key(id)
+                            *id != champion_id && (Some(*id) == *draft_enemy.read() || !stored_note.matchups.contains_key(id))
                         }) {
                             option {
                                 value: "{enemy_id}",
@@ -404,7 +393,10 @@ pub fn ChampionNotesEditor(
                     id: "note-matchup-text",
                     rows: "4",
                     value: "{draft_matchup}",
-                    oninput: move |event| draft_matchup.set(event.value()),
+                    oninput: move |event| {
+                        draft_revision += 1;
+                        draft_matchup.set(event.value());
+                    },
                 }
                 if matchup_over {
                     p { class: "notes-error", role: "alert",
@@ -429,15 +421,12 @@ pub fn ChampionNotesEditor(
                 div { class: "btn-row",
                     button {
                         id: "note-matchup-save",
-                        disabled: matchup_over || draft_enemy.read().is_none() || !owner_matches,
+                        disabled: saving || matchup_over || draft_enemy.read().is_none() || !owner_matches,
                         onclick: move |_| {
-                            if *draft_owner.read() != champion_id {
-                                return;
-                            }
                             let Some(enemy_id) = *draft_enemy.read() else {
                                 return;
                             };
-                            on_apply.call(NotesEdit::Matchup {
+                            submit(NotesEdit::Matchup {
                                 champion_id,
                                 enemy_id,
                                 text: blank_to_none(&draft_matchup.read()),
@@ -448,7 +437,8 @@ pub fn ChampionNotesEditor(
                     button {
                         id: "note-matchup-cancel",
                         onclick: move |_| {
-                            // Explicit discard: forget the stashed draft too.
+                            draft_revision += 1;
+                            save_error.set(None);
                             if let Some(form) = *matchup_form.peek() {
                                 matchup_stash.write().remove(&matchup_stash_key(
                                     champion_id,
@@ -465,6 +455,9 @@ pub fn ChampionNotesEditor(
                 }
             } else {
                 // -- stored view --------------------------------------------
+                if let Some(hint) = &error_text {
+                    p { class: "notes-error", role: "alert", "{hint}" }
+                }
                 if has_note {
                     if let Some(build) = &stored_note.build {
                         div { class: "notes-field",
@@ -498,6 +491,7 @@ pub fn ChampionNotesEditor(
                                                 .remove(&(champion_id, Some(enemy_id)));
                                             draft_matchup
                                                 .set(draft.map_or_else(|| text.clone(), |d| d.text));
+                                            draft_revision += 1;
                                             draft_enemy.set(Some(enemy_id));
                                             matchup_form.set(Some(MatchupForm::Edit(enemy_id)));
                                         }
@@ -507,19 +501,15 @@ pub fn ChampionNotesEditor(
                                 if *confirm_delete.read() == Some(DeleteTarget::Matchup(*enemy_id)) {
                                     span { "data-i18n": "notes.confirmDelete", {tr("notes.confirmDelete")} }
                                     button {
+                                        disabled: saving || !owner_matches,
                                         onclick: {
                                             let enemy_id = *enemy_id;
                                             move |_| {
-                                                if *draft_owner.read() == champion_id {
-                                                    matchup_stash
-                                                        .write()
-                                                        .remove(&(champion_id, Some(enemy_id)));
-                                                    on_apply.call(NotesEdit::Matchup {
-                                                        champion_id,
-                                                        enemy_id,
-                                                        text: None,
-                                                    });
-                                                }
+                                                submit(NotesEdit::Matchup {
+                                                    champion_id,
+                                                    enemy_id,
+                                                    text: None,
+                                                });
                                                 confirm_delete.set(None);
                                             }
                                         },
@@ -576,6 +566,7 @@ pub fn ChampionNotesEditor(
                                     draft_matchup.set(String::new());
                                 }
                             }
+                            draft_revision += 1;
                             matchup_form.set(Some(MatchupForm::New));
                         },
                         span { "data-i18n": "notes.addMatchup", {tr("notes.addMatchup")} }
@@ -585,11 +576,9 @@ pub fn ChampionNotesEditor(
                             span { "data-i18n": "notes.confirmDelete", {tr("notes.confirmDelete")} }
                             button {
                                 id: "note-delete-confirm",
+                                disabled: saving || !owner_matches,
                                 onclick: move |_| {
-                                    if *draft_owner.read() == champion_id {
-                                        stash.write().remove(&champion_id);
-                                        on_apply.call(NotesEdit::RemoveChampion { champion_id });
-                                    }
+                                    submit(NotesEdit::RemoveChampion { champion_id });
                                     confirm_delete.set(None);
                                 },
                                 span { "data-i18n": "notes.delete", {tr("notes.delete")} }

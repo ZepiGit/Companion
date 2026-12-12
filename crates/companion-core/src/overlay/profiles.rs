@@ -94,10 +94,9 @@ pub fn is_excluded_key(key: &str) -> bool {
     EXCLUDED_GLOBAL_KEYS.contains(&key) || BACKEND_OWNED_KEYS.contains(&key)
 }
 
-/// One visual module of the overlay: the card id a profile may hide, its
-/// global base key, and the native gate panels it maps to. The mapping is
-/// the one table between the two id vocabularies; the native shell matches
-/// its `Panel` variants by the names in `gate_panels`.
+/// One visual module of the overlay: the card id a profile may hide and its
+/// global base key. Native gates resolve their module through that same key,
+/// so this registry remains the single source of truth.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VisualModule {
     /// The card id stored in `hidden` (registry `CARDS` id).
@@ -114,9 +113,6 @@ pub struct VisualModule {
     /// True for `jungler` and `aram-heal`: `hidden` may suppress their
     /// output only; capturing and consent stay with the tracker commands.
     pub backend_owned: bool,
-    /// Native gate panel variant names this module covers. `timers` also
-    /// covers the minimap layer, which follows the timer switch.
-    pub gate_panels: &'static [&'static str],
     /// The movable panel id in `placements`/`order`, `Some` for exactly the
     /// six movable panels. `items` places as `panel`; `itemdiff` is bound
     /// to the scoreboard geometry and is never movable.
@@ -132,7 +128,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::ITEM_PROGRESS_V1,
         default_on: Some(true),
         backend_owned: false,
-        gate_panels: &["Items"],
         movable_panel: Some("panel"),
     },
     VisualModule {
@@ -141,7 +136,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::SKILLS_V1,
         default_on: Some(true),
         backend_owned: false,
-        gate_panels: &["Skills"],
         movable_panel: Some("skills"),
     },
     VisualModule {
@@ -150,7 +144,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::ITEMDIFF_V1,
         default_on: Some(true),
         backend_owned: false,
-        gate_panels: &["ItemDiff"],
         movable_panel: None,
     },
     VisualModule {
@@ -159,7 +152,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::TIMERS_V1,
         default_on: Some(true),
         backend_owned: false,
-        gate_panels: &["Timers", "Minimap"],
         movable_panel: Some("timers"),
     },
     VisualModule {
@@ -168,7 +160,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::INHIBITORS_V1,
         default_on: Some(true),
         backend_owned: false,
-        gate_panels: &["Inhibitors"],
         movable_panel: None,
     },
     VisualModule {
@@ -177,7 +168,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::MAYHEM_TIER_V1,
         default_on: Some(false),
         backend_owned: false,
-        gate_panels: &["Augments"],
         movable_panel: None,
     },
     VisualModule {
@@ -186,7 +176,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::JUNGLE_TRACKER_V1,
         default_on: None,
         backend_owned: true,
-        gate_panels: &["Jungler"],
         movable_panel: Some("jungler"),
     },
     VisualModule {
@@ -195,7 +184,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::WARDS_V1,
         default_on: Some(false),
         backend_owned: false,
-        gate_panels: &["Wards"],
         movable_panel: Some("wards"),
     },
     VisualModule {
@@ -204,7 +192,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::RELIC_TRACKER_V1,
         default_on: None,
         backend_owned: true,
-        gate_panels: &["Relics"],
         movable_panel: None,
     },
     VisualModule {
@@ -213,7 +200,6 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
         global_key: keys::JUNGLE_ROUTE_V1,
         default_on: Some(false),
         backend_owned: false,
-        gate_panels: &["JungleRoute"],
         movable_panel: Some("jungle-route"),
     },
 ];
@@ -222,6 +208,16 @@ pub const VISUAL_MODULES: [VisualModule; 10] = [
 /// allowlist (including `loadscreen`).
 pub fn visual_module(id: &str) -> Option<&'static VisualModule> {
     VISUAL_MODULES.iter().find(|module| module.id == id)
+}
+
+/// Finds the profile module that owns a global overlay switch key.
+/// Native gates use their existing switch key, keeping this registry the only
+/// module-to-permission mapping.
+pub fn visual_module_for_global_key(key: &str) -> Option<&'static str> {
+    VISUAL_MODULES
+        .iter()
+        .find(|module| module.global_key == key)
+        .map(|module| module.id)
 }
 
 /// Whether a panel id may appear in `placements`/`order` (the one
@@ -940,7 +936,7 @@ impl EffectiveLayout {
     /// Whether the winning layer hides this visual module. Unknown ids are
     /// never in the set, so a future module cannot be hidden by accident.
     pub fn is_hidden(&self, module_id: &str) -> bool {
-        visual_module(module_id).is_some() && self.hidden.contains(module_id)
+        self.hidden.contains(module_id)
     }
 
     /// The profile mask ANDed with the existing permission (global switch,
@@ -1428,32 +1424,72 @@ pub fn reset_target_to_factory(
     Ok(ProfileMutation::outcome(current, document))
 }
 
-/// The editor's save: merges `layout` into the target layer of the
-/// *currently stored* document, provided that target did not change since
-/// the editor opened it (`opened_from` is the stored string at open time).
-/// Changes to other targets merge through untouched; a changed target is
-/// [`ProfileEditError::TargetConflict`], never a blind overwrite.
+/// A draft carries effective values. Only explicit edits belong in the target
+/// layer; the rest must continue inheriting when a parent layout changes.
 pub fn apply_target_edit(
     stored_raw: Option<&str>,
     opened_from: Option<&str>,
     target: ProfileTarget,
-    layout: ProfileLayout,
+    edits: ProfileLayout,
+    automatic: Option<bool>,
 ) -> Result<ProfileMutation, ProfileEditError> {
     let mut document = parse_for_edit(stored_raw)?;
     let opened = parse_for_edit(opened_from)?;
-    if document.layer(target) != opened.layer(target) {
+    if (!edits.is_inert() && document.layer(target) != opened.layer(target))
+        || (automatic.is_some() && document.automatic != opened.automatic)
+    {
         return Err(ProfileEditError::TargetConflict { target });
     }
     let current = document.clone();
-    document.set_layer(target, layout);
+    if let Some(value) = automatic {
+        document.automatic = value;
+    }
+    if !edits.is_inert() {
+        let mut layout = document.layer(target).cloned().unwrap_or_default();
+        if let Some(mut hidden) = edits.hidden {
+            if let Some(previous) = layout.hidden {
+                hidden.extend(
+                    previous
+                        .into_iter()
+                        .filter(|id| visual_module(id).is_none()),
+                );
+            }
+            layout.hidden = Some(hidden);
+        }
+        if let Some(order) = edits.order {
+            // Replace the known slots in place, keeping future ids in their original order.
+            let mut known = order.into_iter();
+            let stored = layout.order.get_or_insert_with(Vec::new);
+            for id in stored.iter_mut().filter(|id| is_movable_panel(id)) {
+                if let Some(next) = known.next() {
+                    *id = next;
+                }
+            }
+            stored.extend(known);
+        }
+        if let Some(placements) = edits.placements {
+            let stored = layout.placements.get_or_insert_with(BTreeMap::new);
+            for (id, mut placement) in placements {
+                if let Some(existing) = stored.get_mut(&id) {
+                    placement.extra = std::mem::take(&mut existing.extra);
+                }
+                stored.insert(id, placement);
+            }
+        }
+        if edits.factory.is_some() {
+            layout.factory = edits.factory;
+        }
+        document.set_layer(target, layout);
+    }
     Ok(ProfileMutation::outcome(current, document))
 }
 
 /// The native-drop seam: sets exactly `u`/`v` of one movable panel in the
 /// target layer frozen at move-mode start, preserving its `scale`, the
-/// rest of the layer, and every other target. The layer must already be
-/// configured — a drop never creates a profile. The shell stores the
-/// returned document through its own write ticket and waits for that
+/// rest of the layer, and every other target. A valid document may attach a
+/// missing default layer; context-specific targets still require an existing
+/// layer so a drop cannot silently create the wrong context. The shell stores
+/// the returned document through its own write ticket and waits for that
 /// ticket's result before accepting the next drop.
 pub fn update_placement(
     stored_raw: Option<&str>,
@@ -1472,13 +1508,18 @@ pub fn update_placement(
     let mut document = parse_for_edit(stored_raw)?;
     let current = document.clone();
     let layer = match target {
-        ProfileTarget::Default => document.default_layout.as_mut(),
-        _ => document
-            .by_context
-            .get_mut(target.key().expect("non-default targets have keys")),
-    };
-    let Some(layer) = layer else {
-        return Err(ProfileEditError::TargetNotConfigured { target });
+        ProfileTarget::Default => document
+            .default_layout
+            .get_or_insert_with(ProfileLayout::default),
+        _ => {
+            let Some(layer) = document
+                .by_context
+                .get_mut(target.key().expect("non-default targets have keys"))
+            else {
+                return Err(ProfileEditError::TargetNotConfigured { target });
+            };
+            layer
+        }
     };
     // Unknown fields a newer build wrote inside this panel's placement
     // survive the drop: the stored `extra` merges under the dropped

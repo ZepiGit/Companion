@@ -211,27 +211,21 @@ fn the_finish_button_clicks_the_shell() {
 /// panel unscaled, at the placement's shares.
 #[test]
 fn a_placed_panel_paints_at_its_scaled_size() {
-    use companion_core::overlay::panels::PanelPlacement;
     use companion_ipc::events::EventName;
     use std::time::Duration;
 
     fn skills_box(scaled: bool) -> egui::Rect {
         let mut state = companion_overlay::store::OverlayState::new();
         state.apply_control_snapshot(&serde_json::json!({ "enabled": true, "revision": 1 }));
-        let shared = Arc::new(Mutex::new(state.clone()));
-        let mut app =
-            companion_overlay::app::OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
         if scaled {
-            app = app.with_panel_placement(
-                Panel::Skills,
-                PanelPlacement {
-                    u: 0.0,
-                    v: 0.0,
-                    scale: 1.5,
-                    extra: Default::default(),
-                },
-            );
+            state.apply_storage_snapshot([(
+                "overlayProfiles_v1",
+                r#"{"defaultLayout":{"placements":{"skills":{"u":0,"v":0,"scale":1.5}}}}"#,
+            )]);
         }
+        let shared = Arc::new(Mutex::new(state.clone()));
+        let app =
+            companion_overlay::app::OverlayApp::new(state, true).with_shared(Arc::clone(&shared));
         let mut harness = Harness::builder()
             .with_size(egui::vec2(1280.0, 720.0))
             .with_step_dt(0.05)

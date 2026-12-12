@@ -74,7 +74,7 @@ pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
     let minimap = gate_input_for(state, Panel::Minimap, now);
     let mut frame = FrameGates::of(
         state.overlays_allowed(),
-        minimap.switch_on,
+        minimap.switch_on && minimap.profile_permits,
         state.moving(),
         gate::hold_open(&minimap),
         gate::fresh(Panel::Minimap.freshness(), &minimap),
@@ -92,7 +92,8 @@ pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
         heals_open: relics.master_enabled
             && !relics.window_hidden
             && gate::hold_open(&relics)
-            && gate::fresh(Panel::Relics.freshness(), &relics),
+            && gate::fresh(Panel::Relics.freshness(), &relics)
+            && relics.profile_permits,
     }
 }
 

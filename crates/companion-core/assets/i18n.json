@@ -2651,6 +2651,12 @@
     "es": "Cancelar",
     "ko": "취소"
   },
+  "overlay.editor.refreshFailed": {
+    "en": "Could not reload the changed profile. Your draft is kept. Select Save to reload before merging.",
+    "de": "Das geänderte Profil konnte nicht geladen werden. Dein Entwurf bleibt erhalten. Wähle Speichern, um das Profil vor dem Zusammenführen neu zu laden.",
+    "es": "No se pudo recargar el perfil modificado. Tu borrador se conserva. Pulsa Guardar para recargar antes de fusionar.",
+    "ko": "변경된 프로필을 다시 불러오지 못했습니다. 초안은 유지됩니다. 저장을 눌러 병합 전에 다시 불러오세요."
+  },
   "overlay.editor.conflict": {
     "en": "This profile changed elsewhere. Your draft is kept — save again to merge onto the new state.",
     "de": "Dieses Profil wurde andernorts geändert. Dein Entwurf bleibt erhalten — speichere erneut, um ihn auf den neuen Stand zu schreiben.",
@@ -3173,6 +3179,12 @@
     "es": "No se pudieron cargar las notas del parche.",
     "ko": "패치 노트를 불러오지 못했습니다."
   },
+  "patch.error.catalog": {
+    "en": "Could not determine the current patch. Check your connection and try again.",
+    "de": "Der aktuelle Patch konnte nicht ermittelt werden. Prüfe deine Verbindung und versuche es erneut.",
+    "es": "No se pudo determinar el parche actual. Comprueba tu conexión e inténtalo de nuevo.",
+    "ko": "현재 패치 버전을 확인하지 못했습니다. 연결 상태를 확인한 후 다시 시도하세요."
+  },
   "patch.error.open": {
     "en": "The official page could not be opened.",
     "de": "Die offizielle Seite konnte nicht geöffnet werden.",
@@ -3245,11 +3257,29 @@
     "es": "Tus campeones más jugados",
     "ko": "가장 많이 플레이한 챔피언"
   },
+  "patch.top.loading": {
+    "en": "Loading your most-played champions…",
+    "de": "Deine meistgespielten Champions werden geladen…",
+    "es": "Cargando tus campeones más jugados…",
+    "ko": "가장 많이 플레이한 챔피언을 불러오는 중…"
+  },
+  "patch.top.historyError": {
+    "en": "Could not load your match history.",
+    "de": "Dein Spielverlauf konnte nicht geladen werden.",
+    "es": "No se pudo cargar tu historial de partidas.",
+    "ko": "대전 기록을 불러오지 못했습니다."
+  },
+  "patch.top.catalogError": {
+    "en": "Could not load the champion list.",
+    "de": "Die Champion-Liste konnte nicht geladen werden.",
+    "es": "No se pudo cargar la lista de campeones.",
+    "ko": "챔피언 목록을 불러오지 못했습니다."
+  },
   "patch.top.empty": {
-    "en": "No changes to your most-played champions in this patch.",
-    "de": "Keine Änderungen an deinen meistgespielten Champions in diesem Patch.",
-    "es": "Sin cambios en tus campeones más jugados en este parche.",
-    "ko": "이 패치에서는 가장 많이 플레이한 챔피언에 변경 사항이 없습니다."
+    "en": "No local matches available for your account.",
+    "de": "Für dein Konto sind keine lokalen Spiele verfügbar.",
+    "es": "No hay partidas locales disponibles para tu cuenta.",
+    "ko": "이 계정에 로컬로 저장된 대전 기록이 없습니다."
   },
   "patch.top.noChanges": {
     "en": "No changes in this patch.",
@@ -5020,6 +5050,24 @@
     "de": "Vergleich der Build-Quellen",
     "es": "Fuentes de build comparadas",
     "ko": "비교한 빌드 출처"
+  },
+  "rec.sources.coreIdentical": {
+    "en": "Same core items in the same order",
+    "de": "Gleiche Kernitems in gleicher Reihenfolge",
+    "es": "Mismos objetos clave en el mismo orden",
+    "ko": "핵심 아이템과 순서가 같습니다"
+  },
+  "rec.sources.shared": {
+    "en": "In all compared builds",
+    "de": "In allen verglichenen Builds",
+    "es": "En todas las builds comparadas",
+    "ko": "비교한 모든 빌드에 포함됨"
+  },
+  "rec.sources.differing": {
+    "en": "Not in every compared build",
+    "de": "Nicht in allen verglichenen Builds",
+    "es": "No aparece en todas las builds comparadas",
+    "ko": "비교한 일부 빌드에만 포함됨"
   },
   "rec.sources.coreDiffers": {
     "en": "Core items differ",

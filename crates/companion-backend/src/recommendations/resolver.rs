@@ -227,8 +227,33 @@ pub(super) fn auto_cached(
     requested: &Value,
     kind: CandidateKind,
 ) -> Option<Value> {
-    let value = cache_get(cache, key)?;
-    if !candidate_fresh(&value)
+    auto_cached_at(cache, key, requested, kind, now_secs())
+}
+
+// Only the cached snapshot carries source times. Rows from older caches
+// without a timestamp cannot prove agreement, nor can a provider marked stale.
+fn prepare_source_rows(value: &mut Value, now: u64) {
+    let Some(rows) = value.get_mut("sources").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for row in rows {
+        let fresh = candidate_fresh_at(row, now);
+        if let Some(fields) = row.as_object_mut() {
+            fields.remove("fetchedAt");
+            fields.insert("stale".into(), Value::Bool(!fresh));
+        }
+    }
+}
+
+pub(super) fn auto_cached_at(
+    cache: &RecCache,
+    key: &str,
+    requested: &Value,
+    kind: CandidateKind,
+    now: u64,
+) -> Option<Value> {
+    let mut value = cache_get(cache, key)?;
+    if !candidate_fresh_at(&value, now)
         || value["partial"] == true
         || !candidate_compatible(&value, requested, kind)
     {
@@ -240,11 +265,11 @@ pub(super) fn auto_cached(
         .iter()
         .any(|field| value["context"][field] != value["requestedContext"][field]);
     if degraded
-        && now_secs().saturating_sub(value["resolvedAt"].as_u64().unwrap_or(0))
-            >= DEGRADED_RECHECK_SECS
+        && now.saturating_sub(value["resolvedAt"].as_u64().unwrap_or(0)) >= DEGRADED_RECHECK_SECS
     {
         return None;
     }
+    prepare_source_rows(&mut value, now);
     Some(value)
 }
 
@@ -502,11 +527,12 @@ pub async fn fetch_recommendations(
     result["diagnostics"] = json!(diagnostics);
     result["resolvedAt"] = json!(now_secs());
     if !sources.is_empty() {
-        result["sources"] = json!(sources);
+        result["sources"] = Value::Array(sources);
     }
     if result["stale"] != true {
         cache_put_resolved(cache, key, result.clone());
     }
+    prepare_source_rows(&mut result, now_secs());
     Ok(result)
 }
 

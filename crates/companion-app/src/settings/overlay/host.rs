@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 
 use crate::settings::log::DiagLog;
 use crate::state::{AppBackend, AppState};
+use crate::write_queue::WriteError;
 
 use super::runtime::{OverlayHandle, OverlayHost};
 
@@ -40,16 +41,19 @@ impl OverlayHost for AppHost {
         read(&store)
     }
 
-    fn store_set(&self, key: &str, value: &str) {
-        self.state.store_set(key, value);
+    async fn write_result(&self, key: &str, value: &str) -> Result<(), String> {
+        self.state
+            .store_set_tracked(key, value)
+            .await
+            .map_err(|error| match error {
+                WriteError::Conflict => "the setting changed elsewhere".to_owned(),
+                WriteError::RefreshFailed => "the setting could not be refreshed".to_owned(),
+                WriteError::Failed => companion_core::prefs::WRITE_FAILURE_MESSAGE.to_owned(),
+            })
     }
 
     fn store_remove(&self, key: &str) {
         self.state.with_store(|store| store.remove_item(key));
-    }
-
-    async fn flush(&self) -> Result<(), String> {
-        self.state.flush().await
     }
 
     fn now_ms(&self) -> f64 {

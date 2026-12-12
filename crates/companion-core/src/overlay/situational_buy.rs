@@ -154,6 +154,9 @@ pub fn alternatives(
     }
 
     let evidence = enemy_evidence(live, db, context, own_team);
+    if evidence.lifesteal < ENEMY_THRESHOLD && evidence.armor < ENEMY_THRESHOLD {
+        return Vec::new();
+    }
     let blocked: BTreeSet<i64> = owned
         .iter()
         .chain(build.iter())
@@ -248,7 +251,7 @@ fn candidate(
     Some(AlternativeBuy {
         item_id: id,
         name: if item.name.is_empty() {
-            format!("Item {id}")
+            format!("#{id}")
         } else {
             item.name.clone()
         },
@@ -302,7 +305,7 @@ fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &s
             *key_rows.entry(key).or_default() += 1;
         }
     }
-    let mut rows: Vec<(&str, &Value)> = Vec::new();
+    let mut evidence = Evidence::default();
     for player in players {
         if player["team"].as_str() != Some(enemy_team) || player["isMe"] != Value::Bool(false) {
             continue;
@@ -310,11 +313,7 @@ fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &s
         let Some(key) = player["key"].as_str().filter(|key| !key.is_empty()) else {
             continue;
         };
-        rows.push((key, player));
-    }
-    let mut evidence = Evidence::default();
-    for (key, player) in rows {
-        if key_rows.get(key).copied().unwrap_or(0) != 1 {
+        if key_rows.get(key) != Some(&1) {
             continue;
         }
         // A null or malformed inventory is unknown, never empty evidence.
@@ -329,9 +328,14 @@ fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &s
                 unknown = true;
                 break;
             };
-            if entry["count"].as_i64().is_none_or(|count| count <= 0) {
-                unknown = true;
-                break;
+            match entry["count"].as_i64() {
+                // A depleted trinket says nothing about the other slots.
+                Some(0) => continue,
+                Some(1..) => {}
+                _ => {
+                    unknown = true;
+                    break;
+                }
             }
             if !confirmed_complete(db, context, id) {
                 continue;
@@ -353,8 +357,9 @@ fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &s
 /// payload's patch family (`16.24` of `16.24.1`) disagrees with the
 /// context pin or with the patch the table prices with.
 fn patch_conflict(live: &Value, db: &ItemDb, context: &ItemContext) -> bool {
-    fn family(patch: &str) -> String {
-        patch.split('.').take(2).collect::<Vec<_>>().join(".")
+    fn family(patch: &str) -> (&str, Option<&str>) {
+        let mut parts = patch.split('.');
+        (parts.next().unwrap_or_default(), parts.next())
     }
     let live_patch = live["gamePatch"]
         .as_str()

@@ -373,6 +373,10 @@ const PROFILES_DOC: &str = r#"{"version":1,"automatic":false,"defaultLayout":{"p
 /// The same document after a foreign writer moved the wards placement.
 const FOREIGN_PROFILES_DOC: &str = r#"{"version":1,"automatic":false,"defaultLayout":{"placements":{"wards":{"u":0.9,"v":0.8,"scale":1.0}}}}"#;
 
+/// A valid document whose only layer does not apply to this RIFT context.
+const UNMATCHED_CONTEXT_PROFILES_DOC: &str =
+    r#"{"version":1,"automatic":false,"byContext":{"RIFT:ADC":{}}}"#;
+
 fn profiles_rig() -> Rig {
     let mut stored = prefs("always");
     stored.insert("overlayProfiles_v1".to_owned(), PROFILES_DOC.to_owned());
@@ -386,6 +390,22 @@ fn profiles_rig() -> Rig {
 /// the corner, as in `a_dropped_placeholder_is_clamped_with_its_own_box`,
 /// where the dragged panel itself owns the release point.
 fn drag_wards(rig: &mut Rig) {
+    let target = pull_wards(rig);
+    rig.harness.drop_at(target);
+    rig.harness.run_steps(2);
+}
+
+fn wards_box(rig: &Rig) -> egui::Rect {
+    rig.harness
+        .state()
+        .panel_boxes()
+        .iter()
+        .find(|(panel, _)| *panel == Panel::Wards)
+        .expect("wards placeholder")
+        .1
+}
+
+fn pull_wards(rig: &mut Rig) -> egui::Pos2 {
     let hint = rig
         .harness
         .get_by_label(&name("overlay.panel.wards"))
@@ -399,8 +419,7 @@ fn drag_wards(rig: &mut Rig) {
     rig.harness.run_steps(2);
     rig.harness.hover_at(target);
     rig.harness.run_steps(2);
-    rig.harness.drop_at(target);
-    rig.harness.run_steps(2);
+    target
 }
 
 fn assert_no_writes(rig: &Rig) {
@@ -416,6 +435,51 @@ fn assert_no_writes(rig: &Rig) {
             .is_empty(),
         "no profile-document write leaves the shell"
     );
+}
+
+#[test]
+fn a_malformed_profile_never_starts_a_drag() {
+    let mut stored = prefs("always");
+    stored.insert("overlayProfiles_v1".to_owned(), "{".to_owned());
+    let mut rig = Rig::new(play("overlay-hidden", stored), WINDOW);
+    rig.move_mode(true);
+    let before = wards_box(&rig);
+    let target = pull_wards(&mut rig);
+    assert_eq!(
+        wards_box(&rig),
+        before,
+        "a rejected press must not move the panel"
+    );
+    rig.harness.drop_at(target);
+    rig.harness.run_steps(2);
+    assert_no_writes(&rig);
+}
+
+#[test]
+fn a_valid_unmatched_profile_drop_creates_the_default_layer() {
+    let mut stored = prefs("always");
+    stored.insert(
+        "overlayProfiles_v1".to_owned(),
+        UNMATCHED_CONTEXT_PROFILES_DOC.to_owned(),
+    );
+    let mut rig = Rig::new(play("overlay-hidden", stored), WINDOW);
+    rig.move_mode(true);
+    drag_wards(&mut rig);
+
+    let guarded = rig.shell.guarded.lock().expect("recording mutex");
+    assert_eq!(guarded.len(), 1, "the valid document gets a default layer");
+    assert_eq!(
+        guarded[0].1.as_deref(),
+        Some(UNMATCHED_CONTEXT_PROFILES_DOC)
+    );
+    let value = match &guarded[0].0.write {
+        companion_core::prefs::WriteCommand::Set { value, .. } => value,
+        other => panic!("expected a profile write, got {other:?}"),
+    };
+    let document: Value = serde_json::from_str(value).expect("profile write is JSON");
+    assert!(document.get("defaultLayout").is_some());
+    assert!(document["defaultLayout"]["placements"]["wards"].is_object());
+    assert!(rig.shell.writes.lock().expect("recording mutex").is_empty());
 }
 
 #[test]
@@ -447,6 +511,111 @@ fn a_drop_guards_with_the_document_frozen_at_move_mode_start() {
 }
 
 #[test]
+fn a_rejected_drop_and_a_second_press_never_move_the_committed_panel() {
+    let mut rig = profiles_rig();
+    rig.move_mode(true);
+    let before = wards_box(&rig);
+    let target = pull_wards(&mut rig);
+    assert_ne!(
+        wards_box(&rig),
+        before,
+        "the first drag followed the pointer"
+    );
+    rig.harness.drop_at(target);
+    rig.harness.run_steps(2);
+    assert_eq!(wards_box(&rig), before, "the first ticket is not settled");
+    let second = pull_wards(&mut rig);
+    assert_eq!(
+        wards_box(&rig),
+        before,
+        "second drag blocked during the write"
+    );
+    rig.move_mode(false);
+    rig.harness.drop_at(second);
+    rig.harness.run_steps(2);
+    {
+        let guarded = rig.shell.guarded.lock().expect("writes");
+        assert_eq!(guarded.len(), 1);
+        let mut state = rig.shared.lock().expect("state");
+        assert_ne!(state.prefs().get("overlayProfiles_v1"), Some(PROFILES_DOC));
+        assert_eq!(state.effective_layout().placements["wards"].u, 0.5);
+        state.finish_write(&guarded[0].0.ticket, &Err("storage unavailable".to_owned()));
+        assert_eq!(state.prefs().get("overlayProfiles_v1"), Some(PROFILES_DOC));
+        assert_eq!(state.prefs().get("overlayPanelPos_v1"), None);
+    }
+    rig.harness.run_steps(2);
+    assert_eq!(
+        rig.harness.state().state().effective_layout().placements["wards"].u,
+        0.5
+    );
+    rig.move_mode(true);
+    assert_eq!(wards_box(&rig), before, "rejected drop remained visible");
+    assert!(rig.shell.writes.lock().expect("writes").is_empty());
+}
+
+#[test]
+fn a_committed_drop_moves_the_panel_and_advances_the_next_guard() {
+    let mut rig = profiles_rig();
+    rig.move_mode(true);
+    let before = wards_box(&rig);
+    drag_wards(&mut rig);
+    let first = rig.shell.guarded.lock().expect("writes")[0].0.clone();
+    rig.shared
+        .lock()
+        .expect("state")
+        .finish_write(&first.ticket, &Ok(Value::Null));
+    rig.harness.run_steps(2);
+    assert_ne!(wards_box(&rig), before);
+    let grab = wards_box(&rig).center();
+    rig.harness.hover_at(grab);
+    rig.harness.run_steps(1);
+    rig.harness.drag_at(grab);
+    rig.harness.run_steps(2);
+    rig.harness.drop_at(before.center());
+    rig.harness.run_steps(2);
+    let guarded = rig.shell.guarded.lock().expect("writes");
+    assert_eq!(guarded.len(), 2);
+    assert_eq!(guarded[1].1, first.change.new_value);
+    assert!(rig.shell.writes.lock().expect("writes").is_empty());
+}
+
+#[test]
+fn leaving_move_mode_during_a_press_saves_to_the_frozen_target() {
+    let mut rig = profiles_rig();
+    rig.move_mode(true);
+    let before = wards_box(&rig);
+    let target = pull_wards(&mut rig);
+    let dragged = wards_box(&rig);
+    assert_ne!(dragged, before);
+    rig.move_mode(false);
+    rig.harness.drop_at(target);
+    {
+        let guarded = rig.shell.guarded.lock().expect("writes");
+        assert_eq!(guarded.len(), 1);
+        assert_eq!(guarded[0].1.as_deref(), Some(PROFILES_DOC));
+        let mut state = rig.shared.lock().expect("state");
+        state.finish_write(&guarded[0].0.ticket, &Ok(Value::Null));
+        assert_eq!(
+            state.prefs().get("overlayProfiles_v1"),
+            guarded[0].0.change.new_value.as_deref()
+        );
+        assert_eq!(state.prefs().get("overlayPanelPos_v1"), None);
+    }
+    rig.harness.run_steps(2);
+    assert_eq!(
+        rig.harness.state().state().effective_layout().placements["wards"].u,
+        1.0
+    );
+    rig.move_mode(true);
+    // Placement shares resolve to whole CSS pixels, unlike a live pointer.
+    assert_eq!(
+        wards_box(&rig).min,
+        egui::pos2(dragged.min.x.round(), dragged.min.y.round())
+    );
+    assert!(rig.shell.writes.lock().expect("writes").is_empty());
+}
+
+#[test]
 fn a_foreign_revision_during_move_mode_discards_the_drop() {
     let mut rig = profiles_rig();
     rig.harness.run_steps(3);
@@ -457,8 +626,12 @@ fn a_foreign_revision_during_move_mode_discards_the_drop() {
     storage_changed(&rig, "overlayProfiles_v1", FOREIGN_PROFILES_DOC);
 
     drag_wards(&mut rig);
-
     assert_no_writes(&rig);
+    rig.move_mode(false);
+    assert_eq!(
+        rig.harness.state().state().effective_layout().placements["wards"].u,
+        0.9
+    );
 }
 
 #[test]

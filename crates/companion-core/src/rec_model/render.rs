@@ -329,6 +329,15 @@ impl RecView {
     }
 }
 
+pub(super) fn item_image(ctx: &RenderCtx<'_>, id: Option<i64>, title: &str) -> Img {
+    let url = id.and_then(|id| {
+        ctx.assets
+            .icon_url(id)
+            .or_else(|| ctx.assets.item_icon_url(id))
+    });
+    Img::new(url, Some("rec-item-icon"), Some(title))
+}
+
 /// `itemIconRow(ids, withArrow)`.
 pub(crate) fn icon_row(ctx: &RenderCtx<'_>, ids: &[Value], with_arrow: bool) -> Vec<IconPart> {
     let mut parts = Vec::new();
@@ -338,16 +347,10 @@ pub(crate) fn icon_row(ctx: &RenderCtx<'_>, ids: &[Value], with_arrow: bool) -> 
         }
         let number = id.as_i64();
         let item = number.and_then(|id| ctx.db.item(id));
-        let url = number.and_then(|id| {
-            ctx.assets
-                .icon_url(id)
-                .or_else(|| ctx.assets.item_icon_url(id))
-        });
-        let title = item_title(item, id);
-        parts.push(IconPart::Img(Img::new(
-            url,
-            Some("rec-item-icon"),
-            Some(&title),
+        parts.push(IconPart::Img(item_image(
+            ctx,
+            number,
+            &item_title(item, id),
         )));
         let label = match item.map(|item| item.acquisition) {
             Some(Acquisition::ArenaOffer) => Some("items.acquisition.offer"),

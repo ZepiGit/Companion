@@ -1,10 +1,5 @@
-//! Runtime oracle for the notebook editor's prop reactivity (N1): the
-//! champion, `save_pending` and `save_error` props are plain values, so the
-//! switch and save-close effects must follow them through `use_reactive!` —
-//! a `use_memo` over a prop never recomputes and leaves the editor locked
-//! on the first champion. This host drives the real editor in a
-//! `VirtualDom`, flips its props through signals and clicks its buttons the
-//! way a renderer dispatches them.
+//! Drive the real editor through DOM events, holding each submitted write
+//! until the test explicitly acknowledges or rejects it.
 
 #[path = "common/event_fakes.rs"]
 mod event_fakes;
@@ -12,16 +7,47 @@ mod event_fakes;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::task::{Poll, Waker};
 
-use companion_app::champs::detail::notes::{ChampionNotesEditor, NotesEdit};
+use companion_app::champs::detail::notes::{ChampionNotesEditor, NotesEdit, SaveResult};
 use companion_core::i18n::Lang;
 use companion_core::notes::{ChampionNote, ChampionNotesDocument, NoteError};
-use dioxus::core::{ElementId, Mutation};
-use dioxus::html::MouseData;
+use dioxus::core::{DynamicNode, ElementId, TemplateAttribute, TemplateNode};
+use dioxus::html::{FileData, FormData, FormValue, HasFileData, HasFormData, MouseData};
 use dioxus::prelude::*;
 use event_fakes::TestMouse;
 
+#[derive(Clone)]
+struct Input(String);
+
+impl HasFileData for Input {
+    fn files(&self) -> Vec<FileData> {
+        Vec::new()
+    }
+}
+
+impl HasFormData for Input {
+    fn value(&self) -> String {
+        self.0.clone()
+    }
+
+    fn valid(&self) -> bool {
+        true
+    }
+
+    fn values(&self) -> Vec<(String, FormValue)> {
+        Vec::new()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
 macro_rules! body {
+    (convert_form_data, $event:ident) => {
+        FormData::new($event.downcast::<Input>().unwrap().clone())
+    };
     (convert_mouse_data, $event:ident) => {{
         let _ = $event;
         MouseData::new(TestMouse)
@@ -62,14 +88,6 @@ macro_rules! test_converter {
 
 dioxus::html::with_html_event_groups!(test_converter);
 
-fn catalog() -> Vec<(i64, String)> {
-    vec![
-        (86, "Garen".to_owned()),
-        (103, "Ahri".to_owned()),
-        (157, "Yasuo".to_owned()),
-    ]
-}
-
 fn ahri_note() -> ChampionNote {
     ChampionNotesDocument::empty()
         .set_build(103, Some("Stored A build"))
@@ -82,276 +100,254 @@ fn ahri_note() -> ChampionNote {
         .unwrap()
 }
 
-/// The host signals the test flips: the champion in view, the in-flight
-/// flag and the last write error, exactly the editor's props.
-#[derive(Clone, Copy)]
-struct HostSignals {
-    champion: Signal<i64>,
-    pending: Signal<bool>,
-    error: Signal<Option<NoteError>>,
+#[derive(Default)]
+struct Writes {
+    submitted: Vec<NotesEdit>,
+    reply: Option<Result<(), NoteError>>,
+    waker: Option<Waker>,
 }
 
-/// A mounted editor plus the wiring to flip its props and click until a
-/// view marker shows (see `click_until`).
 struct Rig {
     dom: VirtualDom,
-    signals: Rc<RefCell<Option<HostSignals>>>,
-    /// Live click listeners in registration (DOM) order.
-    clicks: Vec<ElementId>,
+    champion: Signal<i64>,
+    writes: Rc<RefCell<Writes>>,
+}
+
+// Static HTML ids live in the RSX templates, not the listener mutations.
+fn element(dom: &VirtualDom, node: &VNode, wanted: &str) -> Option<ElementId> {
+    for (index, path) in node.template.attr_paths.iter().enumerate() {
+        let mut current = &node.template.roots[path[0] as usize];
+        for &step in &path[1..] {
+            let TemplateNode::Element { children, .. } = current else {
+                return None;
+            };
+            current = &children[step as usize];
+        }
+        if let TemplateNode::Element { attrs, .. } = current {
+            if attrs.iter().any(|attr| matches!(attr, TemplateAttribute::Static { name: "id", value, .. } if *value == wanted)) {
+                return node.mounted_dynamic_attribute(index, dom);
+            }
+        }
+    }
+    node.dynamic_nodes
+        .iter()
+        .enumerate()
+        .find_map(|(index, child)| match child {
+            DynamicNode::Component(component) => {
+                let scope = component.mounted_scope(index, node, dom)?;
+                element(dom, scope.try_root_node()?, wanted)
+            }
+            DynamicNode::Fragment(children) => children
+                .iter()
+                .find_map(|child| element(dom, child, wanted)),
+            _ => None,
+        })
 }
 
 impl Rig {
     fn new() -> Self {
-        let signals: Rc<RefCell<Option<HostSignals>>> = Rc::new(RefCell::new(None));
-        let applied: Rc<RefCell<Vec<NotesEdit>>> = Rc::new(RefCell::new(Vec::new()));
-        let host_signals = signals.clone();
-        let host_applied = applied.clone();
-        let dom = VirtualDom::new_with_props(
+        dioxus::html::set_event_converter(Box::new(TestConverter));
+        let champion_slot = Rc::new(RefCell::new(None));
+        let writes = Rc::new(RefCell::new(Writes::default()));
+        let host_champion = champion_slot.clone();
+        let host_writes = writes.clone();
+        let mut dom = VirtualDom::new_with_props(
             move |_| {
                 let champion = use_signal(|| 103);
-                let pending = use_signal(|| false);
-                let error = use_signal(|| None::<NoteError>);
-                *host_signals.borrow_mut() = Some(HostSignals {
-                    champion,
-                    pending,
-                    error,
-                });
+                *host_champion.borrow_mut() = Some(champion);
                 let current = champion();
-                // Stored note of the champion in view, reread from the host
-                // signal on every render, like `NotesSection` does.
-                let stored = if current == 103 {
-                    Some(ahri_note())
-                } else {
-                    None
-                };
-                let edits = host_applied.clone();
+                let writes = host_writes.clone();
+                let on_apply = use_callback(move |edit: NotesEdit| -> SaveResult {
+                    writes.borrow_mut().submitted.push(edit);
+                    let writes = writes.clone();
+                    Box::pin(std::future::poll_fn(move |cx| {
+                        let mut writes = writes.borrow_mut();
+                        if let Some(result) = writes.reply.take() {
+                            Poll::Ready(result)
+                        } else {
+                            writes.waker = Some(cx.waker().clone());
+                            Poll::Pending
+                        }
+                    }))
+                });
                 rsx! {
                     ChampionNotesEditor {
                         champion_id: current,
-                        stored,
+                        stored: (current == 103).then(ahri_note),
                         malformed: false,
-                        enemies: catalog(),
+                        enemies: vec![(86, "Garen".into()), (103, "Ahri".into()), (157, "Yasuo".into())],
                         lang: Lang::En,
-                        save_error: error(),
-                        save_pending: pending(),
-                        on_apply: Callback::new(move |edit: NotesEdit| {
-                            edits.borrow_mut().push(edit);
-                        }),
+                        on_apply,
                     }
                 }
             },
             (),
         );
-        let _ = applied;
+        dom.rebuild_to_vec();
         let mut rig = Self {
             dom,
-            signals,
-            clicks: Vec::new(),
+            champion: champion_slot.borrow().expect("host mounted"),
+            writes,
         };
-        // The one full mount: `rebuild_to_vec` wipes hook state, so it may
-        // only ever run here, before any step. Its batch carries every
-        // initial click listener in DOM order.
-        for edit in rig.dom.rebuild_to_vec().edits {
-            if let Mutation::NewEventListener { name, id } = edit {
-                if name == "click" {
-                    rig.clicks.push(id);
-                }
-            }
-        }
+        rig.refresh();
         rig
     }
 
-    /// Renders one step incrementally (`rebuild_to_vec` would wipe all
-    /// hook state, `render_immediate_to_vec` diffs the dirty scopes and
-    /// keeps it). Removed branches never emit listener removals, so the
-    /// live buttons are tracked per batch: a view change mounts its
-    /// buttons in one round, a same-branch prop change keeps the buttons
-    /// of the last batch that registered any.
     fn refresh(&mut self) {
-        // Several immediate rounds: a reactive effect fires on the round
-        // after the render that changed its prop, and sets signals that
-        // dirty their scopes for the round after that. Registrations
-        // accumulate (removals are never emitted); dead ids are harmless
-        // to dispatch — the runtime ignores a listener that is gone.
+        // Prop change, switch effect, and the render of the restored draft.
         for _ in 0..6 {
-            for edit in self.dom.render_immediate_to_vec().edits {
-                if let Mutation::NewEventListener { name, id } = edit {
-                    if name == "click" && !self.clicks.contains(&id) {
-                        self.clicks.push(id);
-                    }
-                }
-            }
+            self.dom.render_immediate_to_vec();
         }
     }
 
-    fn html(&mut self) -> String {
-        self.refresh();
+    fn html(&self) -> String {
         dioxus_ssr::render(&self.dom)
     }
 
-    fn signals(&self) -> HostSignals {
-        *self.signals.borrow().as_ref().expect("the host rendered")
+    fn dispatch(&mut self, name: &str, id: &str, data: Box<dyn Any>) {
+        let target = element(&self.dom, self.dom.base_scope().root_node(), id)
+            .unwrap_or_else(|| panic!("missing {id}: {}", self.html()));
+        let event = Event::new(Rc::new(PlatformEventData::new(data)) as Rc<dyn Any>, true);
+        self.dom.runtime().handle_event(name, event, target);
+        self.refresh();
     }
 
-    /// Clicks buttons newest-first until the view shows `marker`.
-    /// Static html ids never reach the mutations (they ride the rsx
-    /// templates), so no registration can be named — but a wrong click is
-    /// recoverable here: the host re-derives the stored note on every
-    /// render, and a wrongly opened form closes through the pending fall
-    /// below. Dead registrations are skipped by the runtime.
-    fn click_until(&mut self, marker: &str) {
-        let mut tried = std::collections::HashSet::new();
-        for _ in 0..32 {
-            self.refresh();
-            let html = dioxus_ssr::render(&self.dom);
-            if html.contains(marker) {
-                return;
-            }
-            let form_open =
-                html.contains("id=\"note-build\"") || html.contains("id=\"note-matchup-text\"");
-            if form_open && marker != "id=\"note-build\"" && marker != "id=\"note-matchup-text\"" {
-                self.pending_fall();
-                continue;
-            }
-            let Some(target) = self
-                .clicks
-                .iter()
-                .rev()
-                .find(|id| !tried.contains(*id))
-                .copied()
-            else {
-                panic!("no untried click listener left for {marker}");
-            };
-            tried.insert(target);
-            let event = Event::new(
-                Rc::new(PlatformEventData::new(Box::new(TestMouse))) as Rc<dyn Any>,
-                true,
-            );
-            self.dom.runtime().handle_event("click", event, target);
-        }
-        panic!("{marker} never appeared");
+    fn click(&mut self, id: &str) {
+        self.dispatch("click", id, Box::new(TestMouse));
     }
 
-    /// Drives one host write cycle to success: pending rises and falls
-    /// with no error, which closes whichever form is open.
-    fn pending_fall(&mut self) {
-        let mut signals = self.signals();
-        signals.error.set(None);
-        signals.pending.set(true);
+    fn open_general(&mut self) {
+        self.click(if (self.champion)() == 103 {
+            "note-edit"
+        } else {
+            "note-new"
+        });
+        assert!(self.html().contains("id=\"note-build\""), "{}", self.html());
+    }
+
+    fn type_text(&mut self, id: &str, text: &str) {
+        self.dispatch("input", id, Box::new(Input(text.into())));
+    }
+
+    fn settle(&mut self, result: Result<(), NoteError>) {
+        let mut writes = self.writes.borrow_mut();
+        writes.reply = Some(result);
+        writes
+            .waker
+            .take()
+            .expect("save awaiting its ticket")
+            .wake();
+        drop(writes);
         self.refresh();
-        signals.pending.set(false);
-        self.refresh();
+        assert!(self.writes.borrow().reply.is_none(), "ticket not consumed");
     }
 
     fn set_champion(&mut self, champion: i64) {
-        let mut signals = self.signals();
-        signals.champion.set(champion);
+        self.champion.set(champion);
+        self.refresh();
     }
 }
 
 #[test]
-fn champion_switches_follow_the_prop_and_a_confirmed_save_closes_the_form() {
-    dioxus::html::set_event_converter(Box::new(TestConverter));
+fn a_late_ack_leaves_newer_text_unsaved_and_ready_for_its_own_save() {
     let mut rig = Rig::new();
-
-    // Ahri (103) with a stored note: Edit opens the general form.
+    rig.open_general();
+    rig.type_text("note-build", "Build A");
+    rig.click("note-save");
+    rig.type_text("note-build", "Build B");
+    rig.settle(Ok(()));
     let html = rig.html();
-    assert!(html.contains("Stored A build"), "stored view: {html}");
-    rig.click_until("id=\"note-build\"");
-    let html = rig.html();
-    assert!(html.contains("id=\"note-build\""), "form open: {html}");
-    assert!(html.contains("Stored A build"), "draft loaded: {html}");
+    assert!(
+        html.contains("id=\"note-build\"") && html.contains("Build B"),
+        "{html}"
+    );
+    assert_eq!(
+        rig.writes.borrow().submitted,
+        [NotesEdit::General {
+            champion_id: 103,
+            build: Some("Build A".into()),
+            strategy: Some("Stored A strategy".into()),
+        }]
+    );
+    rig.click("note-save");
+    assert!(
+        matches!(rig.writes.borrow().submitted.last(), Some(NotesEdit::General { build: Some(text), .. }) if text == "Build B")
+    );
+    rig.settle(Ok(()));
+    assert!(!rig.html().contains("id=\"note-build\""));
+}
 
-    // Switch to Garen (86, no note): the switch effect must stash-close
-    // Ahri's form — Garen shows his empty stored view, not Ahri's form.
+#[test]
+fn a_switch_and_return_cannot_reassign_an_outstanding_write() {
+    let mut rig = Rig::new();
+    assert!(rig.html().contains("Stored A build"));
+    rig.open_general();
+    rig.type_text("note-strategy", "Ahri strategy");
+    rig.click("note-save");
+    rig.click("note-save");
     rig.set_champion(86);
-    let html = rig.html();
-    assert!(
-        html.contains("id=\"note-new\""),
-        "Garen stored view after the switch: {html}"
-    );
-    assert!(
-        !html.contains("id=\"note-build\""),
-        "Ahri's form is closed for Garen: {html}"
-    );
-
-    // Back to Ahri: stored view again (form closed by the switch), and
-    // Edit reopens the form with the stashed draft.
-    rig.set_champion(103);
-    let html = rig.html();
-    assert!(
-        html.contains("id=\"note-edit\""),
-        "Ahri stored view: {html}"
-    );
-    rig.click_until("id=\"note-build\"");
-    let html = rig.html();
-    assert!(
-        html.contains("Stored A build"),
-        "the stashed draft is back: {html}"
-    );
-
-    // A confirmed write closes the form: pending rises and falls with no
-    // error, and the stored view (not the form) shows afterwards.
-    let mut signals = rig.signals();
-    signals.pending.set(true);
-    assert!(
-        rig.html().contains("id=\"note-build\""),
-        "still open while the write is in flight"
-    );
-    signals.pending.set(false);
-    let html = rig.html();
-    assert!(
-        !html.contains("id=\"note-build\""),
-        "a confirmed save closes the form: {html}"
-    );
-    assert!(
-        html.contains("Stored A build"),
-        "stored view after save: {html}"
-    );
-
-    // An open matchup form is stashed with its form state and restored on
-    // return: closed for Garen, open again for Ahri without a new click.
-    rig.click_until("id=\"note-matchup-text\"");
-    let html = rig.html();
-    assert!(
-        html.contains("id=\"note-matchup-text\""),
-        "matchup form: {html}"
-    );
-    rig.set_champion(86);
-    let html = rig.html();
-    assert!(
-        html.contains("id=\"note-matchup-new\"") && !html.contains("id=\"note-matchup-text\""),
-        "matchup form stashed away for Garen: {html}"
+    assert!(rig.html().contains("id=\"note-new\""));
+    assert!(!rig.html().contains("id=\"note-build\""));
+    rig.open_general();
+    rig.type_text("note-build", "Garen build");
+    rig.click("note-save");
+    assert_eq!(
+        rig.writes.borrow().submitted.len(),
+        1,
+        "one notebook document"
     );
     rig.set_champion(103);
-    let html = rig.html();
+    assert!(rig.html().contains("id=\"note-edit\""));
+    rig.open_general();
+    rig.settle(Ok(()));
+    assert!(rig.html().contains("Ahri strategy"));
+    rig.set_champion(86);
+    rig.open_general();
+    assert!(rig.html().contains("Garen build"));
+    rig.click("note-save");
     assert!(
-        html.contains("id=\"note-matchup-text\""),
-        "matchup form restored on return: {html}"
+        matches!(rig.writes.borrow().submitted.last(), Some(NotesEdit::General { champion_id: 86, build: Some(text), .. }) if text == "Garen build")
     );
+    rig.settle(Ok(()));
+    assert!(rig.html().contains("id=\"note-new\""));
+}
 
-    // The restored matchup form closes the same way on a confirmed write.
-    rig.pending_fall();
-    let html = rig.html();
-    assert!(
-        !html.contains("id=\"note-matchup-text\""),
-        "a confirmed save closes the matchup form: {html}"
-    );
+#[test]
+fn a_matchup_draft_survives_switches_and_only_its_own_ack_closes_it() {
+    let mut rig = Rig::new();
+    rig.click("note-matchup-new");
+    rig.dispatch("change", "note-enemy-select", Box::new(Input("86".into())));
+    assert!(rig.html().contains("id=\"note-matchup-text\""));
+    rig.type_text("note-matchup-text", "Matchup A");
+    rig.click("note-matchup-save");
+    rig.type_text("note-matchup-text", "Matchup B");
+    rig.settle(Ok(()));
+    assert!(rig.html().contains("Matchup B"));
+    rig.set_champion(86);
+    assert!(rig.html().contains("id=\"note-matchup-new\""));
+    assert!(!rig.html().contains("id=\"note-matchup-text\""));
+    rig.set_champion(103);
+    assert!(rig.html().contains("Matchup B"));
+    rig.click("note-matchup-save");
+    rig.settle(Ok(()));
+    assert!(!rig.html().contains("id=\"note-matchup-text\""));
+}
 
-    // A rejected write keeps the form open with the localized error.
-    rig.click_until("id=\"note-build\"");
-    let mut signals = rig.signals();
-    signals.pending.set(true);
-    let _ = rig.html();
-    signals.error.set(Some(NoteError::WriteFailed));
-    signals.pending.set(false);
+#[test]
+fn rejection_leaves_the_draft_beside_the_stored_text_for_retry() {
+    let mut rig = Rig::new();
+    rig.open_general();
+    rig.type_text("note-build", "Unsaved");
+    rig.click("note-save");
+    rig.settle(Err(NoteError::WriteFailed));
     let html = rig.html();
     assert!(
-        html.contains("id=\"note-build\""),
-        "form stays open on failure: {html}"
+        html.contains("id=\"note-build\"") && html.contains("Unsaved"),
+        "{html}"
     );
-    assert!(
-        html.contains("could not be saved"),
-        "localized error: {html}"
-    );
+    assert!(html.contains("Stored A build"), "{html}");
+    assert!(html.contains("could not be saved"), "{html}");
+    rig.click("note-save");
+    rig.settle(Ok(()));
+    assert!(!rig.html().contains("could not be saved"));
 }

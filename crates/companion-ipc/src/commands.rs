@@ -313,8 +313,8 @@ pub struct StorageInitializeArgs {
 pub const STORAGE_CONFLICT_PREFIX: &str = "storage-conflict: ";
 
 /// The `expected` guard of `storage_set`: the value the writer read when
-/// it decided on its write. `value: null` expects that no entry exists
-/// yet. The field itself is absent for writers that do not guard (every
+/// it decided on its write. A null or omitted inner `value` expects no
+/// entry yet. The field itself is absent for writers that do not guard (every
 /// writer before this contract), so their wire shape stays unchanged.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -395,6 +395,11 @@ mod tests {
                 "key": "timers_v1", "value": "1", "sourceId": "main",
                 "expected": { "value": null }
             })
+        );
+        assert_eq!(
+            serde_json::from_value::<StorageExpected>(json!({}))
+                .expect("an empty guard expects absence"),
+            StorageExpected { value: None }
         );
         assert_eq!(
             serde_json::to_value(StorageExpected {

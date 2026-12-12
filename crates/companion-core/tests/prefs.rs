@@ -15,6 +15,21 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 #[test]
+fn a_foreign_confirmation_invalidates_only_its_keys_snapshot_even_at_the_same_value() {
+    let mut store = PrefStore::with_snapshot("main", [("profile", "old")]);
+    let old = store.key_revision("profile");
+    let other = store.key_revision("other");
+    let confirmation = RemoteChange {
+        key: "profile".into(),
+        value: Some("old".into()),
+        source_id: "overlay".into(),
+    };
+    assert_eq!(store.apply_remote_change(&confirmation), None);
+    assert_ne!(store.key_revision("profile"), old);
+    assert_eq!(store.key_revision("other"), other);
+}
+
+#[test]
 fn prefs_reproduce_the_storage_js_golden() {
     // Porting contract (ticket 19): snapshot load, write-through, remote
     // changes, own echoes, pending-write priority and failed-write rollback.

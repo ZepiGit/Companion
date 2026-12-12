@@ -24,15 +24,6 @@ use super::{item_db, with_inputs};
 use crate::i18n_ctx;
 use crate::state::AppState;
 
-/// The agreement mark of a token or the whole core: a glyph, not a color.
-fn mark(agree: bool) -> &'static str {
-    if agree {
-        "\u{2713}"
-    } else {
-        "\u{2260}"
-    }
-}
-
 /// One row's status word from the existing catalogs: the stale word of
 /// the meta line.
 fn status_words(row: &companion_core::rec_model::SourceRowView, lang: Lang) -> String {
@@ -46,8 +37,13 @@ fn status_words(row: &companion_core::rec_model::SourceRowView, lang: Lang) -> S
 /// One compared token: its icon (or text, for icons without a source)
 /// plus the agreement glyph beside it.
 #[component]
-fn ComparedTokenPaint(token: ComparedToken) -> Element {
-    let glyph = mark(token.shared);
+fn ComparedTokenPaint(token: ComparedToken, lang: Lang) -> Element {
+    let (glyph, key) = if token.shared {
+        ("\u{2713}", "rec.sources.shared")
+    } else {
+        ("\u{2260}", "rec.sources.differing")
+    };
+    let spoken = i18n_ctx::tr(lang, key);
     rsx! {
         span {
             class: if token.shared {
@@ -57,6 +53,7 @@ fn ComparedTokenPaint(token: ComparedToken) -> Element {
             },
             title: "{token.text}",
             span { class: "src-cmp-mark", "aria-hidden": "true", "{glyph}" }
+            span { class: "sr-only", "{spoken}" }
             match token.img.clone().filter(|img| img.src.is_some()) {
                 Some(img) => rsx! { ViewImg { img } },
                 None => rsx! { span { class: "src-cmp-text", "{token.text}" } },
@@ -99,18 +96,20 @@ pub(crate) fn SourceComparisonPaint(view: ComparisonView, lang: Lang) -> Element
             // names stand in the chips below, not joined into the summary
             // line. The summary glyph carries the verdict at a glance.
             let summary = i18n_ctx::tr(lang, "rec.sources.title").into_owned();
-            let glyph = if view.agree {
-                "\u{2713}"
+            let (glyph, key) = if view.agree {
+                ("\u{2713}", "rec.sources.coreIdentical")
             } else if view.order_only {
-                "\u{2248}"
+                ("\u{2248}", "rec.sources.coreOrderOnly")
             } else {
-                "\u{2260}"
+                ("\u{2260}", "rec.sources.coreDiffers")
             };
+            let result_label = i18n_ctx::tr(lang, key);
             rsx! {
                 details { class: "src-cmp", id: "rec-source-comparison",
                     summary {
                         "{summary} "
                         span { class: "src-cmp-mark", "aria-hidden": "true", "{glyph}" }
+                        span { class: "sr-only", "{result_label}" }
                     }
                     div { class: "src-cmp-chips",
                         for (index , row) in view.rows.iter().enumerate() {
@@ -128,7 +127,7 @@ pub(crate) fn SourceComparisonPaint(view: ComparisonView, lang: Lang) -> Element
                                         if let Some(Some(cell)) = view.core.get(index) {
                                             span { class: "src-cmp-items",
                                                 for token in cell.iter() {
-                                                    ComparedTokenPaint { token: token.clone() }
+                                                    ComparedTokenPaint { token: token.clone(), lang }
                                                 }
                                             }
                                         }
@@ -147,7 +146,10 @@ pub(crate) fn SourceComparisonPaint(view: ComparisonView, lang: Lang) -> Element
                                     };
                                     let label = i18n_ctx::tr(lang, hint.label_key()).into_owned();
                                     rsx! {
-                                        span { class: "src-cmp-hint", "{glyph} {label} " }
+                                        span { class: "src-cmp-hint",
+                                            span { "aria-hidden": "true", "{glyph} " }
+                                            "{label} "
+                                        }
                                     }
                                 }
                             }
@@ -286,10 +288,30 @@ mod tests {
             html.contains("Spear of Shojin"),
             "the token text alternative: {html}"
         );
+        let summary = html.split_once("</summary>").unwrap().0;
+        assert!(summary.contains("Core items differ"), "{html}");
+        assert_eq!(html.matches("In all compared builds").count(), 2);
+        assert_eq!(html.matches("Not in every compared build").count(), 2);
+    }
+
+    #[test]
+    fn identical_cores_have_a_spoken_verdict_even_without_a_hint() {
+        let html = render(ComparisonView {
+            status: ComparisonStatus::Compared,
+            rows: vec![
+                row("op.gg", "EUW", false, true),
+                row("lolalytics", "GLOBAL", false, true),
+            ],
+            core: vec![Some(vec![token("Boots", true), token("Cloak", true)]); 2],
+            agree: true,
+            ..Default::default()
+        });
+        let summary = html.split_once("</summary>").unwrap().0;
         assert!(
-            html.contains("Core items differ"),
-            "the difference hint speaks plainly: {html}"
+            summary.contains("Same core items in the same order"),
+            "{html}"
         );
+        assert_eq!(html.matches("In all compared builds").count(), 4);
     }
 
     #[test]

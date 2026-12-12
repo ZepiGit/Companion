@@ -281,9 +281,9 @@
     storage_initialize: () => Object.fromEntries(storage),
     storage_set: (args) => {
       const key = String(args.key);
-      if (args?.expected && Object.prototype.hasOwnProperty.call(args.expected, "value")) {
+      if (args?.expected != null) {
         const current = storage.has(key) ? storage.get(key) : null;
-        if (current !== args.expected.value) throw new Error(`storage-conflict: ${key}`);
+        if (current !== (args.expected.value ?? null)) throw new Error(`storage-conflict: ${key}`);
       }
       storage.set(key, String(args.value));
       persistPatchSeen();

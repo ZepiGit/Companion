@@ -630,8 +630,8 @@ impl InProcBackend {
             ),
             Call::StorageSet(a) => {
                 // The optional guard: absent for old writers (unguarded),
-                // `expected.value: null` expects no entry yet.
-                let expected = a.expected.as_ref().map(|guard| guard.value.clone());
+                // An absent or null inner value expects no entry yet.
+                let expected = a.expected.map(|guard| guard.value);
                 backend.storage.set_and_publish_expected(
                     backend.events,
                     &a.key,

@@ -104,6 +104,19 @@ fn every_panel_stays_hidden_while_the_master_switch_is_off() {
     }
 }
 
+/// Gate-unit coverage only: H1's output-path proof lives in the minimap and
+/// heatmap integration tests, while this isolates the pure profile veto.
+#[test]
+fn gate_unit_profile_mask_vetoes_otherwise_visible_output() {
+    for panel in Panel::ALL {
+        let mut input = base();
+        input.down_keys.insert(input.hold_key.clone());
+        assert!(gate::visible(panel, &input), "{panel:?}");
+        input.profile_permits = false;
+        assert!(!decide(panel, input), "{panel:?}");
+    }
+}
+
 #[test]
 fn every_panel_stays_hidden_while_its_own_switch_is_off() {
     for panel in Panel::ALL {

@@ -48,8 +48,7 @@ pub fn section_matches(champion: &ChampionAsset, change: &ChampionChange) -> boo
                 && champion.slug.eq_ignore_ascii_case("wukong"));
     }
     let title = change.title.trim();
-    title == champion.name.trim()
-        || (!champion.title.trim().is_empty() && title == champion.title.trim())
+    !title.is_empty() && (title == champion.name.trim() || title == champion.title.trim())
 }
 
 /// The top summaries (already ranked by
@@ -71,7 +70,15 @@ pub fn top_champion_hits(
             let matched: Vec<ChampionChange> = match asset {
                 Some(asset) => changes
                     .iter()
-                    .filter(|change| section_matches(asset, change))
+                    .filter(|change| {
+                        section_matches(asset, change)
+                            && (change.slug.is_some()
+                                || champs.is_some_and(|catalog| {
+                                    !catalog.iter().any(|(id, other)| {
+                                        *id != summary.champion_id && section_matches(other, change)
+                                    })
+                                }))
+                    })
                     .cloned()
                     .collect(),
                 None => Vec::new(),
@@ -164,6 +171,22 @@ mod tests {
         assert!(!section_matches(&asset, &change(None, "Wuk")));
         assert!(!section_matches(&asset, &change(None, "Wukong Prime")));
         assert!(!section_matches(&asset, &change(None, "wukong")));
+    }
+
+    #[test]
+    fn a_title_only_section_must_identify_one_catalog_entry() {
+        let champs = BTreeMap::from([
+            (1, asset("One", "Allein", "Gleich")),
+            (2, asset("Two", "Gleich", "Gleich")),
+        ]);
+        let sections = [
+            change(None, "Allein"),
+            change(None, "Gleich"),
+            change(None, "allein"),
+        ];
+        let hits = top_champion_hits(&[summary(1, 4), summary(2, 1)], Some(&champs), &sections);
+        assert_eq!(hits[0].changes, sections[..1]);
+        assert!(hits[1].changes.is_empty());
     }
 
     #[test]

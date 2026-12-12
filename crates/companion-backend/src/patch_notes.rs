@@ -347,70 +347,86 @@ fn parse_html(html: &str) -> Result<scraper::Html, PatchError> {
     if html.len() > MAX_RESPONSE_BYTES {
         return Err(PatchError::TooLarge);
     }
-    Ok(scraper::Html::parse_document(html))
-}
-
-/// Collapses descendant text nodes to single-spaced visible text.
-fn flattened_text(el: scraper::ElementRef<'_>) -> String {
-    let joined = el
-        .text()
-        .map(|t| t.trim())
-        .filter(|t| !t.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ");
-    joined.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Visible text of one element in document order, with the alt text of
-/// inline images kept at the place the image stands. (The alt text is
-/// the only trace an image may leave in a text block; a paragraph that
-/// carries real text keeps its images' alt text inline instead of
-/// dropping it.)
-fn inline_text(el: scraper::ElementRef<'_>) -> String {
-    fn collect(el: scraper::ElementRef<'_>, parts: &mut Vec<String>, depth: usize) {
-        if depth > 64 {
-            let text = flattened_text(el);
-            if !text.is_empty() {
-                parts.push(text);
-            }
-            return;
+    let document = scraper::Html::parse_document(html);
+    // Bound the entire DOM before any recursive extraction, including text
+    // inside headings, lists, and table cells. The parser owns a flat arena.
+    let mut stack = vec![document.tree.root().children()];
+    let mut nodes = 0;
+    while let Some(children) = stack.last_mut() {
+        let Some(node) = children.next() else {
+            stack.pop();
+            continue;
+        };
+        nodes += 1;
+        if nodes > MAX_NODES {
+            return Err(PatchError::TooLarge);
         }
-        for child in el.children() {
-            match child.value() {
-                scraper::Node::Text(text) => parts.push(String::from(&*text.text)),
-                scraper::Node::Element(_) => {
-                    let Some(child_el) = scraper::ElementRef::wrap(child) else {
-                        continue;
-                    };
-                    let tag = child_el.value().name();
-                    if is_skipped(tag) {
-                        continue;
-                    }
-                    if tag == "img" {
-                        if let Some(alt) = child_el.attr("alt").filter(|alt| !alt.trim().is_empty())
-                        {
-                            parts.push(alt.trim().to_owned());
-                        }
-                    } else {
-                        collect(child_el, parts, depth + 1);
-                    }
-                }
-                _ => {}
-            }
+        if node.has_children() {
+            stack.push(node.children());
         }
     }
+    Ok(document)
+}
 
-    let mut parts = Vec::new();
-    collect(el, &mut parts, 0);
-    parts
-        .iter()
-        .map(|part| part.trim())
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+/// Rejects a container nested deeper than [`MAX_DEPTH`] below itself before
+/// any recursive walk runs. Iterative on purpose: `walk_children` checks depth
+/// only for block elements, while inline text (`collect_text`) and headings
+/// recurse without a limit of their own, so the bound must cover every node.
+/// Depth is measured from the container, not the document, so a page's own
+/// wrapper scaffolding above the article does not count against it.
+fn check_depth(container: scraper::ElementRef<'_>) -> Result<(), PatchError> {
+    let mut stack = vec![(container.children(), 0usize)];
+    while let Some((children, depth)) = stack.last_mut() {
+        let depth = *depth;
+        let Some(node) = children.next() else {
+            stack.pop();
+            continue;
+        };
+        if node.has_children() {
+            if depth + 1 > MAX_DEPTH {
+                return Err(PatchError::TooLarge);
+            }
+            stack.push((node.children(), depth + 1));
+        }
+    }
+    Ok(())
+}
+
+fn visible(el: scraper::ElementRef<'_>) -> bool {
+    !el.ancestors()
+        .filter_map(scraper::ElementRef::wrap)
+        .any(|parent| is_skipped(parent.value().name()))
+}
+
+/// The same subtree policy applies to text, inline images and heading links.
+fn collect_text(el: scraper::ElementRef<'_>, out: &mut String) -> bool {
+    let mut has_text = false;
+    for child in el.children() {
+        match child.value() {
+            scraper::Node::Text(text) => {
+                has_text |= !text.text.trim().is_empty();
+                push_pending(out, &text.text);
+            }
+            scraper::Node::Element(element) if element.name() == "img" => {
+                if let Some(alt) = element.attr("alt") {
+                    push_pending(out, alt);
+                }
+            }
+            scraper::Node::Element(element) if !is_skipped(element.name()) => {
+                if let Some(child) = scraper::ElementRef::wrap(child) {
+                    has_text |= collect_text(child, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    has_text
+}
+
+fn inline_text(el: scraper::ElementRef<'_>) -> String {
+    let mut out = String::new();
+    collect_text(el, &mut out);
+    out
 }
 
 /// Picks the one article link for `family` out of the official index
@@ -429,7 +445,7 @@ pub fn find_article_path(
     let selector = scraper::Selector::parse("a[href]")
         .map_err(|e| PatchError::Cache(format!("interner Selektor ungültig: {e}")))?;
     let mut found: Vec<String> = Vec::new();
-    for anchor in document.select(&selector) {
+    for anchor in document.select(&selector).filter(|el| visible(*el)) {
         let Some(href) = anchor.attr("href") else {
             continue;
         };
@@ -439,7 +455,7 @@ pub fn find_article_path(
         let title_hit = anchor
             .attr("aria-label")
             .is_some_and(|label| contains_number_token(label, &display))
-            || contains_number_token(&flattened_text(anchor), &display);
+            || contains_number_token(&inline_text(anchor), &display);
         if title_hit {
             found.push(path);
         }
@@ -457,37 +473,47 @@ const MAX_BLOCKS: usize = 4096;
 const MAX_BLOCK_TEXT: usize = 32 * 1024;
 const MAX_TOTAL_TEXT: usize = 1024 * 1024;
 const MAX_NODES: usize = 300_000;
+const MAX_DEPTH: usize = 64;
 
+#[derive(Default)]
 struct WalkCtx {
     blocks: Vec<PatchBlock>,
     champions: Vec<ChampionChange>,
     current: Option<ChampionChange>,
-    nodes: usize,
+    champion_section: bool,
+    lines: usize,
     total_text: usize,
 }
 
 impl WalkCtx {
-    fn tick(&mut self) -> Result<(), PatchError> {
-        self.nodes += 1;
-        if self.nodes > MAX_NODES {
-            return Err(PatchError::TooLarge);
-        }
-        Ok(())
-    }
-
     fn check_text(&mut self, text: &str) -> Result<(), PatchError> {
-        if text.len() > MAX_BLOCK_TEXT {
-            return Err(PatchError::TooLarge);
-        }
         self.total_text += text.len();
-        if self.total_text > MAX_TOTAL_TEXT || self.blocks.len() >= MAX_BLOCKS {
+        if text.len() > MAX_BLOCK_TEXT || self.total_text > MAX_TOTAL_TEXT {
             return Err(PatchError::TooLarge);
         }
         Ok(())
     }
 
     fn push_block(&mut self, block: PatchBlock) -> Result<(), PatchError> {
-        self.check_text(block.text())?;
+        self.lines += match &block {
+            PatchBlock::List { items, .. } => items.len(),
+            PatchBlock::Table { rows, .. } => rows.len(),
+            _ => 1,
+        };
+        if self.lines > MAX_BLOCKS {
+            return Err(PatchError::TooLarge);
+        }
+        match &block {
+            PatchBlock::List { items, .. } => {
+                items.iter().try_for_each(|item| self.check_text(item))?;
+            }
+            PatchBlock::Table { rows, .. } => {
+                rows.iter()
+                    .flatten()
+                    .try_for_each(|cell| self.check_text(cell))?;
+            }
+            _ => self.check_text(block.text())?,
+        }
         if let Some(current) = &mut self.current {
             current.blocks.push(block.clone());
         }
@@ -569,7 +595,7 @@ fn heading_block(
     el: scraper::ElementRef<'_>,
     level: u8,
 ) -> (PatchBlock, Option<String>, Option<String>) {
-    let text = flattened_text(el);
+    let text = inline_text(el);
     let anchor = el.attr("id").filter(|id| {
         !id.is_empty()
             && id.len() <= 64
@@ -579,6 +605,7 @@ fn heading_block(
     });
     let link_slug = el
         .descendent_elements()
+        .filter(|desc| desc.value().name() == "a" && visible(*desc))
         .find_map(|desc| desc.attr("href").and_then(champion_link_slug));
     (
         PatchBlock::Heading {
@@ -592,136 +619,114 @@ fn heading_block(
 }
 
 fn push_pending(pending: &mut String, text: &str) {
-    if text.trim().is_empty() {
-        return;
+    for word in text.split_whitespace() {
+        if !pending.is_empty() {
+            pending.push(' ');
+        }
+        pending.push_str(word);
     }
-    if !pending.is_empty() && !pending.ends_with(char::is_whitespace) {
-        pending.push(' ');
-    }
-    pending.push_str(text);
 }
 
-fn flush_pending(ctx: &mut WalkCtx, pending: &mut String) -> Result<(), PatchError> {
-    if !pending.trim().is_empty() {
-        let text = pending.split_whitespace().collect::<Vec<_>>().join(" ");
-        ctx.push_block(PatchBlock::Paragraph { text })?;
+fn push_text(ctx: &mut WalkCtx, text: String, quoted: bool) -> Result<(), PatchError> {
+    if text.is_empty() {
+        return Ok(());
     }
-    pending.clear();
-    Ok(())
+    ctx.push_block(if quoted {
+        PatchBlock::Quote { text }
+    } else {
+        PatchBlock::Paragraph { text }
+    })
 }
 
-fn walk_children(el: scraper::ElementRef<'_>, ctx: &mut WalkCtx) -> Result<(), PatchError> {
-    // Text and element nodes in document order: a container or wrapper
-    // may carry bare text between its elements, and that text is article
-    // content like any paragraph — never dropped.
+fn walk_children(
+    el: scraper::ElementRef<'_>,
+    ctx: &mut WalkCtx,
+    quoted: bool,
+    depth: usize,
+) -> Result<(), PatchError> {
+    if depth > MAX_DEPTH {
+        return Err(PatchError::TooLarge);
+    }
     let mut pending = String::new();
     for child in el.children() {
-        ctx.tick()?;
         match child.value() {
             scraper::Node::Text(text) => push_pending(&mut pending, &text.text),
-            scraper::Node::Element(_) => {
+            scraper::Node::Element(element) if !is_skipped(element.name()) => {
                 let Some(child_el) = scraper::ElementRef::wrap(child) else {
                     continue;
                 };
-                let tag = child_el.value().name();
-                if is_inline(tag) {
-                    let text = inline_text(child_el);
-                    push_pending(&mut pending, &text);
+                if is_inline(element.name()) {
+                    collect_text(child_el, &mut pending);
                     continue;
                 }
-                flush_pending(ctx, &mut pending)?;
-                walk_node(child_el, ctx)?;
+                push_text(ctx, std::mem::take(&mut pending), quoted)?;
+                walk_node(child_el, ctx, quoted, depth + 1)?;
             }
             _ => {}
         }
     }
-    flush_pending(ctx, &mut pending)
+    push_text(ctx, pending, quoted)
 }
 
-fn walk_node(el: scraper::ElementRef<'_>, ctx: &mut WalkCtx) -> Result<(), PatchError> {
-    ctx.tick()?;
+fn walk_node(
+    el: scraper::ElementRef<'_>,
+    ctx: &mut WalkCtx,
+    quoted: bool,
+    depth: usize,
+) -> Result<(), PatchError> {
     let tag = el.value().name();
-    if is_skipped(tag) {
-        return Ok(());
-    }
     match tag {
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
             let level = tag.as_bytes()[1] - b'0';
             let (block, anchor, link_slug) = heading_block(el, level);
-            let is_change_title = el
-                .attr("class")
-                .is_some_and(|class| class.split_whitespace().any(|c| c == "change-title"));
-            if level == 3 && is_change_title {
+            if quoted {
+                return ctx.push_block(block);
+            }
+            if level <= 2 {
                 ctx.finish_champion();
-                let anchor_slug = anchor.as_ref().and_then(|id| {
+                ctx.champion_section = anchor.as_deref() == Some("patch-champions");
+            } else if level == 3
+                && el
+                    .attr("class")
+                    .is_some_and(|class| class.split_whitespace().any(|c| c == "change-title"))
+            {
+                ctx.finish_champion();
+                let anchor_slug = anchor.as_deref().and_then(|id| {
                     let slug = id.strip_prefix("patch-")?;
                     (!slug.is_empty()
                         && slug.len() <= 32
                         && slug
                             .bytes()
                             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
-                    .then(|| slug.to_string())
+                    .then(|| slug.to_owned())
                 });
-                if anchor_slug.is_some() || link_slug.is_some() {
-                    let title = block.text().to_string();
+                // A title alone is evidence only under the official champion
+                // section: item headings use the same change-title class.
+                let slug = link_slug.or(anchor_slug);
+                if (slug.is_some() || ctx.champion_section) && !block.text().is_empty() {
+                    let title = block.text().to_owned();
+                    ctx.push_block(block)?;
                     ctx.current = Some(ChampionChange {
-                        slug: link_slug.or(anchor_slug),
+                        slug,
                         anchor,
                         title,
                         blocks: Vec::new(),
                     });
-                    // The champion heading itself is the ChampionChange
-                    // title, not a body block of the group.
-                    ctx.blocks.push(block);
                     return Ok(());
                 }
-            } else if level <= 2 {
-                ctx.finish_champion();
             }
             ctx.push_block(block)
         }
         "p" => {
-            let text = flattened_text(el);
-            if !text.is_empty() {
-                // Real text carries its inline images' alt text along, in
-                // place; an image-only paragraph stays image blocks below.
-                let text = inline_text(el);
-                ctx.push_block(PatchBlock::Paragraph { text })?;
+            let mut text = String::new();
+            let has_text = collect_text(el, &mut text);
+            if !has_text && !text.is_empty() {
+                ctx.push_block(PatchBlock::Image { alt: text })
             } else {
-                for desc in el.descendent_elements() {
-                    if desc.value().name() == "img" {
-                        if let Some(alt) = desc.attr("alt").filter(|a| !a.trim().is_empty()) {
-                            ctx.push_block(PatchBlock::Image {
-                                alt: alt.trim().to_string(),
-                            })?;
-                        }
-                    }
-                }
-            }
-            Ok(())
-        }
-        "blockquote" => {
-            // Paragraphs inside keep their separation; without any, the
-            // flattened text is the quote.
-            let mut parts: Vec<String> = Vec::new();
-            let selector_p = scraper::Selector::parse("p").expect("static selector");
-            for p in el.select(&selector_p) {
-                let text = flattened_text(p);
-                if !text.is_empty() {
-                    parts.push(text);
-                }
-            }
-            let text = if parts.is_empty() {
-                flattened_text(el)
-            } else {
-                parts.join("\n\n")
-            };
-            if text.is_empty() {
-                Ok(())
-            } else {
-                ctx.push_block(PatchBlock::Quote { text })
+                push_text(ctx, text, quoted)
             }
         }
+        "blockquote" => walk_children(el, ctx, true, depth + 1),
         "ul" | "ol" => {
             let ordered = tag == "ol";
             let mut items: Vec<String> = Vec::new();
@@ -734,38 +739,40 @@ fn walk_node(el: scraper::ElementRef<'_>, ctx: &mut WalkCtx) -> Result<(), Patch
                 }
             }
             if items.is_empty() {
-                let selector_li = scraper::Selector::parse("li").expect("static selector");
-                for li in el.select(&selector_li) {
-                    let text = inline_text(li);
-                    if !text.is_empty() {
-                        items.push(text);
-                    }
-                }
-            }
-            if items.is_empty() {
                 Ok(())
             } else {
                 ctx.push_block(PatchBlock::List { ordered, items })
             }
         }
         "table" => {
-            let mut rows: Vec<Vec<String>> = Vec::new();
-            let selector_tr = scraper::Selector::parse("tr").expect("static selector");
-            for tr in el.select(&selector_tr) {
-                let mut row: Vec<String> = Vec::new();
-                for cell in tr.child_elements() {
-                    if matches!(cell.value().name(), "th" | "td") {
-                        row.push(inline_text(cell));
-                    }
+            let mut rows = Vec::new();
+            let mut headers = Vec::new();
+            for section in el.child_elements() {
+                if !matches!(section.value().name(), "thead" | "tbody" | "tfoot") {
+                    continue;
                 }
-                if !row.is_empty() {
-                    rows.push(row);
+                for tr in section
+                    .child_elements()
+                    .filter(|tr| tr.value().name() == "tr")
+                {
+                    let mut row = Vec::new();
+                    let mut labels = Vec::new();
+                    for cell in tr.child_elements() {
+                        if matches!(cell.value().name(), "th" | "td") {
+                            labels.push(cell.value().name() == "th");
+                            row.push(inline_text(cell));
+                        }
+                    }
+                    if !row.is_empty() {
+                        headers.push(labels);
+                        rows.push(row);
+                    }
                 }
             }
             if rows.is_empty() {
                 Ok(())
             } else {
-                ctx.push_block(PatchBlock::Table { rows })
+                ctx.push_block(PatchBlock::Table { rows, headers })
             }
         }
         "img" => match el.attr("alt") {
@@ -775,7 +782,7 @@ fn walk_node(el: scraper::ElementRef<'_>, ctx: &mut WalkCtx) -> Result<(), Patch
             _ => Ok(()),
         },
         "hr" | "br" => Ok(()),
-        _ => walk_children(el, ctx),
+        _ => walk_children(el, ctx, quoted, depth + 1),
     }
 }
 
@@ -810,8 +817,8 @@ fn first_heading_text(document: &scraper::Html) -> Option<String> {
     let selector = scraper::Selector::parse("h1").expect("static selector");
     document
         .select(&selector)
-        .next()
-        .map(|h| flattened_text(h))
+        .find(|el| visible(*el))
+        .map(|h| inline_text(h))
         .filter(|t| !t.is_empty())
 }
 
@@ -819,7 +826,7 @@ fn first_time(document: &scraper::Html) -> Option<String> {
     let selector = scraper::Selector::parse("time[datetime]").expect("static selector");
     document
         .select(&selector)
-        .next()
+        .find(|el| visible(*el))
         .and_then(|t| t.attr("datetime"))
         .filter(|value| valid_date(value))
         .map(str::to_string)
@@ -846,7 +853,11 @@ pub fn parse_article(
     // Fail closed on a truncated document: the HTML parser forgives
     // unclosed tags, so a body cut mid-article would otherwise parse as
     // a plausible shorter article. A complete page ends with `</html>`.
-    if !html.trim_end().to_ascii_lowercase().ends_with("</html>") {
+    let trimmed = html.trim_end();
+    if !trimmed
+        .get(trimmed.len().saturating_sub(7)..)
+        .is_some_and(|end| end.eq_ignore_ascii_case("</html>"))
+    {
         return Err(PatchError::UnrecognizedStructure);
     }
     let title = first_heading_text(&document).ok_or(PatchError::TitleMismatch)?;
@@ -855,21 +866,17 @@ pub fn parse_article(
     }
     let selector = scraper::Selector::parse("#patch-notes-container")
         .map_err(|_| PatchError::UnrecognizedStructure)?;
-    let mut containers = document.select(&selector);
+    let mut containers = document.select(&selector).filter(|el| visible(*el));
     let container = containers.next().ok_or(PatchError::UnrecognizedStructure)?;
     if containers.next().is_some() {
         return Err(PatchError::UnrecognizedStructure);
     }
-    let mut ctx = WalkCtx {
-        blocks: Vec::new(),
-        champions: Vec::new(),
-        current: None,
-        nodes: 0,
-        total_text: 0,
-    };
-    walk_children(container, &mut ctx)?;
+    check_depth(container)?;
+    let mut ctx = WalkCtx::default();
+    ctx.check_text(&title)?;
+    walk_children(container, &mut ctx, false, 0)?;
     ctx.finish_champion();
-    if ctx.blocks.iter().all(|b| b.text().trim().is_empty()) {
+    if !ctx.blocks.iter().any(PatchBlock::has_content) {
         return Err(PatchError::UnrecognizedStructure);
     }
     Ok(PatchRelease {
@@ -1145,7 +1152,8 @@ impl PatchSource for ReqwestPatchSource {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if !content_type.contains("text/html") {
+        let media_type = content_type.split(';').next().map(str::trim);
+        if media_type != Some("text/html") {
             return Err(PatchError::Fetch("kein text/html".into()));
         }
         let mut bytes: Vec<u8> = Vec::new();

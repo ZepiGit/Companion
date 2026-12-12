@@ -45,13 +45,14 @@ test("tools/preview/mock-bootstrap.js answers every command", () => {
 // way the page loads it (a classic script over a window object) and invoked
 // per command. A handler may reject its arguments — an unimplemented command
 // is the only failure this test judges.
-async function standaloneBackend(search = "", runtime = null) {
+async function standaloneBackend(search = "", runtime = null, script = "tools/standalone/backend.js") {
   const sandbox = {
     window: {},
     document: { getElementById: () => null },
     location: { search },
     localStorage: { getItem: () => null, setItem: () => {} },
     URLSearchParams,
+    structuredClone,
     Date,
     JSON,
     console,
@@ -71,11 +72,23 @@ async function standaloneBackend(search = "", runtime = null) {
   vm.createContext(sandbox);
   // The page embeds the preview fixture catalog before the backend.
   vm.runInContext(read("tools/preview/fixtures.js"), sandbox, { filename: "fixtures.js" });
-  vm.runInContext(read("tools/standalone/backend.js"), sandbox, { filename: "backend.js" });
+  vm.runInContext(read(script), sandbox, { filename: script });
   const tauri = sandbox.window.__TAURI__;
   assert.ok(tauri?.core?.invoke, "backend.js exposes window.__TAURI__.core.invoke");
   assert.ok(tauri?.event?.listen, "backend.js exposes window.__TAURI__.event.listen");
   return tauri;
+}
+
+for (const script of ["tools/preview/mock-bootstrap.js", "tools/standalone/backend.js"]) {
+  test(`${script} treats an empty guard as expecting absence`, async () => {
+    const { core: { invoke } } = await standaloneBackend("", null, script);
+    const key = "guard-case";
+    await invoke("storage_set", { key, value: "first", expected: {} });
+    await assert.rejects(invoke("storage_set", { key, value: "second", expected: {} }), /storage-conflict: guard-case/);
+    assert.equal((await invoke("storage_initialize"))[key], "first");
+    await invoke("storage_set", { key, value: "legacy" });
+    assert.equal((await invoke("storage_initialize"))[key], "legacy");
+  });
 }
 
 test("tools/standalone/backend.js answers every command", async () => {

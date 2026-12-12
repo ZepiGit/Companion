@@ -115,6 +115,18 @@ const OVERLAY_SOURCE_ID: &str = "overlay";
 #[cfg(windows)]
 const WINDOW_RETRY: Duration = Duration::from_millis(200);
 
+/// Maximum number of failed reads before a conflict is released locally.
+#[cfg(any(windows, test))]
+const STORAGE_CONFLICT_RETRY_LIMIT: u8 = 5;
+
+/// Decides whether another fresh storage read is useful after a failure.
+/// Keeping the boundary pure makes the retry policy independent from the pipe
+/// task and prevents a permanent storage outage from holding a profile write.
+#[cfg(any(windows, test))]
+fn retry_storage_conflict(failed_reads: u8) -> bool {
+    failed_reads < STORAGE_CONFLICT_RETRY_LIMIT
+}
+
 /// How long the last live tick still means a game is running. The host polls
 /// the live client several times a second, so a gap this long means the game
 /// ended or its API went away.
@@ -908,80 +920,62 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                 move |ticket, outcome| {
                     // The lock scope ends before the adoption spawns, so
                     // the spawned task never waits on this callback.
-                    let adopt_key = {
-                        let mut state = shared_for_writer
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        let is_profiles =
-                            ticket.key() == companion_core::overlay::profiles::PROFILES_KEY;
-                        match outcome {
-                            Ok(_value) => {
-                                state.prefs_mut().write_succeeded(ticket);
-                                if is_profiles {
-                                    state.settle_profile_write();
-                                    state.advance_move_freeze();
-                                }
-                                None
-                            }
-                            Err(error) => {
-                                // The one answer that is no failure: the host's
-                                // stored value moved past our `expected`, so a
-                                // storage conflict for exactly this key. Only
-                                // this key rolls back, nothing is recorded as a
-                                // write failure, and the winning value is
-                                // adopted from a fresh snapshot below — a
-                                // foreign echo that arrived while this write
-                                // was pending was dropped, so the rollback
-                                // value alone would be stale.
-                                let conflict = format!(
-                                    "{}{}",
-                                    companion_ipc::commands::STORAGE_CONFLICT_PREFIX,
-                                    ticket.key()
-                                );
-                                if *error == conflict {
-                                    state.prefs_mut().write_conflict(ticket);
-                                    if is_profiles {
-                                        state.settle_profile_write();
-                                    }
-                                    Some(ticket.key().to_owned())
-                                } else {
-                                    state.prefs_mut().write_failed(ticket);
-                                    if is_profiles {
-                                        state.settle_profile_write();
-                                    }
-                                    None
-                                }
-                            }
-                        }
-                    };
-                    if let Some(key) = adopt_key {
+                    let revision = shared_for_writer
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .finish_write(ticket, outcome);
+                    if let Some(revision) = revision {
+                        let key = ticket.key().to_owned();
                         let session = conflict_session.clone();
                         let shared = conflict_shared.clone();
                         tokio::spawn(async move {
-                            let snapshot = session
-                                .invoke(
-                                    CommandName::StorageInitialize.as_str(),
-                                    serde_json::to_value(StorageInitializeArgs::default())
-                                        .expect("storage args serialize"),
-                                )
-                                .await;
-                            match snapshot {
-                                Ok(snapshot) => {
-                                    let winner = snapshot
-                                        .as_object()
-                                        .and_then(|object| object.get(&key))
-                                        .and_then(serde_json::Value::as_str)
-                                        .map(str::to_owned);
+                            // Only retry the read, never the rejected write. A newer
+                            // event satisfies the read without applying a stale snapshot.
+                            let mut failed_reads: u8 = 0;
+                            loop {
+                                let snapshot = session
+                                    .invoke(
+                                        CommandName::StorageInitialize.as_str(),
+                                        serde_json::to_value(StorageInitializeArgs::default())
+                                            .expect("storage args serialize"),
+                                    )
+                                    .await;
+                                {
                                     let mut state = shared
                                         .lock()
                                         .unwrap_or_else(|poisoned| poisoned.into_inner());
-                                    state.adopt_conflict_value(&key, winner);
+                                    if state.host_eof() {
+                                        return;
+                                    }
+                                    if state.prefs().key_revision(&key) != revision {
+                                        state.adopt_conflict_value(&key, revision, None);
+                                        return;
+                                    }
+                                    match snapshot {
+                                        Ok(snapshot) => {
+                                            let winner = snapshot
+                                                .get(&key)
+                                                .and_then(serde_json::Value::as_str)
+                                                .map(str::to_owned);
+                                            state.adopt_conflict_value(&key, revision, Some(winner));
+                                            return;
+                                        }
+                                        Err(error) => {
+                                            failed_reads = failed_reads.saturating_add(1);
+                                            if !retry_storage_conflict(failed_reads) {
+                                                eprintln!(
+                                                    "overlay: releasing storage conflict for {key} after {failed_reads} failed re-imports: {error}"
+                                                );
+                                                state.adopt_conflict_value(&key, revision, None);
+                                                return;
+                                            }
+                                            eprintln!(
+                                                "overlay: storage conflict re-import for {key} failed ({failed_reads}/{STORAGE_CONFLICT_RETRY_LIMIT}): {error}"
+                                            );
+                                        }
+                                    }
                                 }
-                                Err(error) => {
-                                    eprintln!(
-                                        "overlay: storage conflict re-import for {key} failed: {error}"
-                                    );
-                                }
+                                tokio::time::sleep(Duration::from_secs(2)).await;
                             }
                         });
                     }
@@ -1275,6 +1269,14 @@ pub(crate) fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 mod diagnostic_tests {
     use super::*;
     use companion_ipc::protocol::WindowRect;
+
+    #[test]
+    fn storage_conflict_retry_releases_after_bounded_failures() {
+        assert!(retry_storage_conflict(0));
+        assert!(retry_storage_conflict(STORAGE_CONFLICT_RETRY_LIMIT - 1));
+        assert!(!retry_storage_conflict(STORAGE_CONFLICT_RETRY_LIMIT));
+        assert!(!retry_storage_conflict(u8::MAX));
+    }
 
     #[test]
     fn a_hide_during_a_game_keeps_the_shown_window_and_is_real_otherwise() {

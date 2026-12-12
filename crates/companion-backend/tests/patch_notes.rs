@@ -31,7 +31,7 @@ fn article_text(release: &companion_core::patch::PatchRelease) -> String {
             out.push_str(&items.join("\n"));
             out.push('\n');
         }
-        if let companion_core::patch::PatchBlock::Table { rows } = block {
+        if let companion_core::patch::PatchBlock::Table { rows, .. } = block {
             for row in rows {
                 out.push_str(&row.join(" | "));
                 out.push('\n');
@@ -296,6 +296,157 @@ fn parser_keeps_bare_text_and_inline_image_alt_in_order() {
         b,
         companion_core::patch::PatchBlock::Image { alt } if alt == "Nur Bild"
     )));
+}
+
+#[test]
+fn wrapper_depth_is_not_counted_against_the_article_walk() {
+    let wrapper = "<div>".repeat(80);
+    let close = "</div>".repeat(80);
+    let html = format!("<html><body><h1>League of Legends – Patchnotizen 26.24</h1>{wrapper}<div id=\"patch-notes-container\"><p>Inhalt</p></div>{close}</body></html>");
+    let release = parse_article(&html, PatchLocale::DeDe, family(16, 24), MINI_PATH).unwrap();
+    assert!(release.blocks.iter().any(|block| block.text() == "Inhalt"));
+}
+
+#[test]
+fn excessive_depth_is_rejected_even_inside_inline_text() {
+    // `span` is the inline case: `collect_text` recurses without a limit of
+    // its own, so the container walk must reject the depth before it runs.
+    for (tag, count) in [("div", 10_000), ("span", 10_000)] {
+        let body = format!(
+            "{}Text{}",
+            format!("<{tag}>").repeat(count),
+            format!("</{tag}>").repeat(count)
+        );
+        assert!(
+            matches!(
+                parse_article(
+                    &mini_article(&body),
+                    PatchLocale::DeDe,
+                    family(16, 24),
+                    MINI_PATH
+                ),
+                Err(PatchError::TooLarge)
+            ),
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn all_list_items_table_cells_and_change_titles_share_the_budget() {
+    let big = "x".repeat(32 * 1024 + 1);
+    let many = format!("<li>{}</li>", "x".repeat(32 * 1024)).repeat(33);
+    for body in [
+        format!("<ul><li>x</li><li>{big}</li></ul>"),
+        format!("<table><tr><td>x</td><td>{big}</td></tr></table>"),
+        format!("<ul><li>x</li>{many}</ul>"),
+        format!(
+            "<p>Text</p>{}",
+            "<h3 class='change-title' id='patch-ahri'>Ahri</h3>".repeat(4096)
+        ),
+        format!(
+            "<p>Text</p><table>{}</table>",
+            "<tr><td></td></tr>".repeat(4096)
+        ),
+    ] {
+        assert!(
+            matches!(
+                parse_article(
+                    &mini_article(&body),
+                    PatchLocale::DeDe,
+                    family(16, 24),
+                    MINI_PATH
+                ),
+                Err(PatchError::TooLarge)
+            ),
+            "{}",
+            &body[..32]
+        );
+    }
+}
+
+#[test]
+fn table_headers_follow_the_source_cells_in_every_row() {
+    let html = mini_article(
+        "<table><thead><tr><th>Attribut</th><th>Wert</th></tr></thead>\
+        <tbody><tr><th>Gold</th><td>500</td></tr></tbody></table>",
+    );
+    let release = parse_article(&html, PatchLocale::DeDe, family(16, 24), MINI_PATH).unwrap();
+    let companion_core::patch::PatchBlock::Table { headers, .. } = &release.blocks[0] else {
+        panic!("expected a table");
+    };
+    assert_eq!(headers, &[vec![true, true], vec![true, false]]);
+}
+
+#[test]
+fn mixed_quotes_preserve_order_and_omit_non_content_subtrees() {
+    let html = mini_article(
+        "<blockquote>Start<p>Einleitung</p><ul><li>Änderung <img alt='Wert'></li></ul>\
+         <p>Preis <button><img alt='versteckt'>Klick</button> Ende</p>Nachtrag</blockquote>\
+         <table><tr><td></td><td>Wert <script>unsichtbar</script> 1</td></tr></table>",
+    );
+    let release = parse_article(&html, PatchLocale::DeDe, family(16, 24), MINI_PATH).unwrap();
+    let texts: Vec<_> = release.blocks.iter().map(|b| b.text()).collect();
+    assert_eq!(
+        texts,
+        [
+            "Start",
+            "Einleitung",
+            "Änderung Wert",
+            "Preis Ende",
+            "Nachtrag",
+            ""
+        ]
+    );
+    assert!(matches!(
+        &release.blocks[2],
+        companion_core::patch::PatchBlock::List { .. }
+    ));
+    assert!(article_text(&release).contains("Wert 1"));
+}
+
+#[test]
+fn only_the_champion_section_admits_a_title_without_a_slug() {
+    let html = mini_article(
+        "<h2 id='patch-champions'>Champions</h2><h3 class='change-title'>Ahri</h3><p>Buff</p>\
+         <h2 id='patch-items'>Gegenstände</h2><h3 class='change-title'>Ahri</h3><p>Preis</p>",
+    );
+    let release = parse_article(&html, PatchLocale::DeDe, family(16, 24), MINI_PATH).unwrap();
+    assert_eq!(release.champion_changes.len(), 1);
+    let change = &release.champion_changes[0];
+    assert_eq!(change.slug, None);
+    assert_eq!(change.title, "Ahri");
+    assert_eq!(change.blocks[0].text(), "Buff");
+}
+
+#[tokio::test]
+async fn rejected_replacements_leave_the_last_good_article_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = PatchCache::new(dir.path());
+    let release = parsed_fixture();
+    cache.store(&release, 1_000).unwrap();
+    for body in [
+        "<h2>Platzhalter</h2><p><button>Mehr</button></p>".to_owned(),
+        format!("<ul><li>x</li><li>{}</li></ul>", "x".repeat(33_000)),
+    ] {
+        let mut source = FixtureSource::new();
+        source.article_override = Some(mini_article(&body));
+        let outcome = get_patch_notes(
+            &source,
+            &cache,
+            family(16, 24),
+            PatchLocale::DeDe,
+            8_200,
+            Duration::from_secs(4),
+        )
+        .await;
+        assert_eq!(outcome.status, CacheStatus::Stale);
+        assert_eq!(outcome.release.as_ref(), Some(&release));
+        assert_eq!(
+            cache.load(family(16, 24), PatchLocale::DeDe).unwrap().1,
+            1_000
+        );
+    }
 }
 
 #[test]

@@ -16,7 +16,7 @@
 //! injected, which lets the order run natively against a fake host.
 
 use std::any::Any;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -36,7 +36,18 @@ pub(crate) type SendWrite = Rc<dyn Fn(CommandName, Value) -> LocalBoxFuture<Resu
 
 /// Settles one write once the host answered: confirms the ticket or rolls the
 /// visible value back.
-pub(crate) type SettleWrite = Rc<dyn Fn(&WriteTicket, CommandName, Result<Value, String>)>;
+pub(crate) type SettleWrite =
+    Rc<dyn Fn(&WriteTicket, CommandName, Result<Value, String>) -> Option<LocalBoxFuture<bool>>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteError {
+    Failed,
+    Conflict,
+    RefreshFailed,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct Receipt(Rc<Cell<Option<Result<(), WriteError>>>>);
 
 /// The executor the drain task runs on. It must outlive any component.
 pub(crate) type SpawnTask = Rc<dyn Fn(LocalBoxFuture<()>)>;
@@ -46,15 +57,8 @@ struct QueuedWrite {
     command: CommandName,
     args: Value,
     ticket: WriteTicket,
-    /// The write's place in the queue's issue order, recorded with a failure
-    /// so a flusher can be told its own writes apart (`take_failures_since`).
-    position: u64,
+    receipt: Option<Receipt>,
 }
-
-/// How many failures the queue remembers for a flusher that never read them.
-/// Failures are rare (a healthy store has none), but a page that flushes once
-/// and a backend that keeps refusing must not grow the record without bound.
-const FAILURE_LOG_CAP: usize = 64;
 
 struct Inner {
     waiting: VecDeque<QueuedWrite>,
@@ -62,19 +66,8 @@ struct Inner {
     /// task ends, in the same synchronous step in which it finds the queue
     /// empty, so a push never misses a drain.
     draining: bool,
-    /// How many writes were pushed, and how many of them were answered or
-    /// abandoned: the two counters `settled()` compares.
     issued: u64,
     settled: u64,
-    /// The failed writes by issue position and key, in failure order. A
-    /// flusher takes the entries from its own position on, so one surface's
-    /// rollback never travels in another surface's answer.
-    failures: Vec<(u64, String)>,
-    /// The writes another writer won (the exact `storage-conflict: <key>`
-    /// answer), by issue position and key. A conflict is no failure: the
-    /// settlement rolled the ticket back without a storage warning, and the
-    /// writer reads this record to show its conflict notice instead.
-    conflicts: Vec<(u64, String)>,
     /// The tasks that wait for a write to settle.
     waiters: Vec<Waker>,
     send: SendWrite,
@@ -96,8 +89,6 @@ impl WriteQueue {
                 draining: false,
                 issued: 0,
                 settled: 0,
-                failures: Vec::new(),
-                conflicts: Vec::new(),
                 waiters: Vec::new(),
                 send,
                 settle,
@@ -106,18 +97,32 @@ impl WriteQueue {
         }
     }
 
+    pub(crate) fn sender(&self) -> SendWrite {
+        self.inner.borrow().send.clone()
+    }
+
+    #[cfg(test)]
     /// Queues one write; issue order is send order. Starts the drain task
     /// when none is running.
     pub(crate) fn push(&self, command: CommandName, args: Value, ticket: WriteTicket) {
+        self.enqueue(command, args, ticket, None);
+    }
+
+    pub(crate) fn enqueue(
+        &self,
+        command: CommandName,
+        args: Value,
+        ticket: WriteTicket,
+        receipt: Option<Receipt>,
+    ) {
         let guard = {
             let mut inner = self.inner.borrow_mut();
-            let position = inner.issued;
             inner.issued += 1;
             inner.waiting.push_back(QueuedWrite {
                 command,
                 args,
                 ticket,
-                position,
+                receipt,
             });
             if std::mem::replace(&mut inner.draining, true) {
                 return;
@@ -128,58 +133,26 @@ impl WriteQueue {
             DrainGuard {
                 inner: self.inner.clone(),
                 taken: None,
+                refreshing: None,
             }
         };
         let spawn = self.inner.borrow().spawn.clone();
         spawn(Box::pin(drain(guard)));
     }
 
-    /// The issue position the next write will get. A flusher takes it before
-    /// its own write and asks [`Self::take_failures_since`] for the report.
-    pub(crate) fn issued(&self) -> u64 {
-        self.inner.borrow().issued
+    // Capture the FIFO boundary now, not when the caller first polls.
+    pub(crate) fn result(
+        &self,
+        receipt: Receipt,
+    ) -> impl Future<Output = Result<(), WriteError>> + 'static {
+        let settled = self.settled();
+        async move {
+            settled.await;
+            receipt.0.take().unwrap_or(Err(WriteError::Failed))
+        }
     }
 
-    /// The keys of the writes from `position` on that failed, in failure
-    /// order, removed from the record. The caller's own position is the one it
-    /// read before its write, so a rollback of a write issued earlier belongs
-    /// to the surface that issued it.
-    pub(crate) fn take_failures_since(&self, position: u64) -> Vec<String> {
-        let mut inner = self.inner.borrow_mut();
-        let mut failed = Vec::new();
-        inner.failures.retain(|(at, key)| {
-            if *at < position {
-                true
-            } else {
-                failed.push(key.clone());
-                false
-            }
-        });
-        failed
-    }
-
-    /// The keys of the writes from `position` on that another writer won,
-    /// in answer order, removed from the record. Same taking discipline as
-    /// [`Self::take_failures_since`]: the caller's own position is the one
-    /// it read before its write.
-    pub(crate) fn take_conflicts_since(&self, position: u64) -> Vec<String> {
-        let mut inner = self.inner.borrow_mut();
-        let mut conflicted = Vec::new();
-        inner.conflicts.retain(|(at, key)| {
-            if *at < position {
-                true
-            } else {
-                conflicted.push(key.clone());
-                false
-            }
-        });
-        conflicted
-    }
-
-    /// `AppStorage.flush()`: resolves once every write pushed before the call
-    /// was answered, whether it succeeded or not. Writes pushed later do not
-    /// hold it back.
-    /// Which writes failed is the store's record (`take_write_errors`).
+    /// Waits for every write issued before the call, including conflict refreshes.
     pub(crate) fn settled(&self) -> impl Future<Output = ()> {
         let inner = self.inner.clone();
         let target = inner.borrow().issued;
@@ -200,26 +173,6 @@ impl WriteQueue {
             Poll::Pending
         })
     }
-}
-
-/// Remembers a conflicted write under its issue position, capped like the
-/// failure record so a record no flusher read cannot grow without bound.
-fn record_conflict(inner: &Rc<RefCell<Inner>>, position: u64, key: &str) {
-    let mut inner = inner.borrow_mut();
-    if inner.conflicts.len() >= FAILURE_LOG_CAP {
-        inner.conflicts.remove(0);
-    }
-    inner.conflicts.push((position, key.to_owned()));
-}
-
-/// Remembers a failed write under its issue position, capped so a record no
-/// flusher read cannot grow without bound.
-fn record_failure(inner: &Rc<RefCell<Inner>>, position: u64, key: &str) {
-    let mut inner = inner.borrow_mut();
-    if inner.failures.len() >= FAILURE_LOG_CAP {
-        inner.failures.remove(0);
-    }
-    inner.failures.push((position, key.to_owned()));
 }
 
 /// One more write is settled: wake the tasks that wait for the count.
@@ -253,9 +206,9 @@ const ABANDONED: &str = "the write was abandoned before the host answered";
 /// goes on, so the writes behind it follow in order.
 struct DrainGuard {
     inner: Rc<RefCell<Inner>>,
-    /// The write taken from the queue whose settlement has not begun, with its
-    /// issue position for the failure record.
-    taken: Option<(WriteTicket, CommandName, u64)>,
+    taken: Option<(WriteTicket, CommandName, Option<Receipt>)>,
+    // Keep an abandoned refresh from stranding all later flushes.
+    refreshing: Option<Option<Receipt>>,
 }
 
 impl DrainGuard {
@@ -267,33 +220,37 @@ impl DrainGuard {
         Some((write, queue.send.clone(), queue.settle.clone()))
     }
 
-    /// Settles the taken write once: runs its settlement, records it when it
-    /// failed and wakes the tasks that wait for the count. The write is taken
-    /// out before the settlement runs, so a panic in it cannot make the
-    /// guard settle the same write a second time. The failure record reads
-    /// the key from the ticket still in hand, so a successful write pays no
-    /// key copy.
-    fn finish_taken(&mut self, settle: &SettleWrite, outcome: Result<Value, String>) {
-        let Some((ticket, command, position)) = self.taken.take() else {
-            return;
+    fn finish_taken(
+        &mut self,
+        settle: &SettleWrite,
+        outcome: Result<Value, String>,
+    ) -> Option<LocalBoxFuture<bool>> {
+        let (ticket, command, receipt) = self.taken.take()?;
+        let mut result = match &outcome {
+            Ok(_) => Ok(()),
+            Err(error) if error.strip_prefix(STORAGE_CONFLICT_PREFIX) == Some(ticket.key()) => {
+                Err(WriteError::Conflict)
+            }
+            Err(_) => Err(WriteError::Failed),
         };
-        // A guarded write another writer won answers with the exact
-        // conflict text for its key: that is no failure (the settlement
-        // rolled the ticket back without a warning), so it lands in the
-        // conflict record the writer flushes instead.
-        let conflicted = matches!(&outcome, Err(error)
-            if error == &format!("{STORAGE_CONFLICT_PREFIX}{}", ticket.key()));
-        let failed = outcome.is_err() && !conflicted;
-        // The panic hook has reported it already; the next write must
-        // not wait for it.
-        let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
-        if conflicted {
-            record_conflict(&self.inner, position, ticket.key());
-        } else if failed {
-            record_failure(&self.inner, position, ticket.key());
+        match catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome))) {
+            Ok(Some(refresh)) => {
+                self.refreshing = Some(receipt);
+                return Some(refresh);
+            }
+            Err(_) => result = Err(WriteError::Failed),
+            Ok(None) => {}
         }
-        note_settled(&self.inner);
+        complete(&self.inner, receipt, result);
+        None
     }
+}
+
+fn complete(inner: &Rc<RefCell<Inner>>, receipt: Option<Receipt>, result: Result<(), WriteError>) {
+    if let Some(receipt) = receipt {
+        receipt.0.set(Some(result));
+    }
+    note_settled(inner);
 }
 
 impl Drop for DrainGuard {
@@ -303,7 +260,10 @@ impl Drop for DrainGuard {
             // in. `finish_taken` catches its panic, as a second panic while
             // unwinding would abort the process.
             let settle = self.inner.borrow().settle.clone();
-            self.finish_taken(&settle, Err(ABANDONED.to_owned()));
+            drop(self.finish_taken(&settle, Err(ABANDONED.to_owned())));
+        }
+        if let Some(receipt) = self.refreshing.take() {
+            complete(&self.inner, receipt, Err(WriteError::RefreshFailed));
         }
         // Last, so that a push made by the settlement above only queues: it
         // must not start a drain from inside a destructor.
@@ -350,9 +310,21 @@ async fn drain(mut guard: DrainGuard) {
     // The queue is empty when this returns, and the guard clears the flag in
     // that same synchronous step.
     while let Some((write, send, settle)) = guard.next_write() {
-        guard.taken = Some((write.ticket, write.command, write.position));
+        guard.taken = Some((write.ticket, write.command, write.receipt));
         let outcome = send_isolated(&send, write.command, write.args).await;
-        guard.finish_taken(&settle, outcome);
+        if let Some(refresh) = guard.finish_taken(&settle, outcome) {
+            use futures_util::FutureExt;
+            let refreshed = AssertUnwindSafe(refresh)
+                .catch_unwind()
+                .await
+                .unwrap_or(false);
+            let error = if refreshed {
+                WriteError::Conflict
+            } else {
+                WriteError::RefreshFailed
+            };
+            complete(&guard.inner, guard.refreshing.take().flatten(), Err(error));
+        }
     }
 }
 
@@ -430,6 +402,7 @@ mod tests {
                     if settle_panics.borrow_mut().pop_front().unwrap_or(false) {
                         panic!("the settlement failed hard");
                     }
+                    None
                 })
             };
             let spawn: SpawnTask = {
@@ -513,22 +486,67 @@ mod tests {
     // A write that fails in any way hands over to the next one by itself.
 
     #[test]
-    fn a_conflict_is_no_failure_but_is_reported_to_its_own_flusher() {
+    fn conflict_and_failure_are_reported_to_their_own_tickets() {
         let rig = Rig::new();
         rig.host([Host::Conflict, Host::Reject]);
-        let before = rig.queue.issued();
-        rig.push("overlayProfiles_v1");
-        rig.push("mode_v1");
+        let write = |key| {
+            let receipt = Receipt::default();
+            let ticket = rig
+                .store
+                .borrow_mut()
+                .set_item(key, "v")
+                .expect("new key")
+                .ticket;
+            rig.queue.enqueue(
+                CommandName::StorageSet,
+                json!({ "key": key, "value": "v" }),
+                ticket,
+                Some(receipt.clone()),
+            );
+            rig.queue.result(receipt)
+        };
+        let first = write("overlayProfiles_v1");
+        let second = write("mode_v1");
         rig.run_the_drain();
-        // The conflicted key is not a failure; the rejected one still is.
-        assert_eq!(rig.queue.take_failures_since(before), ["mode_v1"]);
-        assert_eq!(
-            rig.queue.take_conflicts_since(before),
-            ["overlayProfiles_v1"]
+        use futures_util::FutureExt;
+        assert_eq!(first.now_or_never(), Some(Err(WriteError::Conflict)));
+        assert_eq!(second.now_or_never(), Some(Err(WriteError::Failed)));
+    }
+
+    #[test]
+    fn a_dropped_refresh_fails_its_ticket_without_stranding_later_flushes() {
+        use futures_util::FutureExt;
+
+        let rig = Rig::new();
+        rig.host([Host::Conflict]);
+        rig.queue.inner.borrow_mut().settle = Rc::new(|_, _, outcome| {
+            if outcome.is_err() {
+                Some(Box::pin(std::future::pending()))
+            } else {
+                None
+            }
+        });
+        let receipt = Receipt::default();
+        let ticket = rig
+            .store
+            .borrow_mut()
+            .set_item("a", "v")
+            .expect("new key")
+            .ticket;
+        rig.queue.enqueue(
+            CommandName::StorageSet,
+            json!({ "key": "a", "value": "v" }),
+            ticket,
+            Some(receipt.clone()),
         );
-        // Both records were taken by their flusher's read.
-        assert!(rig.queue.take_conflicts_since(before).is_empty());
-        assert_eq!(rig.outcomes(), [false, false]);
+        let result = rig.queue.result(receipt);
+        let mut drain = rig.spawned().pop().expect("drain");
+        assert!(poll_once(&mut drain).is_pending());
+        drop(drain);
+        assert_eq!(result.now_or_never(), Some(Err(WriteError::RefreshFailed)));
+        rig.push("b");
+        rig.run_the_drain();
+        assert_eq!(rig.queue.settled().now_or_never(), Some(()));
     }
 
     #[test]
@@ -646,6 +664,7 @@ mod tests {
                 .expect("the value changes")
                 .ticket;
             queue.push(CommandName::StorageSet, json!({ "key": "late" }), ticket);
+            None
         });
         rig.queue.inner.borrow_mut().settle = settle;
         drop(drain);

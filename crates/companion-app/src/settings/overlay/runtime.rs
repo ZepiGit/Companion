@@ -218,10 +218,8 @@ pub trait OverlayHost {
     fn overlay(&self) -> &OverlayHandle;
     /// Reads the storage mirror.
     fn with_store<R>(&self, read: impl FnOnce(&PrefStore) -> R) -> R;
-    fn store_set(&self, key: &str, value: &str);
+    fn write_result(&self, key: &str, value: &str) -> impl Future<Output = Result<(), String>>;
     fn store_remove(&self, key: &str);
-    /// `AppStorage.flush()`.
-    fn flush(&self) -> impl Future<Output = Result<(), String>>;
     fn now_ms(&self) -> f64;
     fn lang(&self) -> Lang;
     fn in_game(&self) -> bool;
@@ -611,8 +609,7 @@ async fn write_switch<H: OverlayHost>(
             if index == AUGMENTS {
                 return write_augments(host, key, value, default_on).await;
             }
-            host.store_set(key, value);
-            host.flush().await?;
+            host.write_result(key, value).await?;
             Ok(host.with_store(|store| read_switch(store.get(key), default_on)))
         }
         Source::Loadscreen => {
@@ -661,8 +658,7 @@ async fn write_augments<H: OverlayHost>(
     // neither overtake this write nor mark the card after it.
     host.overlay().augment_sync_idle().await;
     let previous = host.with_store(|store| read_switch(store.get(key), default_on));
-    host.store_set(key, value);
-    host.flush().await?;
+    host.write_result(key, value).await?;
     with_model(host, |model, _, _| model.watch_augment());
     let enabled = host.with_store(|store| read_switch(store.get(key), default_on));
     let reply = host
@@ -675,8 +671,8 @@ async fn write_augments<H: OverlayHost>(
     let superseded = with_model(host, |model, _, _| model.unwatch_augment());
     if let Err(error) = reply {
         if !superseded {
-            host.store_set(key, if previous { "1" } else { "0" });
-            host.flush().await?;
+            host.write_result(key, if previous { "1" } else { "0" })
+                .await?;
         }
         return Err(error);
     }
@@ -731,12 +727,10 @@ fn sync_live_switches<H: OverlayHost>(host: &H) {
 
 // ---- the details ------------------------------------------------------------------------------------------
 
-/// A detail write: the value goes into the store, the flush decides. The card
-/// the detail belongs to shows a failure; the opacity has no card and marks
-/// the global line.
-async fn persist<H: OverlayHost>(host: &H, card: Option<usize>, write: impl FnOnce(&H)) {
-    write(host);
-    let result = host.flush().await;
+/// A detail write owns its tracked ticket, so a failure from another surface
+/// cannot mark this card as failed.
+async fn persist<H: OverlayHost>(host: &H, card: Option<usize>, key: &str, value: &str) {
+    let result = host.write_result(key, value).await;
     with_model(host, |model, store, _| {
         model.details_persisted(card, result.is_ok(), store)
     });
@@ -746,24 +740,16 @@ async fn persist<H: OverlayHost>(host: &H, card: Option<usize>, write: impl FnOn
 }
 
 pub async fn change_opacity<H: OverlayHost>(host: &H, value: &str) {
-    persist(host, None, |host| {
-        host.store_set(K::OVERLAY_OPACITY_V1, value)
-    })
-    .await;
+    persist(host, None, K::OVERLAY_OPACITY_V1, value).await;
 }
 
 pub async fn change_item_mode<H: OverlayHost>(host: &H, mode: &str) {
-    persist(host, Some(ITEMS), |host| {
-        host.store_set(K::OVERLAY_ITEM_MODE_V1, mode)
-    })
-    .await;
+    persist(host, Some(ITEMS), K::OVERLAY_ITEM_MODE_V1, mode).await;
 }
 
 pub async fn change_loading_field<H: OverlayHost>(host: &H, field: &str, on: bool) {
-    persist(host, Some(LOADSCREEN), |host| {
-        host.store_set(&K::ls_field(field), if on { "1" } else { "0" });
-    })
-    .await;
+    let key = K::ls_field(field);
+    persist(host, Some(LOADSCREEN), &key, if on { "1" } else { "0" }).await;
 }
 
 /// A hold row's mode or key changed. `card` is the card the row sits in.
@@ -785,10 +771,7 @@ pub async fn change_hold<H: OverlayHost>(
     let Some(next) = doc.with_row(panel, mode, key) else {
         return;
     };
-    persist(host, Some(card), |host| {
-        host.store_set(K::OVERLAY_HOLD_V1, &next)
-    })
-    .await;
+    persist(host, Some(card), K::OVERLAY_HOLD_V1, &next).await;
 }
 
 /// A hotkey select changed; `previous` and `next` are the select values with
@@ -800,8 +783,8 @@ pub async fn change_hotkey<H: OverlayHost>(
     changed: Direction,
 ) {
     let change = hotkey_change(previous, next, changed);
-    host.store_set(K::BUILD_HOTKEYS_V1, &change.text);
-    match host.flush().await {
+    let result = host.write_result(K::BUILD_HOTKEYS_V1, &change.text).await;
+    match result {
         Ok(()) => with_model(host, |model, _, _| {
             model.hotkey_status = Some(change.status_key())
         }),
@@ -871,7 +854,7 @@ pub async fn detect_calibration<H: OverlayHost>(host: &H) {
 }
 
 /// The confirm button: writes the proposed frame into the stored minimap
-/// calibration and waits for the flush.
+/// calibration and waits for that write's acknowledgement.
 pub async fn confirm_calibration<H: OverlayHost>(host: &H) {
     let Some(chosen) = with_model(host, |model, _, ctx| model.begin_confirm(ctx)) else {
         return;
@@ -884,11 +867,8 @@ pub async fn confirm_calibration<H: OverlayHost>(host: &H) {
         .as_deref()
         .and_then(|text| serde_json::from_str(text).ok())
         .unwrap_or_else(|| json!({}));
-    host.store_set(
-        K::MINIMAP_CALIBRATION_V1,
-        &merge_calibration(&all, &chosen).to_string(),
-    );
-    let result = host.flush().await;
+    let value = merge_calibration(&all, &chosen).to_string();
+    let result = host.write_result(K::MINIMAP_CALIBRATION_V1, &value).await;
     let lang = host.lang();
     with_model(host, |model, _, _| {
         model.settings.finish_confirm(lang, &chosen, result)

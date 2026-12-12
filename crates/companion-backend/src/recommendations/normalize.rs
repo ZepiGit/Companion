@@ -321,10 +321,14 @@ pub(super) fn rec_complete(value: &Value) -> bool {
 }
 
 pub(super) fn candidate_fresh(value: &Value) -> bool {
+    candidate_fresh_at(value, now_secs())
+}
+
+pub(super) fn candidate_fresh_at(value: &Value, now: u64) -> bool {
     value["stale"] != true
         && value["fetchedAt"]
             .as_u64()
-            .is_some_and(|time| now_secs().saturating_sub(time) < TTL_SECS)
+            .is_some_and(|time| now.saturating_sub(time) < TTL_SECS)
 }
 
 pub(super) fn same_population(left: &Value, right: &Value) -> bool {

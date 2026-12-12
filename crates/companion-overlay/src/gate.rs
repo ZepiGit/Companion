@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use companion_core::overlay::panels::MOVABLE_PANEL_IDS;
+use companion_core::overlay::profiles::visual_module_for_global_key;
 use companion_core::overlay_cards::registry::read_switch;
 use companion_core::prefs::{hold_config_for, HoldConfig, HoldMode, OverlayHold};
 
@@ -86,6 +87,16 @@ impl Panel {
             .iter()
             .find(|panel| panel.hold_id() == id)
             .copied()
+    }
+
+    /// Profile visual-module id, derived from the core registry's global key
+    /// so the native shell has no second module table.
+    pub(crate) fn profile_module_id(self) -> Option<&'static str> {
+        // Live shares the items switch but is an evidence stream, not a visual module.
+        if self == Self::Live {
+            return None;
+        }
+        visual_module_for_global_key(self.switch_key())
     }
 
     /// Storage key of the panel switch, byte-identical to contract.md.
@@ -581,4 +592,10 @@ fn lifetimes_left(input: &GateInput) -> Option<Duration> {
     // Without a visibility lifetime the JS never shows the cards.
     let lifetime = deadlines.evidence.min(deadlines.visibility?);
     lifetime.checked_sub(age).filter(|left| !left.is_zero())
+}
+
+#[test]
+fn live_evidence_is_not_the_items_profile_module() {
+    assert_eq!(Panel::Live.profile_module_id(), None);
+    assert_eq!(Panel::Items.profile_module_id(), Some("items"));
 }

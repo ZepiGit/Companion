@@ -154,7 +154,8 @@ Overlay-Abrufe). Beide Enums stehen in `crates/companion-ipc/src/commands.rs` un
    das Verdikt (`Initialised`/`Failed`), die erste zurückgerollte Schreibung stuft auf `MemoryOnly`.
 2. **`PrefStore` (`companion-core/src/prefs.rs`)** — der synchrone Spiegel der Persistenz plus die
    Write-Queue (`companion-app/src/write_queue.rs`): ein FIFO, je Schreibung ein Ticket, Rollback
-   bei Fehler, `flush_errors_since` für die Overlay-Seiten. Kein Pfad schreibt am Queue vorbei.
+   bei Fehler. Wer das Ergebnis braucht, wartet über `store_set_tracked`/`store_set_expected` auf
+   genau sein Ticket (`Result<(), WriteError>`). Kein Pfad schreibt am Queue vorbei.
 3. **SQLite (`companion-backend/src/storage.rs`)** — versioniert (`state.sqlite3` im App-Config-Dir),
    forward-only `MIGRATIONS`: ausgelieferte Migration nie editieren, nur anhängen. Settings-JSON
    (`settings.json`) und Overlay-Positionen sind reine Persistenzformen, die Laufzeitquelle ist

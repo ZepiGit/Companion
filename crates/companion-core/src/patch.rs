@@ -321,8 +321,7 @@ pub enum PatchBlock {
     Paragraph {
         text: String,
     },
-    /// A blockquote (designer context, intro). Nested paragraphs are
-    /// joined with a blank line.
+    /// One text run of a blockquote, interleaved with its lists and tables.
     Quote {
         text: String,
     },
@@ -332,6 +331,9 @@ pub enum PatchBlock {
     },
     Table {
         rows: Vec<Vec<String>>,
+        /// Mirrors `rows`: a `<th>` can also label a row among data cells.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        headers: Vec<Vec<bool>>,
     },
     Image {
         /// Alt text only; the remote source is never retained or loaded.
@@ -340,8 +342,20 @@ pub enum PatchBlock {
 }
 
 impl PatchBlock {
-    /// The block's visible text (first line for tables/lists), for
-    /// emptiness checks and plain-text consumers.
+    /// Headings alone are an article skeleton, not a usable release.
+    pub fn has_content(&self) -> bool {
+        let visible = |text: &String| !text.trim().is_empty();
+        match self {
+            Self::Heading { .. } => false,
+            Self::List { items, .. } => items.iter().any(visible),
+            Self::Table { rows, .. } => rows.iter().flatten().any(visible),
+            Self::Paragraph { text } | Self::Quote { text } | Self::Image { alt: text } => {
+                visible(text)
+            }
+        }
+    }
+
+    /// The first visible string, not a measure of the whole block.
     pub fn text(&self) -> &str {
         match self {
             PatchBlock::Heading { text, .. }
@@ -349,9 +363,10 @@ impl PatchBlock {
             | PatchBlock::Quote { text }
             | PatchBlock::Image { alt: text } => text,
             PatchBlock::List { items, .. } => items.first().map(String::as_str).unwrap_or(""),
-            PatchBlock::Table { rows } => rows
-                .first()
-                .and_then(|row| row.first())
+            PatchBlock::Table { rows, .. } => rows
+                .iter()
+                .flat_map(|row| row.iter())
+                .next()
                 .map(String::as_str)
                 .unwrap_or(""),
         }
@@ -428,7 +443,7 @@ impl PatchRelease {
             && self.source_path == article_path
             && self.index_path == locale.index_path()
             && contains_number_token(&self.title, &display)
-            && !self.blocks.is_empty()
+            && self.blocks.iter().any(PatchBlock::has_content)
     }
 }
 

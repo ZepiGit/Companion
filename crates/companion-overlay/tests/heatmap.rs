@@ -190,6 +190,21 @@ fn draws_of(rig: &Rig) -> u64 {
 }
 
 #[test]
+fn profile_hides_the_heatmap_without_stopping_the_tracker() {
+    let golden = case("blob-colours-and-alphas-follow-the-cells");
+    let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
+    rig.play(&golden.ops[0]);
+    assert!(rig.harness.state().painted().contains("jungler-heatmap"));
+    rig.play(&json!({"op":"storage", "key":"overlayProfiles_v1",
+        "value":r#"{"defaultLayout":{"hidden":["jungler"]}}"#}));
+    let hidden = rig.harness.state().painted();
+    assert!(!hidden.contains("jungler-heatmap") && !hidden.contains("jungler"));
+    assert!(rig.harness.state().state().jungler().layer().is_some());
+    rig.play(&json!({"op":"storage", "key":"overlayProfiles_v1", "value":null}));
+    assert!(rig.harness.state().painted().contains("jungler-heatmap"));
+}
+
+#[test]
 fn a_fade_asks_for_at_most_30_frames_a_second_and_none_after_it() {
     let golden = case("a-changed-frame-fades-over-350-ms-on-30-hz-targets");
     let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));

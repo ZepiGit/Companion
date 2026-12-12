@@ -12,6 +12,7 @@ use companion_core::prefs::keys as PrefKeys;
 
 use crate::i18n_ctx;
 use crate::state::AppState;
+use crate::write_queue::WriteError;
 
 /// What one frame paints. Compared with the previous frame so a quiet clock
 /// writes nothing: the pose key and its `box-shadow` travel with the three
@@ -940,19 +941,21 @@ pub fn PetHost() -> Element {
             .get(PrefKeys::PET_SETTINGS_V1)
             .map(str::to_owned)
     });
+    // Hold back this ticket's optimistic echo only. Any other revision,
+    // including an import or a deletion, belongs to the new snapshot.
+    let pending = use_signal(|| None::<(u64, BondSnapshot)>);
     let text_state = state.clone();
     let bond_text = use_memo(move || {
-        text_state
-            .prefs()
-            .read()
-            .get(PrefKeys::PET_BOND_V1)
-            .map(str::to_owned)
+        let prefs = text_state.prefs();
+        let store = prefs.read();
+        let key = PrefKeys::PET_BOND_V1;
+        (store.key_revision(key), store.get(key).map(str::to_owned))
     });
-    // What the settings draw (`applyMode` of the machine, `pet::drawing`) and
-    // what the bond counts. The stored switches arrive one key at a time
-    // while the store boots, so only a real change of a record parses it.
     let pet_settings = use_memo(move || pet::Settings::read(settings_text.read().as_deref()));
-    let pet_bond = use_memo(move || pet::Bond::read(bond_text.read().as_deref()));
+    let snapshot = use_memo(move || {
+        let text = bond_text.read();
+        BondSnapshot::visible(text.0, text.1.as_deref(), pending.read().as_ref())
+    });
     let lang_state = state.clone();
     let ui_lang = use_memo(move || lang_state.lang());
     let (on, bubbles, e1, e4, e6, horizon) = {
@@ -967,7 +970,7 @@ pub fn PetHost() -> Element {
         )
     };
     let (meals, stage) = {
-        let bond = pet_bond.read();
+        let bond = &snapshot.read().bond;
         (bond.meals, pet::bond_stage(bond.meals, bond.first_touch))
     };
     let lang = ui_lang();
@@ -1034,13 +1037,7 @@ pub fn PetHost() -> Element {
     // below): the entry of an invited pet asks for a pass as well, so the
     // sprite is posed on the page before it shows.
     let measure_tick = use_signal(|| 0u32);
-    // The page's write and its flush travel on one channel. A meal counts
-    // only after this channel answers with the keys the queue rolled back, so
-    // a failed write of another surface does not revoke the pet's own write
-    // and an optimistic mirror is no proof. Two channels raced: `setItem`
-    // wrote over `__companionWrite` while `flush` asked here, so a flush could
-    // be answered before the write had reached `store_set` and a rolled-back
-    // meal counted.
+    // A flush follows all earlier pet tickets on the same channel.
     #[cfg(target_arch = "wasm32")]
     {
         let bridge_state = state.clone();
@@ -1050,19 +1047,11 @@ pub fn PetHost() -> Element {
             let mut bridge_notice = bridge_notice;
             spawn(async move {
                 let mut eval = dioxus::document::eval(WEB_BRIDGE);
-                // The cursor makes the report per caller: the flush answers
-                // for the writes issued since the previous one, so a rollback
-                // of another surface stays with that surface.
-                let mut cursor = bridge_state.write_seq();
+                let mut flush_failures = Vec::<&str>::new();
                 while let Ok(value) = eval.recv::<serde_json::Value>().await {
                     match store_message(&value) {
                         StoreMessage::Flush => {
-                            // Every write issued before this flush travels on
-                            // this channel too, so it is pushed by now and the
-                            // wait covers it.
-                            let target = bridge_state.write_seq();
-                            let failed = bridge_state.flush_errors_since(cursor).await;
-                            cursor = target;
+                            let failed = std::mem::take(&mut flush_failures);
                             let _ = dioxus::document::eval(&format!(
                                 "const done = window.__companionFlushQueue.shift(); if (done) done({failed});",
                                 failed = serde_json::json!(failed)
@@ -1073,7 +1062,11 @@ pub fn PetHost() -> Element {
                         StoreMessage::Invite => {
                             answer_invite(presence, measure_tick).await;
                         }
-                        message => answer_store(&bridge_state, message).await,
+                        message => {
+                            if !answer_store(&bridge_state, pending, message).await {
+                                flush_failures.push(PrefKeys::PET_BOND_V1);
+                            }
+                        }
                     }
                 }
             });
@@ -1291,7 +1284,6 @@ pub fn PetHost() -> Element {
         let mut route_start = route_start;
         let presence = presence;
         let covered = covered;
-        let pet_bond = pet_bond;
         let walk_state = walk_state.clone();
         let mut pending = walk_state.pet_preview;
         spawn(async move {
@@ -1326,7 +1318,7 @@ pub fn PetHost() -> Element {
                 if !walks(&pet_settings.peek(), page) {
                     let request = *pending.peek();
                     let earned = request.is_some_and(|request| {
-                        preview_earned(&pet_bond.peek().progress(), request)
+                        preview_earned(&snapshot.peek().bond.progress(), request)
                     });
                     let (still, action) = preview_step(request, earned, false, false, false);
                     pending.set(still);
@@ -1384,7 +1376,7 @@ pub fn PetHost() -> Element {
                     // It earns nothing itself.
                     let pending_request = *pending.peek();
                     let earned = pending_request.is_some_and(|request| {
-                        preview_earned(&pet_bond.peek().progress(), request)
+                        preview_earned(&snapshot.peek().bond.progress(), request)
                     });
                     let (still, action) = preview_step(pending_request, earned, false, false, true);
                     pending.set(still);
@@ -1412,84 +1404,50 @@ pub fn PetHost() -> Element {
             }
         });
     });
-    // The page machine of this mount. Toggling the switch off releases it at
-    // once, so `window.__companionPetHook` never names a dead machine; the
-    // counters in `state()` prove one interval and one listener set afterwards.
+    use_effect(move || {
+        let view = snapshot.read().view();
+        let _ = dioxus::document::eval(&format!(
+            "window.__companionPetSnapshot = {view}; window.__companionPetSync?.();"
+        ));
+    });
     #[cfg(target_arch = "wasm32")]
-    {
-        let mount_state = state.clone();
-        use_effect(move || {
-            let on = *pet_on.read();
-            // The seed is the store's current bond, read without subscribing:
-            // a meal write must not remount the machine.
-            let stored = mount_state
-                .prefs()
-                .peek()
-                .get(PrefKeys::PET_BOND_V1)
-                .map(str::to_owned);
-            let bond = pet::Bond::read(stored.as_deref());
-            let script = hook_script(bond.meals, bond.first_touch, bond.writable);
-            spawn(async move {
-                let _ = dioxus::document::eval("window.__companionPetDestroy?.();").await;
-                if !on {
-                    return;
-                }
-                // The bond spec seeds petBond_v1 by rewriting the preview
-                // server's /ui/pet.js route (vite.next.config.mjs answers it
-                // with an empty script; the old page's file is gone with
-                // Ticket 63). Fetch it before the hook reads the store; a
-                // missing route must not block. A static import would skip the
-                // spec's rewrite. The script runs only once AppStorage exists,
-                // so the rewritten body can seed the store.
-                let _ = dioxus::document::eval(
-                    r#"return await new Promise((resolve) => {
-                         const node = document.createElement("script");
-                         node.src = "/ui/pet.js";
-                         node.onload = node.onerror = () => resolve(true);
-                         document.head.appendChild(node);
-                       });"#,
-                )
-                .await;
-                let _ = dioxus::document::eval(&script).await;
-            });
+    use_effect(move || {
+        let on = *pet_on.read();
+        spawn(async move {
+            let _ = dioxus::document::eval("window.__companionPetDestroy?.();").await;
+            if !on {
+                return;
+            }
+            // Preview routes may seed AppStorage before the machine mounts.
+            let raw = dioxus::document::eval(
+                r#"await new Promise((resolve) => {
+                     const node = document.createElement("script");
+                     node.src = "/ui/pet.js";
+                     node.onload = node.onerror = () => resolve(true);
+                     document.head.appendChild(node);
+                   });
+                   return window.AppStorage?.getItem("petBond_v1") ?? null;"#,
+            )
+            .await
+            .unwrap_or_default();
+            let seed = BondSnapshot::read(snapshot.peek().revision, raw.as_str());
+            let _ = dioxus::document::eval(&hook_script(&seed)).await;
         });
-    }
+    });
     #[cfg(not(target_arch = "wasm32"))]
     {
-        // The desk build has no page `AppStorage`. The hook reads the store
-        // snapshot through `peek` and writes through `store_set`/`flush`: the
-        // same seam `use_storage_hook` uses for the settings page. A snapshot
-        // that arrives after the hook started is pushed in; a bond the hook
-        // wrote itself is never overwritten by that push.
         let verdict_state = state.clone();
         use_effect(move || {
-            // The two records the machine reads, not the whole store: a write
-            // of another key changes nothing the machine sees, so it pushes
-            // nothing.
-            let settings =
-                serde_json::to_string(&*settings_text.read()).unwrap_or_else(|_| "null".to_owned());
-            let bond =
-                serde_json::to_string(&*bond_text.read()).unwrap_or_else(|_| "null".to_owned());
-            // Reading the verdict subscribes the push to it: a downgrade after
-            // a rolled-back write re-pushes without a storage change.
+            let settings = serde_json::json!(&*settings_text.read());
             let storage = verdict_state.storage_verdict.read().label();
             let _ = dioxus::document::eval(&format!(
-                "window.__companionPetPrefs = {{ settings: {settings}, bond: {bond} }};\
-                 window.__companionPetStorage = \"{storage}\";\
-                 window.__companionPetSync?.(window.__companionPetPrefs.bond);"
+                "window.__companionPetSettings = {settings};                 window.__companionPetStorage = \"{storage}\";                 window.__companionPetSync?.();"
             ));
         });
         let store_state = state.clone();
         let store_notice = notice;
         use_hook(move || {
-            // One machine per mount, built from the bond the store holds now;
-            // a later bond reaches it through `__companionPetSync`. Built in
-            // the render, the ~24 KB script was formatted on every repaint and
-            // thrown away by every one but the first.
-            let script = {
-                let bond = pet_bond.peek();
-                hook_script_native(bond.meals, bond.first_touch, bond.writable)
-            };
+            let script = hook_script_native(&snapshot.peek());
             let store_state = store_state.clone();
             let mut store_notice = store_notice;
             spawn(async move {
@@ -1513,7 +1471,9 @@ pub fn PetHost() -> Element {
                         StoreMessage::Invite => {
                             answer_invite(presence, measure_tick).await;
                         }
-                        message => answer_store(&store_state, message).await,
+                        message => {
+                            answer_store(&store_state, pending, message).await;
+                        }
                     }
                 }
             });
@@ -1637,29 +1597,20 @@ pub fn PetHost() -> Element {
     }
 }
 
-/// The fields `pet-bond.spec.js` and `preview.spec.js` read off `window.LoLPet`.
-/// Enter runs the same machine: a meal counts only after `petBond_v1` kept it,
-/// and the first touch waits for six meals plus its own write. `writable` is
-/// the verdict the shell read from the store (`Bond::read`): a record of a
-/// newer app is never rebuilt, so neither read nor save nor offer may write.
-pub fn hook_script(meals: u32, first_touch: bool, writable: bool) -> String {
-    machine_script(meals, first_touch, writable, WEB_STORE, WEB_DEGRADED)
+#[cfg(any(test, target_arch = "wasm32"))]
+fn hook_script(seed: &BondSnapshot) -> String {
+    machine_script(seed, WEB_STORE, WEB_DEGRADED)
 }
 
-/// The same machine for the desk build, whose page has no `AppStorage`. The
-/// record is read from the store snapshot the shell pushes into
-/// `window.__companionPetPrefs`; a write travels over the eval channel to
-/// `store_set` and is answered with the keys `flush` rolled back. The shell
-/// carries the storage verdict (`state.rs` sets it at boot and on the first
-/// rolled-back write) into `window.__companionPetStorage`, so this machine
-/// claims the memory store only when the shell says so.
-pub fn hook_script_native(meals: u32, first_touch: bool, writable: bool) -> String {
-    machine_script(meals, first_touch, writable, NATIVE_STORE, NATIVE_DEGRADED)
+#[cfg(any(test, not(target_arch = "wasm32")))]
+fn hook_script_native(seed: &BondSnapshot) -> String {
+    machine_script(seed, NATIVE_STORE, NATIVE_DEGRADED)
 }
 
 /// The web build's degraded probe: `AppStorage.isDegraded` of ui/storage.js:30.
 /// A memory store keeps this session's bond and writes nothing durable, so the
 /// machine reports `memory` and says so in `#pet-notice`.
+#[cfg(any(test, target_arch = "wasm32"))]
 const WEB_DEGRADED: &str = r#"const degraded = () => { try { return window.AppStorage?.isDegraded === true; } catch { return false; } };"#;
 
 /// The desk build's answer to the same question: there is no page
@@ -1667,36 +1618,24 @@ const WEB_DEGRADED: &str = r#"const degraded = () => { try { return window.AppSt
 /// `window.__companionPetStorage` (`state.rs` `StorageVerdict`). A missing
 /// push answers `false`, like the machine before the shell has spoken. The
 /// web path keeps `WEB_DEGRADED`.
+#[cfg(any(test, not(target_arch = "wasm32")))]
 const NATIVE_DEGRADED: &str =
     r#"const degraded = () => window.__companionPetStorage === "memory";"#;
 
-/// The web store: `AppStorage` is the read the Live Suite drives; the write
-/// travels on `WEB_BRIDGE`, the one channel that also serves
-/// `AppStorage.flush()`. `AppStorage.setItem` writes over another channel, so a
-/// flush could reach `store_set` before the write did and report `[]` for a
-/// write the queue rolled back later, which counted a meal. An optimistic
-/// mirror is no proof that a write stayed.
+#[cfg(any(test, target_arch = "wasm32"))]
 const WEB_STORE: &str = r#"const store = {
-  get: (key) => { try { return window.AppStorage ? window.AppStorage.getItem(key) : null; } catch { return null; } },
-  persist: async (key, text) => {
-    // The memory store of ui/storage.js keeps the value for this session and
-    // writes nothing durable: it never reaches the shell's queue.
-    if (degraded()) { try { window.AppStorage.setItem(key, text); return true; } catch { return false; } }
-    // Without the bridge nothing can keep the write.
-    if (typeof window.__companionPetSet !== "function") return false;
-    // A failure of another key does not revoke this one.
-    const failed = await window.__companionPetSet(key, text);
-    return Array.isArray(failed) && !failed.includes(key);
-  }
+  get: (key) => window.AppStorage?.getItem(key),
+  send: async (request) => {
+    const memory = degraded();
+    if (memory) request.memory = window.AppStorage.getItem(KEY);
+    const result = await window.__companionPetSet(KEY, request);
+    if (memory && result?.changed) window.AppStorage.setItem(KEY, JSON.stringify(result.snapshot.bond));
+    return result;
+  },
+  snapshot: () => degraded() ? null : window.__companionPetSnapshot
 };"#;
 
-/// The web bridge: one channel for the machine's writes, its notice and the
-/// page's flush. A write issued before a flush is handled before it, so the
-/// flush waits for the queue instead of answering a list it has not seen yet.
-/// The answers name the keys the queue rolled back
-/// (`__companionPetStoreAnswer`, `__companionFlushQueue`), never the page's
-/// optimistic mirror. Compiled for the host too, so its notice sender stays
-/// testable off the browser; only the wasm build evaluates it.
+// A web flush and the actions it waits for must share one ordered receiver.
 #[cfg(any(test, target_arch = "wasm32"))]
 const WEB_BRIDGE: &str = r#"window.__companionFlushQueue = [];
 window.__companionPetAnswers = new Map();
@@ -1715,69 +1654,31 @@ window.__companionPetSet = (key, value) => new Promise((resolve) => {
 // like its writes.
 window.__companionPetNotice = (key) => dioxus.send({ op: "notice", key });
 window.__companionPetInvite = () => dioxus.send({ op: "invite" });
-window.__companionPetStoreAnswer = (id, failed) => {
+window.__companionPetStoreAnswer = (id, result) => {
   const done = window.__companionPetAnswers.get(id);
-  if (done) { window.__companionPetAnswers.delete(id); done(failed); }
+  if (done) { window.__companionPetAnswers.delete(id); done(result); }
 };
 return true;"#;
 
-/// The desk store: the shell owns the values and the queue. `store_set` writes
-/// the mirror and queues the backend write, `flush` answers with the keys it
-/// rolled back, and `peek` is the initial read.
-const NATIVE_STORE: &str = r#"const memory = { bond: null };
-let seq = 0, wrote = false;
+#[cfg(any(test, not(target_arch = "wasm32")))]
+const NATIVE_STORE: &str = r#"let seq = 0;
 const answers = new Map();
-window.__companionPetStoreAnswer = (id, failed) => {
+window.__companionPetStoreAnswer = (id, result) => {
   const done = answers.get(id);
-  if (done) { answers.delete(id); done(failed); }
-};
-// A snapshot that arrives after the hook started: adopted only while the
-// hook has not written a bond of its own. The pushed storage verdict
-// (`window.__companionPetStorage`) applies whatever the hook wrote: a
-// foreign record or a refused write keeps its stronger verdict, otherwise
-// the shell's claim stands.
-window.__companionPetSync = (text) => {
-  if (!wrote) { memory.bond = text; bond = read(); }
-  const pushed = window.__companionPetStorage;
-  if (storageStatus !== "invalid" && storageStatus !== "error") {
-    storageStatus = pushed === "memory" ? "memory" : (degraded() ? "memory" : "ready");
-  }
-  applyMode();
+  if (done) { answers.delete(id); done(result); }
 };
 const store = {
-  get: (key) => key === SETTINGS
-    ? ((window.__companionPetPrefs || {}).settings ?? null)
-    : memory.bond,
-  persist: async (key, text) => {
-    const failed = await new Promise((resolve) => {
-      const id = ++seq;
-      answers.set(id, resolve);
-      dioxus.send({ op: "set", key, value: text, id });
-    });
-    if (!Array.isArray(failed) || failed.includes(key)) return false;
-    memory.bond = text;
-    wrote = true;
-    return true;
-  }
+  get: () => window.__companionPetSettings,
+  send: (value) => new Promise((resolve) => {
+    const id = ++seq;
+    answers.set(id, resolve);
+    dioxus.send({ op: "set", key: KEY, value, id });
+  }),
+  snapshot: () => window.__companionPetSnapshot
 };"#;
 
-fn machine_script(
-    meals: u32,
-    first_touch: bool,
-    writable: bool,
-    store: &str,
-    degraded: &str,
-) -> String {
-    // The milestone table and the meal bound come from core, interpolated
-    // once: the page machine derives its flags and the shell reads the same
-    // thresholds for the stage, so neither side keeps a second list.
-    let rules = pet::milestone_rules_js();
-    let u32_max = u32::MAX;
-    let meals_of = |id: &str| pet::milestone_by_id(id).expect("the milestone table").meals;
-    let stage_skeptical = meals_of("firstMeal");
-    let stage_familiar = meals_of("familiarMeals");
-    let stage_tame = meals_of("tameMeals");
-    let stage_connected = meals_of("connectedBond");
+fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
+    let seed = seed.view();
     format!(
         r##"(() => {{
   if (window.__companionPetHook) return;
@@ -1802,46 +1703,13 @@ fn machine_script(
     observer.observe(document.documentElement, options);
     offs.push(() => observer.disconnect());
   }};
-  const seed = {{ schemaVersion: 1, mealsAccepted: {meals}, firstTouch: {first_touch}, milestones: {{}} }};
-  // A record of a newer app is read-only: it stays as stored, and nothing in
-  // this hook writes over it.
-  let bondWritable = {writable};
-  // The build's own degraded verdict (see `WEB_DEGRADED`/`NATIVE_DEGRADED`):
-  // the web page can carry a memory store, the desk page cannot.
   {degraded}
-  let storageStatus = degraded() ? "memory" : "ready";
   {store}
-  const read = () => {{
-    let raw = null;
-    try {{ raw = store.get(KEY); }} catch {{ raw = null; }}
-    if (raw == null) return {{ ...seed }};
-    try {{
-      const value = JSON.parse(raw);
-      const milestones = value && value.milestones;
-      const valid = value && value.schemaVersion === 1
-        && Number.isSafeInteger(value.mealsAccepted) && value.mealsAccepted >= 0 && value.mealsAccepted <= {u32_max}
-        && typeof value.firstTouch === "boolean"
-        && milestones !== null && typeof milestones === "object" && !Array.isArray(milestones)
-        && Object.values(milestones).every((flag) => typeof flag === "boolean");
-      if (!valid) throw new Error("foreign bond");
-      bondWritable = true;
-      storageStatus = degraded() ? "memory" : "ready";
-      // `lastMealAt` is additive and belongs to the record: without it a
-      // reload lifts the meal cooldown (ui/pet.js:299 restores it the same
-      // way).
-      const parsed = {{ schemaVersion: 1, mealsAccepted: value.mealsAccepted, firstTouch: value.firstTouch, milestones: {{ ...milestones }} }};
-      if (Number.isFinite(value.lastMealAt)) parsed.lastMealAt = value.lastMealAt;
-      return parsed;
-    }} catch {{
-      bondWritable = false;
-      storageStatus = "invalid";
-      return {{ ...seed }};
-    }}
-  }};
+  let snapshot = {seed};
+  let storageStatus = degraded() ? "memory" : "ready";
   const settings = () => {{
     try {{ return JSON.parse(store.get(SETTINGS) || "null") || {{}}; }} catch {{ return {{}}; }}
   }};
-  let bond = read();
   let activity = "idle", input = null, mode = "static", x = 34, y = 40, op = 1, hard = 0, walkable = 0;
   let food = [{{ id: "1", slot: 0, reserved: false }}], nextFood = 2;
   let pointer = null, suppress = 0, writing = false, wired = false;
@@ -1849,45 +1717,28 @@ fn machine_script(
   // The visible seconds of ui/pet.js `R.active` and the two stamps its
   // cooldowns compare against (ui/pet.js:37, :297). The one-second tick is the
   // clock, so a hidden window and a match pause it like the frame loop.
-  const FEED_COOLDOWN = 30, TOUCH_COOLDOWN = 2;
-  let active = 0, lastMeal = -Infinity, lastTouch = -Infinity;
-  // The notice the bond text of ui/pet.js shows (`R.message`): `pet.full`,
-  // `pet.shy`, `pet.invite` and the two confirmations.
+  const TOUCH_COOLDOWN = 2;
+  let active = 0, lastTouch = -Infinity, lastMeal = null;
   let message = "";
-  if (Number.isFinite(bond.lastMealAt)) lastMeal = -Math.max(0, (Date.now() - bond.lastMealAt) / 1000);
   const announce = (key) => {{ message = key; showNotice(currentNotice()); }};
   const grass = () => document.getElementById("pet-grass");
   const touch = () => document.getElementById("pet-touch");
-  // The milestone rules of core (`pet::milestone_rules_js`): id, meal
-  // threshold, touch condition and announcement key, in progression order.
-  // A write derives its flags through them in the same record, so an old
-  // record gains the milestones its counts already proved at its next meal
-  // or touch and never through a write of its own; unknown flags ride
-  // along untouched.
-  const MILESTONE_RULES = {rules};
-  const MAX_MEALS = {u32_max};
-  const deriveMilestones = (candidate) => {{
-    const milestones = {{ ...candidate.milestones }};
-    for (const rule of MILESTONE_RULES) {{
-      if (candidate.mealsAccepted >= rule.meals && (!rule.touch || candidate.firstTouch)) milestones[rule.id] = true;
+  const sync = (next = store.snapshot()) => {{
+    if (next && next.revision >= snapshot.revision) {{
+      if (next.revision !== snapshot.revision) {{
+        message = "";
+        storageStatus = degraded() ? "memory" : "ready";
+      }}
+      snapshot = next;
     }}
-    return milestones;
-  }};
-  // The highest prerequisite milestone the candidate newly proves, counted
-  // from the counts alone: a record that already proved a milestone
-  // announces it never again, however late its flags are written. The two
-  // confirmations keep their own lines (`pet.accepted`, `pet.petted`).
-  const highestFresh = (before, after) => {{
-    let found = null;
-    for (const rule of MILESTONE_RULES) {{
-      if (rule.id === "firstMeal" || rule.id === "firstTouch") continue;
-      const was = before.mealsAccepted >= rule.meals && (!rule.touch || before.firstTouch);
-      const is = after.mealsAccepted >= rule.meals && (!rule.touch || after.firstTouch);
-      if (is && !was) found = rule;
+    const stamp = snapshot.bond.lastMealAt;
+    if (stamp == null) lastMeal = null;
+    else if (lastMeal?.stamp !== stamp) {{
+      lastMeal = {{ stamp, start: active * 1000 - Math.max(0, Date.now() - stamp) }};
     }}
-    return found;
+    if (!snapshot.writable) storageStatus = "invalid";
+    else if (storageStatus !== "error") storageStatus = degraded() ? "memory" : "ready";
   }};
-  const stage = () => bond.mealsAccepted >= {stage_connected} && bond.firstTouch ? "connected" : bond.mealsAccepted >= {stage_tame} ? "tame" : bond.mealsAccepted >= {stage_familiar} ? "familiar" : bond.mealsAccepted >= {stage_skeptical} ? "skeptical" : "stranger";
   // The presence clock of the shell (`Presence` in companion-core): while the
   // pet is away nobody can touch it, the grass stays reachable.
   const present = () => (window.__companionPetPresence ?? "in") !== "off";
@@ -1948,9 +1799,8 @@ fn machine_script(
     // a hidden page, a quiet or reduced drawing and the off switch keep
     // it from playing), and earns nothing itself.
     const nowShown = shown();
-    if (nowShown && !wasShown) {{
-      const connected = MILESTONE_RULES.find((rule) => rule.id === "connectedBond");
-      if (!window.__companionPetPreview && connected && bond.firstTouch && bond.mealsAccepted >= connected.meals) window.__companionPetPreview = "connectedBond";
+    if (nowShown && !wasShown && snapshot.greeting && !window.__companionPetPreview) {{
+      window.__companionPetPreview = snapshot.greeting;
     }}
     wasShown = nowShown;
   }};
@@ -1974,15 +1824,25 @@ fn machine_script(
       dioxus.send({{ op: "notice", key: next }});
     }} catch {{ /* a released channel paints no line */ }}
   }};
-  const save = async (next) => {{
-    // A foreign record is never rewritten, not even after a refused offer.
-    if (!bondWritable) return false;
-    const text = JSON.stringify(next);
-    if (!(await store.persist(KEY, text))) {{ storageStatus = "error"; showNotice(currentNotice()); return false; }}
-    bond = JSON.parse(text);
+  const save = async (action) => {{
+    const request = {{ action, now: Date.now() }};
+    if (lastMeal) {{
+      request.stamp = lastMeal.stamp;
+      request.age = active * 1000 - lastMeal.start;
+    }}
+    let result;
+    try {{ result = await store.send(request); }} catch {{ result = null; }}
+    if (!result) {{
+      storageStatus = "error";
+      showNotice(currentNotice());
+      return false;
+    }}
+    if (result.snapshot.revision < snapshot.revision) return false;
     storageStatus = degraded() ? "memory" : "ready";
-    showNotice(currentNotice());
-    return true;
+    sync(result.snapshot);
+    if (result.notice) announce(result.notice);
+    if (result.preview && !window.__companionPetPreview) window.__companionPetPreview = result.preview;
+    return result.changed;
   }};
   const hearts = (count) => {{
     const host = document.getElementById("pet-hearts");
@@ -2042,10 +1902,8 @@ fn machine_script(
     // entry at the shell's presence clock. The selected tuft waits for it, so
     // the offer that invited the pet is also the meal it eats.
     if (present()) return;
-    announce("pet.invite");
     requestEntry();
-    if (!bondWritable || bond.milestones.invitation) return;
-    void save({{ ...bond, milestones: {{ ...bond.milestones, invitation: true }} }});
+    void save("invite");
   }};
   const selectTuft = () => {{
     const item = food[0];
@@ -2060,40 +1918,12 @@ fn machine_script(
     // arrive, and `activity` is the page's own `R.action` guard — none of
     // them may issue a second `petBond_v1`.
     if (!input || mode === "off" || activity === "feeding") return;
-    if (!bondWritable) {{ cancel(); return; }}
     // An away pet cannot eat: the offer invites it back instead.
     if (!present()) {{ invite(); cancel(); return; }}
-    // A second meal inside the cooldown keeps the tuft and says the pet is
-    // full (ui/pet.js:459).
-    if (active - lastMeal < FEED_COOLDOWN) {{ announce("pet.full"); cancel(); return; }}
     activity = "feeding";
     const eaten = input.food;
-    // The meal stamps its own time and records the milestone, like
-    // ui/pet.js:467. The count saturates at the bound both validators
-    // accept, so a record at `u32::MAX` stays writable and counts no meal
-    // past it; the derived flags ride this one write.
-    const candidate = {{ ...bond, mealsAccepted: Math.min(bond.mealsAccepted + 1, MAX_MEALS), lastMealAt: Date.now() }};
-    candidate.milestones = deriveMilestones(candidate);
-    const next = candidate;
-    const fresh = highestFresh(bond, next);
-    if (await save(next)) {{
+    if (await save("meal")) {{
       food = food.filter((item) => item !== eaten);
-      lastMeal = active;
-      // ui/pet.js:473: the sixth meal is the invitation, a meal in the memory
-      // store says that it stays in this session. Both outrank a milestone
-      // line; otherwise the highest newly earned milestone speaks, and a
-      // plain meal keeps its confirmation.
-      announce(next.mealsAccepted === 6 ? "pet.invite" : degraded() ? "pet.memoryOnly" : fresh ? fresh.key : "pet.accepted");
-      // The after-meal effects of the milestone table ride the settings
-      // preview's channel (`window.__companionPetPreview`): the walk tick
-      // reads and clears it, and the shell plays it only in a stand under
-      // the preview gates, with the bond re-checked there. GROOM at the
-      // shared-meals threshold stands instead of the curious pose; a
-      // pending settings preview is never overwritten.
-      const sharedRule = MILESTONE_RULES.find((rule) => rule.id === "sharedMeals25");
-      const familiarRule = MILESTONE_RULES.find((rule) => rule.id === "familiarMeals");
-      if (!window.__companionPetPreview && sharedRule && next.firstTouch && next.mealsAccepted >= sharedRule.meals) window.__companionPetPreview = "sharedMeals25";
-      else if (!window.__companionPetPreview && familiarRule && next.mealsAccepted >= familiarRule.meals) window.__companionPetPreview = "familiarMeals";
     }} else {{
       // ui/pet.js:474-476 returns only the tuft that was bitten: a regrown
       // second tuft must survive a refused write and the returned one keeps
@@ -2115,24 +1945,12 @@ fn machine_script(
   }};
   const offer = async () => {{
     if (mode === "off" || !shown()) return;
-    if (!bondWritable) {{ cancel(); return; }}
     if (input) {{ await commit(); return; }}
     // The touch cooldown of ui/pet.js:501 runs before the shy branch.
     if (active - lastTouch < TOUCH_COOLDOWN) return;
     lastTouch = active;
-    // Before the sixth meal the pet is shy instead of petted
-    // (ui/pet.js:504).
-    if (bond.mealsAccepted < 6) {{ announce("pet.shy"); return; }}
-    if (bond.firstTouch) return;
-    // The first touch records its milestone in the same write
-    // (ui/pet.js:509), with every milestone the touch proves now derived
-    // beside it. Its own line below outranks theirs.
-    const candidate = {{ ...bond, firstTouch: true }};
-    candidate.milestones = deriveMilestones(candidate);
-    const next = candidate;
     activity = "petting";
-    if (await save(next)) {{
-      announce("pet.petted");
+    if (await save("touch")) {{
       hearts(settings().reduce === "on" ? 1 : 3);
     }}
     activity = "idle"; input = null;
@@ -2299,12 +2117,16 @@ fn machine_script(
     intervals = 0; listeners = 0;
     window.__companionPetHook = false;
     window.LoLPet = undefined;
+    window.__companionPetSync = undefined;
     window.__companionPetBusy = undefined;
     if (window.__companionPetDestroy === destroy) window.__companionPetDestroy = undefined;
     if (window.__companionPetPresenceChanged === applyMode) window.__companionPetPresenceChanged = undefined;
     if (window.__companionPetCoverageChanged === applyMode) window.__companionPetCoverageChanged = undefined;
   }};
   window.__companionPetDestroy = destroy;
+  window.__companionPetSync = () => {{ sync(); applyMode(); }};
+  const latest = store.snapshot();
+  sync(latest && latest.revision > snapshot.revision ? latest : snapshot);
   if (!wire()) {{
     const wait = new MutationObserver(() => {{ if (wire()) wait.disconnect(); }});
     observe(wait, {{ childList: true, subtree: true }});
@@ -2338,13 +2160,13 @@ fn machine_script(
       // request.
       posed: window.__companionPetPosed ?? 0,
       intervals, listeners,
-      bond: {{ mealsAccepted: bond.mealsAccepted, firstTouch: bond.firstTouch, stage: stage(), milestones: {{ ...bond.milestones }} }},
+      bond: {{ ...snapshot.bond, stage: snapshot.stage, milestones: {{ ...snapshot.bond.milestones }} }},
       activity, input: input?.kind || "none", mode,
       // `storage` is the store's verdict (ui/pet.js:21): a broken record is
       // read-only and a refused write is an error; a memory-only store is the
       // web path's verdict (`WEB_DEGRADED`), the desk build reports the
       // queue's.
-      storage: storageStatus, writable: bondWritable,
+      storage: storageStatus, writable: snapshot.writable,
       notice: currentNotice() || null,
       food: food.map(({{ id, slot, reserved }}) => ({{ id, slot, reserved, pos: foodTarget(id) }}))
     }}),
@@ -2352,7 +2174,7 @@ fn machine_script(
     // from `applyMode()`, so a released match returns to the stored mode.
     setMatchActive: (value) => {{ window.__companionMatch = !!value; input = null; pointer = null; activity = "idle"; if (window.__companionMatch) cancel(); applyMode(); }},
     measure: () => window.__companionPetMeasured || {{ hard: [], walk: [] }},
-    refresh: () => {{ bond = read(); applyMode(); }},
+    refresh: window.__companionPetSync,
     // The one-second tick itself, so a spec can grow the second tuft without
     // waiting out the 45-75 s window.
     regrow,
@@ -2362,15 +2184,47 @@ fn machine_script(
     )
 }
 
-/// One message of the store bridge: the desk machine's writes, the web
-/// machine's writes (`window.__companionPetSet`, from the web bridge) and the
-/// page's `AppStorage.flush()`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BondSnapshot {
+    revision: u64,
+    bond: pet::Bond,
+}
+
+impl BondSnapshot {
+    fn read(revision: u64, raw: Option<&str>) -> Self {
+        Self {
+            revision,
+            bond: pet::Bond::read(raw),
+        }
+    }
+
+    fn visible(revision: u64, raw: Option<&str>, pending: Option<&(u64, Self)>) -> Self {
+        if let Some((own, previous)) = pending {
+            if revision == *own {
+                return previous.clone();
+            }
+        }
+        Self::read(revision, raw)
+    }
+
+    fn view(&self) -> serde_json::Value {
+        let progress = self.bond.progress();
+        serde_json::json!({
+            "revision": self.revision,
+            "bond": self.bond.record(),
+            "writable": self.bond.writable,
+            "stage": progress.stage,
+            "greeting": progress.is_earned("connectedBond").then_some("connectedBond"),
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
-pub enum StoreMessage {
-    /// A queued write: the answer names the keys `flush` rolled back.
+enum StoreMessage {
     Write {
-        key: String,
-        text: String,
+        action: pet::BondAction,
+        // Only a degraded web preview has a page-local session store.
+        memory: Option<Option<String>>,
         id: serde_json::Value,
     },
     /// A message that names its writer but no usable write. It is answered
@@ -2415,7 +2269,7 @@ pub const NOTICE_KEYS: [&str; 13] = [
 
 /// What one bridge message asks for. The id is read first: a malformed write
 /// still has a writer that needs its failed answer.
-pub fn store_message(value: &serde_json::Value) -> StoreMessage {
+fn store_message(value: &serde_json::Value) -> StoreMessage {
     if value.as_str() == Some("flush") {
         return StoreMessage::Flush;
     }
@@ -2441,49 +2295,131 @@ pub fn store_message(value: &serde_json::Value) -> StoreMessage {
         .get("id")
         .filter(|id| !serde_json::Value::is_null(id))
         .cloned();
-    let write = matches!(
-        value.get("op").and_then(serde_json::Value::as_str),
-        Some("set")
-    )
-    .then(|| value.get("key").and_then(serde_json::Value::as_str))
-    .flatten()
-    .zip(value.get("value").and_then(serde_json::Value::as_str));
-    match (write, id) {
-        (Some((key, text)), Some(id)) => StoreMessage::Write {
-            key: key.to_owned(),
-            text: text.to_owned(),
-            id,
-        },
-        (_, Some(id)) => StoreMessage::Refuse { id },
-        (_, None) => StoreMessage::Silent,
+    let Some(id) = id else {
+        return StoreMessage::Silent;
+    };
+    let request = &value["value"];
+    let action = match request["action"].as_str() {
+        Some("meal") => request["now"].as_u64().map(|now_ms| pet::BondAction::Meal {
+            now_ms,
+            visible_age_ms: request["stamp"].as_u64().zip(request["age"].as_u64()),
+        }),
+        Some("touch") => Some(pet::BondAction::Touch),
+        Some("invite") => Some(pet::BondAction::Invite),
+        _ => None,
+    };
+    let Some(action) =
+        action.filter(|_| value["op"] == "set" && value["key"] == PrefKeys::PET_BOND_V1)
+    else {
+        return StoreMessage::Refuse { id };
+    };
+    let memory = match request.get("memory") {
+        None => None,
+        Some(serde_json::Value::Null) => Some(None),
+        Some(serde_json::Value::String(raw)) => Some(Some(raw.clone())),
+        _ => return StoreMessage::Refuse { id },
+    };
+    StoreMessage::Write { action, memory, id }
+}
+
+fn current_bond(store: &companion_core::prefs::PrefStore) -> BondSnapshot {
+    let key = PrefKeys::PET_BOND_V1;
+    BondSnapshot::read(store.key_revision(key), store.get(key))
+}
+
+fn prepare_action(
+    store: &companion_core::prefs::PrefStore,
+    action: pet::BondAction,
+) -> (BondSnapshot, BondSnapshot, pet::BondReaction) {
+    let before = current_bond(store);
+    let mut next = before.clone();
+    let reaction = next.bond.apply(action);
+    (before, next, reaction)
+}
+
+fn pet_reply(snapshot: &BondSnapshot, reaction: pet::BondReaction) -> serde_json::Value {
+    serde_json::json!({
+        "snapshot": snapshot.view(),
+        "changed": reaction.changed,
+        "notice": reaction.notice,
+        "preview": reaction.preview,
+    })
+}
+
+/// Finishes a durable pet write after its queue receipt has settled. A
+/// conflict already adopted the winning snapshot during refresh, so it is a
+/// normal no-op response rather than a storage error. Other failures leave no
+/// answer for the hook, which makes it show its storage-error notice.
+fn finish_pet_write(
+    prefs: &companion_core::prefs::PrefStore,
+    key: &str,
+    result: Result<(), WriteError>,
+    next_revision: u64,
+    next: &BondSnapshot,
+    reaction: pet::BondReaction,
+) -> Option<serde_json::Value> {
+    match result {
+        Err(WriteError::Conflict) => Some(pet_reply(
+            &current_bond(prefs),
+            pet::BondReaction::default(),
+        )),
+        Err(WriteError::Failed | WriteError::RefreshFailed) => None,
+        Ok(()) if prefs.key_revision(key) != next_revision => Some(pet_reply(
+            &current_bond(prefs),
+            pet::BondReaction::default(),
+        )),
+        Ok(()) => Some(pet_reply(next, reaction)),
     }
 }
 
-/// Answers one write of the page machine: the optimistic mirror and the queue,
-/// then the keys this write rolled back. A refused message is answered
-/// fail-closed with the bond's key, the only key the machine writes.
-async fn answer_store(state: &AppState, message: StoreMessage) {
-    let (id, failed) = match message {
-        StoreMessage::Write { key, text, id } => {
-            // The write this answer belongs to starts at this sequence; a
-            // rollback of another surface stays with that surface instead of
-            // making this one count a meal.
-            let seq = state.write_seq();
-            state.store_set(&key, &text);
-            (id, state.flush_errors_since(seq).await)
+async fn apply_pet_action(
+    state: &AppState,
+    mut pending: Signal<Option<(u64, BondSnapshot)>>,
+    action: pet::BondAction,
+    memory: Option<Option<String>>,
+) -> Option<serde_json::Value> {
+    if let Some(raw) = memory {
+        let revision = state.prefs().peek().key_revision(PrefKeys::PET_BOND_V1);
+        let mut session = BondSnapshot::read(revision, raw.as_deref());
+        let reaction = session.bond.apply(action);
+        return Some(pet_reply(&session, reaction));
+    }
+    let key = PrefKeys::PET_BOND_V1;
+    let prefs = state.prefs();
+    let (before, mut next, reaction) = prepare_action(&prefs.peek(), action);
+    if !reaction.changed {
+        return Some(pet_reply(&before, reaction));
+    }
+    // An import can commit in SQLite before reload_storage reaches the mirror.
+    // Compare the exact bytes read here so even that race cannot replace it.
+    let expected = prefs.peek().get(key).map(str::to_owned);
+    let ticket = state.store_set_expected(key, &next.bond.record().to_string(), expected);
+    next.revision = prefs.peek().key_revision(key);
+    pending.set(Some((next.revision, before)));
+    let result = ticket.await;
+    pending.set(None);
+    let response = finish_pet_write(&prefs.peek(), key, result, next.revision, &next, reaction);
+    response
+}
+
+async fn answer_store(
+    state: &AppState,
+    pending: Signal<Option<(u64, BondSnapshot)>>,
+    message: StoreMessage,
+) -> bool {
+    let (id, reply) = match message {
+        StoreMessage::Write { action, memory, id } => {
+            (id, apply_pet_action(state, pending, action, memory).await)
         }
-        StoreMessage::Refuse { id } => (id, vec![PrefKeys::PET_BOND_V1.to_owned()]),
-        StoreMessage::Flush
-        | StoreMessage::Notice { .. }
-        | StoreMessage::Invite
-        | StoreMessage::Silent => return,
+        StoreMessage::Refuse { id } => (id, None),
+        _ => return true,
     };
     let _ = dioxus::document::eval(&format!(
-        "window.__companionPetStoreAnswer?.({id}, {failed});",
-        id = serde_json::json!(id),
-        failed = serde_json::json!(failed)
+        "window.__companionPetStoreAnswer?.({id}, {});",
+        serde_json::json!(reply)
     ))
     .await;
+    reply.is_some()
 }
 
 #[cfg(test)]
@@ -2717,7 +2653,7 @@ mod tests {
     /// back over the game.
     #[test]
     fn a_switch_in_a_match_cannot_unhide_the_pet() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(
             script.contains("urlOff || window.__companionMatch) mode = \"off\""),
             "{script}"
@@ -2854,7 +2790,7 @@ mod tests {
 
     #[test]
     fn the_hook_exposes_the_fields_the_spec_reads() {
-        let script = hook_script(5, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         for field in [
             "mealsAccepted",
             "firstTouch",
@@ -2887,7 +2823,7 @@ mod tests {
     /// instead of a page coordinate nothing paints.
     #[test]
     fn the_hook_reports_the_target_of_the_tuft_and_the_hold() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(
             script.contains(
                 "window.__companionPetBusy = () => Boolean(input || activity !== \"idle\")"
@@ -3065,7 +3001,7 @@ mod tests {
     /// installed a new pose (`measure_passes`).
     #[test]
     fn a_cover_cancels_the_tuft_and_the_held_pointer() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(
             script.contains("if (off || covered()) cancel();"),
             "a covered or an off pet takes the input with it: {script}"
@@ -3096,7 +3032,7 @@ mod tests {
     /// offer becomes the meal once the sprite is back (`ui/pet.js:719`).
     #[test]
     fn an_offered_tuft_asks_the_presence_clock_for_the_entry() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(script.contains("const requestEntry = () => {"), "{script}");
         assert!(
             script.contains(
@@ -3134,45 +3070,8 @@ mod tests {
             StoreMessage::Invite
         );
         // The desk machine's own channel carries the same request.
-        assert!(hook_script_native(0, false, true).contains("dioxus.send({ op: \"invite\" })"));
-    }
-
-    /// The memory verdict is the shell's to hand down: the web machine probes
-    /// `AppStorage.isDegraded`, the desk machine probes the verdict the shell
-    /// pushes into `window.__companionPetStorage`. A missing push answers
-    /// `false`, a pushed `memory` claims the store, and a foreign record or a
-    /// refused write keeps its stronger verdict over the push.
-    #[test]
-    fn the_desk_machine_claims_the_memory_store_only_from_the_shell() {
-        let web = hook_script(0, false, true);
-        assert!(
-            web.contains("window.AppStorage?.isDegraded === true"),
-            "{web}"
-        );
-        let native = hook_script_native(0, false, true);
-        assert!(
-            native.contains("const degraded = () => window.__companionPetStorage === \"memory\";"),
-            "{native}"
-        );
-        assert!(!native.contains("isDegraded"), "{native}");
-        // The pushed verdict applies through the same sync the bond uses.
-        assert!(
-            native.contains("const pushed = window.__companionPetStorage;"),
-            "{native}"
-        );
-        assert!(
-            native.contains(
-                "storageStatus = pushed === \"memory\" ? \"memory\" : (degraded() ? \"memory\" : \"ready\");"
-            ),
-            "{native}"
-        );
-        // A foreign record or a refused write outranks the pushed verdict.
-        assert!(
-            native.contains("if (storageStatus !== \"invalid\" && storageStatus !== \"error\") {"),
-            "{native}"
-        );
-        // The verdict reaches `state().storage` and the page's notice.
-        assert!(native.contains("pet.memoryOnly"), "{native}");
+        assert!(hook_script_native(&BondSnapshot::read(0, None))
+            .contains("dioxus.send({ op: \"invite\" })"));
     }
 
     /// One mount owns one interval and one listener set, and the drop releases
@@ -3180,7 +3079,7 @@ mod tests {
     /// instead of returning at the flag of a dead one.
     #[test]
     fn the_hook_releases_what_one_mount_installed() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         for needle in [
             "window.__companionPetDestroy = destroy;",
             "addEventListener(type, handler, options)",
@@ -3298,38 +3197,20 @@ mod tests {
         );
     }
 
-    /// The hook of `ui/pet.js` keeps the meal cooldown on the stored stamp,
-    /// shows the three notices and records the three milestones in the bond.
     #[test]
-    fn the_hook_keeps_the_cooldown_the_notices_and_the_milestones() {
-        let script = hook_script(0, false, true);
-        for needle in [
-            "const FEED_COOLDOWN = 30",
-            "if (Number.isFinite(bond.lastMealAt)) lastMeal = -Math.max(0, (Date.now() - bond.lastMealAt) / 1000)",
-            "if (Number.isFinite(value.lastMealAt)) parsed.lastMealAt = value.lastMealAt;",
-            "if (active - lastMeal < FEED_COOLDOWN)",
-            "\"pet.full\"",
-            "\"pet.shy\"",
-            "\"pet.invite\"",
-            "candidate.milestones = deriveMilestones(candidate);",
-            "mealsAccepted: Math.min(bond.mealsAccepted + 1, MAX_MEALS)",
-            "const MAX_MEALS = 4294967295;",
-            "milestones: { ...bond.milestones, invitation: true }",
-            "food = [eaten, ...food.filter((item) => item !== eaten)]",
-        ] {
-            assert!(script.contains(needle), "{needle} missing from {script}");
-        }
-        // The notice is the one `state()` reports: the storage verdict wins,
-        // the machine's own message follows.
-        assert!(
-            script.contains("notice: currentNotice() || null"),
-            "{script}"
-        );
-        assert!(
-            script.contains(
-                "const currentNotice = () => storageStatus === \"invalid\" ? \"pet.invalidBond\"\n    : storageStatus === \"error\" ? \"pet.storageError\"\n    : storageStatus === \"memory\" ? \"pet.memoryOnly\"\n    : (message || \"\");"
-            ),
-            "the storage verdict outranks the message: {script}"
+    fn meal_age_is_anchored_to_the_stamp_that_the_page_saw() {
+        let msg = serde_json::json!({"op":"set", "key":"petBond_v1", "id":42,
+            "value":{"action":"meal", "now":90_000, "stamp":20_000, "age":25_000}});
+        assert_eq!(
+            store_message(&msg),
+            StoreMessage::Write {
+                action: pet::BondAction::Meal {
+                    now_ms: 90_000,
+                    visible_age_ms: Some((20_000, 25_000))
+                },
+                memory: None,
+                id: serde_json::json!(42),
+            }
         );
     }
 
@@ -3342,11 +3223,8 @@ mod tests {
         use serde_json::json;
         assert_eq!(
             store_message(&json!({ "op": "set", "key": "petBond_v1", "value": "v", "id": 7 })),
-            StoreMessage::Write {
-                key: "petBond_v1".to_owned(),
-                text: "v".to_owned(),
-                id: json!(7),
-            }
+            StoreMessage::Refuse { id: json!(7) },
+            "the page cannot submit a replacement record"
         );
         assert_eq!(
             store_message(&json!({ "op": "set", "id": 8 })),
@@ -3446,7 +3324,7 @@ mod tests {
         assert!(escaped.y > 40.0, "the escape clears the wall");
         // The shell reports the verdict the machine reads: `phase off` and
         // `op 0` come from `shown()`, and the coverage flag is its own channel.
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(
             script.contains("const covered = () => window.__companionPetCovered === true;"),
             "{script}"
@@ -3477,7 +3355,7 @@ mod tests {
     /// release, and a lost capture counts only while its pointer is held.
     #[test]
     fn the_capture_survives_a_rebuild_and_finishes_before_the_release() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(
             script.contains("touch: event.pointerType === \"touch\", capture: event.currentTarget"),
             "the input remembers where the capture lives: {script}"
@@ -3513,42 +3391,8 @@ mod tests {
         );
     }
 
-    /// `AppStorage.isDegraded` reaches the machine: the state reports
-    /// `storage: "memory"`, a meal counts in this session and the memory store
-    /// never sees the shell's queue.
     #[test]
-    fn a_memory_store_keeps_the_session_and_writes_nothing_durable() {
-        let script = hook_script(0, false, true);
-        assert!(
-            script.contains("const degraded = () => { try { return window.AppStorage?.isDegraded === true; } catch { return false; } };"),
-            "{script}"
-        );
-        assert!(
-            script.contains("let storageStatus = degraded() ? \"memory\" : \"ready\";"),
-            "{script}"
-        );
-        assert!(
-            script.contains("if (degraded()) { try { window.AppStorage.setItem(key, text); return true; } catch { return false; } }"),
-            "the memory store keeps the value and reaches no queue: {script}"
-        );
-        assert!(
-            script.contains("announce(next.mealsAccepted === 6 ? \"pet.invite\" : degraded() ? \"pet.memoryOnly\" : fresh ? fresh.key : \"pet.accepted\");"),
-            "{script}"
-        );
-        // The write the memory store keeps is a kept write: the meal counts.
-        assert!(script.contains("if (await save(next)) {"));
-        // The shell draws the line; the web machine has no channel of its own,
-        // so the key travels over the bridge (the desk machine sends itself).
-        assert!(
-            script.contains("if (typeof window.__companionPetNotice === \"function\") { window.__companionPetNotice(next); return; }"),
-            "{script}"
-        );
-        assert!(
-            WEB_BRIDGE.contains(
-                "window.__companionPetNotice = (key) => dioxus.send({ op: \"notice\", key });"
-            ),
-            "{WEB_BRIDGE}"
-        );
+    fn memory_notices_and_clear_reach_the_shell_but_unknown_keys_do_not() {
         assert_eq!(
             store_message(&serde_json::json!({ "op": "notice", "key": "pet.memoryOnly" })),
             StoreMessage::Notice {
@@ -3567,14 +3411,9 @@ mod tests {
         );
     }
 
-    /// The bond machine is the page script: one decider for meals, touch,
-    /// cooldown and milestones. These three cases keep the orderings the old
-    /// Rust machine pinned, read off the script that carries them; the same
-    /// orderings run against the real store in `pet-bond.spec.js` and
-    /// `next/pet-bond-store.spec.js`.
     #[test]
     fn a_match_cancels_the_open_feeding_and_keeps_the_meals() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         let set_match = script
             .find("setMatchActive: (value) => {")
             .expect("the hook exposes the match");
@@ -3599,90 +3438,86 @@ mod tests {
         );
     }
 
+    fn meal(now_ms: u64) -> pet::BondAction {
+        pet::BondAction::Meal {
+            now_ms,
+            visible_age_ms: None,
+        }
+    }
+
     #[test]
-    fn a_meal_counts_only_after_the_store_keeps_it() {
-        let script = hook_script(0, false, true);
-        assert!(
-            script.contains("if (await save(next)) {"),
-            "the meal follows its kept write"
+    fn an_import_after_the_first_ack_is_the_next_meals_base() {
+        let key = PrefKeys::PET_BOND_V1;
+        let mut store = crate::data::store_with(&[]);
+        let (before, candidate, reaction) = prepare_action(&store, meal(10_000));
+        assert!(reaction.changed);
+        let write = store
+            .set_item(key, &candidate.bond.record().to_string())
+            .expect("meal");
+        let pending = (store.key_revision(key), before);
+        assert_eq!(
+            BondSnapshot::visible(store.key_revision(key), store.get(key), Some(&pending))
+                .bond
+                .meals,
+            0
         );
-        assert!(
-            script.contains("if (!(await store.persist(KEY, text))) { storageStatus = \"error\""),
-            "a refused write turns the storage verdict: {script}"
+        store.write_succeeded(&write.ticket);
+        assert_eq!(current_bond(&store).bond.meals, 1);
+        let imported = r#"{"schemaVersion":1,"mealsAccepted":25,"firstTouch":true,"milestones":{"future":true,"invitation":true}}"#;
+        crate::data::adopt_snapshot(&mut store, &[(key.to_owned(), imported.to_owned())].into());
+        let (adopted, next, reaction) = prepare_action(&store, meal(10_100));
+        assert_eq!(
+            adopted,
+            BondSnapshot::visible(store.key_revision(key), store.get(key), Some(&pending))
         );
-        // The refused write returns only the bitten tuft and awards nothing.
-        let tail = &script[script
-            .find("eaten.reserved = false;")
-            .expect("the refused write returns the food")..];
-        assert!(tail.contains("food = [eaten, ...food.filter((item) => item !== eaten)]"));
-        assert!(
-            !tail[..tail.find("};").unwrap_or(tail.len())]
-                .contains("mealsAccepted: bond.mealsAccepted + 1"),
-            "a rollback must not count"
+        let result = pet_reply(&next, reaction);
+        assert_eq!(result["snapshot"]["bond"]["mealsAccepted"], 26);
+        assert_eq!(result["snapshot"]["bond"]["milestones"]["future"], true);
+        assert_eq!(result["snapshot"]["bond"]["milestones"]["invitation"], true);
+        assert_eq!(result["preview"], "sharedMeals25");
+        assert_eq!(result["notice"], "pet.accepted");
+        let foreign = r#"{"schemaVersion":99,"mealsAccepted":100}"#;
+        crate::data::adopt_snapshot(&mut store, &[(key.to_owned(), foreign.to_owned())].into());
+        let (_, blocked, reaction) = prepare_action(&store, meal(100_000));
+        assert!(!reaction.changed);
+        assert_eq!(blocked.view()["writable"], false);
+        crate::data::adopt_snapshot(&mut store, &Default::default());
+        assert_eq!(current_bond(&store).bond, pet::Bond::fresh());
+    }
+
+    #[test]
+    fn an_already_earned_pose_plays_without_a_second_unlock() {
+        let raw = r#"{"schemaVersion":1,"mealsAccepted":2,"firstTouch":false,"milestones":{"familiarMeals":true}}"#;
+        let store = crate::data::store_with(&[(PrefKeys::PET_BOND_V1, raw)]);
+        let (before, next, reaction) = prepare_action(&store, meal(42_000));
+        assert!(before.bond.progress().is_earned("familiarMeals"));
+        let result = pet_reply(&next, reaction);
+        assert_eq!(result["snapshot"]["bond"]["mealsAccepted"], 3);
+        assert_eq!(result["notice"], "pet.accepted");
+        assert_eq!(
+            PageTick::read(&result.to_string()).preview,
+            Some(PreviewRequest::Pose("curious"))
         );
     }
 
     #[test]
     fn the_first_touch_waits_for_six_meals_and_its_own_write() {
-        let script = hook_script(0, false, true);
-        let shy = script
-            .find("if (bond.mealsAccepted < 6) { announce(\"pet.shy\"); return; }")
-            .expect("below six meals the touch is shy");
-        let touch = script
-            .find("const candidate = { ...bond, firstTouch: true };")
-            .expect("the first touch records its milestone");
-        assert!(shy < touch, "the shy branch runs before the cutscene");
-        assert!(script.contains("if (bond.firstTouch) return;"));
-        assert!(script.contains("if (await save(next)) {\n      announce(\"pet.petted\");"));
-    }
-
-    /// Both machines read the milestone table from core: the same rules
-    /// JSON, the stage thresholds built from the table, and the meal bound
-    /// both validators accept. No threshold lives a second time in the page.
-    #[test]
-    fn both_machines_read_the_milestone_table_from_core() {
-        let rules = pet::milestone_rules_js();
-        for script in [
-            hook_script(0, false, true),
-            hook_script_native(0, false, true),
-        ] {
-            assert!(script.contains(&rules), "the core rules ride the machine");
-            assert!(
-                script.contains("value.mealsAccepted <= 4294967295"),
-                "the page validator stops at the same bound as Bond::read: {script}"
-            );
-            assert!(script.contains("candidate.milestones = deriveMilestones(candidate);"));
-            assert!(script.contains("const fresh = highestFresh(bond, next);"));
-            let connected = pet::milestone_by_id("connectedBond")
-                .expect("a milestone")
-                .meals;
-            assert!(
-                script.contains(&format!(
-                    "bond.mealsAccepted >= {connected} && bond.firstTouch ? \"connected\""
-                )),
-                "the stage reads the table: {script}"
-            );
-            // The invitation outranks the milestone line, the memory-only
-            // verdict outranks it too, and a refused write announces
-            // nothing because the announce sits behind the kept write.
-            let announce = script
-                .find("announce(next.mealsAccepted === 6 ? \"pet.invite\"")
-                .expect("the meal line");
-            let fresh_at = announce
-                + script[announce..]
-                    .find("fresh ? fresh.key")
-                    .expect("the milestone line");
-            let invite_at = announce + script[announce..].find("\"pet.invite\"").expect("invite");
-            let memory_at = announce
-                + script[announce..]
-                    .find("\"pet.memoryOnly\"")
-                    .expect("memory");
-            assert!(invite_at < fresh_at && memory_at < fresh_at, "{script}");
-            let kept = script
-                .find("if (await save(next)) {")
-                .expect("the kept write");
-            assert!(kept < announce, "a rollback announces nothing");
-        }
+        let mut bond = pet::Bond::read(Some(
+            r#"{"schemaVersion":1,"mealsAccepted":5,"firstTouch":false,"milestones":{}}"#,
+        ));
+        let shy = bond.apply(pet::BondAction::Touch);
+        assert_eq!(shy.notice, Some("pet.shy"));
+        assert!(!shy.changed);
+        assert_eq!(bond.apply(meal(30_000)).notice, Some("pet.invite"));
+        assert!(!bond.first_touch);
+        assert!(!bond.milestones.contains_key("invitation"));
+        let first = bond.apply(pet::BondAction::Touch);
+        assert!(first.changed && bond.milestones["firstTouch"]);
+        assert_eq!(first.notice, Some("pet.petted"));
+        assert_eq!(
+            bond.apply(pet::BondAction::Touch),
+            pet::BondReaction::default()
+        );
     }
 
     /// The progress lines travel the notice channel like the confirmations:
@@ -3924,7 +3759,7 @@ mod tests {
     /// page flag is the whole state, and `applyMode` reads it every time.
     #[test]
     fn a_match_stays_off_and_drops_the_held_pointer() {
-        let script = hook_script(0, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         assert!(
             script.contains("window.__companionMatch = !!value"),
             "{script}"
@@ -4040,42 +3875,75 @@ mod tests {
     /// hook baked in, and a hard-coded occupancy, are not a report.
     #[test]
     fn the_hook_reports_the_reached_pose_not_the_constants() {
-        let report = hook_script(0, false, true);
+        let report = hook_script(&BondSnapshot::read(0, None));
         assert!(report.contains("__companionPetPose?.x"), "{report}");
         assert!(report.contains("__companionPetPose?.hard"), "{report}");
         assert!(!report.contains("hard: 1, walkable: 1"), "{report}");
         assert!(!report.contains("x = 48"), "{report}");
     }
 
-    /// The hook's verdict on a write is the flush's report, never the page's
-    /// optimistic mirror: a missing queue or a rolled-back key returns false
-    /// and leaves the bond where it was. The same property against the real
-    /// `save()` is driven in `tests/preview/next/pet-bond-store.spec.js`.
     #[test]
-    fn the_hook_counts_only_a_write_the_queue_kept() {
-        let script = hook_script(5, false, true);
-        assert!(script.contains("store.persist(KEY, text)"), "{script}");
-        assert!(script.contains("failed.includes(key)"), "{script}");
-        assert!(
-            script.contains("if (!bondWritable) return false;"),
-            "{script}"
+    fn a_pet_conflict_answers_with_the_winner_without_a_storage_error() {
+        let key = PrefKeys::PET_BOND_V1;
+        let old = r#"{"schemaVersion":1,"mealsAccepted":2,"firstTouch":false,"milestones":{}}"#;
+        let winner = r#"{"schemaVersion":1,"mealsAccepted":25,"firstTouch":true,"milestones":{"invitation":true}}"#;
+        let mut store = crate::data::store_with(&[(key, old)]);
+        crate::data::adopt_snapshot(
+            &mut store,
+            &[(key.to_owned(), winner.to_owned())].into_iter().collect(),
         );
-        assert!(
-            !script.contains("AppStorage.getItem(KEY) !=="),
-            "the optimistic mirror is no proof: {script}"
+        let response = finish_pet_write(
+            &store,
+            key,
+            Err(WriteError::Conflict),
+            store.key_revision(key).saturating_sub(1),
+            &current_bond(&store),
+            pet::BondReaction {
+                changed: true,
+                notice: Some("pet.accepted"),
+                preview: Some("sharedMeals25"),
+            },
+        )
+        .expect("a conflict is answered with the adopted winner");
+        assert_eq!(response["changed"], false);
+        assert_eq!(response["snapshot"]["bond"]["mealsAccepted"], 25);
+        assert_ne!(response["notice"], "pet.storageError");
+
+        let script = hook_script(&BondSnapshot::read(0, None));
+        assert!(script.contains("if (!result) {\n      storageStatus = \"error\";"));
+    }
+
+    #[test]
+    fn a_failed_pet_write_still_returns_no_answer_for_the_storage_error() {
+        let store = crate::data::store_with(&[]);
+        assert_eq!(
+            finish_pet_write(
+                &store,
+                PrefKeys::PET_BOND_V1,
+                Err(WriteError::Failed),
+                0,
+                &current_bond(&store),
+                pet::BondReaction::default(),
+            ),
+            None
         );
-        // The write travels on the channel that also serves the flush. Over
-        // `AppStorage.setItem` it went through `__companionWrite`, and a flush
-        // on the other channel could answer before the write had reached the
-        // queue.
-        assert!(
-            script.contains("window.__companionPetSet(key, text)"),
-            "{script}"
-        );
-        assert!(
-            !script.contains("ui.setItem(key, text)"),
-            "the page's own mirror is no channel for the queue answer: {script}"
-        );
+    }
+
+    #[test]
+    fn a_refused_write_does_not_publish_a_new_unlock() {
+        let key = PrefKeys::PET_BOND_V1;
+        let old = r#"{"schemaVersion":1,"mealsAccepted":2,"firstTouch":false,"milestones":{}}"#;
+        let mut store = crate::data::store_with(&[(key, old)]);
+        let (_, candidate, reaction) = prepare_action(&store, meal(90_000));
+        assert_eq!(reaction.notice, Some("pet.progress.familiar"));
+        let write = store
+            .set_item(key, &candidate.bond.record().to_string())
+            .expect("meal");
+        store.write_failed(&write.ticket);
+        let kept = current_bond(&store);
+        assert_eq!(kept.bond.meals, 2);
+        assert!(!kept.bond.progress().is_earned("familiarMeals"));
+        assert_eq!(store.get(key), Some(old));
     }
 
     /// The frequency radios write `petSettings_v1`. Reduced motion and
@@ -4090,26 +3958,8 @@ mod tests {
         assert_eq!(pet::drawing(&settings, false, false), "static-quiet");
     }
 
-    /// A refused write is the storage verdict, not only a returned tuft: the
-    /// refused branch turns `storageStatus` to `error` and re-shows the line
-    /// before it returns, `state()` reports that verdict as `storage`, and the
-    /// notice priority names `pet.storageError`. The shell draws only the keys
-    /// in `NOTICE_KEYS`, so the error line has to travel there.
     #[test]
-    fn a_refused_write_reports_the_error_storage() {
-        let script = hook_script(0, false, true);
-        assert!(
-            script.contains("if (!(await store.persist(KEY, text))) { storageStatus = \"error\"; showNotice(currentNotice()); return false; }"),
-            "a refused write turns the verdict before it returns: {script}"
-        );
-        assert!(
-            script.contains("storage: storageStatus"),
-            "state() reports the verdict the refusal set: {script}"
-        );
-        assert!(
-            script.contains(": storageStatus === \"error\" ? \"pet.storageError\""),
-            "the error verdict outranks the machine's own message: {script}"
-        );
+    fn the_shell_knows_the_storage_error_and_invalid_bond_notices() {
         assert_eq!(
             store_message(&serde_json::json!({ "op": "notice", "key": "pet.storageError" })),
             StoreMessage::Notice {
@@ -4125,71 +3975,26 @@ mod tests {
         );
     }
 
-    /// A record the reader refuses is read-only end to end: the shell seeds the
-    /// machine with `writable` false, and `save` returns before it builds or
-    /// persists a record, so the broken bytes stay where they are. The reader
-    /// itself repairs nothing: the invalid record throws and leaves the seed.
     #[test]
-    fn a_broken_record_is_read_only_and_never_rewritten() {
-        let broken = pet::Bond::read(Some("{broken"));
-        assert!(
-            !broken.writable,
-            "a record that does not parse is read-only"
-        );
-        assert_eq!((broken.meals, broken.first_touch), (0, false));
-        let script = hook_script(broken.meals, broken.first_touch, broken.writable);
-        assert!(
-            script.contains("let bondWritable = false;"),
-            "the shell's verdict seeds the machine read-only: {script}"
-        );
-        let save = script
-            .split("const save = async (next) => {")
-            .nth(1)
-            .expect("the machine saves");
-        let guard = save
-            .find("if (!bondWritable) return false;")
-            .expect("the read-only guard");
-        let persist = save.find("store.persist(KEY, text)").expect("the write");
-        assert!(
-            guard < persist,
-            "a read-only bond never reaches the store: {save}"
-        );
-        assert!(
-            script.contains("if (!valid) throw new Error(\"foreign bond\");"),
-            "the reader refuses the record instead of repairing it: {script}"
-        );
-        assert!(
-            script.contains("bondWritable = false;\n      storageStatus = \"invalid\";"),
-            "a refused record answers with the invalid verdict: {script}"
-        );
-    }
-
-    /// The meal count is a safe integer, not the JSON number: `-1` is a foreign
-    /// record and takes the same read-only verdict as a broken one, so neither
-    /// the machine nor the shell ever writes over it.
-    #[test]
-    fn a_negative_meal_count_is_read_only() {
-        let raw = r#"{"schemaVersion":1,"mealsAccepted":-1,"firstTouch":false,"milestones":{}}"#;
-        let stale = pet::Bond::read(Some(raw));
-        assert!(!stale.writable, "-1 is no meal count this app wrote");
-        assert_eq!(stale.meals, 0, "the count never reaches the state");
-        let script = hook_script(stale.meals, stale.first_touch, stale.writable);
-        assert!(
-            script.contains(
-                "&& Number.isSafeInteger(value.mealsAccepted) && value.mealsAccepted >= 0"
-            ),
-            "the machine's own reader refuses the negative count: {script}"
-        );
-        let save = script
-            .split("const save = async (next) => {")
-            .nth(1)
-            .expect("the machine saves");
-        assert!(
-            save.find("if (!bondWritable) return false;")
-                .expect("the guard")
-                < save.find("store.persist(KEY, text)").expect("the write"),
-            "the read-only seed stops the write before it starts: {save}"
-        );
+    fn no_action_can_overwrite_a_broken_or_foreign_record() {
+        for raw in [
+            "{broken",
+            r#"{"schemaVersion":1,"mealsAccepted":-1,"firstTouch":false,"milestones":{}}"#,
+            r#"{"schemaVersion":2,"mealsAccepted":6,"firstTouch":false,"milestones":{}}"#,
+        ] {
+            for action in [
+                meal(100_000),
+                pet::BondAction::Touch,
+                pet::BondAction::Invite,
+            ] {
+                let mut snapshot = BondSnapshot::read(1, Some(raw));
+                let reaction = snapshot.bond.apply(action);
+                assert_eq!(reaction.notice, Some("pet.invalidBond"));
+                assert!(!reaction.changed);
+                assert_eq!(snapshot.view()["writable"], false);
+                assert_eq!(snapshot.bond.meals, 0);
+            }
+        }
     }
 
     /// A match start suspends the feeding and touches no record: the flag is
@@ -4199,7 +4004,7 @@ mod tests {
     /// shows only after the fact.
     #[test]
     fn a_match_start_never_writes_the_bond() {
-        let script = hook_script(4, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         let start = script
             .find("setMatchActive: (value) => {")
             .expect("the hook exposes the match");
@@ -4232,49 +4037,110 @@ mod tests {
         }
     }
 
-    /// One touch reaction per cooldown: the cooldown check runs before the shy
-    /// branch and stamps the second it spent, the milestone guard stops every
-    /// later offer, and a running offer is not re-entered — so fifteen clicks
-    /// produce one reaction and one write instead of a queue.
+    #[test]
+    fn an_invitation_survives_the_meal_and_is_not_written_twice() {
+        let mut bond = pet::Bond::fresh();
+        let invite = bond.apply(pet::BondAction::Invite);
+        assert_eq!(invite.notice, Some("pet.invite"));
+        assert!(invite.changed);
+        assert!(!bond.apply(pet::BondAction::Invite).changed);
+        assert_eq!(bond.meals, 0);
+        let mut restored = pet::Bond::read(Some(&bond.record().to_string()));
+        assert!(restored.apply(meal(50_000)).changed);
+        assert!(restored.milestones["invitation"]);
+        assert!(restored.milestones["firstMeal"]);
+    }
+
+    /// The touch cooldown is checked before the shy branch and before the
+    /// first-touch write, so repeated touches during its two visible seconds
+    /// produce one reaction only.
     #[test]
     fn the_touch_cooldown_lets_one_reaction_through() {
-        let script = hook_script(6, false, true);
-        assert!(
-            script.contains("const FEED_COOLDOWN = 30, TOUCH_COOLDOWN = 2;"),
-            "the touch cooldown is its own constant: {script}"
-        );
+        let script = hook_script(&BondSnapshot::read(6, None));
+        assert!(script.contains("const TOUCH_COOLDOWN = 2;"), "{script}");
         let offer = script
             .split("const offer = async () => {")
             .nth(1)
-            .expect("the machine offers a touch");
-        let body = &offer[..offer
-            .find("const onGrass")
-            .expect("the tuft follows the offer")];
-        let cooldown = body
+            .expect("the touch offer exists");
+        let cooldown = offer
             .find("if (active - lastTouch < TOUCH_COOLDOWN) return;")
-            .expect("the cooldown check");
-        let stamp = body
+            .expect("the cooldown runs before the reaction");
+        let stamp = offer
             .find("lastTouch = active;")
-            .expect("the spent second is stamped");
-        let shy = body
-            .find("if (bond.mealsAccepted < 6) { announce(\"pet.shy\"); return; }")
-            .expect("the shy branch");
-        let first = body
-            .find("if (bond.firstTouch) return;")
-            .expect("the milestone guard");
-        let write = body.find("await save(next)").expect("the milestone write");
+            .expect("the accepted touch spends its second");
+        let save = offer
+            .find("if (await save(\"touch\"))")
+            .expect("the touch reaction is transported to Rust");
+        assert!(cooldown < stamp && stamp < save, "{offer}");
+        assert_eq!(offer.matches("lastTouch = active;").count(), 1);
+        assert_eq!(offer.matches("await save(\"touch\")").count(), 1);
+    }
+
+    /// Regrowth is charged only by visible seconds and is capped at two
+    /// tufts; a meal inside the feed cooldown leaves the selected tuft alone.
+    #[test]
+    fn the_hook_keeps_the_cooldown_the_notices_and_the_milestones() {
+        let script = hook_script(&BondSnapshot::read(0, None));
+        assert!(script.contains("const TOUCH_COOLDOWN = 2;"), "{script}");
+        assert!(script.contains("if (lastMeal)"), "{script}");
         assert!(
-            cooldown < stamp && stamp < shy && shy < first && first < write,
-            "cooldown, stamp, shy, guard, one write: {body}"
-        );
-        assert_eq!(
-            body.matches("await save(").count(),
-            1,
-            "one reaction issues one write: {body}"
+            script.contains("request.stamp = lastMeal.stamp;"),
+            "{script}"
         );
         assert!(
-            script.contains("if (mode === \"off\" || !shown() || writing) return;"),
-            "a running offer is not re-entered from a click: {script}"
+            script.contains("request.age = active * 1000 - lastMeal.start;"),
+            "{script}"
+        );
+        let regrow = script
+            .split("const regrow = () => {")
+            .nth(1)
+            .expect("regrowth exists");
+        assert!(
+            regrow.contains("if (mode === \"off\" || document.hidden) return;"),
+            "{regrow}"
+        );
+        assert!(
+            regrow.contains("if (settings().e5 === false || food.length >= 2) return;"),
+            "{regrow}"
+        );
+        assert!(regrow.contains("if (spawn < spawnAt) return;"), "{regrow}");
+        let hidden = regrow.find("document.hidden").expect("hidden gate");
+        let visible = regrow.find("spawn += 1;").expect("visible clock");
+        assert!(hidden < visible, "{regrow}");
+        assert!(
+            script.contains("if (result.notice) announce(result.notice);"),
+            "{script}"
+        );
+        assert!(
+            script.contains("if (result.preview && !window.__companionPetPreview)"),
+            "{script}"
+        );
+    }
+
+    /// A degraded store is a session-only store: the machine reports the
+    /// memory notice, sends the current value with the action, and mirrors a
+    /// successful result only in AppStorage rather than the durable queue.
+    #[test]
+    fn a_memory_store_keeps_the_session_and_writes_nothing_durable() {
+        let script = hook_script(&BondSnapshot::read(0, None));
+        assert!(script.contains("const degraded = () => { try { return window.AppStorage?.isDegraded === true; } catch { return false; } };"), "{script}");
+        assert!(script.contains("const memory = degraded();"), "{script}");
+        assert!(
+            script.contains("request.memory = window.AppStorage.getItem(KEY);"),
+            "{script}"
+        );
+        assert!(script.contains("if (memory && result?.changed) window.AppStorage.setItem(KEY, JSON.stringify(result.snapshot.bond));"), "{script}");
+        assert!(
+            script.contains("storageStatus = degraded() ? \"memory\" : \"ready\";"),
+            "{script}"
+        );
+        let notice = script
+            .find(": storageStatus === \"memory\" ? \"pet.memoryOnly\"")
+            .expect("memory storage notice");
+        let send = script.find("const save = async").expect("action transport");
+        assert!(
+            notice < send,
+            "the memory verdict is available to the action: {script}"
         );
     }
 
@@ -4286,7 +4152,7 @@ mod tests {
     /// the grass transform is the pose's alone.
     #[test]
     fn a_decorative_toggle_leaves_the_pointer_and_the_grass_alone() {
-        let script = hook_script(6, false, true);
+        let script = hook_script(&BondSnapshot::read(0, None));
         let change = script
             .split("on(document, \"change\", (event) => {")
             .nth(1)

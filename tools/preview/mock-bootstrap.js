@@ -576,9 +576,9 @@
         // Compare-and-swap guard (StorageExpected): a mismatched expected
         // value answers the stable conflict error and writes nothing.
         // `expected: { value: null }` expects that no entry exists yet.
-        if (args?.expected && Object.prototype.hasOwnProperty.call(args.expected, "value")) {
+        if (args?.expected != null) {
           const current = storage.has(key) ? storage.get(key) : null;
-          if (current !== args.expected.value) throw new Error(`storage-conflict: ${key}`);
+          if (current !== (args.expected.value ?? null)) throw new Error(`storage-conflict: ${key}`);
         }
         storage.set(key, String(args.value));
         persistPatchSeen();

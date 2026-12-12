@@ -10,7 +10,7 @@
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
-use companion_app::champs::detail::notes::{ChampionNotesEditor, NotesEdit};
+use companion_app::champs::detail::notes::{ChampionNotesEditor, NotesEdit, SaveResult};
 use companion_app::live::draft::note_summary::NoteSummary;
 use companion_core::i18n::Lang;
 use companion_core::notes::{ChampionNote, ChampionNotesDocument, NoteContext};
@@ -49,9 +49,9 @@ fn editor_html(stored: Option<ChampionNote>, malformed: bool) -> String {
                 malformed,
                 enemies: enemies.clone(),
                 lang: Lang::En,
-                save_error: None,
-                save_pending: false,
-                on_apply: Callback::new(|_: NotesEdit| {}),
+                on_apply: Callback::new(|_: NotesEdit| -> SaveResult {
+                    panic!("rendering the notebook must not submit an edit")
+                }),
             }
         }
     })
