@@ -256,12 +256,14 @@ impl Inner {
         // The same failure again with nothing bound would change only the
         // revision: every live poll of a game the tracker does not cover lands
         // here once per second. Like `relic_reset_settled`, publish the first
-        // transition only.
+        // transition only. The judged failure still ends every ticket in
+        // flight, as the published one does.
         if self.live.is_none()
             && self.snapshot.session_key.is_none()
             && self.snapshot.status == status
             && self.snapshot.reason.as_deref() == Some(reason)
         {
+            self.generation = self.generation.saturating_add(1);
             return None;
         }
         self.reset_binding(status, Some(reason));
@@ -1096,8 +1098,14 @@ mod tests {
         assert!(i
             .fail(generation, RelicStatus::Unavailable, "unsupported_context")
             .is_none());
-        assert_eq!(i.generation, generation);
+        assert_eq!(
+            i.generation,
+            generation + 1,
+            "the repeat still ends the tickets in flight"
+        );
+        assert!(!i.accepts(generation));
         assert_eq!(i.snapshot.revision, first.revision);
+        let generation = i.generation;
         let other = i
             .fail(
                 generation,
