@@ -115,15 +115,27 @@ fn has_keys(state: &AppState) -> bool {
     !state.hold.lock_recover().keys.is_empty()
 }
 
-/// One poll pass: read every monitored key, derive edges against the previous
-/// state, and store the new state. The lock is held only for this pass.
-/// GetAsyncKeyState is cheap.
-fn poll_once(state: &AppState) -> Vec<(String, bool)> {
+/// The pressed state of every monitored key for one pass. Outside a match no
+/// key is read at all: every key counts as up. A key still held when the game
+/// ended so gets its release edge once, and the next match starts from all
+/// keys up, so a key already held then produces a clean down edge.
+fn sample_keys(in_game: bool, keys: &[(String, u16)], is_down: impl Fn(u16) -> bool) -> Vec<bool> {
+    if in_game {
+        keys.iter().map(|(_, vk)| is_down(*vk)).collect()
+    } else {
+        vec![false; keys.len()]
+    }
+}
+
+/// One poll pass: read every monitored key (only while a match runs), derive
+/// edges against the previous state, and store the new state. The lock is
+/// held only for this pass. GetAsyncKeyState is cheap.
+fn poll_once(state: &AppState, in_game: bool) -> Vec<(String, bool)> {
     let mut h = state.hold.lock_recover();
     if h.keys.is_empty() {
         return Vec::new();
     }
-    let now: Vec<bool> = h.keys.iter().map(|(_, vk)| key_is_down(*vk)).collect();
+    let now = sample_keys(in_game, &h.keys, key_is_down);
     // Unchanged state is the common case at a 30 ms tick. Return before copying
     // any names.
     if h.down == now {
@@ -138,21 +150,23 @@ fn poll_once(state: &AppState) -> Vec<(String, bool)> {
 /// Starts the poll loop once at app start, on its own OS thread so the 30 ms
 /// sleeps do not block the async runtime. Emits `global-key` with
 /// `{ "key": <name>, "down": <bool> }` to all windows, on edges only. The thread
-/// runs for the life of the process.
+/// runs for the life of the process, but reads the keys only while a match
+/// runs (the live poll's `in_game`); outside one it only sleeps.
 pub(crate) fn spawn_poll(app: Handle) {
     std::thread::spawn(move || loop {
         // Fetch the state on every pass. The Handle lives for the whole
         // process, but the state handle is not held across the sleep, so no
         // lock is held either.
         let state = app.backend().state;
-        for (key, down) in poll_once(state) {
+        let in_game = crate::game_watcher::in_game(state);
+        for (key, down) in poll_once(state, in_game) {
             crate::scoreboard_probe::on_key(&app, &key, down);
             let _ = app.backend().events.publish_sync(
                 EventName::GlobalKey,
                 serde_json::json!({ "key": key, "down": down }),
             );
         }
-        let ms = poll_interval_ms(crate::game_watcher::in_game(state), has_keys(state));
+        let ms = poll_interval_ms(in_game, has_keys(state));
         std::thread::sleep(Duration::from_millis(ms));
     });
 }
@@ -233,6 +247,28 @@ mod tests {
             key_edges(&names, &[], &[true]),
             vec![("Tab".to_string(), true)]
         );
+    }
+
+    #[test]
+    fn keys_are_read_only_in_game() {
+        let keys = vec![("Tab".to_string(), 0x09), ("A".to_string(), 0x41)];
+        assert_eq!(sample_keys(true, &keys, |vk| vk == 0x09), vec![true, false]);
+        // Outside a match the key state is not read, and every key counts as up.
+        let out = sample_keys(false, &keys, |_| panic!("no key read outside a match"));
+        assert_eq!(out, vec![false, false]);
+    }
+
+    #[test]
+    fn leaving_the_game_releases_a_held_key_once() {
+        let names = vec!["Tab".to_string()];
+        let keys = vec![("Tab".to_string(), 0x09)];
+        let held = sample_keys(true, &keys, |_| true);
+        let after = sample_keys(false, &keys, |_| true);
+        assert_eq!(
+            key_edges(&names, &held, &after),
+            vec![("Tab".to_string(), false)]
+        );
+        assert!(key_edges(&names, &after, &sample_keys(false, &keys, |_| true)).is_empty());
     }
 
     #[test]

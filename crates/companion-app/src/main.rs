@@ -3,7 +3,8 @@
 //! Platform layout:
 //! - wasm32 (`dx build --platform web`): mounts the shell into `#dioxus-root`.
 //! - `cfg(windows)`: the desktop exe with a frameless window, tray icon and the
-//!   `--smoke` / `--remote-debugging-port` flags for the CI smoke run. The same
+//!   `--smoke` / `--remote-debugging-port` flags for the CI smoke run (the
+//!   port flag only in debug builds and with the `cdp-smoke` feature). The same
 //!   exe is the overlay process: the `overlay` subcommand forwards to
 //!   companion-overlay's CLI, so one shipped binary serves both processes.
 //! - Linux: no renderer; only the library is compiled (SSR test, clippy).

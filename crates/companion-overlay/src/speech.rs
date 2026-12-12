@@ -520,7 +520,7 @@ pub fn system(_errors: ErrorSink) -> Option<Arc<dyn Speaker>> {
 pub struct SelftestReport {
     pub voices: Vec<String>,
     pub voice: Option<String>,
-    /// The application locale the voice was scored with.
+    /// The UI language the voice was picked with (`callouts::app_locale`).
     pub app_locale: String,
     pub text: String,
     pub content_type: String,
@@ -695,7 +695,7 @@ mod win {
     }
 
     /// The voice in the multithreaded apartment, its notify event, the
-    /// voices and their tokens, and the application locale.
+    /// voices and their tokens, and the user's UI language.
     struct Engine {
         voice: ISpVoice,
         notify: windows::Win32::Foundation::HANDLE,
@@ -743,7 +743,7 @@ mod win {
             })
         }
 
-        /// `ProcessSpeech`: the voice the WebView would have picked, rate,
+        /// `ProcessSpeech`: the voice `callouts::matching_voice` picks, rate,
         /// volume and the text with its pitch, spoken asynchronously; the
         /// stream SAPI numbered it with.
         fn speak(&mut self, job: &Job) -> Result<u32, ()> {

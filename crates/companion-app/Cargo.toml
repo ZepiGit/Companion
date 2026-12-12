@@ -93,6 +93,11 @@ winresource = { version = "=0.1.23", default-features = false }
 # items from outside, so they exist when this feature (or cfg(test)) is on
 # and stay out of the shipped build.
 test-support = []
+# The CI smoke build only: the exe accepts `--remote-debugging-port=<n>` in
+# release, for the CDP smoke (.github/workflows/verify.yml native-smoke). The
+# shipped build (`npm run live:build`) leaves it off, so the release exe
+# opens no DevTools port.
+cdp-smoke = []
 
 [dev-dependencies]
 companion-app = { path = ".", features = ["test-support"] }
@@ -100,6 +105,17 @@ dioxus-ssr = "0.7"
 # The app tests replay the golden script harnesses and test-only projections
 # of companion-core; tests only, never the shipped build.
 companion-core = { path = "../companion-core", features = ["test-support"] }
+
+# Cargo reads profiles only from the root manifest of the workspace being
+# built, and this crate is its own workspace root, so the release profile of
+# the shipped exe lives here (it used to sit in the repo-root Cargo.toml, where
+# it reached no shipped binary). The exe also contains the overlay renderer
+# and the vision pixel loops: compare size and frame time after changes here.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"   # optimize for size over CPU throughput (smaller binary)
 
 # Own workspace root: this crate stays excluded from the repo workspace. The
 # original reason was a webkit2gtk-sys links conflict with the Tauri shell

@@ -1,6 +1,6 @@
 //! The voice callouts of the enemy jungle tracker: `createSpeech` and
-//! `speechText` of ui/jungle-tracker.js, and the voice the WebView picked for
-//! an utterance.
+//! `speechText` of ui/jungle-tracker.js, and the voice an utterance is spoken
+//! with.
 //!
 //! The page speaks a sighting only when its reason is `"appeared"`, once per
 //! session and sensor stamp, and only while the tracker, its callouts and the
@@ -603,12 +603,13 @@ const LOCATIONS: [(&str, &str, &str, &str); 61] = [
 ];
 
 // ---------------------------------------------------------------------------
-// The voice. The page names only a language; the WebView picked the voice
-// (`TtsControllerImpl::GetMatchingVoice`, Chromium
-// content/browser/speech/tts_controller_impl.cc): the utterance's language
-// first, then the application's, the first voice of the best score wins, and
-// with any voice at all one is picked. With none, the platform's default
-// speaks.
+// The voice. The page names only a language; the overlay picks the voice: a
+// voice with the utterance's exact tag first, else the first voice of its
+// language; with neither, the user's UI language by the same rule, else the
+// first voice. With none, the platform's default speaks.
+
+/// The UI language when the lookup fails or names no tag.
+const FALLBACK_UI_LANGUAGE: &str = "en-US";
 
 /// The language and the region of a BCP 47 tag (`base::i18n::LanguageTag`),
 /// `None` for something that is no tag.
@@ -634,60 +635,41 @@ fn language_tag(tag: &str) -> Option<(String, String)> {
     Some((language.to_ascii_lowercase(), region))
 }
 
-/// `GetLocaleMatchLevel`: 3 for the same language and region (or a target
-/// without one), 2 for a voice without the region the target has, 1 for
-/// another region, 0 for another language.
-fn match_level(voice: Option<&(String, String)>, target: Option<&(String, String)>) -> u32 {
-    let (Some(voice), Some(target)) = (voice, target) else {
-        return 0;
-    };
-    if voice.0 != target.0 {
-        return 0;
-    }
-    if target.1.is_empty() || voice.1 == target.1 {
-        3
-    } else if voice.1.is_empty() {
-        2
-    } else {
-        1
-    }
+/// The first voice with exactly `target`'s language and region, else the
+/// first with its language.
+fn voice_for(target: &str, voices: &[Option<(String, String)>]) -> Option<usize> {
+    let target = language_tag(target)?;
+    voices
+        .iter()
+        .position(|voice| voice.as_ref() == Some(&target))
+        .or_else(|| {
+            voices
+                .iter()
+                .position(|voice| voice.as_ref().is_some_and(|voice| voice.0 == target.0))
+        })
 }
 
-/// The application locale the WebView scored voices with. The shell handed
-/// WebView2 the user's default UI language as its `Language` (wry
-/// `src/webview2/mod.rs`: `LCIDToLocaleName(GetUserDefaultUILanguage(),
-/// LOCALE_ALLOW_NEUTRAL_NAMES)`), and Chromium resolved it to one of the
-/// locales it ships (`l10n_util::GetApplicationLocale`, see
-/// [`super::app_locale`]): `en-AU` is `en-GB`, `es-AR` is `es-MX`, `de-DE`
-/// is `de`, `prs-AF` is `fa`. `looked_up` is that name; a lookup that failed,
-/// or a name that resolves to nothing, leaves Chromium's own fallback.
+/// The user's default UI language as the voice rule's fallback: the name
+/// Windows looked up (`LCIDToLocaleName(GetUserDefaultUILanguage(), …)`),
+/// trimmed; a lookup that failed, or a name that is no tag, is `en-US`.
 pub fn app_locale(looked_up: Option<&str>) -> String {
-    super::app_locale::application_locale(super::app_locale::windows(), looked_up)
+    looked_up
+        .map(str::trim)
+        .filter(|name| language_tag(name).is_some())
+        .unwrap_or(FALLBACK_UI_LANGUAGE)
+        .to_owned()
 }
 
-/// The voice the WebView speaks an utterance in `lang` with: an index into
-/// `voices` (their language tags, in the platform's order), `None` without
-/// any voice. `app_locale` is the application's language ([`app_locale`]).
+/// The voice an utterance in `lang` is spoken with: an index into `voices`
+/// (their language tags, in the platform's order), `None` without any voice.
+/// `app_locale` is the user's UI language ([`app_locale`]), used only when no
+/// voice speaks `lang`'s language.
 pub fn matching_voice(lang: &str, app_locale: &str, voices: &[&str]) -> Option<usize> {
-    let utterance = language_tag(lang);
-    let app = language_tag(app_locale);
-    let mut best: Option<(usize, u32)> = None;
-    for (index, voice) in voices.iter().enumerate() {
-        let voice = language_tag(voice);
-        let score = match match_level(voice.as_ref(), utterance.as_ref()) {
-            3 => 1024,
-            2 => 512,
-            1 => 256,
-            _ => 0,
-        } + match match_level(voice.as_ref(), app.as_ref()) {
-            3 => 8,
-            2 => 4,
-            1 => 2,
-            _ => 0,
-        };
-        if best.is_none_or(|(_, top)| score > top) {
-            best = Some((index, score));
-        }
+    if voices.is_empty() {
+        return None;
     }
-    best.map(|(index, _)| index)
+    let tags: Vec<_> = voices.iter().map(|voice| language_tag(voice)).collect();
+    voice_for(lang, &tags)
+        .or_else(|| voice_for(app_locale, &tags))
+        .or(Some(0))
 }

@@ -1025,6 +1025,12 @@ impl OverlayState {
         V: Into<String>,
     {
         self.touch();
+        // Only the keys this process reads stay; the API keys and every other
+        // main-window setting are dropped here (the host filters them too).
+        let snapshot = snapshot
+            .into_iter()
+            .map(|(key, value)| (key.into(), value.into()))
+            .filter(|(key, _): &(String, String)| reads_storage_key(key));
         self.prefs = Arc::new(PrefStore::with_snapshot("overlay", snapshot));
         // The duration input takes the stored value once, when the view is
         // created after the storage is loaded (minimap-timers.js:184).
@@ -1196,6 +1202,9 @@ impl OverlayState {
 
     fn apply_storage(&mut self, raw: Value, now: Duration) {
         if let Ok(change) = RemoteChange::deserialize(&raw) {
+            if !reads_storage_key(&change.key) {
+                return;
+            }
             // ui/overlay.js:223-227 — a hold-config change resets the poll,
             // and the backend reports the baseline "no keys held".
             let resets_keys = change.key == companion_core::prefs::keys::OVERLAY_HOLD_V1;
@@ -1494,6 +1503,53 @@ impl OverlayState {
     pub fn language_lang(&self) -> companion_core::i18n::Lang {
         companion_core::i18n::ui_lang(&self.prefs)
     }
+}
+
+/// Every storage key the overlay process reads: its own reads (store, app,
+/// gate switches, panels) and those of the core helpers it hands its
+/// `PrefStore` to (`ui_lang`, `NextBuyModel`, `press_build_hotkey`,
+/// `SkillsModel`, `ItemDiffView`, the minimap tool and the loadscreen field
+/// switches). The other settings, the API keys among them, stay in the main
+/// process: the host sends only these, and the store keeps only these.
+/// `tests/storage_keys.rs` scans the readers so a new read cannot be missed.
+pub const READ_STORAGE_KEYS: [&str; 27] = [
+    // Panel switches (`Panel::switch_key`).
+    keys::ITEM_PROGRESS_V1,
+    keys::SKILLS_V1,
+    keys::ITEMDIFF_V1,
+    keys::WARDS_V1,
+    keys::TIMERS_V1,
+    keys::INHIBITORS_V1,
+    keys::JUNGLE_TRACKER_V1,
+    keys::JUNGLE_ROUTE_V1,
+    keys::MAYHEM_TIER_V1,
+    keys::RELIC_TRACKER_V1,
+    // Shell, gates and positions.
+    keys::OVERLAY_OPACITY_V1,
+    keys::OVERLAY_HOLD_V1,
+    keys::OVERLAY_ITEM_MODE_V1,
+    keys::OVERLAY_PANEL_POS_V1,
+    "overlayBackground_v1",
+    keys::UI_LANG_V1,
+    keys::UI_ANIM_V1,
+    // Minimap and loadscreen calibration.
+    keys::MINIMAP_CALIBRATION_V1,
+    keys::MINIMAP_DURATION_V1,
+    keys::LOADING_CALIBRATION_V1,
+    // The build the next-buy card and the build hotkey follow.
+    keys::BUILDS_V2,
+    keys::CURRENT_CHAMP,
+    keys::SKIPS_V1,
+    keys::FLEX_TARGET_V1,
+    keys::TARGET_MODE_V1,
+    keys::BUILD_HOTKEYS_V1,
+    keys::SKILL_ORDER_V1,
+];
+
+/// Whether the overlay reads `key`: one of [`READ_STORAGE_KEYS`] or a
+/// loadscreen field switch (`lsField_<field>`).
+pub fn reads_storage_key(key: &str) -> bool {
+    key.starts_with("lsField_") || READ_STORAGE_KEYS.contains(&key)
 }
 
 /// The keys the page's storage listener answers with a render.

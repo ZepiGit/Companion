@@ -7,6 +7,26 @@ löschen, dann vereinfachen. Goldens, Snapshots, Befehls- und Eventnamen, Speich
 SQLite-Migrationen sind unverändert. Netto rund 2.400 Zeilen weniger.
 
 Sichtbar:
+- **Elder-Zeit nach der Seele:** Hält ein Team die Drachenseele, rechnet jetzt auch die
+  Jungler-Schätzung mit 6:00 bis zum nächsten Drachen (dem Elder), wie die Overlay-Timer schon
+  vorher. Bisher nahm sie 5:00 an.
+- **Spielende:** Ein einzelner fehlgeschlagener Abruf der Live-Daten beendet das Spiel nicht mehr,
+  erst zwei Fehlschläge hintereinander. Das Spielende wird dadurch bis zu einen Abruf später
+  erkannt.
+- **Halte-Tasten** werden nur noch während eines laufenden Spiels abgefragt, nicht mehr auf dem
+  Desktop. Eine beim Spielende noch gehaltene Taste gilt als losgelassen.
+- **Overlay ohne API-Schlüssel:** Der Overlay-Prozess bekommt nur noch die Einstellungen, die er
+  liest. Die API-Schlüssel (Riot, Parsebot) bleiben im Hauptprozess.
+- **Stimmenwahl der Sprach-Callouts:** Statt eines Nachbaus von Chromiums Sprachabgleich gilt
+  eine einfache Regel: zuerst eine Stimme mit genau Sprache und Region der Ansage, sonst die erste
+  Stimme derselben Sprache, sonst die Windows-Anzeigesprache nach derselben Regel, sonst die erste
+  Stimme. Bei regionalen Anzeigesprachen (z. B. en-AU, es-AR) kann eine andere Stimme sprechen.
+  Entfernt sind der Locale-Matcher samt CLDR-Tabellen, sein Generator `tools/locale/` und dessen
+  Tests (rund 2.400 Zeilen).
+- **Ausgelieferte exe:** wird jetzt mit dem Release-Profil gebaut, das bisher wirkungslos im
+  Haupt-`Cargo.toml` stand (LTO, ein Codegen-Unit, auf Größe optimiert, gestrippt). Die exe wird
+  kleiner, der Release-Build dauert länger. Sie nimmt `--remote-debugging-port` nicht mehr an; das
+  tun nur Debug-Builds und der CI-Smoke-Build (Feature `cdp-smoke`).
 - **Saison aus dem Client:** Die Saison-Beschriftungen im Profil waren fest auf 2026/2025
   gesetzt. Sie folgen jetzt der Spielversion des Clients (Patch 16 ist 2026), gelesen mit dem
   GET auf `/lol-patch/v1/game-version`, den die Augment-Erkennung schon nutzt. Nur ohne Antwort

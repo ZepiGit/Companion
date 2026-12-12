@@ -121,7 +121,61 @@ fn repeatable(
     }
 }
 
-fn dragon(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
+/// The elemental drakes; the Elder never counts towards a soul.
+const DRAGON_TYPES: [&str; 6] = ["Fire", "Water", "Air", "Earth", "Hextech", "Chemtech"];
+
+/// The team of a killer name, only when exactly one player carries it.
+fn killer_team<'a>(players: &'a [Value], name: &str) -> Option<&'a str> {
+    if name.is_empty() {
+        return None;
+    }
+    for field in ["riotId", "riotIdGameName", "summonerName"] {
+        let mut found = players.iter().filter(|p| p[field].as_str() == Some(name));
+        if let Some(player) = found.next() {
+            if found.next().is_some() {
+                return None;
+            }
+            return player["team"]
+                .as_str()
+                .filter(|team| matches!(*team, "ORDER" | "CHAOS"));
+        }
+    }
+    None
+}
+
+/// One team holds four elemental drakes (soul point), so the next dragon is
+/// the Elder. Like the overlay's timers, each drake counts once by its
+/// `EventID`, and a drake whose type or killer team is unknown never counts:
+/// a missing event can only lower the count, never claim a soul.
+fn soul_point(players: &[Value], events: &[Value], game_time: f64) -> bool {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut per_team = [0usize; 2];
+    for (event, when) in kills(events, game_time, "DragonKill") {
+        if when < 0.0 {
+            continue;
+        }
+        let Some(kind) = event.get("DragonType").and_then(Value::as_str) else {
+            continue;
+        };
+        if !DRAGON_TYPES.contains(&kind) {
+            continue;
+        }
+        let Some(team) = killer_team(players, event["KillerName"].as_str().unwrap_or("")) else {
+            continue;
+        };
+        let identity = match event.get("EventID").and_then(Value::as_u64) {
+            Some(id) => format!("id:{id}"),
+            None => format!("key:{}:{kind}:{team}", when.to_bits()),
+        };
+        if !seen.insert(identity) {
+            continue;
+        }
+        per_team[usize::from(team == "CHAOS")] += 1;
+    }
+    per_team.iter().any(|count| *count >= 4)
+}
+
+fn dragon(players: &[Value], events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
     if let Some(not_spawned) = pre_spawn(game_time, DRAGON_FIRST_SPAWN_S) {
         return not_spawned;
     }
@@ -136,7 +190,7 @@ fn dragon(events: Option<&[Value]>, game_time: f64) -> ObjectiveFact {
     });
     match last_kill {
         Some((last_kill, last_was_elder)) => {
-            let respawn_s = if last_was_elder {
+            let respawn_s = if last_was_elder || soul_point(players, events, game_time) {
                 ELDER_RESPAWN_S
             } else {
                 DRAGON_RESPAWN_S
@@ -199,7 +253,14 @@ pub(crate) fn derive(all_game_data: &Value, game_time: f64) -> ObjectiveFacts {
         .and_then(Value::as_array)
         .map(Vec::as_slice);
     ObjectiveFacts {
-        dragon: dragon(events, game_time),
+        dragon: dragon(
+            all_game_data
+                .get("allPlayers")
+                .and_then(Value::as_array)
+                .map_or(&[], Vec::as_slice),
+            events,
+            game_time,
+        ),
         baron: repeatable(
             events,
             game_time,
@@ -258,6 +319,54 @@ mod tests {
         assert_eq!(status(&at_2100.dragon), ("dead", Some(260.0)));
         let respawned = derive(&events, 1860.0);
         assert_eq!(status(&respawned.baron), ("alive", None));
+    }
+
+    #[test]
+    fn the_dragon_after_a_soul_respawns_like_the_elder() {
+        // Four elemental drakes of one team: the next dragon is the Elder and
+        // comes 6:00 after the soul drake, as on the overlay's timers.
+        let players = json!([
+            {"riotId": "Blue#1", "team": "ORDER"},
+            {"riotId": "Red#1", "team": "CHAOS"}
+        ]);
+        let drake = |id: u64, time: f64, killer: &str| {
+            json!({"EventName": "DragonKill", "EventID": id, "EventTime": time,
+                   "DragonType": "Fire", "KillerName": killer})
+        };
+        let soul = json!({
+            "allPlayers": players,
+            "events": {"Events": [
+                drake(1, 400.0, "Blue#1"), drake(2, 800.0, "Blue#1"),
+                drake(3, 1200.0, "Blue#1"), drake(4, 1600.0, "Blue#1")
+            ]}
+        });
+        assert_eq!(status(&derive(&soul, 1700.0).dragon), ("dead", Some(260.0)));
+        assert_eq!(status(&derive(&soul, 1960.0).dragon), ("alive", None));
+        // Four drakes split between the teams: no soul, a plain 5:00 respawn.
+        let split = json!({
+            "allPlayers": players,
+            "events": {"Events": [
+                drake(1, 400.0, "Blue#1"), drake(2, 800.0, "Red#1"),
+                drake(3, 1200.0, "Blue#1"), drake(4, 1600.0, "Blue#1")
+            ]}
+        });
+        assert_eq!(
+            status(&derive(&split, 1700.0).dragon),
+            ("dead", Some(200.0))
+        );
+        // The same drake reported twice counts once; an unknown killer never counts.
+        let doubled = json!({
+            "allPlayers": players,
+            "events": {"Events": [
+                drake(1, 400.0, "Blue#1"), drake(1, 400.0, "Blue#1"),
+                drake(2, 800.0, "Blue#1"), drake(3, 1200.0, "Somebody"),
+                drake(4, 1600.0, "Blue#1")
+            ]}
+        });
+        assert_eq!(
+            status(&derive(&doubled, 1700.0).dragon),
+            ("dead", Some(200.0))
+        );
     }
 
     #[test]

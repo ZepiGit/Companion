@@ -14,7 +14,6 @@
 //! type deserializes as `None` instead of failing the whole payload, and
 //! unknown fields are ignored. Validation then follows the JS line by line.
 
-pub mod app_locale;
 pub mod augments;
 pub mod callouts;
 pub mod inhibitors;

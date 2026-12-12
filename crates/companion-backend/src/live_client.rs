@@ -28,6 +28,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
     let http = local_client();
     let mut in_game = false;
     let mut idle_streak: u32 = 0;
+    let mut end_failures = GameEndFailures::default();
     let mut session = LiveSession::default();
 
     loop {
@@ -77,6 +78,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
                     continue;
                 }
                 idle_streak = 0;
+                end_failures.reply();
                 let game_time = v["gameData"]["gameTime"].as_f64().unwrap_or(0.0);
                 // Identity and unchanged RAW events are checked even when the clock is 0.
                 // The clock still controls only the existing live content.
@@ -325,7 +327,8 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 idle_streak = idle_streak.saturating_add(1);
                 session.observe_boundary(false);
                 app.jungle_on_game_end();
-                if in_game {
+                // Two failed polls in a row end the game, one does not.
+                if end_failures.failed() && in_game {
                     in_game = false;
                     state
                         .in_game
@@ -641,6 +644,29 @@ pub(crate) fn champion_id(player: &Value, champs: &HashMap<i64, ChampInfo>) -> O
     (matches.next().is_none() && id > 0).then_some(id)
 }
 
+/// Failed polls in a row that end a running game. One failed or late request
+/// (alt-tab, a frame drop, a disk stall) proves nothing; the game end is seen
+/// up to one poll later instead.
+const FAILURES_TO_END_GAME: u8 = 2;
+
+/// The failed-poll streak that ends `in_game` (BE2-B-06).
+#[derive(Default)]
+struct GameEndFailures(u8);
+
+impl GameEndFailures {
+    /// An accepted reply: the count starts again.
+    fn reply(&mut self) {
+        self.0 = 0;
+    }
+
+    /// One more failed poll; true once enough failed in a row to call the
+    /// game over.
+    fn failed(&mut self) -> bool {
+        self.0 = self.0.saturating_add(1);
+        self.0 >= FAILURES_TO_END_GAME
+    }
+}
+
 /// The local session counter is not a Riot gameId. It also separates two games without an
 /// LCU or ID when the game clock resets, without treating short HTTP failures as a new game.
 /// LCU generations also invalidate the old context.
@@ -847,6 +873,25 @@ fn live_map_number(data: &Value) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_failed_poll_keeps_the_game_and_two_in_a_row_end_it() {
+        let mut failures = GameEndFailures::default();
+        assert!(!failures.failed(), "one failure proves nothing");
+        assert!(
+            failures.failed(),
+            "the second failure in a row ends the game"
+        );
+
+        let mut failures = GameEndFailures::default();
+        assert!(!failures.failed());
+        failures.reply();
+        assert!(
+            !failures.failed(),
+            "a reply in between starts the count again"
+        );
+        assert!(failures.failed());
+    }
 
     #[test]
     fn minimap_events_reject_missing_future_and_negative_start_times() {

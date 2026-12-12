@@ -149,9 +149,13 @@ jobs:
         # and only there does its target-dir redirect to the repo root apply — a
         # --manifest-path build from the root would not read it and would create
         # a second target tree inside the crate. --target pins the triple (same
-        # convention as gates.sh stage_win).
+        # convention as gates.sh stage_win). The `cdp-smoke` feature makes the
+        # release exe accept --remote-debugging-port for the two port steps
+        # below; the shipped build (npm run live:build) leaves it off, so the
+        # product opens no DevTools port. The feature changes nothing else, so
+        # the self-tests still run the shipped code.
         working-directory: crates/companion-app
-        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc --features cdp-smoke
       # Ticket 08 answer: both renderers, JSON report, exit 0. The self-tests
       # run against the shipped exe (its `overlay` subcommand), so what CI
       # proves is exactly what ships; the release build is GUI-subsystem and
@@ -222,8 +226,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload the Windows executable
         # The single shipped exe (the overlay process is the same binary with
-        # its `overlay` subcommand). A red self-test must still ship it with
-        # its logs for diagnosis.
+        # its `overlay` subcommand), built with `cdp-smoke`, so unlike the
+        # live:build exe it accepts --remote-debugging-port. A red self-test
+        # must still ship it with its logs for diagnosis.
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
