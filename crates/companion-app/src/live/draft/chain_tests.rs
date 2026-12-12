@@ -19,7 +19,8 @@ use serde_json::{json, Value};
 
 use super::{fetch, DraftHandle, ItemWait};
 use crate::builds::in_runtime;
-use crate::champs::test_support::{wait_immediate as wait, Scripted};
+use crate::champs::test_support::Scripted;
+use crate::dom_tests::wait_immediate as wait;
 use crate::state::AppState;
 
 fn jinx(allies: Value) -> Value {

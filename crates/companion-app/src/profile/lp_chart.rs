@@ -4,7 +4,6 @@
 //! exactly the attributes the model (and the recorded JS) carries.
 
 use companion_core::i18n::Lang;
-use companion_core::profile_history::SvgShape;
 use companion_core::profile_overview::lp_chart::LpSparkline;
 use dioxus::prelude::*;
 
@@ -33,12 +32,7 @@ pub(crate) fn LpSpark(spark: LpSparkline, queue_label: String, lang: Lang) -> El
                 role: "img",
                 "aria-label": "{aria}",
                 for shape in spark.shapes.iter() {
-                    ShapeNode {
-                        shape: SvgShape {
-                            tag: shape.tag(),
-                            attrs: shape.attrs(),
-                        },
-                    }
+                    ShapeNode { shape: shape.clone() }
                 }
             }
         }

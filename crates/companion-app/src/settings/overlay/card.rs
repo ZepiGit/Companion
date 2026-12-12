@@ -39,7 +39,7 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
     });
 
     let busy_attr = view.busy.then_some("true");
-    let error = view.error.to_string();
+    let error = view.failed.to_string();
     let title_id = def.title_id();
     let description_id = def.description_id();
     let status_id = def.status_id();
@@ -97,8 +97,8 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
                         aria_describedby: "{described_by}",
                         aria_labelledby: "{title_id}",
                         aria_busy: if def.external { None } else { busy_attr },
-                        title: if !def.external && view.failed_title { Some(label(&format!("{PREFIX}failed"), lang).into_owned()) } else { None },
-                        "data-i18n-title": if !def.external && view.failed_title { Some(format!("{PREFIX}failed")) } else { None },
+                        title: if !def.external && view.failed { Some(label(&format!("{PREFIX}failed"), lang).into_owned()) } else { None },
+                        "data-i18n-title": if !def.external && view.failed { Some(format!("{PREFIX}failed")) } else { None },
                         checked,
                         disabled,
                         onchange: toggle,
@@ -269,7 +269,7 @@ fn TimersDetails(lang: Lang, bound: bool) -> Element {
     let host = use_host();
     let disabled = bound
         && read_overlay(&state, |model: &OverlayModel, _, ctx| {
-            !model.control.can_change(TIMER_ENTRY, ctx.in_game)
+            model.control.view(ctx.in_game).minimap_disabled
         });
     rsx! {
         button {

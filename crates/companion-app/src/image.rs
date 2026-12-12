@@ -264,12 +264,15 @@ pub fn FallbackImg(
 }
 
 /// A timer through the document: the web view of the desktop shell and the
-/// browser both have `setTimeout`, so no timer crate is needed.
-pub(crate) async fn sleep_ms(ms: u64) {
-    let _ = dioxus::document::eval(&format!(
+/// browser both have `setTimeout`, so no timer crate is needed. `false`
+/// means the eval failed and nothing waited: a loop ends there instead of
+/// spinning on a page that cannot answer; a one-shot wait ignores it.
+pub(crate) async fn sleep_ms(ms: u64) -> bool {
+    dioxus::document::eval(&format!(
         "await new Promise((resolve) => setTimeout(resolve, {ms})); return 0;"
     ))
-    .await;
+    .await
+    .is_ok()
 }
 
 #[cfg(test)]
@@ -278,7 +281,14 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
-    use crate::dom_tests::Page;
+    use crate::dom_tests::{wait_immediate, Page};
+
+    /// A wait the page cannot run (here: no renderer answers the eval)
+    /// reports it, so a loop over it ends instead of spinning.
+    #[test]
+    fn a_wait_the_page_cannot_run_reports_that_nothing_waited() {
+        crate::builds::in_runtime(|| assert!(!wait_immediate(sleep_ms(1000))));
+    }
 
     #[test]
     fn sources_are_trimmed_deduplicated_and_ordered() {

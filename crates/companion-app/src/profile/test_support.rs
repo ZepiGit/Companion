@@ -6,9 +6,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::future::Future;
 use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
+use std::task::Poll;
 
 use companion_core::assets_url::{Assets, ChampionAsset};
 use companion_core::prefs::PrefStore;
@@ -119,17 +118,6 @@ async fn park_once() {
         }
     })
     .await;
-}
-
-/// Drives a future whose awaits all resolve within a few polls.
-pub(super) fn wait_immediate<F: Future>(future: F) -> F::Output {
-    let mut cx = Context::from_waker(Waker::noop());
-    let mut future = std::pin::pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut cx) {
-            return output;
-        }
-    }
 }
 
 pub(super) struct FakeHost {

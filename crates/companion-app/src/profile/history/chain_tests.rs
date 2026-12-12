@@ -19,10 +19,10 @@ use super::state::{
     ensure_timeline, ensure_timeline_v5, fill_history, load_detail, on_match_history, HistoryBody,
     PanelLoad, SyncKind, TimelineView,
 };
+use crate::dom_tests::wait_immediate;
 use crate::profile::state::{ProfileHost, ProfileView};
 use crate::profile::test_support::{
-    err, history_golden, history_golden_case as golden_case, ok, wait_immediate, Answer, FakeHost,
-    Script,
+    err, history_golden, history_golden_case as golden_case, ok, Answer, FakeHost, Script,
 };
 
 /// The recorded result of one golden case.

@@ -162,12 +162,12 @@ fn Shell() -> Element {
                 // The signal, not a value captured when this handler was
                 // installed. A click on #minimize-tray has already written
                 // the mirror by the time Alt+F4 arrives.
-                let stored = state
+                let hide = state
                     .prefs()
                     .peek()
-                    .get(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
-                    .map(str::to_owned);
-                companion_app::desktop::chrome::apply_close(stored);
+                    .get_bool(companion_core::prefs::keys::MINIMIZE_TRAY_V1)
+                    .unwrap_or(false);
+                companion_app::desktop::chrome::apply_close(hide);
             }
         }
     });

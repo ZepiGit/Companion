@@ -42,7 +42,7 @@ pub(crate) async fn run_name_order(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::champs::test_support::wait_immediate;
+    use crate::dom_tests::wait_immediate;
     use std::cell::RefCell;
     use std::task::{Context, Poll, Waker};
 

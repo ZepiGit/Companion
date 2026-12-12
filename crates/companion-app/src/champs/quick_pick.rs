@@ -292,7 +292,8 @@ fn QpTileView(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::champs::test_support::{wait_immediate, Scripted};
+    use crate::champs::test_support::Scripted;
+    use crate::dom_tests::wait_immediate;
     use serde_json::json;
     use std::cell::RefCell;
 

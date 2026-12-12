@@ -156,11 +156,7 @@ impl Inputs {
     pub(crate) fn of(state: &AppState) -> Self {
         // `LolData.itemVersion`: the snapshot version of the loaded rows,
         // shared with the other surfaces unless it differs from theirs.
-        let version = crate::champs::detail::asset_version(state);
-        let mut assets = state.data.static_data.assets();
-        if assets.item_version != version {
-            Rc::make_mut(&mut assets).item_version = version;
-        }
+        let assets = state.data.static_data.page_assets();
         let prefs = state.prefs();
         let prefs = prefs.peek();
         let (browse_synergies, browse_position) = {
@@ -554,8 +550,9 @@ impl DraftHandle {
             let state = state.clone();
             spawn_forever(async move {
                 loop {
-                    crate::image::sleep_ms(1000).await;
-                    if !this.session.peek().timer_running() {
+                    // A failed wait ends the clock rather than ticking
+                    // without pause.
+                    if !crate::image::sleep_ms(1000).await || !this.session.peek().timer_running() {
                         break;
                     }
                     this.call_unit(&state, |session, env| session.tick(env));

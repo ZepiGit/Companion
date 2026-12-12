@@ -327,7 +327,7 @@ return "installed";
                 let db = item_db(state).unwrap_or_default();
                 let mut page = state.data.champs.detail.page;
                 with_inputs(state, &db, &assets, |inputs| {
-                    page.write().render(rec, champ.as_ref(), inputs)
+                    page.write().render(&rec, champ.as_ref(), inputs)
                 });
             }
             Some("mode") => {

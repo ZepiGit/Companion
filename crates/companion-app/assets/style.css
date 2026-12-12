@@ -195,14 +195,7 @@ body .window-titlebar button.window-close:hover {
   text-overflow: ellipsis;
   max-width: 100%;
 }
-/* Sub-group of the two-level mode selector. Visible only in the Alt modes. Hiding relies on the global [hidden] !important rule. */
-.mode-alt-options { display: flex; gap: 6px; }
 .mode-btn:hover:not(:disabled) { color: var(--text); background: var(--hover); border-color: var(--line-strong); }
-.mode-btn.active {
-  color: var(--accent2);
-  background: var(--accent-dim);
-  border-color: var(--accent);
-}
 .mode-btn.active:hover { background: var(--accent-dim); }
 .mode-btn:disabled {
   cursor: not-allowed;
@@ -338,10 +331,6 @@ h2 {
   text-transform: none;
 }
 .tab:hover { filter: none; color: var(--text); background: var(--hover); }
-.tab.active {
-  color: var(--text);
-  background: var(--accent-dim);
-}
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 /* Push settings to the end of the rail. No spacer element, which keeps the tablist axe-compliant. */
 .nav-rail .tab[data-tab="settings"] { margin-top: auto; }
@@ -451,18 +440,9 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .live-runes-card .rune-page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--live-rune-page-gap); }
 .live-runes-card .rune-board.primary { grid-column: 1; }
 .live-runes-card .rune-secondary-stack { grid-column: 2; }
-.live-runes-card .rune-page.blitz .rune-icon.keystone { width: var(--live-rune-keystone); height: var(--live-rune-keystone); }
-.live-runes-card .rune-page.blitz .rune-icon:not(.keystone) { width: var(--live-rune-slot); height: var(--live-rune-slot); }
 .live-runes-card .rune-page.blitz .shard-icon { width: var(--live-rune-shard); height: var(--live-rune-shard); }
-.live-runes-card .rune-page.blitz .rune-slot { gap: var(--s-3); justify-content: center; }
-.live-runes-card .rune-page.blitz .rune-board { gap: var(--s-3); padding: var(--s-2); background: transparent; }
 /* Cascade: set on the .rune-page.blitz level on purpose, so these values reliably override the older blitz block (grayscale and opacity .28, 2px accent ring, keystone glow, panel backgrounds). */
 .live-runes-card .rune-page.blitz .rune-icon:not(.on) { filter: grayscale(1) brightness(.55); opacity: 1; }
-.live-runes-card .rune-page.blitz .rune-icon.on,
-.live-runes-card .rune-page.blitz .rune-icon.on.keystone {
-  border-color: var(--tree-tint, var(--accent));
-  box-shadow: 0 0 0 1.5px var(--tree-tint, var(--accent));
-}
 .live-runes-card .rune-page.blitz .rune-board.primary,
 .live-runes-card .rune-page.blitz .rune-board.secondary { background: transparent; }
 .live-runes-card .rune-paths { padding-bottom: var(--s-2); border-bottom: 1px solid var(--line); }
@@ -543,7 +523,6 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .live-component-row { margin-top: var(--s-2); }
 .live-component { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--card-hi); }
 .live-component img { width: var(--live-component-item); height: var(--live-component-item); border-radius: var(--r-sm); object-fit: cover; box-shadow: inset 0 0 0 1px var(--line); }
-.live-component.affordable img { box-shadow: 0 0 0 1.5px var(--ok); }
 .live-component span { color: var(--gold); font: 600 var(--fs-xs)/1 var(--font-mono); }
 .live-component.affordable span { color: var(--ok); }
 .live-then-items img { width: var(--live-then-item); height: var(--live-then-item); border-radius: var(--r-sm); object-fit: cover; }
@@ -562,7 +541,6 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 /* Summoner spells: two combinations with 28px icons and their own stats. */
 .live-spell-list { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-3); }
 .live-spell-combo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-2); align-items: center; padding: var(--s-2); border-radius: var(--r-sm); background: var(--card-hi); }
-.live-spell-combo.active { box-shadow: inset 0 0 0 1px var(--accent); }
 .live-spell-icons { display: flex; gap: var(--s-1); }
 .live-spell-icons img { width: var(--live-spell-item); height: var(--live-spell-item); border-radius: var(--r-sm); object-fit: cover; }
 .live-spell-copy { display: flex; flex-direction: column; min-width: 0; }
@@ -809,11 +787,6 @@ body.edit-mode .card.dragging { opacity: 0.4; border-style: solid; z-index: 50; 
   cursor: pointer;
 }
 .subtab:hover { filter: none; color: var(--text); background: var(--hover); }
-.subtab.active {
-  color: var(--accent2);
-  background: var(--accent-dim);
-  border-color: var(--line-strong);
-}
 .subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .subtab-panel { display: flex; flex-direction: column; gap: 12px; }
@@ -929,9 +902,7 @@ button.mini:hover { filter: none; border-color: var(--accent); }
   cursor: grab;
 }
 #build-list li:hover { background: var(--hover); }
-/* Keep this before li.target. A manual target can also be the next step, and it must win the background. */
 #build-list li.next { background: var(--accent-dim); color: var(--accent2); font-weight: 600; }
-#build-list li.target { background: var(--accent-soft); }
 #build-list li .item-name { flex: 1; cursor: pointer; }
 #build-list li .item-name:hover { text-decoration: underline; }
 #build-list li.target .item-name { color: var(--accent); font-weight: 600; }
@@ -986,7 +957,6 @@ button.mini:hover { filter: none; border-color: var(--accent); }
   color: var(--text);
   border-radius: var(--r-sm);
 }
-.build-live-btn.is-active { border-color: var(--accent); color: var(--accent2); }
 .build-champ-pill {
   display: inline-flex;
   align-items: center;
@@ -1042,11 +1012,6 @@ button.mini:hover { filter: none; border-color: var(--accent); }
   border-radius: 99px;
 }
 .chip:hover { filter: none; border-color: var(--off); }
-.chip.active {
-  background: var(--accent-dim);
-  border-color: var(--accent);
-  color: var(--accent2);
-}
 .chip-count {
   font-size: 10px;
   font-weight: 700;
@@ -1309,8 +1274,6 @@ select option { background: var(--bg); color: var(--text); }
   border-radius: 6px;
 }
 .pos-tab:hover { filter: none; color: var(--text); }
-/* Small text on --accent-dim: --accent2 (#9a6cff) gives only 4.29:1 over --card once the tint is blended in. The CI runner flattens the rgba() onto #22243e (axe color-contrast). Local GPU compositors often show the unblended card background (5.10:1), so the spec passed locally and failed in CI. --accent2-strong exists for exactly this case. */
-.pos-tab.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent2-strong); }
 
 .rec-empty { color: var(--muted); font-size: 12px; padding: 6px 0; }
 
@@ -1543,18 +1506,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   opacity: 0.35;
   object-fit: cover;
 }
-.rune-path-icon.path-on-primary {
-  filter: none;
-  opacity: 1;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-.rune-path-icon.path-on-secondary {
-  filter: none;
-  opacity: 1;
-  border-color: var(--text);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text) 30%, transparent);
-}
 .rune-page-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1577,8 +1528,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   padding: 8px;
   border-radius: var(--r-sm);
 }
-.rune-page.blitz .rune-board.primary { background: var(--accent-dim); }
-.rune-page.blitz .rune-board.secondary { background: var(--card-hi); }
 .rune-page.blitz .rune-board-name {
   font: 700 10px/1 var(--font-sans);
   text-transform: uppercase;
@@ -1610,22 +1559,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
    border comes from the base rule above. */
 .rune-page.blitz .rune-icon.keystone { width: 44px; height: 44px; }
 .rune-page.blitz .rune-icon:not(.keystone) { width: 34px; height: 34px; }
-/* Unselected runes are darkened with a CSS filter (no second icon source).
-   Selected runes are in color with a ring shadow. The keystone also gets a soft
-   glow, so the selected primary rune stands out. */
-.rune-page.blitz .rune-icon:not(.on) { filter: grayscale(1); opacity: 0.28; }
-.rune-page.blitz .rune-icon.on {
-  filter: none;
-  opacity: 1;
-  border-color: var(--tree-tint, var(--accent));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tree-tint, var(--accent)) 72%, transparent);
-}
-.rune-page.blitz .rune-icon.on.keystone {
-  border-color: var(--tree-tint, var(--accent));
-  box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--tree-tint, var(--accent)) 72%, transparent),
-    0 0 14px color-mix(in srgb, var(--tree-tint, var(--accent)) 58%, transparent);
-}
 /* Shard cluster at the bottom right, as in Blitz: a 3-column grid in the card's
    bottom-right corner, with larger icons. The base rule above (flex row) still
    applies to ProBuilds. */
@@ -1642,13 +1575,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 }
 .rune-page.blitz .rune-shard-row { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 28px; }
 .rune-page.blitz .shard-icon { width: 24px; height: 24px; filter: grayscale(1) brightness(.6); opacity: .4; }
-.rune-page.blitz .rune-shard-option.is-selected .shard-icon,
-.rune-page.blitz .shard-icon.on {
-  filter: none;
-  opacity: 1;
-  border-color: var(--accent2);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent2) 62%, transparent);
-}
 .rune-page.blitz .rune-shard-option .rune-selected-mark { background: var(--accent2); }
 /* Only the WR number in the stat chip is accented and bold. The rest is muted.
    statTag(r,{rich:true}) renders .stat-wr everywhere: in the rec panel
@@ -1681,27 +1607,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   font: 700 10px/1 var(--font-sans);
   border-radius: 2px;
   border: 1px solid;
-}
-/* Ability tint: 13%, roughly hex alpha 22. The palette is --ability-*. */
-.rsm-cell.on.rsk-Q {
-  background: color-mix(in srgb, var(--ability-q) 13%, transparent);
-  border-color: var(--ability-q);
-  color: var(--ability-q);
-}
-.rsm-cell.on.rsk-W {
-  background: color-mix(in srgb, var(--ability-w) 13%, transparent);
-  border-color: var(--ability-w);
-  color: var(--ability-w);
-}
-.rsm-cell.on.rsk-E {
-  background: color-mix(in srgb, var(--ability-e) 13%, transparent);
-  border-color: var(--ability-e);
-  color: var(--ability-e);
-}
-.rsm-cell.on.rsk-R {
-  background: color-mix(in srgb, var(--ability-r) 13%, transparent);
-  border-color: var(--ability-r);
-  color: var(--ability-r);
 }
 
 /* Loadout split, in the U.GG reference layout. Before, runes and spells sat side
@@ -1832,16 +1737,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
 .loadout-skill-prio .sep { color: var(--off); font-size: 13px; }
 .loadout-skill-grid { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .loadout-skill-grid > div { display: flex; align-items: center; gap: 2px; }
-.loadout-skill-grid .g-head {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  object-fit: cover;
-  border: 1px solid var(--line);
-  background: #0008;
-}
-.loadout-skill-grid .g-head.champ { border-radius: 50%; }
 /* Without a resolvable ability image, a letter marks the row header. It uses the
    same box as the icon, so the 18 cells beside it do not shift. */
 .loadout-skill-grid .g-head-fallback {
@@ -2006,8 +1901,6 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   background: var(--bg2);
   overflow: hidden;
 }
-.pb-row.win { border-left-color: var(--ok); }
-.pb-row.loss { border-left-color: var(--danger); }
 .pb-row.open { border-color: var(--accent); border-left-width: 3px; }
 
 /* The header is a role="button" element and the favorite button is its SIBLING.
@@ -2216,17 +2109,9 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   border: 1px solid var(--accent);
   border-radius: 8px;
 }
-.pb-fav:hover { filter: brightness(1.12); }
 
 .chip-fav { font-size: 14px; color: var(--off); cursor: pointer; margin-right: 1px; line-height: 1; }
 .chip-fav:hover { color: var(--gold); }
-.chip-fav.on { color: var(--gold); text-shadow: 0 0 8px var(--gold); }
-/* Favorite chip stands out: gold border, glow, and background. */
-.chip.fav {
-  border-color: var(--gold);
-  background: var(--rec-fav);
-  box-shadow: 0 0 0 1px var(--gold), 0 0 12px -2px var(--gold);
-}
 .chip-fav-badge {
   font-size: 8.5px;
   font-weight: 800;
@@ -2283,14 +2168,7 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   font-size: 18px;
   font-weight: 800;
 }
-/* S is the red top tier on purpose. The rest of the scale uses tokens. */
-.tier-label.tier-S { background: var(--danger); }
-.tier-label.tier-A { background: var(--tier-a); }
-.tier-label.tier-B { background: var(--tier-b); color: var(--on-accent); }
-.tier-label.tier-C { background: var(--tier-c); color: var(--on-accent); }
-.tier-label.tier-D { background: var(--tier-d); }
-/* Tier list as a dense table (reference fidelity). .tier-label stays the source
-   of the color scale (regression: .tier-label.tier-S → var(--danger)). As a <td>,
+/* Tier list as a dense table (reference fidelity). As a <td>,
    the 40px tile is reset to cell size. */
 .tier-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
 .tier-table th,
@@ -2760,17 +2638,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   .recap-kda { padding-left: 0; border-left: none; }
 }
 
-/* Rank colors, identical to the loadscreen look. */
-.rank-tier.t-IRON { color: #8e8a83; }
-.rank-tier.t-BRONZE { color: #a8714c; }
-.rank-tier.t-SILVER { color: #aebabc; }
-.rank-tier.t-GOLD { color: #e8c358; }
-.rank-tier.t-PLATINUM { color: #4a9e8f; }
-.rank-tier.t-EMERALD { color: #2bb673; }
-.rank-tier.t-DIAMOND { color: #6c8ce0; }
-.rank-tier.t-MASTER { color: #b04ddb; }
-.rank-tier.t-GRANDMASTER { color: #d8424b; }
-.rank-tier.t-CHALLENGER { color: #f4c874; }
 
 /* Design overhaul, 2026-07-09: "esports instrument" look. Dense, calm, precise.
    The signature is a 1px gradient hairline on key cards, plus an accent ring on
@@ -2816,7 +2683,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
   font-size: 10px;
   transition: transform var(--dur-micro) var(--ease-spring);
 }
-.pb-row.open .pb-head { background: var(--accent-dim); }
 .pb-row.open .pb-head::after { transform: rotate(180deg); color: var(--accent2); }
 
 /* Match rows: a calm hover keeps them easy to scan. */
@@ -3688,15 +3554,6 @@ button.mini,
   font-size: 11px;
   line-height: 1.2;
   min-height: 24px;
-}
-/* Heuristic badges (draft intel) use the same semantic state vocabulary as
-   .state-chip--heuristic. The markup is unchanged. */
-.draft-badge {
-    /* --state-heuristic aliases --accent2. At 9.5px on a 12% tint, the contrast drops
-     below 4.5:1 once axe flattens the background. */
-  color: var(--accent2-strong);
-  border-color: color-mix(in srgb, var(--state-heuristic) 45%, transparent);
-  background: color-mix(in srgb, var(--state-heuristic) 12%, transparent);
 }
 
 /* Dashboard toast (layout changes, with undo). */

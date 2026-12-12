@@ -151,7 +151,7 @@ pub fn with_inputs<R>(
     let inputs = PageInputs {
         assets,
         db,
-        lang: i18n_ctx::lang_of(&store),
+        lang: companion_core::i18n::ui_lang(&store),
         mode: companion_core::shell::normalize_mode(store.get(PrefKeys::MODE_V1)),
         rec_pos: &rec_pos,
         rec_tier: &tier,

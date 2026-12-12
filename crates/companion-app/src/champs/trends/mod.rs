@@ -331,7 +331,6 @@ impl TrendsHandle {
             )),
             tier: Some(tier),
             region: Some(region),
-            ..TrendsNext::default()
         };
         let step = self.run_with(state, &champs, |page, env| page.set_context(&next, env));
         self.apply(state, step);

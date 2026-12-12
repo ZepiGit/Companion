@@ -23,10 +23,7 @@ pub use single_instance::{
     is_show_request, pipe_missing_or_busy, retry_show, win32_error_code, win32_io_error,
     InstanceRole, SHOW_ATTEMPTS, SHOW_MESSAGE,
 };
-pub use window::{
-    boot_failure_text, close_action, quit_steps, restore_steps, CloseAction, QuitStep, ShowStep,
-    MINIMIZE_TRAY_ON,
-};
+pub use window::{boot_failure_text, quit_steps, restore_steps, QuitStep, ShowStep};
 
 #[cfg(windows)]
 pub mod backend;

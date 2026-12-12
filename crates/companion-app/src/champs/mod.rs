@@ -852,9 +852,10 @@ pub(crate) fn current_rank(state: &AppState) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::test_support::{wait_immediate, Scripted};
+    use super::test_support::Scripted;
     use super::*;
     use crate::data::static_data::{run_meta_chain, CatalogState, Clock, StaticDataState};
+    use crate::dom_tests::wait_immediate;
     use companion_core::assets_url::StaticMeta;
     use companion_core::champs_model::{ChampLoad, HubView, PoolLoad, TierShown};
     use companion_ipc::AppEvent;

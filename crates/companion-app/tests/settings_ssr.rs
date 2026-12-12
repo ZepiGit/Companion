@@ -150,8 +150,13 @@ fn the_settings_tab_renders_search_subtabs_and_three_panels() {
             && tab.contains(">Appearance</button>")
             && tab.contains(">App</button>")
     );
-    // The unfiltered search shows no clear button and an empty status line.
+    // The unfiltered search shows no clear button and an empty status line,
+    // and hides no card.
     assert!(tab.contains("id=\"settings-search-clear\" class=\"mini\" hidden=true"));
+    assert!(
+        !tab.contains("data-search-hidden"),
+        "an empty query hides nothing"
+    );
 }
 
 #[test]

@@ -8,6 +8,7 @@
 //! page had a canvas.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 #[path = "common/dom_lines.rs"]
 mod dom_lines;
@@ -26,6 +27,9 @@ use serde_json::Value;
 
 const TOKENS: &str = include_str!("../assets/tokens.css");
 const GOLDEN: &str = include_str!("../../companion-core/tests/golden/trends_view.json");
+
+/// The 1.6 MB golden's cases, parsed once per test binary.
+static CASES: LazyLock<Vec<Value>> = LazyLock::new(|| dom_lines::golden_cases(GOLDEN));
 const ICON: &str = "https://ddragon.example/img/champion/Aatrox.png";
 
 fn render(content: Content, lang: Lang) -> String {
@@ -182,7 +186,7 @@ fn replayable(spec: &Value) -> bool {
 #[test]
 fn the_markup_has_what_the_recorded_page_has() {
     let mut compared = 0;
-    for case in dom_lines::golden_cases(GOLDEN) {
+    for case in CASES.iter() {
         let spec = &case["args"][1];
         if !replayable(spec) {
             continue;
@@ -246,7 +250,7 @@ fn texts_of(html: &str, class: &str) -> Vec<String> {
 #[test]
 fn the_axes_carry_the_ticks_the_library_computed() {
     let mut compared = 0;
-    for case in dom_lines::golden_cases(GOLDEN) {
+    for case in CASES.iter() {
         let spec = &case["args"][1];
         let charts = case["result"]["charts"].as_array().expect("charts");
         // The replay drives the steps that answer at once.
@@ -284,8 +288,8 @@ fn the_axes_carry_the_ticks_the_library_computed() {
 }
 
 fn ok_page() -> TrendsPage {
-    let case = dom_lines::golden_cases(GOLDEN)
-        .into_iter()
+    let case = CASES
+        .iter()
         .find(|case| case["id"] == "rift-adc-data")
         .expect("the recorded Rift page");
     replay(&case["args"][1])
@@ -330,8 +334,8 @@ fn every_point_has_a_title_that_names_its_values() {
 
 #[test]
 fn a_gap_draws_no_point_and_no_rank_is_invented() {
-    let case = dom_lines::golden_cases(GOLDEN)
-        .into_iter()
+    let case = CASES
+        .iter()
         .find(|case| case["id"] == "daily-arena-null-gaps")
         .expect("the recorded Arena page");
     let html = render(replay(&case["args"][1]).content, Lang::En);

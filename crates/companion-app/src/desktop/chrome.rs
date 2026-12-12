@@ -1,14 +1,12 @@
 //! Titlebar and tray actions on the desktop window.
 //!
 //! The buttons keep the ids of `ui/index.html`. What they do is the window
-//! rule: minimize, toggle maximize, and close through [`super::close_action`].
+//! rule: minimize, toggle maximize, and close through [`apply_close`].
 //! Show and close run on the Dioxus runtime. A raw wry handler has no context,
 //! and `window()` panics there.
 
 use super::host::installed;
-use super::{
-    close_action, quit_steps, restore_steps, CloseAction, QuitStep, ShowStep, MINIMIZE_TRAY_ON,
-};
+use super::{quit_steps, restore_steps, QuitStep, ShowStep};
 
 /// `id` is one of the three titlebar buttons. `tray_on` is the live
 /// `minimizeTray_v1` from the render that built the click, not a value
@@ -17,7 +15,7 @@ pub fn on_control(id: &str, tray_on: bool) {
     match id {
         "window-minimize" => minimize(),
         "window-maximize" => dioxus::desktop::window().toggle_maximized(),
-        "window-close" => apply_close(tray_on.then_some(MINIMIZE_TRAY_ON.to_owned())),
+        "window-close" => apply_close(tray_on),
         _ => {}
     }
 }
@@ -35,10 +33,13 @@ pub fn show_window() {
     }
 }
 
-pub fn apply_close(stored: Option<String>) {
-    match close_action(stored.as_deref()) {
-        CloseAction::Hide => dioxus::desktop::window().window.set_visible(false),
-        CloseAction::Quit => quit(),
+/// `hide` is `minimizeTray_v1` read with `get_bool(..).unwrap_or(false)`:
+/// only the stored `"1"` hides the window, anything else ends the app.
+pub fn apply_close(hide: bool) {
+    if hide {
+        dioxus::desktop::window().window.set_visible(false);
+    } else {
+        quit();
     }
 }
 

@@ -22,9 +22,10 @@ use serde_json::json;
 
 use super::local_time::Pinned;
 use super::state::{Aggregates, ProfileHost, ProfileView, Subtab};
-use super::test_support::{ahri_page, err, ok, position, wait_immediate, FakeHost, Script};
+use super::test_support::{ahri_page, err, ok, position, FakeHost, Script};
 use super::{state, ProfilePanel};
 use crate::data::static_data::CatalogState;
+use crate::dom_tests::wait_immediate;
 use crate::dom_tests::Page;
 use crate::state::AppState;
 

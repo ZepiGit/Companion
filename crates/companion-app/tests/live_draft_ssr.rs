@@ -12,6 +12,8 @@ mod dom_lines;
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
 
+use std::sync::LazyLock;
+
 use companion_app::live::DraftBoard;
 use companion_app::topbar::Topbar;
 use companion_app::AppState;
@@ -21,9 +23,13 @@ use companion_core::i18n::Lang;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
 use dom_lines::{compare, golden_cases, lines_of, strings};
+use serde_json::Value;
 use ssr_render::render;
 
 const GOLDEN: &str = include_str!("../../companion-core/tests/golden/draft_board.json");
+
+/// The 2.6 MB golden's cases, parsed once per test binary.
+static CASES: LazyLock<Vec<Value>> = LazyLock::new(|| golden_cases(GOLDEN));
 
 // ---- rendering ------------------------------------------------------------------------------
 
@@ -75,12 +81,18 @@ fn topbar_html(step: &ScriptStep) -> String {
 #[test]
 fn the_board_renders_the_dom_of_the_old_page_after_every_step() {
     let assets = oracle_assets();
-    let cases = golden_cases(GOLDEN);
-    assert!(cases.len() >= 45);
-    for case in &cases {
+    assert!(CASES.len() >= 45);
+    for case in CASES.iter() {
         let id = case["id"].as_str().expect("an id");
         let steps = run(&case["args"][0], &assets);
         let recorded = case["result"].as_array().expect("steps");
+        // A zip would silently compare a prefix if the replay and the golden
+        // disagreed on the step count.
+        assert_eq!(
+            steps.len(),
+            recorded.len(),
+            "{id}: replayed vs recorded steps"
+        );
         for (step, record) in steps.iter().zip(recorded) {
             let label = record["step"].as_str().expect("a label");
             let actual = lines_of(&board_html(step), &["live-draft"]);
@@ -92,10 +104,17 @@ fn the_board_renders_the_dom_of_the_old_page_after_every_step() {
 #[test]
 fn the_topbar_renders_the_banner_of_the_old_page_after_every_step() {
     let assets = oracle_assets();
-    for case in &golden_cases(GOLDEN) {
+    for case in CASES.iter() {
         let id = case["id"].as_str().expect("an id");
         let steps = run(&case["args"][0], &assets);
         let recorded = case["result"].as_array().expect("steps");
+        // A zip would silently compare a prefix if the replay and the golden
+        // disagreed on the step count.
+        assert_eq!(
+            steps.len(),
+            recorded.len(),
+            "{id}: replayed vs recorded steps"
+        );
         for (step, record) in steps.iter().zip(recorded) {
             let label = record["step"].as_str().expect("a label");
             let actual = lines_of(
@@ -112,8 +131,8 @@ fn the_topbar_renders_the_banner_of_the_old_page_after_every_step() {
 fn every_label_of_the_board_is_translated_in_every_language() {
     let assets = oracle_assets();
     for (id, at_least) in [("draft-active-full-analysis", 14), ("prepick-advisor", 5)] {
-        let case = golden_cases(GOLDEN)
-            .into_iter()
+        let case = CASES
+            .iter()
             .find(|case| case["id"] == id)
             .expect("the case");
         let steps = run(&case["args"][0], &assets);

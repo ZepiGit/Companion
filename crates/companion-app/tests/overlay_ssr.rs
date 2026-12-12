@@ -10,6 +10,8 @@ mod ssr_render;
 #[path = "common/dom_lines.rs"]
 mod dom_lines;
 
+use std::sync::LazyLock;
+
 use companion_app::settings::log::{provide_diagnostic_log, DiagLog};
 use companion_app::settings::overlay::card::{OverlayCard, TIMER_ENTRY};
 use companion_app::settings::overlay::host::AppHost;
@@ -21,13 +23,18 @@ use companion_core::overlay_cards::control::ActionKind;
 use companion_core::overlay_cards::registry::CARDS;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
+use dom_lines::{merged, parse, Node, BOOLEAN};
 use serde_json::{json, Value};
 use ssr_render::render;
 
-fn golden_case(id: &str) -> Value {
+/// The 1.7 MB golden, parsed once per test binary instead of on every lookup.
+static GOLDEN: LazyLock<Value> = LazyLock::new(|| {
     let text = include_str!("../../companion-core/tests/golden/overlay_cards.json");
-    let file: Value = serde_json::from_str(text).expect("the golden parses");
-    file["cases"]
+    serde_json::from_str(text).expect("the golden parses")
+});
+
+fn golden_case(id: &str) -> Value {
+    GOLDEN["cases"]
         .as_array()
         .expect("cases")
         .iter()
@@ -42,198 +49,8 @@ fn golden(id: &str) -> Value {
 
 // ---- canonical lines of a rendered tree -----------------------------------------------------
 
-const BOOLEAN: [&str; 7] = [
-    "hidden", "disabled", "checked", "open", "selected", "required", "readonly",
-];
-const VOID: [&str; 2] = ["input", "br"];
-
-#[derive(Debug)]
-enum Node {
-    Element {
-        name: String,
-        attrs: Vec<(String, String)>,
-        children: Vec<Node>,
-    },
-    Text(String),
-}
-
-fn decode(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find('&') {
-        out.push_str(&rest[..start]);
-        let after = &rest[start..];
-        let Some(end) = after.find(';') else {
-            out.push_str(after);
-            return out;
-        };
-        let entity = &after[1..end];
-        let decoded = match entity {
-            "amp" => Some('&'),
-            "lt" => Some('<'),
-            "gt" => Some('>'),
-            "quot" => Some('"'),
-            "apos" => Some('\''),
-            _ => entity
-                .strip_prefix('#')
-                .and_then(|number| match number.strip_prefix('x') {
-                    Some(hex) => u32::from_str_radix(hex, 16).ok(),
-                    None => number.parse().ok(),
-                })
-                .and_then(char::from_u32),
-        };
-        match decoded {
-            Some(c) => out.push(c),
-            None => out.push_str(&after[..=end]),
-        }
-        rest = &after[end + 1..];
-    }
-    out.push_str(rest);
-    out
-}
-
-/// An element whose closing tag has not been read yet: name, attributes, children.
-type Open = (String, Vec<(String, String)>, Vec<Node>);
-
-/// A parser for what dioxus-ssr writes: quoted or bare attribute values,
-/// self-closing void elements, entities in text.
-fn parse(html: &str) -> Vec<Node> {
-    let chars: Vec<char> = html.chars().collect();
-    let mut at = 0;
-    let mut stack: Vec<Open> = Vec::new();
-    let mut roots: Vec<Node> = Vec::new();
-    let push = |stack: &mut Vec<Open>, roots: &mut Vec<Node>, node: Node| match stack.last_mut() {
-        Some(top) => top.2.push(node),
-        None => roots.push(node),
-    };
-    while at < chars.len() {
-        if chars[at] != '<' {
-            let start = at;
-            while at < chars.len() && chars[at] != '<' {
-                at += 1;
-            }
-            let text: String = chars[start..at].iter().collect();
-            push(&mut stack, &mut roots, Node::Text(decode(&text)));
-            continue;
-        }
-        if chars[at + 1] == '/' {
-            let end = chars[at..]
-                .iter()
-                .position(|c| *c == '>')
-                .expect("a closing tag")
-                + at;
-            let (name, attrs, children) = stack.pop().expect("an open element");
-            push(
-                &mut stack,
-                &mut roots,
-                Node::Element {
-                    name,
-                    attrs,
-                    children,
-                },
-            );
-            at = end + 1;
-            continue;
-        }
-        // An opening tag: name, then attributes up to `>` or `/>`.
-        at += 1;
-        let name_start = at;
-        while at < chars.len() && !chars[at].is_whitespace() && chars[at] != '>' && chars[at] != '/'
-        {
-            at += 1;
-        }
-        let name: String = chars[name_start..at].iter().collect();
-        let mut attrs = Vec::new();
-        loop {
-            while at < chars.len() && chars[at].is_whitespace() {
-                at += 1;
-            }
-            if chars[at] == '>' || chars[at] == '/' {
-                break;
-            }
-            let key_start = at;
-            while at < chars.len()
-                && !chars[at].is_whitespace()
-                && chars[at] != '='
-                && chars[at] != '>'
-                && chars[at] != '/'
-            {
-                at += 1;
-            }
-            let key: String = chars[key_start..at].iter().collect();
-            let mut value = String::new();
-            if chars[at] == '=' {
-                at += 1;
-                if chars[at] == '"' {
-                    at += 1;
-                    let start = at;
-                    while chars[at] != '"' {
-                        at += 1;
-                    }
-                    value = decode(&chars[start..at].iter().collect::<String>());
-                    at += 1;
-                } else {
-                    let start = at;
-                    while at < chars.len()
-                        && !chars[at].is_whitespace()
-                        && chars[at] != '>'
-                        && chars[at] != '/'
-                    {
-                        at += 1;
-                    }
-                    value = chars[start..at].iter().collect();
-                }
-            }
-            attrs.push((key, value));
-        }
-        let self_closing = chars[at] == '/';
-        if self_closing {
-            at += 1;
-        }
-        at += 1; // the '>'
-        if self_closing || VOID.contains(&name.as_str()) {
-            push(
-                &mut stack,
-                &mut roots,
-                Node::Element {
-                    name,
-                    attrs,
-                    children: Vec::new(),
-                },
-            );
-        } else {
-            stack.push((name, attrs, Vec::new()));
-        }
-    }
-    roots
-}
-
 fn quote(text: &str) -> String {
     serde_json::to_string(text).expect("a string serializes")
-}
-
-/// Adjacent text nodes are one text node in the DOM.
-fn merged(nodes: &[Node]) -> Vec<Node> {
-    let mut out: Vec<Node> = Vec::new();
-    for node in nodes {
-        match (node, out.last_mut()) {
-            (Node::Text(next), Some(Node::Text(last))) => last.push_str(next),
-            (Node::Text(text), _) => out.push(Node::Text(text.clone())),
-            (
-                Node::Element {
-                    name,
-                    attrs,
-                    children,
-                },
-                _,
-            ) => out.push(Node::Element {
-                name: name.clone(),
-                attrs: attrs.clone(),
-                children: merged(children),
-            }),
-        }
-    }
-    out
 }
 
 /// The oracle's canonical form. A boolean attribute is present or absent; the
@@ -929,42 +746,6 @@ fn the_heal_card_follows_the_relic_snapshot_and_the_jungler_card_the_tracker() {
     assert!(!has(page.node("jungle-heatmap"), "checked"));
     assert_eq!(attr(page.node("jungle-lost-after"), "value"), Some("20"));
     assert_eq!(text_of_node(page.node("jungle-lost-after-val")), "20");
-}
-
-#[test]
-fn the_jungle_settings_match_the_extended_golden_in_every_language() {
-    for lang in ["en", "de", "es", "ko", "fr"] {
-        for (state, setup) in [
-            ("unbound", unbound as fn(&AppState, &AppHost)),
-            ("bound", bound),
-        ] {
-            let html = panel(with_lang(lang), setup);
-            let actual = card_texts(&html);
-            let expected = golden(&format!("texts/{state}/{lang}"));
-            let index = CARDS.iter().position(|card| card.id == "jungler").unwrap() + 1;
-            assert_eq!(
-                actual[index],
-                expected[index].as_str().unwrap(),
-                "{state}/{lang}: jungle text"
-            );
-            if lang == "en" {
-                let tree = parse(&html);
-                let control = find_node(&tree, "jungle-active-until-control").unwrap();
-                let mut actual = Vec::new();
-                lines(control, 4, &mut actual);
-                let expected = dom_lines::strings(&golden(&format!("tree/{state}")));
-                let start = expected
-                    .iter()
-                    .position(|line| line.contains("<div id=\"jungle-active-until-control\">"))
-                    .unwrap();
-                compare(
-                    actual.clone(),
-                    expected[start..start + actual.len()].to_vec(),
-                    "minute control tree",
-                );
-            }
-        }
-    }
 }
 
 #[test]

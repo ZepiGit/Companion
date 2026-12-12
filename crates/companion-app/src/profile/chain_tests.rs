@@ -13,7 +13,8 @@ use super::state::{
     open_foreign, submit_search, Aggregates, Body, ProfileView, SearchOutcome, Shown,
 };
 
-use super::test_support::{err, ok, wait_immediate, Answer, FakeHost, Script, NOW};
+use super::test_support::{err, ok, Answer, FakeHost, Script, NOW};
+use crate::dom_tests::wait_immediate;
 
 // Preview-shaped payloads the scripted backend answers with.
 

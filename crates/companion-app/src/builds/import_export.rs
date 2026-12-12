@@ -35,7 +35,7 @@ pub fn ImportBox() -> Element {
                         let ids = {
                             let db = ctx.db.read();
                             db.as_ref()
-                                .map(|db| parse_import(&db.0, &ctx.item_context(), &text.read()).ids)
+                                .map(|db| parse_import(&db.0, &ctx.item_context(), &text.read()))
                                 .unwrap_or_default()
                         };
                         let champion = ctx.champion_id();

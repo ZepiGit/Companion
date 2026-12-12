@@ -26,7 +26,6 @@ use futures_util::StreamExt;
 use serde_json::{json, Value};
 
 use crate::data::{DataLayer, StoreAccess};
-use crate::i18n_ctx;
 use crate::profile::ProfileHandle;
 use crate::settings::overlay::runtime::OverlayHandle;
 use crate::write_queue::{SendWrite, SettleWrite, SpawnTask, WriteQueue};
@@ -220,13 +219,13 @@ impl AppState {
     /// The UI language: `uiLang_v1` when it holds a known code, English
     /// otherwise — the same default ui/i18n.js uses.
     pub fn lang(&self) -> Lang {
-        i18n_ctx::lang_of(&self.prefs.read())
+        companion_core::i18n::ui_lang(&self.prefs.read())
     }
 
     /// The UI language without subscribing the caller (event handlers,
     /// tasks and chains that run outside a render).
     pub fn lang_peek(&self) -> Lang {
-        i18n_ctx::lang_of(&self.prefs.peek())
+        companion_core::i18n::ui_lang(&self.prefs.peek())
     }
 
     /// Whether a live game runs, without following it.
@@ -570,10 +569,14 @@ impl AppState {
                 }
                 // The whole listener: the live board and the running match
                 // (`updateMatchContext`), before the overlay facts read it.
-                if let Ok(value) = serde_json::from_str::<Value>(payload) {
-                    self.board.live(self, &value);
+                // One `Value` parse serves both; text that does not parse
+                // reaches the overlay facts as `null`.
+                let value = serde_json::from_str::<Value>(payload);
+                if let Ok(value) = &value {
+                    self.board.live(self, value);
                 }
-                crate::settings::overlay::events::live(self, payload, was_in_game, in_game);
+                let value = value.unwrap_or(Value::Null);
+                crate::settings::overlay::events::live(self, &value, was_in_game, in_game);
             }
             EventName::Summoner => {
                 if let Ok(payload) = serde_json::from_str::<SummonerPayload>(payload) {
@@ -689,8 +692,19 @@ pub(crate) fn log_info(message: &str) {
 
 /// `console.<method>(message)` through the document. Without a Dioxus runtime
 /// (unit tests drive the fetch futures by hand) there is no document to write
-/// to, and `document::eval` would panic, so the line is dropped.
+/// to, and `document::eval` would panic, so the line is dropped. On the
+/// desktop the release build has no devtools, so the line also goes to the
+/// log files (`tracing`, set up by the desktop host); the console line stays
+/// for the native smoke run, which collects console errors.
 fn console_line(method: &str, message: &str) {
+    #[cfg(windows)]
+    {
+        if method == "error" {
+            tracing::error!("{message}");
+        } else {
+            tracing::info!("{message}");
+        }
+    }
     #[cfg(any(target_arch = "wasm32", windows))]
     {
         if dioxus::core::Runtime::try_current().is_none() {

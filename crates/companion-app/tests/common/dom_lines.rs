@@ -9,7 +9,7 @@ use serde_json::Value;
 
 // ---- canonical lines of a rendered tree -----------------------------------------------------
 
-const BOOLEAN: [&str; 7] = [
+pub const BOOLEAN: [&str; 7] = [
     "hidden", "disabled", "checked", "open", "selected", "required", "readonly",
 ];
 const VOID: [&str; 3] = ["input", "br", "img"];
@@ -190,7 +190,8 @@ pub fn parse(html: &str) -> Vec<Node> {
     roots
 }
 
-fn merged(nodes: &[Node]) -> Vec<Node> {
+/// Adjacent text nodes are one text node in the DOM.
+pub fn merged(nodes: &[Node]) -> Vec<Node> {
     let mut out: Vec<Node> = Vec::new();
     for node in nodes {
         match (node, out.last_mut()) {

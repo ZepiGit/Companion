@@ -45,9 +45,10 @@ impl Page {
     }
 
     fn live(&mut self, payload: &str, was_in_game: bool) {
-        let (state, payload) = (self.state.clone(), payload.to_owned());
+        let state = self.state.clone();
+        let value: serde_json::Value = serde_json::from_str(payload).unwrap_or_default();
         self.dom.in_scope(ScopeId::ROOT, || {
-            events::live(&state, &payload, was_in_game, true)
+            events::live(&state, &value, was_in_game, true)
         });
         self.settle();
     }
