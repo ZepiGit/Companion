@@ -302,6 +302,8 @@ pub struct AppState {
     pub(crate) loadscreen_generation: AtomicU64,
 
     /// Hold keys and item-target keys for the overlay: registered keys and their state.
+    // Read only by the Windows hold-key poller.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) hold: Mutex<HoldState>,
     pub(crate) scoreboard: Mutex<crate::scoreboard_probe::ProbeState>,
 
