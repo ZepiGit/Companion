@@ -173,9 +173,11 @@ pub struct PageTick {
     pub anim: bool,
     /// `prefers-reduced-motion: reduce`.
     pub reduced: bool,
-    /// The milestone preview the settings card asked for on this tick, if
-    /// any: the walk tick reads and clears `window.__companionPetPreview`,
-    /// so a request plays once and never repeats on its own.
+    /// A preview the page machine asked for on this tick, if any: the walk
+    /// tick reads and clears `window.__companionPetPreview` (the machine
+    /// script's own channel for its after-meal and greeting asks) and the
+    /// host stashes it in Rust beside a settings request, so neither is
+    /// spent by a walking tick that cannot play it.
     pub preview: Option<PreviewRequest>,
 }
 
@@ -189,7 +191,10 @@ pub enum PreviewRequest {
 }
 
 impl PreviewRequest {
-    fn from_preview(preview: pet::MilestonePreview) -> Self {
+    /// The request a milestone's preview stands for: the settings card
+    /// builds it from the earned milestone it lists, so the click carries
+    /// the gesture or pose in Rust and never writes to the page.
+    pub(crate) fn from_preview(preview: pet::MilestonePreview) -> Self {
         match preview {
             pet::MilestonePreview::Gesture(gesture) => Self::Gesture(gesture),
             pet::MilestonePreview::Pose(pose) => Self::Pose(pose),
@@ -211,6 +216,78 @@ fn preview_earned(progress: &pet::BondProgress, request: PreviewRequest) -> bool
     pet::MILESTONES.iter().any(|milestone| {
         milestone.preview == Some(request.preview()) && progress.is_earned(milestone.id)
     })
+}
+
+/// What one walk tick does with the pending preview in Rust: play it in the
+/// stand, show its static frame under a drawing that never moves, keep it
+/// waiting, or discard it. A preview earns nothing either way — no verdict
+/// here touches the bond.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewAction {
+    /// Nothing pending, or a walking tick that leaves the request waiting.
+    None,
+    /// A standing tick under a live drawing plays the gesture or pose.
+    Play(PreviewRequest),
+    /// A static or quiet drawing shows the milestone's one static frame.
+    Static(PreviewRequest),
+    /// A prohibited context (a match, a hidden page, the pet switched off)
+    /// or an unearned request at a consuming tick spends the request.
+    Discard,
+}
+
+/// One walk tick over the pending preview: `(still pending, action)`. The
+/// request is stashed in Rust (`AppState::pet_preview`) by the settings card
+/// or by the host from a page-carried ask, and survives every tick that
+/// cannot play it — a walk above all — until a standing tick consumes it
+/// or a prohibited context discards it on purpose. `earned` is re-checked
+/// at the consuming tick, never at stash time.
+pub fn preview_step(
+    pending: Option<PreviewRequest>,
+    earned: bool,
+    prohibited: bool,
+    walking: bool,
+    live_drawing: bool,
+) -> (Option<PreviewRequest>, PreviewAction) {
+    let Some(request) = pending else {
+        return (None, PreviewAction::None);
+    };
+    if prohibited {
+        return (None, PreviewAction::Discard);
+    }
+    if walking && live_drawing {
+        return (pending, PreviewAction::None);
+    }
+    if !earned {
+        return (None, PreviewAction::Discard);
+    }
+    if live_drawing {
+        (None, PreviewAction::Play(request))
+    } else {
+        (None, PreviewAction::Static(request))
+    }
+}
+
+/// The one existing frame a preview shows when no motion may play: a pose
+/// preview's own pose, or a gesture's first pose under the facing its
+/// leading turns set (`play` burns those turns the same way). The frame
+/// comes from the milestone's table art only — nothing new is drawn.
+pub fn preview_static_frame(request: PreviewRequest) -> (&'static str, pet::Face) {
+    // Through `sprite_key` at time zero: the pose names (`happy`, `clean`)
+    // are actions, the art keys (`happy1`, `clean1`) are what paints.
+    let key = |pose: &'static str| pet::sprite_key(pose, 0.0);
+    match request {
+        PreviewRequest::Pose(pose) => (key(pose), pet::Face::Left),
+        PreviewRequest::Gesture(gesture) => {
+            let mut face = pet::Face::Left;
+            for step in gesture.steps() {
+                match step {
+                    pet::GestureStep::Face(next) => face = *next,
+                    pet::GestureStep::Pose { pose, .. } => return (key(pose), face),
+                }
+            }
+            (key("idle"), face)
+        }
+    }
 }
 
 impl PageTick {
@@ -1054,8 +1131,16 @@ pub fn PetHost() -> Element {
     // feeding and touching, only its sprite never advances a frame, because
     // `tick` of `ui/pet.js:698-701` leaves the frame loop unless the mode is
     // `normal`.
+    let preview_state = state.clone();
     use_effect(move || {
         let on = *pet_on.read();
+        if !on {
+            // Switching the pet off discards a waiting preview on purpose:
+            // the page timer sends nothing while it is off, so no tick
+            // remains to spend it.
+            let mut pending = preview_state.pet_preview;
+            pending.set(None);
+        }
         spawn(async move {
             let _ = dioxus::document::eval(&format!("window.__companionPetOn = {on};")).await;
         });
@@ -1208,22 +1293,51 @@ pub fn PetHost() -> Element {
         let covered = covered;
         let pet_bond = pet_bond;
         let walk_state = walk_state.clone();
+        let mut pending = walk_state.pet_preview;
         spawn(async move {
             let mut eval = dioxus::document::eval(&page_timer(WALK_MS, true));
             while let Ok(raw) = eval.recv::<String>().await {
                 let page = PageTick::read(&raw);
-                if !page.free()
-                    || walk_state.in_game_peek()
-                    || !presence.peek().shows()
-                    || *covered.peek()
-                    || !*pet_on.peek()
-                {
+                // A preview the page machine asked for (its after-meal and
+                // greeting asks ride this tick) is stashed in Rust beside a
+                // settings request instead of being spent by this tick: a
+                // walking tick cannot play it, and the request must survive
+                // until a stand does. A settings request already waiting
+                // stands first.
+                if page.preview.is_some() && pending.peek().is_none() {
+                    pending.set(page.preview);
+                }
+                // A prohibited context discards the pending request on
+                // purpose: a running match, a hidden page or the pet
+                // switched off. Every other gate below only waits.
+                if walk_state.in_game_peek() || !*pet_on.peek() || page.hidden {
+                    let (still, _) = preview_step(*pending.peek(), false, true, false, true);
+                    pending.set(still);
+                    continue;
+                }
+                if !page.free() || !presence.peek().shows() || *covered.peek() {
                     continue;
                 }
                 // A static or a quiet drawing stands still: the machine keeps
                 // feeding and touching beside it. A frame nobody advances
-                // keeps its key and its place.
+                // keeps its key and its place — except a pending preview,
+                // which shows the milestone's one static frame and stays
+                // there until a live drawing paints over it.
                 if !walks(&pet_settings.peek(), page) {
+                    let request = *pending.peek();
+                    let earned = request.is_some_and(|request| {
+                        preview_earned(&pet_bond.peek().progress(), request)
+                    });
+                    let (still, action) = preview_step(request, earned, false, false, false);
+                    pending.set(still);
+                    if let PreviewAction::Static(request) = action {
+                        let (key, face) = preview_static_frame(request);
+                        let standing = *pose.peek();
+                        let frame = frame_posed(&standing, key, face);
+                        if frame != *painted.peek() {
+                            painted.set(frame);
+                        }
+                    }
                     continue;
                 }
                 // The cells of the last pass, read in place: a tick copies no
@@ -1261,15 +1375,20 @@ pub fn PetHost() -> Element {
                     // stands after a stretch.
                     let mut loop_now = *idle.peek();
                     let was = loop_now.gesture();
-                    // A settings preview plays only here, in a stand: the
+                    // A pending preview plays only here, in a stand: the
                     // gates above already kept a match, an away or covered
                     // pet, a hidden page, an open input and a static or
-                    // quiet drawing out, and the bond must have earned the
-                    // milestone it names. It earns nothing itself.
-                    let preview = page
-                        .preview
-                        .filter(|request| preview_earned(&pet_bond.peek().progress(), *request));
-                    let drawn = if let Some(request) = preview {
+                    // quiet drawing out, and the bond must still have earned
+                    // the milestone it names. The tick that consumes it
+                    // clears the stash; a walking tick above left it waiting.
+                    // It earns nothing itself.
+                    let pending_request = *pending.peek();
+                    let earned = pending_request.is_some_and(|request| {
+                        preview_earned(&pet_bond.peek().progress(), request)
+                    });
+                    let (still, action) = preview_step(pending_request, earned, false, false, true);
+                    pending.set(still);
+                    let drawn = if let PreviewAction::Play(request) = action {
                         loop_now.play_preview(request.preview());
                         loop_now.advance(TICK_S, page.random)
                     } else if *route_start.peek() && loop_now.holding() {
@@ -1777,6 +1896,9 @@ fn machine_script(
   const covered = () => window.__companionPetCovered === true;
   // `available()` of ui/pet.js:304: on the page, in its stay, not covered.
   const shown = () => present() && !covered();
+  // Whether the last `applyMode` pass still saw the pet shown: the
+  // transition into an appearance is the connected bond's greeting cue.
+  let wasShown = false;
   const cancel = () => {{
     // A held pointer is released with the input: the capture belongs to the
     // target, and a drop behind a cover must not reach the machine.
@@ -1820,6 +1942,17 @@ fn machine_script(
     // A covered or an absent pet cannot be touched; the grass stays reachable.
     if (target) target.hidden = off || !shown();
     showNotice(currentNotice());
+    // The greeting of the connected bond: on the transition into a visible
+    // appearance the preview channel asks for GREET once. The shell plays
+    // it through the same walk-tick gates as a settings preview (a match,
+    // a hidden page, a quiet or reduced drawing and the off switch keep
+    // it from playing), and earns nothing itself.
+    const nowShown = shown();
+    if (nowShown && !wasShown) {{
+      const connected = MILESTONE_RULES.find((rule) => rule.id === "connectedBond");
+      if (!window.__companionPetPreview && connected && bond.firstTouch && bond.mealsAccepted >= connected.meals) window.__companionPetPreview = "connectedBond";
+    }}
+    wasShown = nowShown;
   }};
   // The line `#pet-notice` shows (`ui/pet.js:332`): the storage verdict wins
   // over the machine's own message.
@@ -1951,6 +2084,16 @@ fn machine_script(
       // line; otherwise the highest newly earned milestone speaks, and a
       // plain meal keeps its confirmation.
       announce(next.mealsAccepted === 6 ? "pet.invite" : degraded() ? "pet.memoryOnly" : fresh ? fresh.key : "pet.accepted");
+      // The after-meal effects of the milestone table ride the settings
+      // preview's channel (`window.__companionPetPreview`): the walk tick
+      // reads and clears it, and the shell plays it only in a stand under
+      // the preview gates, with the bond re-checked there. GROOM at the
+      // shared-meals threshold stands instead of the curious pose; a
+      // pending settings preview is never overwritten.
+      const sharedRule = MILESTONE_RULES.find((rule) => rule.id === "sharedMeals25");
+      const familiarRule = MILESTONE_RULES.find((rule) => rule.id === "familiarMeals");
+      if (!window.__companionPetPreview && sharedRule && next.firstTouch && next.mealsAccepted >= sharedRule.meals) window.__companionPetPreview = "sharedMeals25";
+      else if (!window.__companionPetPreview && familiarRule && next.mealsAccepted >= familiarRule.meals) window.__companionPetPreview = "familiarMeals";
     }} else {{
       // ui/pet.js:474-476 returns only the tuft that was bitten: a regrown
       // second tuft must survive a refused write and the returned one keeps
@@ -3566,11 +3709,14 @@ mod tests {
         );
     }
 
-    /// A settings preview rides the walk tick only: read and cleared there,
-    /// absent from the presence tick, and parsed by milestone id. An id
-    /// without a preview, or none at all, plays nothing.
+    /// A preview the page machine asks for is parsed by milestone id; an id
+    /// without a preview, or none at all, plays nothing. The pending
+    /// verdicts below are the behaviour the walk loop acts on: a click
+    /// during a walk waits for the next stand, reduced motion shows the
+    /// static frame, a prohibited context discards, and no verdict touches
+    /// the bond's counts.
     #[test]
-    fn a_preview_rides_the_walk_tick_and_parses_by_milestone() {
+    fn a_preview_parses_by_milestone_and_waits_out_the_walk() {
         let tame = PageTick::read(r#"{"hidden":false,"preview":"tameMeals"}"#);
         assert_eq!(
             tame.preview,
@@ -3588,43 +3734,74 @@ mod tests {
         assert_eq!(PageTick::read(r#"{}"#).preview, None);
         assert_eq!(PageTick::read("nonsense").preview, None);
 
-        let walk = page_timer(WALK_MS, true);
-        assert!(
-            walk.contains("const preview = window.__companionPetPreview || null;"),
-            "{walk}"
+        // Clicked during a walk: the pending request survives the walking
+        // ticks untouched and plays at the next stand.
+        let request = PreviewRequest::Gesture(pet::Gesture::InspectSpot);
+        let progress = pet::bond_progress(6, false, &std::collections::BTreeMap::new());
+        let mut pending = Some(request);
+        let mut idle = pet::IdlePose::new(None);
+        for _ in 0..3 {
+            let (still, action) = preview_step(
+                pending,
+                preview_earned(&progress, request),
+                false,
+                true,
+                true,
+            );
+            assert_eq!(action, PreviewAction::None, "a walking tick spends nothing");
+            pending = still;
+        }
+        assert_eq!(pending, Some(request));
+        assert_eq!(idle.gesture(), None);
+        let (still, action) = preview_step(
+            pending,
+            preview_earned(&progress, request),
+            false,
+            false,
+            true,
         );
-        assert!(
-            walk.contains("window.__companionPetPreview = null;"),
-            "{walk}"
-        );
-        assert!(walk.contains("preview: preview,"), "{walk}");
-        let presence = page_timer(1000, false);
-        assert!(presence.contains("const preview = null;"), "{presence}");
-        assert!(
-            !presence.contains("window.__companionPetPreview = null;"),
-            "the presence clock spends no preview: {presence}"
-        );
+        assert_eq!(still, None, "the stand consumes the request");
+        let PreviewAction::Play(played) = action else {
+            panic!("a standing tick plays the pending preview: {action:?}");
+        };
+        idle.play_preview(played.preview());
+        let drawn = idle.advance(TICK_S, 0.0);
+        assert_eq!(idle.gesture(), Some(pet::Gesture::InspectSpot));
+        assert_eq!(drawn.key, "curious", "the gesture's first pose paints");
 
-        // The walk loop consults `walks` before any stand: a reduced-motion
-        // or quiet drawing parses the request and spends nothing on it, so
-        // only the standing frame shows. A match gates the same way in the
-        // loop head (`in_game_peek` continues before the stand branch).
-        let settings = pet::Settings::read(None);
-        let reduced = PageTick::read(
-            r#"{"hidden":false,"busy":false,"anim":true,"reduced":true,"preview":"tameMeals"}"#,
+        // Reduced motion (and a quiet drawing): no gesture plays, the
+        // milestone's existing static frame shows instead.
+        let (still, action) = preview_step(Some(request), true, false, false, false);
+        assert_eq!(still, None);
+        assert_eq!(action, PreviewAction::Static(request));
+        let (key, face) = preview_static_frame(request);
+        assert_eq!((key, face), ("curious", pet::Face::Left));
+        let pose = pet::Pose {
+            x: 0.0,
+            y: 0.0,
+            off: 0.0,
+        };
+        assert_eq!(frame_posed(&pose, key, face).pixels, pet::frame("curious"));
+        // A pose preview shows its own pose's art key, never a bare pose name.
+        let (key, _) = preview_static_frame(PreviewRequest::Pose("happy"));
+        assert_eq!(key, "happy1");
+        let (key, _) = preview_static_frame(PreviewRequest::Gesture(pet::Gesture::Groom));
+        assert_eq!(key, "clean1");
+
+        // A prohibited context discards on purpose; an unearned request is
+        // spent at the consuming tick, never played.
+        let (still, action) = preview_step(Some(request), true, true, false, true);
+        assert_eq!((still, action), (None, PreviewAction::Discard));
+        let (still, action) = preview_step(Some(request), false, false, false, true);
+        assert_eq!((still, action), (None, PreviewAction::Discard));
+
+        // The whole sequence earned nothing: the counts the progress reads
+        // are exactly the bond it started from.
+        assert_eq!(
+            pet::bond_progress(6, false, &std::collections::BTreeMap::new()),
+            progress
         );
-        assert!(reduced.preview.is_some());
-        assert!(
-            !walks(&settings, reduced),
-            "reduced motion spends no preview"
-        );
-        let quiet = PageTick::read(
-            r#"{"hidden":false,"busy":false,"anim":false,"reduced":false,"preview":"tameMeals"}"#,
-        );
-        assert!(
-            !walks(&settings, quiet),
-            "UI animations off spends no preview"
-        );
+        assert!(preview_earned(&progress, request));
     }
 
     /// The bond decides whether a preview may play: earned by its counts
@@ -3658,6 +3835,89 @@ mod tests {
         let again = pet::bond_progress(6, false, &std::collections::BTreeMap::new());
         assert_eq!(again, at);
         assert!(preview_earned(&again, inspect));
+    }
+
+    /// The after-meal effects and the connected greeting ride the preview
+    /// channel: the machine script asks by milestone id, the walk tick
+    /// carries the id, and the shell re-checks the bond before anything
+    /// plays — GROOM at the shared threshold (with the touch), the curious
+    /// pose from the familiar threshold, GREET for the connected bond.
+    /// Behavioural on the shell side: each asked id parses to its request,
+    /// earns its effect only where the counts prove it, and a standing
+    /// tick plays exactly that effect.
+    #[test]
+    fn milestone_asks_parse_and_play_only_where_earned() {
+        let asks = [
+            ("familiarMeals", PreviewRequest::Pose("curious")),
+            (
+                "sharedMeals25",
+                PreviewRequest::Gesture(pet::Gesture::Groom),
+            ),
+            (
+                "connectedBond",
+                PreviewRequest::Gesture(pet::Gesture::Greet),
+            ),
+        ];
+        for (id, request) in asks {
+            let tick = PageTick::read(&format!(r#"{{"preview":"{id}"}}"#));
+            assert_eq!(tick.preview, Some(request), "{id} parses to its request");
+        }
+
+        // The shell re-checks the bond: the asks earn their effects only
+        // where the counts prove them.
+        let curious = PreviewRequest::Pose("curious");
+        assert!(!preview_earned(
+            &pet::bond_progress(2, false, &std::collections::BTreeMap::new()),
+            curious
+        ));
+        assert!(preview_earned(
+            &pet::bond_progress(3, false, &std::collections::BTreeMap::new()),
+            curious
+        ));
+        let groom = PreviewRequest::Gesture(pet::Gesture::Groom);
+        assert!(!preview_earned(
+            &pet::bond_progress(25, false, &std::collections::BTreeMap::new()),
+            groom
+        ));
+        assert!(preview_earned(
+            &pet::bond_progress(25, true, &std::collections::BTreeMap::new()),
+            groom
+        ));
+
+        // At the proving bond a standing tick plays the asked effect: the
+        // curious pose holds, groom cleans, and the greeting waves — the
+        // first pose each gesture paints.
+        let stood = |request: PreviewRequest, progress: &pet::BondProgress| {
+            let earned = preview_earned(progress, request);
+            let (_, action) = preview_step(Some(request), earned, false, false, true);
+            let PreviewAction::Play(played) = action else {
+                panic!("earned request plays at a stand: {action:?}");
+            };
+            let mut idle = pet::IdlePose::new(None);
+            idle.play_preview(played.preview());
+            idle.advance(TICK_S, 0.0).key
+        };
+        assert_eq!(
+            stood(
+                curious,
+                &pet::bond_progress(3, false, &std::collections::BTreeMap::new())
+            ),
+            "curious"
+        );
+        assert_eq!(
+            stood(
+                groom,
+                &pet::bond_progress(25, true, &std::collections::BTreeMap::new())
+            ),
+            "clean1"
+        );
+        assert_eq!(
+            stood(
+                PreviewRequest::Gesture(pet::Gesture::Greet),
+                &pet::bond_progress(12, true, &std::collections::BTreeMap::new())
+            ),
+            "curious"
+        );
     }
 
     /// `setMatchActive(true)` stays off after the mode is applied again: the

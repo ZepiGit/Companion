@@ -216,7 +216,7 @@ fn synergies() -> Value {
 }
 
 /// What a seeded case does with the provider answer.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Answer {
     Rendered,
     Failed,
@@ -226,11 +226,28 @@ enum Answer {
 /// Seeds the catalogs, the language and the mode, and runs one load of Ahri
 /// through the chain.
 fn seed(state: &AppState, lang: &str, mode: &str, answer: Answer) {
+    seed_with(state, lang, mode, answer, None, None);
+}
+
+/// [`seed`] plus the two stored/answer extras the notebook and the source
+/// comparison read: the `championNotes_v1` document and the `sources` rows
+/// of the rendered answer.
+fn seed_with(
+    state: &AppState,
+    lang: &str,
+    mode: &str,
+    answer: Answer,
+    notes: Option<&str>,
+    sources: Option<Value>,
+) {
     {
         let mut prefs = state.prefs();
         let mut prefs = prefs.write();
         let _ = prefs.set_item(PrefKeys::UI_LANG_V1, lang);
         let _ = prefs.set_item(PrefKeys::MODE_V1, mode);
+        if let Some(notes) = notes {
+            let _ = prefs.set_item(companion_core::notes::CHAMPION_NOTES_KEY, notes);
+        }
     }
     let rows: Value = serde_json::from_str(include_str!(
         "../../../crates/companion-core/tests/fixtures/item-db-preview-16.18.1.json"
@@ -301,6 +318,16 @@ fn seed(state: &AppState, lang: &str, mode: &str, answer: Answer) {
                 .syn_settled(seq, &syn.key, Ok(synergies()), &now, inputs)
         });
     }
+    if let Some(sources) = sources {
+        let mut page = detail.page;
+        let mut rec = page
+            .write()
+            .last_rec
+            .clone()
+            .expect("the rendered answer is held");
+        rec["sources"] = sources;
+        page.write().last_rec = Some(rec);
+    }
 }
 
 fn seeded(lang: &'static str, mode: &'static str, answer: Answer) -> String {
@@ -310,6 +337,27 @@ fn seeded(lang: &'static str, mode: &'static str, answer: Answer) -> String {
         use_hook({
             let state = state.clone();
             move || seed(&state, lang, mode, answer)
+        });
+        rsx! { DetailColumn {} }
+    })
+}
+
+/// [`seeded`] with a stored notebook document and/or `sources` rows on the
+/// rendered answer.
+fn seeded_with(
+    lang: &'static str,
+    mode: &'static str,
+    answer: Answer,
+    notes: Option<&'static str>,
+    sources: Option<Value>,
+) -> String {
+    render(move || {
+        let state = use_hook(AppState::new);
+        use_context_provider(|| state.clone());
+        use_hook({
+            let state = state.clone();
+            let sources = sources.clone();
+            move || seed_with(&state, lang, mode, answer, notes, sources)
         });
         rsx! { DetailColumn {} }
     })
@@ -577,4 +625,104 @@ fn the_mayhem_champion_state_texts_speak_every_language() {
             "{lang:?}: the unavailable card paints its text"
         );
     }
+}
+
+const AHRI_NOTES: &str =
+    r#"{"103":{"build":"Ludens first\nsecond line","matchups":{"86":"vs Garen: poke early"}}}"#;
+
+/// The notebook mounts at the champion head, outside the recommendation
+/// content: it shows the stored note while the answer rendered, failed or
+/// is unavailable, and it is absent before any champion is in view.
+#[test]
+fn ssr_notebook_mounts_at_the_head_outside_the_recommendation_branches() {
+    for answer in [Answer::Rendered, Answer::Failed, Answer::Unavailable] {
+        let html = seeded_with("en", "rift", answer, Some(AHRI_NOTES), None);
+        assert!(
+            html.contains(r#"id="champion-notes""#),
+            "{answer:?}: the notebook is mounted: {html}"
+        );
+        assert!(html.contains("Ludens first"), "{answer:?}: {html}");
+        assert!(
+            html.contains("vs Garen: poke early"),
+            "{answer:?}: the matchup heading and text: {html}"
+        );
+        // At the head: after the champion head, before the detail tabs and
+        // therefore outside `#rec-content`.
+        let notes_at = html.find(r#"id="champion-notes""#).expect("the notebook");
+        let tabs_at = html
+            .find(r#"id="champion-detail-tabs""#)
+            .expect("the detail tabs");
+        assert!(notes_at < tabs_at, "{answer:?}: notes before the tabs");
+    }
+
+    // A failed answer still hides the recommendation content; the notebook
+    // does not depend on it.
+    let failed = seeded_with("en", "rift", Answer::Failed, Some(AHRI_NOTES), None);
+    assert!(is_hidden(&failed, "rec-content"), "{failed}");
+    assert!(failed.contains("champion-notes"), "{failed}");
+
+    // Without a champion in view there is no notebook at all.
+    let empty = render(|| rsx! { App {} });
+    assert!(
+        !empty.contains(r#"id="champion-notes""#),
+        "no champion, no notebook: {empty}"
+    );
+}
+
+/// A malformed stored notebook fails closed in the mounted column: the
+/// warning stands, no form is offered, and the stored value is untouched.
+#[test]
+fn ssr_a_malformed_notebook_offers_no_form_in_the_column() {
+    let html = seeded_with("en", "rift", Answer::Rendered, Some("not json"), None);
+    assert!(html.contains("notes-malformed"), "{html}");
+    assert!(html.contains(r#"id="champion-notes""#), "{html}");
+    assert!(!html.contains("<textarea"), "{html}");
+}
+
+/// The source comparison disclosure renders from the answer the column
+/// already holds: a titled `<details>` with one chip per source, the
+/// shared and differing marks beside the core items, and no provider
+/// joined into the summary line.
+#[test]
+fn ssr_the_source_comparison_discloses_from_the_held_answer() {
+    let sources = json!([
+        {
+            "provider": "op.gg", "championId": 103, "mode": "RIFT", "modeVariant": null,
+            "queue": "SR", "position": "MID", "region": "EUW", "tier": "emerald",
+            "patch": VERSION, "stale": false, "core": [6653, 3020, 3089],
+        },
+        {
+            "provider": "lolalytics", "championId": 103, "mode": "RIFT", "modeVariant": null,
+            "queue": "SR", "position": "MID", "region": "GLOBAL", "tier": "emerald",
+            "patch": VERSION, "stale": false, "core": [6653, 3020, 3003],
+        },
+    ]);
+    let html = seeded_with("en", "rift", Answer::Rendered, None, Some(sources));
+    assert!(
+        html.contains(r#"id="rec-source-comparison""#),
+        "the disclosure is mounted: {html}"
+    );
+    assert!(html.contains(r#"<details class="src-cmp""#), "{html}");
+    assert!(
+        html.contains(&html_escaped(&t("rec.sources.title", Lang::En))),
+        "the catalog title stands in the summary: {html}"
+    );
+    assert!(
+        !html.contains("op.gg \u{b7} lolalytics"),
+        "the summary is not a join of provider names: {html}"
+    );
+    assert!(html.contains("src-cmp-chip"), "one chip per source: {html}");
+    assert!(html.contains("op.gg"), "the chip names its source: {html}");
+    assert!(html.contains("lolalytics"), "the second chip: {html}");
+    assert!(html.contains("EUW"), "the row's own region: {html}");
+    assert!(html.contains("GLOBAL"), "the global region stays: {html}");
+    assert!(html.contains("is-shared"), "the shared tokens: {html}");
+    assert!(
+        html.contains("is-differing"),
+        "the differing tokens: {html}"
+    );
+    assert!(
+        html.contains("\u{2260}"),
+        "agreement is a glyph, not color alone: {html}"
+    );
 }

@@ -40,7 +40,10 @@ serde_json = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std", "async-await", "async-await-macro"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-dioxus = { version = "0.7", default-features = false, features = ["web"] }
+# "mounted" turns on dioxus-web's mounted events: without it the web
+# renderer never dispatches onmounted, and the overlay editor's stage
+# measurement and focus moves (MountedData) silently never happen.
+dioxus = { version = "0.7", default-features = false, features = ["web", "mounted"] }
 # The dioxus "document" feature pulls dioxus-web's history provider, whose
 # calls need these web-sys traits; dioxus-web's own default features (which
 # carry them) stay off in this crate. web-sys is already in the lock through

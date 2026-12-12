@@ -10,6 +10,7 @@
 
 pub mod calibration;
 pub mod card;
+pub(crate) mod editor;
 pub mod events;
 pub mod fullscreen;
 pub(crate) mod globals;
@@ -98,6 +99,29 @@ pub(crate) fn card_texts(state: &AppState, config_status: &str) -> Vec<String> {
         }
         if let Some(fullscreen) = texts.last_mut() {
             fullscreen.push_str(&text(ctx.lang, "settings.gameConfig"));
+        }
+        // The layout editor stands beside the cards host, so its terms
+        // ride on the global card's text: searching them shows the whole
+        // overlay section with the editor.
+        if let Some(globals) = texts.first_mut() {
+            for key in [
+                "overlay.editor.title",
+                "overlay.editor.intro",
+                "overlay.editor.target",
+                "overlay.editor.viewport",
+                "overlay.editor.scene",
+                "overlay.editor.layers",
+                "overlay.editor.listHint",
+                "overlay.editor.scale",
+                "overlay.editor.automatic",
+                "overlay.editor.save",
+                "overlay.editor.reset",
+                "overlay.editor.stage",
+                "overlay.editor.hiddenHeading",
+            ] {
+                globals.push(' ');
+                globals.push_str(&text(ctx.lang, key));
+            }
         }
         texts
     })
@@ -231,5 +255,9 @@ pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
                 FullscreenCard { hidden: hidden_at(&hidden, CARDS.len() + 1), lang, bound }
             }
         }
+        // The layout editor stands beside the cards host, not inside it:
+        // it is additive (the eleven disclosures above are untouched) and
+        // the host's search/snapshot markup stays byte-identical.
+        editor::OverlayEditor { lang, bound }
     }
 }

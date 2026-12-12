@@ -31,6 +31,7 @@ pub fn card_text(ctx: &CardCtx) -> String {
     join_card_text(&[
         &t("settings.backup.title"),
         &t("settings.backup.hint"),
+        &t("notes.backupHint"),
         &t("settings.backup.export"),
         &t("settings.backup.import"),
         &ctx.backup_status,
@@ -210,6 +211,7 @@ pub fn BackupCard(hidden: bool) -> Element {
         Card { hidden,
             h2 { "data-i18n": "settings.backup.title", {text(lang, "settings.backup.title").as_ref()} }
             p { class: "settings-hint", "data-i18n": "settings.backup.hint", {text(lang, "settings.backup.hint").as_ref()} }
+            p { class: "settings-hint", "data-i18n": "notes.backupHint", {text(lang, "notes.backupHint").as_ref()} }
             div { class: "settings-actions settings-control-block",
                 button {
                     r#type: "button",

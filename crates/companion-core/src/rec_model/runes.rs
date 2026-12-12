@@ -123,7 +123,7 @@ fn ids(page: &Value, key: &str) -> Vec<i64> {
         .collect()
 }
 
-fn rune_name(assets: &Assets, id: i64) -> Option<String> {
+pub(super) fn rune_name(assets: &Assets, id: i64) -> Option<String> {
     assets
         .runes
         .as_ref()?

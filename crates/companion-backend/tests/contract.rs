@@ -18,7 +18,7 @@ use std::time::Duration;
 
 /// The number of commands `CommandName::ALL` carries; the enum, its `ALL`
 /// table and the dispatch must agree with it.
-const COMMAND_COUNT: usize = 63;
+const COMMAND_COUNT: usize = 65;
 
 /// Commands the empty-arguments run must not execute: they write `game.cfg`
 /// or reach the network, which a unit test has no business doing (the
@@ -197,13 +197,18 @@ fn valid_args(cmd: CommandName) -> Value {
         C::StorageInitialize => json!({
             "legacyEntries": { "uiLang_v1": "en" }, "legacyReadSucceeded": true
         }),
-        C::StorageSet => json!({ "key": "timers_v1", "value": "1", "sourceId": "main" }),
+        C::StorageSet => json!({
+            "key": "timers_v1", "value": "1", "sourceId": "main",
+            "expected": { "value": null }
+        }),
         C::StorageRemove => json!({ "key": "timers_v1", "sourceId": "main" }),
         C::ImportSettings => json!({ "jsonStr": "{}", "mode": "merge" }),
         C::GetItemDb | C::GetStaticMeta => json!({
             "locale": "de_DE", "withStatus": true, "allowFallback": false, "version": "16.19.1",
             "fallbackVersion": "16.18.1"
         }),
+        C::GetPatchNotes => json!({ "family": "16.24", "lang": "de" }),
+        C::OpenPatchNotes => json!({ "family": "16.24", "lang": "de", "target": "index" }),
     }
 }
 
@@ -488,6 +493,47 @@ async fn storage_set_reaches_the_event_stream_with_the_same_key() {
         .await
         .unwrap();
     assert_eq!(stored["uiLang_v1"], "de");
+}
+
+#[tokio::test]
+async fn storage_set_with_a_stale_expected_conflicts_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let backend = backend_in(&dir);
+    startup::init_storage(&backend).expect("storage initializes in the config directory");
+
+    backend
+        .invoke(
+            CommandName::StorageSet,
+            json!({
+                "key": "overlayProfiles_v1", "value": "winner", "sourceId": "overlay",
+                "expected": { "value": null }
+            }),
+        )
+        .await
+        .expect("the first writer wins");
+
+    // The loser carried the same expectation: the pinned conflict text for
+    // exactly this key, and the winner's value stays stored.
+    let conflict = backend
+        .invoke(
+            CommandName::StorageSet,
+            json!({
+                "key": "overlayProfiles_v1", "value": "loser", "sourceId": "main",
+                "expected": { "value": null }
+            }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(conflict, "storage-conflict: overlayProfiles_v1");
+
+    let stored = backend
+        .invoke(
+            CommandName::StorageInitialize,
+            json!({ "legacyEntries": {}, "legacyReadSucceeded": true }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stored["overlayProfiles_v1"], "winner");
 }
 
 #[tokio::test]

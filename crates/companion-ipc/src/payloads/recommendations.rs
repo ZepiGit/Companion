@@ -155,6 +155,39 @@ pub struct RecContext {
     pub extra: Map<String, Value>,
 }
 
+/// One row of `sources`: the first valid core build of one compatible
+/// provider candidate, with the candidate's own context labels. At most
+/// three ordered core ids, no rates. Every member the backend leaves
+/// unknown stays `null` or absent, exactly as sent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceRow {
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub provider: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub champion_id: Field<i64>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub mode: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub mode_variant: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub queue: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub position: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub region: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub tier: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub patch: Field<String>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub stale: Field<bool>,
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub core: Field<Vec<i64>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// `fetch_recommendations` — the recommendation the resolver picked for a
 /// champion, lane or mode, rank and region.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -211,6 +244,11 @@ pub struct RecommendationsPayload {
     /// The failure records of the sources that were asked.
     #[serde(default, skip_serializing_if = "Field::is_absent")]
     pub diagnostics: Field<Vec<Value>>,
+    /// The per-provider core rows snapshot before the choice (backend
+    /// `source_rows`); absent on answers cached before the comparison
+    /// existed, and absent while no candidate was compatible.
+    #[serde(default, skip_serializing_if = "Field::is_absent")]
+    pub sources: Field<Vec<SourceRow>>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

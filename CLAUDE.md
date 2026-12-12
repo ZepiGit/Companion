@@ -36,9 +36,9 @@ die Preview-Suite testet.
 
 | Crate | Inhalt |
 |---|---|
-| `crates/companion-core` | Die fachliche Mitte ohne I/O: Prefs (`prefs.rs`, Keys `*_v1`), i18n (`assets/i18n.json` als eingebetteter Katalog), Items/Builds/Meta-Kette, Empfehlungen, Live-Board, Overlay-Karten-Modell, Haustier (Raster, A*, Bindung), Goldens |
+| `crates/companion-core` | Die fachliche Mitte ohne I/O: Prefs (`prefs.rs`, Keys `*_v1`), i18n (`assets/i18n.json` als eingebetteter Katalog), Items/Builds/Meta-Kette, Empfehlungen, Live-Board, Overlay-Karten-Modell, Overlay-Editor/-Profile und situative Kaufalternativen, Patchnotizen- und Champions-Notizen-Modell, Haustier (Raster, A*, Bindung), Goldens |
 | `crates/companion-backend` | Die Geräte- und Netznaht: LCU-REST/WS, Live-Client-Poll, Provider (op.gg, blitz.gg, deeplol.gg, probuildstats, mobalytics, lolalytics), Data Dragon, Bildcache, SQLite-Persistenz, `host.rs` (Event-Strom, Replay), `inproc.rs` (Backend im App-Prozess) |
-| `crates/companion-app` | Die Dioxus-App: Fenster, Tabs (Live, Champions, Builds, Profil, Einstellungen), View-Models, Write-Queue, Push-Effekte in die Seiten (`document::eval`), Web-Mock für das Preview-Ziel |
+| `crates/companion-app` | Die Dioxus-App: Fenster, Tabs (Live, Champions, Builds, Patch, Profil, Einstellungen), View-Models, Write-Queue, Push-Effekte in die Seiten (`document::eval`), Web-Mock für das Preview-Ziel |
 | `crates/companion-overlay` | Der eigene Overlay-Prozess: egui, Panels, Move-Mode, Gate-Uhr, Preview-Runner, Selbsttests |
 | `crates/companion-ipc` | Die Naht selbst: `CommandName`, `EventName`, Payloads, Backend-Trait — die eine Wahrheit über den Draht |
 | `crates/companion-win` | Die Win32-Schicht (Fenster, Klickdurchlass) ohne `crate::`-Referenzen nach oben — so lassen |
@@ -76,7 +76,7 @@ cd crates/companion-app && cargo fmt --all && cargo clippy --all-targets --all-f
 scripts/gates.sh rust     # fmt --check, clippy -D warnings und Tests beider Workspaces (Linux: kein Ziel, Root-Clippy scheitert dort)
 scripts/gates.sh js       # node --check über Tooling, Preview-Specs und Skripte
 scripts/gates.sh win      # clippy für das Windows-GNU-Triple, beide Workspaces
-scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (408 Fälle)
+scripts/gates.sh next     # dx-Web-Build + Playwright-Familie "app" (432 Fälle)
 scripts/gates.sh supply   # cargo deny check (beide Lockfiles; nur die Ziele Windows + wasm)
 ```
 
@@ -100,7 +100,7 @@ CI (`.github/workflows/verify.yml`) gated Merges mit vier Jobs (kein Linux-Job: 
   Upload der einen Exe.
 - `supply-chain`: `cargo deny check` beider Lockfiles (`deny.toml` ist die einzige Ausnahmeliste).
 Die Playwright-Familie `app` läuft **nicht** in der CI — sie ist ein lokales Gate
-(`scripts/gates.sh next`, 408 Fälle); die Node-Verträge darunter (`npm test`, Sekunden)
+(`scripts/gates.sh next`, 432 Fälle); die Node-Verträge darunter (`npm test`, Sekunden)
 laufen im `windows`-Job. CI-Kommandos vor dem Push exakt so lokal ausführen.
 
 ## Verifikation — verbindliche Regeln

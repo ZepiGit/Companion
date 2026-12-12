@@ -27,6 +27,20 @@
 
   const listeners = new Map();
   const storage = new Map();
+  // The patchSeen waterline survives a reload of the standalone page
+  // (in localStorage), so a two-start check reads what the first
+  // start's write persisted instead of a seeded expectation.
+  const patchSeenLsKey = "__preview_patch_seen_v1";
+  try {
+    const seen = localStorage.getItem(patchSeenLsKey);
+    if (seen !== null) storage.set("patchSeen_v1", seen);
+  } catch {}
+  function persistPatchSeen() {
+    try {
+      if (storage.has("patchSeen_v1")) localStorage.setItem(patchSeenLsKey, storage.get("patchSeen_v1"));
+      else localStorage.removeItem(patchSeenLsKey);
+    } catch {}
+  }
   const MANIFEST_RECHECK_MS = 6 * 60 * 60 * 1000;
   const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
@@ -126,6 +140,100 @@
     return { manifestVersion: version, manifestStale: false, manifestRecheckAfterMs: MANIFEST_RECHECK_MS };
   }
 
+  // Installation-local storage keys (storage.rs LOCAL_STORAGE_KEYS): never
+  // exported, and an import preserves the local value instead of taking the
+  // incoming one.
+  const LOCAL_STORAGE_KEYS = new Set(["patchSeen_v1", "championNotes_v1"]);
+
+  // Typed patch-notes fixture (companion-ipc payloads/patch.rs over the
+  // companion-core patch model), the same article the preview mock serves:
+  // text blocks only, one section per champion, display number from the
+  // confirmed 16.n -> 26.n mapping (candidate major+10 otherwise).
+  function patchNotesFixture(family, lang) {
+    const fam = String(family || "16.18");
+    const parts = fam.split(".");
+    const major = /^\d+$/.test(parts[0] || "") ? Number(parts[0]) : 16;
+    const minor = /^\d+$/.test(parts[1] || "") ? Number(parts[1]) : 18;
+    const displayMajor = major === 16 ? 26 : major + 10;
+    const display = `${displayMajor}.${minor}`;
+    const locale = { de: "de-de", es: "es-es", ko: "ko-kr" }[String(lang || "en").toLowerCase()] || "en-us";
+    const indexPath = `/${locale}/news/tags/patch-notes/`;
+    // ?patchNotes=<mode> selects a failure outcome, like the real
+    // backend's statuses: stale, unavailable-<reason> or error (the
+    // command itself fails, so the tab shows its error card).
+    const patchMode = params.get("patchNotes") || "";
+    if (patchMode === "error") throw new Error("Preview patch notes failure");
+    const payload = {
+      family: fam,
+      display,
+      status: "fresh",
+      requestedLocale: locale,
+      languageFallback: false,
+      unavailable: null,
+      indexPath,
+      release: {
+        family: fam,
+        display,
+        locale,
+        title: `League of Legends Patch ${display} Notes`,
+        date: "2026-12-08T19:00:00.000Z",
+        sourcePath: `/${locale}/news/game-updates/league-of-legends-patch-${displayMajor}-${minor}-notes`,
+        indexPath,
+        blocks: [
+          { kind: "heading", level: 2, text: `Patch ${display} highlights`, anchor: "patch-highlights" },
+          { kind: "quote", text: "A mid-season sharpening pass: clarity first, then power where the data earns it." },
+          { kind: "paragraph", text: "This preview article ships the same typed blocks the backend parses from the official page — headings, paragraphs, lists, tables and image alt text, never remote markup." },
+          { kind: "list", ordered: false, items: ["Champion balance pass across seventeen champions", "Two item price changes in the marksman tree", "Bug fixes for the nexus turret targeting"] },
+          { kind: "list", ordered: true, items: ["Queue updates roll out with the patch", "Ranked rewards are granted at season end"] },
+          { kind: "table", rows: [["System", "Change"], ["Nexus turrets", "Targeting priority fixed"], ["Marksman items", "Two costs adjusted"]] },
+          { kind: "image", alt: "Patch highlights splash art" },
+          { kind: "heading", level: 3, text: `Champion changes in patch ${display}`, anchor: "patch-champions" },
+          { kind: "paragraph", text: "The sections below mirror the official champion headings; the patch tab matches them against the local catalog by slug." },
+        ],
+        championChanges: [
+          {
+            slug: "jinx",
+            anchor: "patch-jinx",
+            title: "Jinx",
+            blocks: [
+              { kind: "paragraph", text: "Jinx trades a slice of early safety for heavier late-game rockets in this preview pass." },
+              { kind: "list", ordered: false, items: ["Zap! (Q) bonus damage against champions increased", "Super Mega Death Rocket (R) cooldown reduced at rank 3"] },
+              { kind: "quote", text: "Design notes: Jinx should feel scarier the longer a fight lasts, not stronger in the first lane trade." },
+            ],
+          },
+          {
+            slug: "ahri",
+            anchor: "patch-ahri",
+            title: "Ahri",
+            blocks: [
+              { kind: "paragraph", text: "Ahri's Spirit Rush keeps its tempo but transfers a little power from the dash damage to the charm follow-up window." },
+              { kind: "table", rows: [["Ability", "Change"], ["Spirit Rush (R)", "Damage redistributed to Charm follow-up"]] },
+            ],
+          },
+          {
+            slug: "sivir",
+            anchor: "patch-sivir",
+            title: "Sivir",
+            blocks: [
+              { kind: "paragraph", text: "Sivir gains baseline mana sustain so her waveclear identity survives stronger poke lanes in this preview pass." },
+              { kind: "image", alt: "Sivir updated splash art" },
+            ],
+          },
+        ],
+      },
+    };
+    if (patchMode === "stale") payload.status = "stale";
+    if (patchMode.startsWith("unavailable-")) {
+      const reason = patchMode.slice("unavailable-".length);
+      if (["articleNotFound", "unsupportedSeason", "fetchFailed", "invalidResponse"].includes(reason)) {
+        payload.status = "unavailable";
+        payload.unavailable = reason;
+        payload.release = null;
+      }
+    }
+    return payload;
+  }
+
   function recommendation(championId, position) {
     const own = [{ championId, position }];
     return {
@@ -141,6 +249,24 @@
       },
       sample: { games: 1200, wins: 620 },
       picks: own,
+      // Build-source comparison rows in the shape of sources.rs
+      // `source_rows`: two fresh providers for the Ahri (103) MID
+      // recommendation, agreeing except on the third core item.
+      ...(Number(championId) === 103 && position === "MID" ? {
+        context: { championId: 103, queue: "SR", position: "MID", modeVariant: null, region: "GLOBAL", tier: "emerald", patch: version },
+        sources: [
+          {
+            provider: "op.gg", championId: 103, mode: "RIFT", modeVariant: null,
+            queue: "SR", position: "MID", region: "EUW", tier: "emerald", patch: version,
+            stale: false, core: [6653, 3020, 3089],
+          },
+          {
+            provider: "lolalytics", championId: 103, mode: "RIFT", modeVariant: null,
+            queue: "SR", position: "MID", region: "GLOBAL", tier: "emerald", patch: version,
+            stale: false, core: [6653, 3020, 3135],
+          },
+        ],
+      } : {}),
     };
   }
 
@@ -149,21 +275,49 @@
   }
 
   const handlers = {
-    // App storage: the same map-and-write-queue contract as storage.rs.
+    // App storage: the same map-and-write-queue contract as storage.rs,
+    // including the compare-and-swap `expected` guard and the
+    // installation-local keys that never leave this install.
     storage_initialize: () => Object.fromEntries(storage),
-    storage_set: (args) => { storage.set(String(args.key), String(args.value)); return null; },
-    storage_remove: (args) => { storage.delete(String(args.key)); return null; },
+    storage_set: (args) => {
+      const key = String(args.key);
+      if (args?.expected && Object.prototype.hasOwnProperty.call(args.expected, "value")) {
+        const current = storage.has(key) ? storage.get(key) : null;
+        if (current !== args.expected.value) throw new Error(`storage-conflict: ${key}`);
+      }
+      storage.set(key, String(args.value));
+      persistPatchSeen();
+      return null;
+    },
+    storage_remove: (args) => { storage.delete(String(args.key)); persistPatchSeen(); return null; },
     export_settings: () => JSON.stringify({
       version: 1,
       exportedAt: Date.now(),
-      keys: Object.fromEntries(storage),
+      keys: Object.fromEntries([...storage].filter(([key]) => !LOCAL_STORAGE_KEYS.has(key))),
     }, null, 2),
     import_settings: (args) => {
       const parsed = JSON.parse(String(args.jsonStr || "{}"));
       const keys = parsed.keys || {};
+      const before = new Map(storage);
       if (args.mode === "replace") storage.clear();
-      for (const [key, value] of Object.entries(keys)) storage.set(String(key), String(value));
-      return { imported: Object.keys(keys).length, mode: args.mode };
+      let imported = 0;
+      for (const [key, value] of Object.entries(keys)) {
+        if (LOCAL_STORAGE_KEYS.has(String(key))) continue;
+        storage.set(String(key), String(value));
+        imported += 1;
+      }
+      for (const key of LOCAL_STORAGE_KEYS) {
+        if (before.has(key)) storage.set(key, before.get(key));
+      }
+      persistPatchSeen();
+      // One app-storage-changed per actually changed key, in key order
+      // (null for a deletion), source settings-import — as import_entries.
+      const changed = [...new Set([...before.keys(), ...storage.keys()])].sort()
+        .filter((key) => before.get(key) !== storage.get(key));
+      for (const key of changed) {
+        emit("app-storage-changed", { key, value: storage.has(key) ? storage.get(key) : null, sourceId: "settings-import" });
+      }
+      return { imported, mode: args.mode };
     },
 
     // Catalogs. The static meta is the preview oracle's (173 champions, the
@@ -186,7 +340,16 @@
       ? []
       : fixture("rankHistorySolo", []),
     get_season_ranks: () => fixture("seasonRanks", []),
-    get_match_history: () => [],
+    // Stored rows stamped with the own puuid, as the backend stamps them,
+    // so the patch tab's most-played block can rank them.
+    get_match_history: () => {
+      const profile = fixture("ownProfile", null);
+      return profile?.matches
+        ? profile.matches.map((match) => ({ ...match, puuid: profile.puuid }))
+        : [];
+    },
+    get_patch_notes: (args) => patchNotesFixture(args?.family, args?.lang),
+    open_patch_notes: () => null,
     get_match_details: () => null,
     get_match_detail: (args) => fixture("matchDetail", null)?.gameId === args?.gameId
       ? fixture("matchDetail", null) : null,
@@ -450,6 +613,9 @@
   // The scenario's storage seeds are what the preview plays in before boot;
   // onboarding is marked done so the demo starts on the tabs, not on the sheet.
   for (const [key, value] of Object.entries(scenario()?.storage || {})) storage.set(key, String(value));
+  // ?patchSeen=<family> seeds the start waterline, so the patch badge can
+  // be exercised against the manifest family (16.18) without an install.
+  if (params.has("patchSeen")) { storage.set("patchSeen_v1", params.get("patchSeen")); persistPatchSeen(); }
   storage.set("onboarded_v1", "1");
   if (!storage.has("locale_v1")) storage.set("locale_v1", "en_US");
 

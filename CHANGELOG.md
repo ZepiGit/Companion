@@ -75,6 +75,70 @@ Intern:
   Lizenzfreigaben weniger; `cargo audit`, `web-time`, ungenutzte tokio- und Windows-Features,
   `npm run sync:latest` und die doppelte `kittest.toml` entfernt; die Toolchain-Version steht nur
   noch in `rust-toolchain.toml`; `windows-app` prüft die Formatierung des App-Crates.
+- **Zusammenführung mit `main` (40b9172):** Die Runde liegt auf dem Stand mit Patch-Tab, Notizen,
+  Overlay-Editor und Profilen. Die Overlay-Allow-List enthält jetzt auch `overlayProfiles_v1`,
+  sonst erreichten die adaptiven Profile den Overlay-Prozess nicht; der Schlüssel-Scan in
+  `tests/storage_keys.rs` liest dafür auch `companion-core/src/overlay/profiles.rs`. Gates:
+  fmt, Clippy und Tests beider Workspaces, `npm run design`, `mapping-check`.
+
+## [Unveröffentlicht] – Patch-Tab, Notizen, Overlay-Editor
+
+- **Patch-Tab (neu, zwischen Builds und Profil):** Die offiziellen Patchnotizen des
+  aktuellen Patchs in der UI-Sprache, nur als Text von `www.leagueoflegends.com` —
+  Artikel und Patch-Index lassen sich öffnen, geladen wird nichts anderes. Oben
+  steht ein persönlicher Abschnitt mit den eigenen meistgespielten Champions samt
+  ihren Änderungen; darunter folgen die vollständigen offiziellen Notizen. Nach
+  einem neuen Patch zeigt der Tab beim ersten Start ein einmaliges „Neu“-Badge.
+  Warum: Patchänderungen sollen im selben Fenster lesbar sein, ohne eine
+  Drittseite oder Werbung.
+- **Champions-Notizbuch:** Private Notizen je Champion in der Champion-Ansicht —
+  lokal auf diesem Gerät, bewusst **nicht** im Einstellungen-Backup und nicht
+  beim Import fremder Backups. In der Champion-Auswahl zeigt der Live-Tab für den
+  eigenen Pick eine kurze Zusammenfassung samt Notizen zu sichtbaren Gegnern,
+  mit Sprung in den Editor. Warum: Persönliches
+  Wissen (Matchup-Eindrücke, Gewohnheiten) gehört dem Gerät, nicht der
+  Backup-Datei.
+- **Situationale Kaufalternativen:** Unter dem normalen Next-Buy-Ziel zeigen bis
+  zu zwei begründete Alternativen, **nur** wenn sichtbare gegnerische
+  Fertig-Items (vollständig, modus-zulässig) im Live-Spiel belegt sind — etwa
+  Wunden- oder Rust-Optionen gegen passende Gegner-Ausrüstung. Keine erfundenen
+  Schadensanteile, kein Befehl zu kaufen; ohne Beleg bleibt es beim einen Ziel.
+  Warum: Auf sichtbare Ausrüstung reagieren, ohne in die Live-Daten hineinzudichten.
+- **Overlay-Editor und adaptive Profile:** Sechs Panels (u. a. Next Buy, Skills,
+  Wards, Timer, Jungler, Jungle-Route) lassen sich im Editor frei verschieben,
+  mit Skala 0,75–1,50; Speichern, Zurücksetzen und Abbrechen stehen nebeneinander.
+  Dazu kommen Profile je Standard, Spielmodus und Rift-Rolle: Die Automatik
+  schaltet ohne Zutun passend zum laufenden Spiel um; von Hand geändert bleibt
+  es beim gewählten Profil. Warum: Ein Layout für alle Fälle passt selten —
+  ARAM, Rift-Jungle und Standard dürfen verschieden aussehen.
+- **Quellenvergleich unter den Empfehlungen:** Eine kompakte Gegenüberstellung
+  der Kernitems (höchstens drei je kompatibler Quelle) unter den
+  Champion-Empfehlungen: Anbieter-Chips mit Kontext (Region, Rang, Patch),
+  übereinstimmende und abweichende Kernitems sind markiert, Veraltetes bleibt
+  als solches sichtbar. Pro-Anbieter-Zeilen entstehen aus den ohnehin
+  vorliegenden Kandidaten — keine zusätzliche Anfrage, kein Mittelwert, kein
+  Ranking. Warum: Zwei Quellen nebeneinander lesen, statt blind einer
+  Empfehlung zu folgen.
+- **Haustier-Meilensteine:** Der Scuttler feiert erreichte Meilensteine (Mahlzeiten
+  und der erste bewusste Streichelklick) mit den vorhandenen Gesten und zeigt den
+  Fortschritt an — neue Pixelart kommt dafür nicht ins Spiel. Warum: Fortschritt
+  sichtbar machen, ohne neue Kunst zu erfinden.
+- **Naht:** In der Web-/Preview-Fassung wechseln die Zifferntasten `1`–`6` jetzt
+  die sechs Tabs (4 = Patch, 5 = Profil, 6 = Einstellungen). Die Command-Zahl steigt von 63 auf
+  65 (`get_patch_notes`, `open_patch_notes`). `storage_set` nimmt ein optionales
+  `expected` gegen fremde Zwischenänderungen (Konfliktantwort exakt
+  `storage-conflict: <key>`); ein Einstellungen-Import veröffentlicht geänderte
+  Schlüssel als `app-storage-changed` mit Quelle `settings-import`, sodass das
+  laufende Overlay neue Layouts ohne Neustart übernimmt.
+- **Aufgeräumt:** `crates/companion-app/target/` (Build ohne die `target-dir`-Umleitung) steht in
+  `.gitignore`. Screenshot-Vergleiche warten, bis ein vorangehender Anker-Scroll ruht, sonst landete
+  die Aufnahme je nach Lauf vor oder nach dem Scroll.
+- **Referenzbilder:** Sieben Linux-Baselines bewusst neu (sechster Rail-Tab, Notizen-Karte und
+  Quellenvergleich auf der Champion-Seite); Stabilität mit drei identischen Folgeläufen belegt.
+- Prüfungen: `cargo fmt --check` und Clippy `-D warnings` in beiden Workspaces (MSVC-Host und
+  `x86_64-pc-windows-gnu`), Tests Wurzel 1 766, Overlay 943 (ein Thread), App 728; `npm run verify`
+  unter Linux (WSL): `npm test`, Web-Build, Standalone, Playwright-Familie `app` 432 und
+  Standalone 4, alle grün; `cargo audit` beider Lockfiles ohne Befund.
 
 ## [Unveröffentlicht] – Leistung: Speicher, Bytes, Leerlauf
 

@@ -160,6 +160,25 @@ pub fn patch_series(patch: &str) -> Option<String> {
     Some(format!("{major}.{minor}"))
 }
 
+/// The patch series of the LCU `game-version` answer. Lives here, outside the
+/// Windows-only overlay module, because the platform-neutral scoreboard probe
+/// reads the same endpoint.
+pub(crate) fn reported_game_patch(value: &serde_json::Value) -> Option<String> {
+    let version = value.as_str()?;
+    let (version, branch) = version
+        .split_once('+')
+        .map_or((version, None), |(version, branch)| (version, Some(branch)));
+    if branch.is_some_and(|branch| {
+        !branch.starts_with("branch.")
+            || !branch
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+    }) {
+        return None;
+    }
+    patch_series(version)
+}
+
 pub fn source_url(mode: Mode, champion_id: Option<i64>) -> String {
     let model = if mode == Mode::Arena {
         "arena"

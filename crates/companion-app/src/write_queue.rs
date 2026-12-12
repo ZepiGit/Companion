@@ -26,6 +26,7 @@ use std::task::{Poll, Waker};
 
 use companion_core::prefs::WriteTicket;
 use companion_ipc::CommandName;
+use companion_ipc::STORAGE_CONFLICT_PREFIX;
 use serde_json::Value;
 
 pub(crate) type LocalBoxFuture<T> = Pin<Box<dyn Future<Output = T>>>;
@@ -69,6 +70,11 @@ struct Inner {
     /// flusher takes the entries from its own position on, so one surface's
     /// rollback never travels in another surface's answer.
     failures: Vec<(u64, String)>,
+    /// The writes another writer won (the exact `storage-conflict: <key>`
+    /// answer), by issue position and key. A conflict is no failure: the
+    /// settlement rolled the ticket back without a storage warning, and the
+    /// writer reads this record to show its conflict notice instead.
+    conflicts: Vec<(u64, String)>,
     /// The tasks that wait for a write to settle.
     waiters: Vec<Waker>,
     send: SendWrite,
@@ -91,6 +97,7 @@ impl WriteQueue {
                 issued: 0,
                 settled: 0,
                 failures: Vec::new(),
+                conflicts: Vec::new(),
                 waiters: Vec::new(),
                 send,
                 settle,
@@ -151,6 +158,24 @@ impl WriteQueue {
         failed
     }
 
+    /// The keys of the writes from `position` on that another writer won,
+    /// in answer order, removed from the record. Same taking discipline as
+    /// [`Self::take_failures_since`]: the caller's own position is the one
+    /// it read before its write.
+    pub(crate) fn take_conflicts_since(&self, position: u64) -> Vec<String> {
+        let mut inner = self.inner.borrow_mut();
+        let mut conflicted = Vec::new();
+        inner.conflicts.retain(|(at, key)| {
+            if *at < position {
+                true
+            } else {
+                conflicted.push(key.clone());
+                false
+            }
+        });
+        conflicted
+    }
+
     /// `AppStorage.flush()`: resolves once every write pushed before the call
     /// was answered, whether it succeeded or not. Writes pushed later do not
     /// hold it back.
@@ -175,6 +200,16 @@ impl WriteQueue {
             Poll::Pending
         })
     }
+}
+
+/// Remembers a conflicted write under its issue position, capped like the
+/// failure record so a record no flusher read cannot grow without bound.
+fn record_conflict(inner: &Rc<RefCell<Inner>>, position: u64, key: &str) {
+    let mut inner = inner.borrow_mut();
+    if inner.conflicts.len() >= FAILURE_LOG_CAP {
+        inner.conflicts.remove(0);
+    }
+    inner.conflicts.push((position, key.to_owned()));
 }
 
 /// Remembers a failed write under its issue position, capped so a record no
@@ -242,11 +277,19 @@ impl DrainGuard {
         let Some((ticket, command, position)) = self.taken.take() else {
             return;
         };
-        let failed = outcome.is_err();
+        // A guarded write another writer won answers with the exact
+        // conflict text for its key: that is no failure (the settlement
+        // rolled the ticket back without a warning), so it lands in the
+        // conflict record the writer flushes instead.
+        let conflicted = matches!(&outcome, Err(error)
+            if error == &format!("{STORAGE_CONFLICT_PREFIX}{}", ticket.key()));
+        let failed = outcome.is_err() && !conflicted;
         // The panic hook has reported it already; the next write must
         // not wait for it.
         let _ = catch_unwind(AssertUnwindSafe(|| settle(&ticket, command, outcome)));
-        if failed {
+        if conflicted {
+            record_conflict(&self.inner, position, ticket.key());
+        } else if failed {
             record_failure(&self.inner, position, ticket.key());
         }
         note_settled(&self.inner);
@@ -330,6 +373,8 @@ mod tests {
         Answer,
         /// Answers with an error.
         Reject,
+        /// Answers with the exact storage-conflict text for the write's key.
+        Conflict,
         /// The send call itself panics.
         PanicOnCall,
         /// The call returns a future that panics when polled.
@@ -361,13 +406,16 @@ mod tests {
             let send: SendWrite = {
                 let (script, sent) = (script.clone(), sent.clone());
                 Rc::new(move |_, args| {
-                    sent.borrow_mut()
-                        .push(args["key"].as_str().expect("a key").to_owned());
+                    let key = args["key"].as_str().expect("a key").to_owned();
+                    sent.borrow_mut().push(key.clone());
                     let host = script.borrow_mut().pop_front().unwrap_or(Host::Answer);
                     match host {
                         Host::Hang => Box::pin(std::future::pending()),
                         Host::Answer => Box::pin(async { Ok(Value::Null) }),
                         Host::Reject => Box::pin(async { Err("rejected".to_owned()) }),
+                        Host::Conflict => {
+                            Box::pin(async move { Err(format!("{STORAGE_CONFLICT_PREFIX}{key}")) })
+                        }
                         Host::PanicOnCall => panic!("the host call failed hard"),
                         Host::PanicOnPoll => {
                             Box::pin(async { panic!("the host future failed hard") })
@@ -463,6 +511,25 @@ mod tests {
     }
 
     // A write that fails in any way hands over to the next one by itself.
+
+    #[test]
+    fn a_conflict_is_no_failure_but_is_reported_to_its_own_flusher() {
+        let rig = Rig::new();
+        rig.host([Host::Conflict, Host::Reject]);
+        let before = rig.queue.issued();
+        rig.push("overlayProfiles_v1");
+        rig.push("mode_v1");
+        rig.run_the_drain();
+        // The conflicted key is not a failure; the rejected one still is.
+        assert_eq!(rig.queue.take_failures_since(before), ["mode_v1"]);
+        assert_eq!(
+            rig.queue.take_conflicts_since(before),
+            ["overlayProfiles_v1"]
+        );
+        // Both records were taken by their flusher's read.
+        assert!(rig.queue.take_conflicts_since(before).is_empty());
+        assert_eq!(rig.outcomes(), [false, false]);
+    }
 
     #[test]
     fn a_rejected_write_lets_the_waiting_ones_follow_without_another_push() {

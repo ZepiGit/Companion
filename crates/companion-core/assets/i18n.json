@@ -1907,6 +1907,18 @@
     "es": "build guardada: datos de objetos no verificados",
     "ko": "저장된 빌드: 아이템 데이터 미확인"
   },
+  "live.buy.enemyArmor": {
+    "en": "{n} enemies with armor items",
+    "de": "{n} Gegner mit Rüstungs-Items",
+    "es": "{n} enemigos con objetos de armadura",
+    "ko": "방어력 아이템을 가진 적 {n}명"
+  },
+  "live.buy.enemyLifesteal": {
+    "en": "{n} enemies with lifesteal items",
+    "de": "{n} Gegner mit Lebensraub-Items",
+    "es": "{n} enemigos con objetos de robo de vida",
+    "ko": "생명력 흡수 아이템을 가진 적 {n}명"
+  },
   "live.buyable": {
     "en": "buy now!",
     "de": "kaufbar!",
@@ -2615,6 +2627,246 @@
     "es": "Selección",
     "ko": "선택률"
   },
+  "overlay.editor.automatic": {
+    "en": "Automatic profiles",
+    "de": "Automatische Profile",
+    "es": "Perfiles automáticos",
+    "ko": "자동 프로필"
+  },
+  "overlay.editor.automaticHint": {
+    "en": "In a game, the layout for the current mode and Rift role applies over the default. Global switches stay untouched — a profile can only hide modules, never show them.",
+    "de": "In einer Partie gilt das Layout des aktuellen Modus und der Rift-Rolle über dem Standard. Globale Schalter bleiben unberührt — ein Profil kann Module nur ausblenden, nie einblenden.",
+    "es": "En partida, el diseño del modo y rol de Rift actuales se aplica sobre el predeterminado. Los interruptores globales no cambian: un perfil solo puede ocultar módulos, nunca mostrarlos.",
+    "ko": "게임 중에는 현재 모드와 소환사의 협곡 역할에 맞는 레이아웃이 기본값 위에 적용됩니다. 전역 스위치는 그대로 유지되며 프로필은 모듈을 숨길 수만 있고 표시할 수는 없습니다."
+  },
+  "overlay.editor.bringForward": {
+    "en": "Bring forward",
+    "de": "Nach vorne",
+    "es": "Traer al frente",
+    "ko": "앞으로 가져오기"
+  },
+  "overlay.editor.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen",
+    "es": "Cancelar",
+    "ko": "취소"
+  },
+  "overlay.editor.conflict": {
+    "en": "This profile changed elsewhere. Your draft is kept — save again to merge onto the new state.",
+    "de": "Dieses Profil wurde andernorts geändert. Dein Entwurf bleibt erhalten — speichere erneut, um ihn auf den neuen Stand zu schreiben.",
+    "es": "Este perfil cambió en otro lugar. Tu borrador se conserva: guarda de nuevo para fusionarlo con el estado actual.",
+    "ko": "이 프로필이 다른 곳에서 변경되었습니다. 초안은 유지됩니다. 다시 저장하면 새 상태에 병합됩니다."
+  },
+  "overlay.editor.hiddenHeading": {
+    "en": "Visible modules",
+    "de": "Sichtbare Module",
+    "es": "Módulos visibles",
+    "ko": "보이는 모듈"
+  },
+  "overlay.editor.hiddenHint": {
+    "en": "A module shown here can still stay hidden behind its global switch or hold. Hiding here only ever hides more.",
+    "de": "Ein hier sichtbares Modul kann trotzdem hinter seinem globalen Schalter oder Hold verborgen bleiben. Ausblenden blendet hier immer nur zusätzlich aus.",
+    "es": "Un módulo visible aquí puede seguir oculto tras su interruptor global o su tecla. Ocultar aquí solo oculta aún más.",
+    "ko": "여기서 표시되는 모듈도 전역 스위치나 홀드 설정으로 여전히 숨겨질 수 있습니다. 여기서 숨기면 더 숨길 뿐입니다."
+  },
+  "overlay.editor.intro": {
+    "en": "Drag the panels in the preview, or select one and use the arrow keys. Saving writes this layout only; the global switches above stay as they are.",
+    "de": "Ziehe die Panels in der Vorschau oder wähle eines und nutze die Pfeiltasten. Speichern schreibt nur dieses Layout; die globalen Schalter oben bleiben unverändert.",
+    "es": "Arrastra los paneles en la vista previa, o selecciona uno y usa las flechas. Guardar escribe solo este diseño; los interruptores globales no cambian.",
+    "ko": "미리보기에서 패널을 드래그하거나 하나를 선택해 방향키를 사용하세요. 저장은 이 레이아웃만 기록하고 위쪽 전역 스위치는 그대로 유지됩니다."
+  },
+  "overlay.editor.keysHint": {
+    "en": "Arrow keys nudge the selected panel; with Shift they move it one pixel at a time. Escape cancels a drag.",
+    "de": "Die Pfeiltasten verschieben das gewählte Panel schrittweise; mit Umschalt in Einzelschritten. Escape bricht einen Zug ab.",
+    "es": "Las flechas desplazan el panel seleccionado; con Mayús, un píxel por vez. Escape cancela el arrastre.",
+    "ko": "방향키는 선택한 패널을 이동합니다. Shift를 함께 누르면 한 픽셀씩 이동하고, Escape는 드래그를 취소합니다."
+  },
+  "overlay.editor.layers": {
+    "en": "Panels",
+    "de": "Panels",
+    "es": "Paneles",
+    "ko": "패널"
+  },
+  "overlay.editor.rejected": {
+    "en": "The stored layout document is defective and will not be overwritten. Save stays disabled until it is repaired or removed.",
+    "de": "Das gespeicherte Layout-Dokument ist fehlerhaft und wird nicht überschrieben. Speichern bleibt gesperrt, bis es repariert oder entfernt ist.",
+    "es": "El documento guardado está dañado y no se sobrescribirá. Guardar permanece deshabilitado hasta repararlo o eliminarlo.",
+    "ko": "저장된 레이아웃 문서에 오류가 있어 덮어쓰지 않습니다. 복구하거나 삭제할 때까지 저장이 비활성화됩니다."
+  },
+  "overlay.editor.reset": {
+    "en": "Reset profile",
+    "de": "Profil zurücksetzen",
+    "es": "Restablecer perfil",
+    "ko": "프로필 초기화"
+  },
+  "overlay.editor.save": {
+    "en": "Save layout",
+    "de": "Layout speichern",
+    "es": "Guardar diseño",
+    "ko": "레이아웃 저장"
+  },
+  "overlay.editor.saved": {
+    "en": "Layout saved.",
+    "de": "Layout gespeichert.",
+    "es": "Diseño guardado.",
+    "ko": "레이아웃을 저장했습니다."
+  },
+  "overlay.editor.saveFailed": {
+    "en": "Saving failed. Your draft is kept.",
+    "de": "Speichern fehlgeschlagen. Dein Entwurf bleibt erhalten.",
+    "es": "No se pudo guardar. Tu borrador se conserva.",
+    "ko": "저장에 실패했습니다. 초안은 유지됩니다."
+  },
+  "overlay.editor.scale": {
+    "en": "Size of {panel}",
+    "de": "Größe von „{panel}“",
+    "es": "Tamaño de {panel}",
+    "ko": "{panel} 크기"
+  },
+  "overlay.editor.sendBackward": {
+    "en": "Send backward",
+    "de": "Nach hinten",
+    "es": "Enviar atrás",
+    "ko": "뒤로 보내기"
+  },
+  "overlay.editor.stage": {
+    "en": "Layout preview",
+    "de": "Layout-Vorschau",
+    "es": "Vista previa del diseño",
+    "ko": "레이아웃 미리보기"
+  },
+  "overlay.editor.stagePanel": {
+    "en": "{panel} — drag to move",
+    "de": "{panel} — zum Verschieben ziehen",
+    "es": "{panel}: arrastra para mover",
+    "ko": "{panel} — 드래그하여 이동"
+  },
+  "overlay.editor.target": {
+    "en": "Profile target",
+    "de": "Profilziel",
+    "es": "Objetivo del perfil",
+    "ko": "프로필 대상"
+  },
+  "overlay.editor.title": {
+    "en": "Overlay layout editor",
+    "de": "Overlay-Layout-Editor",
+    "es": "Editor de diseño del overlay",
+    "ko": "오버레이 레이아웃 편집기"
+  },
+  "overlay.editor.viewport": {
+    "en": "Preview viewport",
+    "de": "Vorschau-Ansicht",
+    "es": "Área de la vista previa",
+    "ko": "미리보기 화면"
+  },
+  "overlay.editor.viewport1920": {
+    "en": "1920 × 1080",
+    "de": "1920 × 1080",
+    "es": "1920 × 1080",
+    "ko": "1920 × 1080"
+  },
+  "overlay.editor.viewport2560": {
+    "en": "2560 × 1440",
+    "de": "2560 × 1440",
+    "es": "2560 × 1440",
+    "ko": "2560 × 1440"
+  },
+  "overlay.editor.viewportUltrawide": {
+    "en": "2560 × 1080",
+    "de": "2560 × 1080",
+    "es": "2560 × 1080",
+    "ko": "2560 × 1080"
+  },
+  "overlay.editor.viewportCustom": {
+    "en": "Custom size",
+    "de": "Eigene Größe",
+    "es": "Tamaño personalizado",
+    "ko": "사용자 지정 크기"
+  },
+  "overlay.editor.customWidth": {
+    "en": "Custom width",
+    "de": "Eigene Breite",
+    "es": "Ancho personalizado",
+    "ko": "사용자 지정 너비"
+  },
+  "overlay.editor.customHeight": {
+    "en": "Custom height",
+    "de": "Eigene Höhe",
+    "es": "Alto personalizado",
+    "ko": "사용자 지정 높이"
+  },
+  "overlay.editor.scene": {
+    "en": "Reference scene",
+    "de": "Referenzszene",
+    "es": "Escena de referencia",
+    "ko": "참조 장면"
+  },
+  "overlay.editor.sceneLoadscreen": {
+    "en": "Loadscreen",
+    "de": "Ladebildschirm",
+    "es": "Pantalla de carga",
+    "ko": "로딩 화면"
+  },
+  "overlay.editor.discardPrompt": {
+    "en": "You have unsaved changes. Switch target and discard them?",
+    "de": "Es gibt ungespeicherte Änderungen. Ziel wechseln und verwerfen?",
+    "es": "Tienes cambios sin guardar. ¿Cambiar de objetivo y descartarlos?",
+    "ko": "저장되지 않은 변경 사항이 있습니다. 대상을 전환하고 버리시겠습니까?"
+  },
+  "overlay.editor.discardConfirm": {
+    "en": "Discard and switch",
+    "de": "Verwerfen und wechseln",
+    "es": "Descartar y cambiar",
+    "ko": "버리고 전환"
+  },
+  "overlay.editor.discardKeep": {
+    "en": "Keep editing",
+    "de": "Weiter bearbeiten",
+    "es": "Seguir editando",
+    "ko": "계속 편집"
+  },
+  "overlay.editor.scaleHandle": {
+    "en": "Drag to resize {panel}",
+    "de": "Ziehen zum Skalieren von „{panel}“",
+    "es": "Arrastra para cambiar el tamaño de {panel}",
+    "ko": "{panel} 크기 조정"
+  },
+  "overlay.editor.moveModeLocked": {
+    "en": "Native move mode is running — saving is locked until it ends.",
+    "de": "Der native Verschiebe-Modus läuft — Speichern ist gesperrt, bis er endet.",
+    "es": "El modo de mover nativo está activo: guardar está bloqueado hasta que termine.",
+    "ko": "네이티브 이동 모드가 실행 중입니다 — 종료될 때까지 저장이 잠깁니다."
+  },
+  "overlay.editor.listHint": {
+    "en": "Arrow keys choose a panel, Ctrl + arrows reorder, Enter focuses it on the stage.",
+    "de": "Pfeiltasten wählen ein Panel, Strg + Pfeile ordnen um, Enter fokussiert es auf der Bühne.",
+    "es": "Las flechas eligen un panel, Ctrl + flechas lo reordenan, Enter lo enfoca en el escenario.",
+    "ko": "방향키로 패널을 선택하고 Ctrl + 방향키로 순서를 바꾸며 Enter 키로 무대에 포커스합니다."
+  },
+  "overlay.editor.calibration": {
+    "en": "Loadscreen calibration",
+    "de": "Ladebildschirm-Kalibrierung",
+    "es": "Calibración de la pantalla de carga",
+    "ko": "로딩 화면 보정"
+  },
+  "overlay.editor.scaleGeneric": {
+    "en": "Size",
+    "de": "Größe",
+    "es": "Tamaño",
+    "ko": "크기"
+  },
+  "overlay.editor.unchanged": {
+    "en": "No changes to save.",
+    "de": "Keine Änderungen zum Speichern.",
+    "es": "Sin cambios que guardar.",
+    "ko": "저장할 변경 사항이 없습니다."
+  },
+  "overlay.editor.fixedHint": {
+    "en": "Outlined layers sit on fixed HUD spots in the game (scoreboard, minimap, augment cards) and cannot be moved; their switches only show or hide them.",
+    "de": "Umrandete Ebenen liegen im Spiel an festen HUD-Stellen (Scoreboard, Minimap, Augment-Karten) und lassen sich nicht verschieben; ihre Schalter blenden sie nur ein oder aus.",
+    "es": "Las capas con contorno ocupan puntos fijos del HUD en la partida (marcador, minimapa, cartas de aumento) y no se pueden mover; sus interruptores solo las muestran u ocultan.",
+    "ko": "윤곽선 레이어는 게임 내 고정된 HUD 위치(점수판, 미니맵, 증강 카드)에 있어 이동할 수 없으며, 스위치로 표시하거나 숨길 수만 있습니다."
+  },
   "overlay.fullscreenTitle": {
     "en": "Possible fullscreen conflict",
     "de": "Möglicher Vollbild-Konflikt",
@@ -2765,6 +3017,60 @@
     "es": "Guardianes de control usados",
     "ko": "사용한 제어 와드"
   },
+  "overlay.profiles.active": {
+    "en": "Active: {target}",
+    "de": "Aktiv: {target}",
+    "es": "Activo: {target}",
+    "ko": "활성: {target}"
+  },
+  "overlay.profiles.rejected": {
+    "en": "Active: default (the stored layout document is defective)",
+    "de": "Aktiv: Standard (das gespeicherte Layout-Dokument ist fehlerhaft)",
+    "es": "Activo: predeterminado (el documento guardado está dañado)",
+    "ko": "활성: 기본값 (저장된 레이아웃 문서에 오류가 있습니다)"
+  },
+  "overlay.profiles.role.adc": {
+    "en": "ADC",
+    "de": "ADC",
+    "es": "ADC",
+    "ko": "원딜"
+  },
+  "overlay.profiles.role.jungle": {
+    "en": "Jungle",
+    "de": "Dschungel",
+    "es": "Jungla",
+    "ko": "정글"
+  },
+  "overlay.profiles.role.mid": {
+    "en": "Mid",
+    "de": "Mitte",
+    "es": "Medio",
+    "ko": "미드"
+  },
+  "overlay.profiles.role.support": {
+    "en": "Support",
+    "de": "Support",
+    "es": "Apoyo",
+    "ko": "서포터"
+  },
+  "overlay.profiles.role.top": {
+    "en": "Top",
+    "de": "Oben",
+    "es": "Superior",
+    "ko": "탑"
+  },
+  "overlay.profiles.target.default": {
+    "en": "Default layout",
+    "de": "Standard-Layout",
+    "es": "Diseño predeterminado",
+    "ko": "기본 레이아웃"
+  },
+  "overlay.profiles.target.role": {
+    "en": "Rift · {role}",
+    "de": "Rift · {role}",
+    "es": "Rift · {role}",
+    "ko": "소환사의 협곡 · {role}"
+  },
   "overlay.skillsMaxed": {
     "en": "All skills maxed",
     "de": "Alle Skills maximiert",
@@ -2836,6 +3142,258 @@
     "de": "Patch {v}",
     "es": "Parche {v}",
     "ko": "패치 {v}"
+  },
+  "patch.tab.label": {
+    "en": "Patch",
+    "de": "Patch",
+    "es": "Parche",
+    "ko": "패치"
+  },
+  "patch.badge.new": {
+    "en": "New",
+    "de": "Neu",
+    "es": "Nuevo",
+    "ko": "신규"
+  },
+  "patch.title": {
+    "en": "Patch notes",
+    "de": "Patch-Notizen",
+    "es": "Notas del parche",
+    "ko": "패치 노트"
+  },
+  "patch.loading": {
+    "en": "Loading patch notes…",
+    "de": "Patch-Notizen werden geladen…",
+    "es": "Cargando notas del parche…",
+    "ko": "패치 노트를 불러오는 중…"
+  },
+  "patch.error": {
+    "en": "The patch notes could not be loaded.",
+    "de": "Die Patch-Notizen konnten nicht geladen werden.",
+    "es": "No se pudieron cargar las notas del parche.",
+    "ko": "패치 노트를 불러오지 못했습니다."
+  },
+  "patch.error.open": {
+    "en": "The official page could not be opened.",
+    "de": "Die offizielle Seite konnte nicht geöffnet werden.",
+    "es": "No se pudo abrir la página oficial.",
+    "ko": "공식 페이지를 열 수 없습니다."
+  },
+  "patch.action.retry": {
+    "en": "Retry",
+    "de": "Erneut versuchen",
+    "es": "Reintentar",
+    "ko": "다시 시도"
+  },
+  "patch.action.openArticle": {
+    "en": "Open official article",
+    "de": "Offiziellen Artikel öffnen",
+    "es": "Abrir artículo oficial",
+    "ko": "공식 글 열기"
+  },
+  "patch.action.openIndex": {
+    "en": "Open official overview",
+    "de": "Offizielle Übersicht öffnen",
+    "es": "Abrir índice oficial",
+    "ko": "공식 목록 열기"
+  },
+  "patch.unavailable.title": {
+    "en": "Patch notes unavailable",
+    "de": "Patch-Notizen nicht verfügbar",
+    "es": "Notas del parche no disponibles",
+    "ko": "패치 노트를 사용할 수 없음"
+  },
+  "patch.unavailable.unsupportedSeason": {
+    "en": "No patch notes for this season yet.",
+    "de": "Für diese Season gibt es noch keine Patch-Notizen.",
+    "es": "Aún no hay notas del parche para esta temporada.",
+    "ko": "이 시즌에 대한 패치 노트는 아직 없습니다."
+  },
+  "patch.unavailable.articleNotFound": {
+    "en": "The patch article was not found.",
+    "de": "Der Patch-Artikel wurde nicht gefunden.",
+    "es": "No se encontró el artículo del parche.",
+    "ko": "패치 글을 찾지 못했습니다."
+  },
+  "patch.unavailable.fetchFailed": {
+    "en": "The patch notes could not be fetched.",
+    "de": "Die Patch-Notizen konnten nicht abgerufen werden.",
+    "es": "No se pudieron obtener las notas del parche.",
+    "ko": "패치 노트를 가져오지 못했습니다."
+  },
+  "patch.unavailable.invalidResponse": {
+    "en": "The patch notes returned an unreadable response.",
+    "de": "Die Patch-Notizen lieferten eine ungültige Antwort.",
+    "es": "Las notas del parche devolvieron una respuesta no válida.",
+    "ko": "패치 노트 응답 형식이 올바르지 않습니다."
+  },
+  "patch.stale.notice": {
+    "en": "Showing cached patch notes — they may be out of date.",
+    "de": "Zwischengespeicherte Patch-Notizen — möglicherweise nicht mehr aktuell.",
+    "es": "Mostrando notas del parche en caché: pueden estar desactualizadas.",
+    "ko": "캐시된 패치 노트를 표시합니다. 최신 내용이 아닐 수 있습니다."
+  },
+  "patch.language.fallback": {
+    "en": "No notes in your language — showing the English version.",
+    "de": "Keine Patch-Notizen in deiner Sprache — die englische Version wird gezeigt.",
+    "es": "Sin notas en tu idioma: se muestra la versión en inglés.",
+    "ko": "해당 언어로 된 패치 노트가 없어 영어 버전을 표시합니다."
+  },
+  "patch.top.title": {
+    "en": "Your most-played champions",
+    "de": "Deine meistgespielten Champions",
+    "es": "Tus campeones más jugados",
+    "ko": "가장 많이 플레이한 챔피언"
+  },
+  "patch.top.empty": {
+    "en": "No changes to your most-played champions in this patch.",
+    "de": "Keine Änderungen an deinen meistgespielten Champions in diesem Patch.",
+    "es": "Sin cambios en tus campeones más jugados en este parche.",
+    "ko": "이 패치에서는 가장 많이 플레이한 챔피언에 변경 사항이 없습니다."
+  },
+  "patch.top.noChanges": {
+    "en": "No changes in this patch.",
+    "de": "Keine Änderungen in diesem Patch.",
+    "es": "Sin cambios en este parche.",
+    "ko": "이 패치에 변경 사항이 없습니다."
+  },
+  "patch.top.games": {
+    "en": "games",
+    "de": "Spiele",
+    "es": "partidas",
+    "ko": "게임"
+  },
+  "patch.notes.title": {
+    "en": "Full patch notes",
+    "de": "Vollständige Patch-Notizen",
+    "es": "Notas del parche completas",
+    "ko": "전체 패치 노트"
+  },
+  "notes.addMatchup": {
+    "en": "Add matchup",
+    "de": "Matchup hinzufügen",
+    "es": "Añadir enfrentamiento",
+    "ko": "상대 메모 추가"
+  },
+  "notes.backupHint": {
+    "en": "Private champion notes are not part of the backup and stay on this PC.",
+    "de": "Private Champion-Notizen sind nicht Teil der Sicherung und bleiben auf diesem PC.",
+    "es": "Las notas privadas de campeones no forman parte de la copia de seguridad y permanecen en este PC.",
+    "ko": "개인 챔피언 메모는 백업에 포함되지 않으며 이 PC에만 남습니다."
+  },
+  "notes.build": {
+    "en": "Build",
+    "de": "Build",
+    "es": "Build",
+    "ko": "빌드"
+  },
+  "notes.cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen",
+    "es": "Cancelar",
+    "ko": "취소"
+  },
+  "notes.confirmDelete": {
+    "en": "Delete for good?",
+    "de": "Wirklich löschen?",
+    "es": "¿Eliminar para siempre?",
+    "ko": "정말 삭제할까요?"
+  },
+  "notes.delete": {
+    "en": "Delete",
+    "de": "Löschen",
+    "es": "Eliminar",
+    "ko": "삭제"
+  },
+  "notes.edit": {
+    "en": "Edit",
+    "de": "Bearbeiten",
+    "es": "Editar",
+    "ko": "편집"
+  },
+  "notes.empty": {
+    "en": "No notes yet. Write your own build and strategy notes — they stay on this PC.",
+    "de": "Noch keine Notizen. Schreibe eigene Build- und Strategie-Notizen — sie bleiben auf diesem PC.",
+    "es": "Aún no hay notas. Escribe tus notas de build y estrategia: se quedan en este PC.",
+    "ko": "아직 메모가 없습니다. 나만의 빌드·전략 메모를 작성해 보세요. 이 PC에만 저장됩니다."
+  },
+  "notes.enemy": {
+    "en": "Enemy champion",
+    "de": "Gegner-Champion",
+    "es": "Campeón enemigo",
+    "ko": "적 챔피언"
+  },
+  "notes.malformed": {
+    "en": "The stored notes could not be read and were left untouched.",
+    "de": "Die gespeicherten Notizen konnten nicht gelesen werden und blieben unverändert.",
+    "es": "No se pudieron leer las notas guardadas y quedaron sin cambios.",
+    "ko": "저장된 메모를 읽을 수 없어 그대로 두었습니다."
+  },
+  "notes.matchup": {
+    "en": "Matchup note",
+    "de": "Matchup-Notiz",
+    "es": "Nota de enfrentamiento",
+    "ko": "상대 메모"
+  },
+  "notes.new": {
+    "en": "New note",
+    "de": "Neue Notiz",
+    "es": "Nota nueva",
+    "ko": "새 메모"
+  },
+  "notes.pickEnemy": {
+    "en": "Pick an enemy champion",
+    "de": "Gegner-Champion wählen",
+    "es": "Elige un campeón enemigo",
+    "ko": "적 챔피언 선택"
+  },
+  "notes.save": {
+    "en": "Save",
+    "de": "Speichern",
+    "es": "Guardar",
+    "ko": "저장"
+  },
+  "notes.saveFailed": {
+    "en": "The note could not be saved. Your text is still here — please try again.",
+    "de": "Die Notiz konnte nicht gespeichert werden. Dein Text ist noch da — bitte erneut speichern.",
+    "es": "No se pudo guardar la nota. Tu texto sigue aquí: inténtalo de nuevo.",
+    "ko": "메모를 저장하지 못했습니다. 작성한 내용은 그대로 있습니다. 다시 시도해 주세요."
+  },
+  "notes.strategy": {
+    "en": "Strategy",
+    "de": "Strategie",
+    "es": "Estrategia",
+    "ko": "전략"
+  },
+  "notes.summaryTitle": {
+    "en": "My notes for this draft",
+    "de": "Meine Notizen zu diesem Draft",
+    "es": "Mis notas para este draft",
+    "ko": "이 드래프트를 위한 내 메모"
+  },
+  "notes.title": {
+    "en": "My notes",
+    "de": "Meine Notizen",
+    "es": "Mis notas",
+    "ko": "내 메모"
+  },
+  "notes.tooLarge": {
+    "en": "The notes are too large to save.",
+    "de": "Die Notizen sind zu groß zum Speichern.",
+    "es": "Las notas son demasiado grandes para guardarlas.",
+    "ko": "메모가 너무 커서 저장할 수 없습니다."
+  },
+  "notes.tooLong": {
+    "en": "A field is longer than 2,000 characters.",
+    "de": "Ein Feld ist länger als 2.000 Zeichen.",
+    "es": "Un campo supera los 2.000 caracteres.",
+    "ko": "필드가 2,000자를 초과합니다."
+  },
+  "notes.tooManyMatchups": {
+    "en": "This champion already has 32 matchup notes.",
+    "de": "Dieser Champion hat bereits 32 Matchup-Notizen.",
+    "es": "Este campeón ya tiene 32 notas de enfrentamiento.",
+    "ko": "이 챔피언에는 이미 상대 메모가 32개 있습니다."
   },
   "pet.accepted": {
     "en": "Grass accepted.",
@@ -2945,6 +3503,66 @@
     "es": "Mostrar compañero",
     "ko": "동반자 표시"
   },
+  "pet.progress.complete": {
+    "en": "All milestones reached.",
+    "de": "Alle Meilensteine erreicht.",
+    "es": "Todos los logros alcanzados.",
+    "ko": "모든 이정표 달성."
+  },
+  "pet.progress.connected": {
+    "en": "Connected — greets you on sight",
+    "de": "Verbunden — begrüßt dich beim Erscheinen",
+    "es": "Conectado — te saluda al aparecer",
+    "ko": "연결됨 — 나타나면 인사함"
+  },
+  "pet.progress.familiar": {
+    "en": "Familiar — curious after meals",
+    "de": "Vertraut — neugierig nach Mahlzeiten",
+    "es": "Familiar — curioso tras comer",
+    "ko": "익숙함 — 식사 후 궁금해함"
+  },
+  "pet.progress.need.meals": {
+    "en": "{n} more accepted meals",
+    "de": "{n} weitere angenommene Mahlzeiten",
+    "es": "{n} comidas aceptadas más",
+    "ko": "인정된 식사 {n}회 더 필요"
+  },
+  "pet.progress.need.touch": {
+    "en": "and a first touch",
+    "de": "und eine erste Berührung",
+    "es": "y un primer contacto",
+    "ko": "그리고 첫 터치"
+  },
+  "pet.progress.preview": {
+    "en": "Preview",
+    "de": "Vorschau",
+    "es": "Vista previa",
+    "ko": "미리보기"
+  },
+  "pet.progress.shared25": {
+    "en": "25 shared meals — grooming after meals",
+    "de": "25 gemeinsame Mahlzeiten — putzt sich nach dem Essen",
+    "es": "25 comidas compartidas — se acicala tras comer",
+    "ko": "함께한 식사 25회 — 식사 후 그루밍"
+  },
+  "pet.progress.shared50": {
+    "en": "50 shared meals — happy badge",
+    "de": "50 gemeinsame Mahlzeiten — Glücklich-Abzeichen",
+    "es": "50 comidas compartidas — distintivo feliz",
+    "ko": "함께한 식사 50회 — 행복 배지"
+  },
+  "pet.progress.tame": {
+    "en": "Tame — inspects its spot",
+    "de": "Gezähmt — betrachtet seinen Platz",
+    "es": "Domado — inspecciona su sitio",
+    "ko": "길들여짐 — 자리를 살핌"
+  },
+  "pet.progress.touchHint": {
+    "en": "first touch needed",
+    "de": "erste Berührung nötig",
+    "es": "se necesita el primer toque",
+    "ko": "첫 터치 필요"
+  },
   "pet.petted": {
     "en": "First touch — trust gained.",
     "de": "Erste Berührung – Vertrauen gewonnen.",
@@ -2956,6 +3574,36 @@
     "de": "Bewegung reduzieren — Ruhige Reaktionen, keine Laufanimation",
     "es": "Reducir movimiento — reacciones tranquilas, sin animación al caminar",
     "ko": "움직임 줄이기 — 차분한 반응, 걷기 애니메이션 없음"
+  },
+  "pet.stage.connected": {
+    "en": "Connected",
+    "de": "Verbunden",
+    "es": "Conectado",
+    "ko": "연결됨"
+  },
+  "pet.stage.familiar": {
+    "en": "Familiar",
+    "de": "Vertraut",
+    "es": "Familiar",
+    "ko": "익숙함"
+  },
+  "pet.stage.skeptical": {
+    "en": "Skeptical",
+    "de": "Skeptisch",
+    "es": "Escéptico",
+    "ko": "회의적"
+  },
+  "pet.stage.stranger": {
+    "en": "Stranger",
+    "de": "Fremder",
+    "es": "Extraño",
+    "ko": "낯선 사이"
+  },
+  "pet.stage.tame": {
+    "en": "Tame",
+    "de": "Gezähmt",
+    "es": "Domado",
+    "ko": "길들여짐"
   },
   "pet.shy": {
     "en": "Still a little shy. Grass helps you get acquainted.",
@@ -4366,6 +5014,24 @@
     "de": "Datenstatus",
     "es": "Estado de datos",
     "ko": "데이터 상태"
+  },
+  "rec.sources.title": {
+    "en": "Build sources compared",
+    "de": "Vergleich der Build-Quellen",
+    "es": "Fuentes de build comparadas",
+    "ko": "비교한 빌드 출처"
+  },
+  "rec.sources.coreDiffers": {
+    "en": "Core items differ",
+    "de": "Kernitems weichen ab",
+    "es": "Los objetos clave difieren",
+    "ko": "핵심 아이템이 다릅니다"
+  },
+  "rec.sources.coreOrderOnly": {
+    "en": "Same core items, different order",
+    "de": "Gleiche Kernitems, andere Reihenfolge",
+    "es": "Mismos objetos clave, otro orden",
+    "ko": "같은 핵심 아이템, 순서만 다릅니다"
   },
   "rec.spells": {
     "en": "Summoner spells",

@@ -11,6 +11,9 @@ test("arrow keys move the active tab and the roving focus together", async ({ pa
   await bootedApp(page);
   await page.locator('.tab[data-tab="builds"]').click();
   await page.keyboard.press("ArrowDown");
+  await expect(page.locator('.tab[data-tab="patch"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('.tab[data-tab="patch"]')).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(page.locator('.tab[data-tab="profile"]')).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('.tab[data-tab="profile"]')).toBeFocused();
   await page.keyboard.press("Home");
@@ -20,13 +23,20 @@ test("arrow keys move the active tab and the roving focus together", async ({ pa
   await expect(page.locator('.tab[data-tab="settings"]')).toBeFocused();
 });
 
-test("digits 1-5 switch tabs, move the focus and respect every form field type", async ({ page }) => {
+test("digits 1-6 switch tabs, move the focus and respect every form field type", async ({ page }) => {
   await bootedApp(page);
   // Every shortcut lands on its tab AND moves the roving focus there.
+  // Rail order: Live · Champs · Builds · Patch · Profile · Settings.
   await page.keyboard.press("2");
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
   await expect(page.locator('.tab[data-tab="recs"]')).toBeFocused();
+  await page.keyboard.press("4");
+  await expect(page.locator("#tab-patch")).toHaveClass(/active/);
+  await expect(page.locator('.tab[data-tab="patch"]')).toBeFocused();
   await page.keyboard.press("5");
+  await expect(page.locator("#tab-profile")).toHaveClass(/active/);
+  await expect(page.locator('.tab[data-tab="profile"]')).toBeFocused();
+  await page.keyboard.press("6");
   await expect(page.locator("#tab-settings")).toHaveClass(/active/);
   await expect(page.locator('.tab[data-tab="settings"]')).toBeFocused();
   await page.keyboard.press("1");

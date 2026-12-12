@@ -216,8 +216,11 @@ fn every_contract_key_exists_exactly_once() {
         "petBond_v1",
         "minimizeTray_v1",
         "autoStart_v1",
+        "patchSeen_v1",
+        "championNotes_v1",
+        "overlayProfiles_v1",
     ];
-    assert_eq!(contract.len(), 55, "contract.md lists 55 keys");
+    assert_eq!(contract.len(), 58, "contract.md lists 58 keys");
     let mut catalog: Vec<&str> = keys::KEYS.to_vec();
     catalog.sort_unstable();
     let mut expected: Vec<&str> = contract.to_vec();
@@ -340,6 +343,37 @@ fn an_own_echo_of_another_value_leaves_the_pending_write_alone() {
         "the write of 80 is still pending"
     );
     assert_eq!(store.get(key), Some("80"));
+}
+
+/// A conflict rolls the ticket back like a failure but records nothing:
+/// the losing writer adopts the winner's value from a fresh snapshot
+/// instead of treating the loss as a storage failure.
+#[test]
+fn a_conflict_rolls_back_without_recording_a_failure() {
+    let key = keys::OVERLAY_PROFILES_V1;
+    let mut store = PrefStore::with_snapshot("main", [(key, "mine")]);
+    let ticket = store.set_item(key, "ours").expect("a write").ticket;
+    assert_eq!(
+        store.write_conflict(&ticket),
+        Some(StorageChange {
+            key: key.to_owned(),
+            old_value: Some("ours".to_owned()),
+            new_value: Some("mine".to_owned()),
+        })
+    );
+    assert_eq!(store.get(key), Some("mine"));
+    assert!(store.take_write_errors().is_empty());
+    // The winner's value then arrives like a foreign change (the snapshot
+    // adoption the app does after a conflict).
+    let adopted = store.apply_remote_change(&RemoteChange {
+        key: key.to_owned(),
+        value: Some("theirs".to_owned()),
+        source_id: "overlay".to_owned(),
+    });
+    assert_eq!(
+        adopted.and_then(|change| change.new_value).as_deref(),
+        Some("theirs")
+    );
 }
 
 #[test]

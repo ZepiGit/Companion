@@ -1,4 +1,4 @@
-//! Tab rail and tab hulls: `nav#tabs-nav` with roving focus and the five
+//! Tab rail and tab hulls: `nav#tabs-nav` with roving focus and the six
 //! `#tab-*` panels, reproducing ui/index.html and the routing decisions
 //! of ui/tab-router.js. The decisions (wrapping, Home/End, digit shortcuts)
 //! come from companion-core::shell; this module stays the thin renderer. Tab
@@ -22,7 +22,7 @@ use crate::state::AppState;
 
 /// The rail tab entries in DOM order: data-tab, i18n label key, English title.
 /// Every entry is `data-mode="both"`, like ui/index.html renders them.
-const TAB_META: [(TabId, &str, &str); 5] = [
+const TAB_META: [(TabId, &str, &str); 6] = [
     (
         TabId::Live,
         "tab.live",
@@ -30,6 +30,11 @@ const TAB_META: [(TabId, &str, &str); 5] = [
     ),
     (TabId::Recs, "tab.champs", "Browse all champions"),
     (TabId::Builds, "tab.builds", "View and manage saved builds"),
+    (
+        TabId::Patch,
+        "patch.tab.label",
+        "View the latest patch notes",
+    ),
     (
         TabId::Profile,
         "tab.profile",
@@ -111,6 +116,10 @@ fn TabButton(
         (TabId::Profile, Some(chip)) => chip.title,
         _ => title.to_owned(),
     };
+    // The patch badge (feature 06): session-only, outside `.tab-label` so
+    // the label's data-i18n stays untouched; as button text it is part of
+    // the accessible name.
+    let show_patch_badge = tab == TabId::Patch && *state.patch_new.read();
     rsx! {
         button {
             class: if active { "tab active" } else { "tab" },
@@ -136,6 +145,9 @@ fn TabButton(
 
             TabIcon { tab: tab }
             span { class: "tab-label", "data-i18n": "{label_key}", {i18n_ctx::tr(lang, label_key).as_ref()} }
+            if show_patch_badge {
+                span { class: "tab-new-badge", "data-i18n": "patch.badge.new", {i18n_ctx::tr(lang, "patch.badge.new").as_ref()} }
+            }
         }
     }
 }
@@ -173,6 +185,12 @@ fn TabIcon(tab: TabId) -> Element {
                 path { d: "M12 2.8l8.5 4.8L12 12.4 3.5 7.6 12 2.8z" }
                 path { d: "M3.5 12.2 12 17l8.5-4.8" }
                 path { d: "M3.5 16.6 12 21.4l8.5-4.8" }
+            }
+        },
+        TabId::Patch => rsx! {
+            RailSvg {
+                rect { x: "4", y: "3", width: "16", height: "18", rx: "2" }
+                path { d: "M8 8h8M8 12h8M8 16h5" }
             }
         },
         TabId::Profile => rsx! {
@@ -253,7 +271,7 @@ pub(crate) fn ProfileChipAvatar() -> Element {
     }
 }
 
-/// The five tab panels in `main#main`, with the classes and ARIA wiring of
+/// The six tab panels in `main#main`, with the classes and ARIA wiring of
 /// ui/index.html. `#tab-live` keeps its `dashboard-grid` layout class; every
 /// panel holds its tab's surface.
 #[component]
@@ -301,6 +319,9 @@ fn TabPanel(tab: TabId, active: bool) -> Element {
             }
             if tab == TabId::Builds {
                 BuildsTab {}
+            }
+            if tab == TabId::Patch {
+                crate::patch::PatchTab {}
             }
             if tab == TabId::Profile {
                 ProfilePanel {}

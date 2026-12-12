@@ -17,9 +17,10 @@ use companion_overlay::store::{reads_storage_key, OverlayState, READ_STORAGE_KEY
 use serde_json::value::RawValue;
 
 /// The core files whose functions the overlay calls with its `PrefStore`.
-const CORE_HELPERS: [&str; 7] = [
+const CORE_HELPERS: [&str; 8] = [
     "src/i18n.rs",
     "src/overlay/next_buy.rs",
+    "src/overlay/profiles.rs",
     "src/overlay/skills.rs",
     "src/overlay/item_diff/view.rs",
     "src/overlay/loadscreen.rs",

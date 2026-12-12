@@ -857,7 +857,7 @@ async fn startup_patch(
         .ok()
         .flatten()
         .as_ref()
-        .and_then(reported_game_patch)
+        .and_then(selection::reported_game_patch)
     {
         return Ok((patch.clone(), Some(patch)));
     }
@@ -868,22 +868,6 @@ async fn startup_patch(
         .filter(|patch| crate::augment_catalog::valid_patch(patch))
         .map(|patch| (patch.to_owned(), None))
         .ok_or_else(|| "Augment-Patch nicht belegt".into())
-}
-
-pub(crate) fn reported_game_patch(value: &Value) -> Option<String> {
-    let version = value.as_str()?;
-    let (version, branch) = version
-        .split_once('+')
-        .map_or((version, None), |(version, branch)| (version, Some(branch)));
-    if branch.is_some_and(|branch| {
-        !branch.starts_with("branch.")
-            || !branch
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
-    }) {
-        return None;
-    }
-    selection::patch_series(version)
 }
 
 /// The refresh of both scopes from one pair of provider answers. A failed fetch
@@ -1919,7 +1903,10 @@ mod tests {
         let version = json!(
             "16.20.8248524+branch.releases-16-20.code.public.content.release.anticheat.vanguard"
         );
-        assert_eq!(reported_game_patch(&version), Some("16.20".into()));
+        assert_eq!(
+            selection::reported_game_patch(&version),
+            Some("16.20".into())
+        );
         for invalid in [
             Value::Null,
             json!({"version":"16.20"}),
@@ -1927,7 +1914,7 @@ mod tests {
             json!("16.20.1+other.invalid"),
             json!("16.20.1+branch.bad+extra"),
         ] {
-            assert!(reported_game_patch(&invalid).is_none());
+            assert!(selection::reported_game_patch(&invalid).is_none());
         }
         let patch = tokio::time::timeout(
             Duration::from_millis(50),

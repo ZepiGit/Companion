@@ -57,6 +57,7 @@ mod normalize;
 mod opgg;
 mod probuilds;
 mod resolver;
+mod sources;
 mod synergies;
 mod tier_list;
 mod transport;
@@ -71,6 +72,7 @@ use deeplol::*;
 use normalize::*;
 use opgg::*;
 use resolver::*;
+use sources::*;
 use transport::*;
 use trends::*;
 

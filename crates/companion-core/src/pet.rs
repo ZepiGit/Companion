@@ -1,5 +1,7 @@
 //! Occupancy grid and eight-neighbour A* from `ui/pet.js`.
 
+use std::collections::BTreeMap;
+
 use crate::js_value::js_round;
 
 const CELL: f64 = 4.0;
@@ -801,6 +803,18 @@ impl Gesture {
             Gesture::Groom => "groom",
         }
     }
+
+    /// The gesture a page name (`lastAct`) stands for, `None` for a name the
+    /// pool does not know. The shell reads the settings preview requests
+    /// through it, so a name the page invents plays nothing.
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "greet" => Some(Self::Greet),
+            "inspectSpot" => Some(Self::InspectSpot),
+            "groom" => Some(Self::Groom),
+            _ => None,
+        }
+    }
 }
 
 /// The pool `planNext` draws from (`ui/pet.js:617-623`), with the weights the
@@ -950,6 +964,10 @@ pub struct IdlePose {
     face: Face,
     last: Option<Gesture>,
     draw: GestureDraw,
+    /// A single pose a milestone preview asked for (`curious`, `happy`):
+    /// held for `left` seconds instead of a gesture's steps, then the hold
+    /// follows as after a gesture.
+    solo: Option<&'static str>,
 }
 
 impl IdlePose {
@@ -965,6 +983,7 @@ impl IdlePose {
             face: Face::Left,
             last,
             draw: GestureDraw::new(),
+            solo: None,
         }
     }
 
@@ -999,7 +1018,57 @@ impl IdlePose {
             left: IDLE_HOLD,
             step: 0,
             playing: false,
+            solo: None,
             ..self
+        }
+    }
+
+    /// Plays one gesture now instead of drawing the next: a milestone the
+    /// settings preview unlocked. The played gesture becomes the history the
+    /// next draw must not repeat, and its leading turns burn without a tick,
+    /// like `next` burns them.
+    pub fn play(&mut self, gesture: Gesture) {
+        self.solo = None;
+        self.gesture = gesture;
+        self.last = Some(gesture);
+        self.playing = true;
+        self.step = 0;
+        loop {
+            match gesture.steps().get(self.step) {
+                Some(GestureStep::Face(face)) => {
+                    self.face = *face;
+                    self.step += 1;
+                }
+                Some(GestureStep::Pose { seconds, .. }) => {
+                    self.left = *seconds;
+                    return;
+                }
+                None => {
+                    self.playing = false;
+                    self.step = 0;
+                    self.left = IDLE_HOLD;
+                    return;
+                }
+            }
+        }
+    }
+
+    /// Holds one pose for `seconds` now, then the hold follows. The pose a
+    /// milestone preview names (`curious` after the familiar meals, `happy`
+    /// at fifty) is a frame the gestures already paint, held on its own here.
+    pub fn play_pose(&mut self, pose: &'static str, seconds: f64) {
+        self.solo = Some(pose);
+        self.playing = false;
+        self.step = 0;
+        self.left = seconds;
+    }
+
+    /// Plays what a milestone preview names: its gesture, or its pose held
+    /// for [`PREVIEW_POSE_SECONDS`].
+    pub fn play_preview(&mut self, preview: MilestonePreview) {
+        match preview {
+            MilestonePreview::Gesture(gesture) => self.play(gesture),
+            MilestonePreview::Pose(pose) => self.play_pose(pose, PREVIEW_POSE_SECONDS),
         }
     }
 
@@ -1018,6 +1087,9 @@ impl IdlePose {
     }
 
     fn pose(&self) -> &'static str {
+        if let Some(pose) = self.solo {
+            return pose;
+        }
         if !self.playing {
             return "idle";
         }
@@ -1031,6 +1103,15 @@ impl IdlePose {
     /// that only look around are burned here instead of painting a frame.
     fn next(&mut self, random: f64) {
         loop {
+            if self.solo.is_some() {
+                // The held pose has spent its seconds: the hold follows, and
+                // no gesture is drawn for a pose nobody asked the pool for.
+                self.solo = None;
+                self.playing = false;
+                self.step = 0;
+                self.left = IDLE_HOLD;
+                return;
+            }
             if !self.playing {
                 self.gesture = self.draw.next(random, self.last);
                 self.last = Some(self.gesture);
@@ -1146,11 +1227,15 @@ impl Settings {
 }
 
 /// `petBond_v1`. An unknown or broken record stays as stored and is not writable.
+/// The `milestones` object is read through as stored: the flags this build
+/// knows and the ones it does not (`invitation`, a newer app's own) all stay,
+/// so a write that carries the object back keeps every flag.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bond {
     pub meals: u32,
     pub first_touch: bool,
     pub writable: bool,
+    pub milestones: BTreeMap<String, bool>,
 }
 
 impl Bond {
@@ -1159,10 +1244,14 @@ impl Bond {
             meals: 0,
             first_touch: false,
             writable: true,
+            milestones: BTreeMap::new(),
         }
     }
 
     /// Schema 1, a safe meal count, a boolean touch, and an object of booleans.
+    /// The meal count is bounded by `u32::MAX` on purpose: the page machine
+    /// saturates its increment at the same bound, so both sides accept the
+    /// same records and neither overflows.
     pub fn read(raw: Option<&str>) -> Self {
         let Some(raw) = raw else {
             return Self::fresh();
@@ -1185,17 +1274,287 @@ impl Bond {
             .and_then(serde_json::Value::as_u64);
         let milestones_ok =
             milestones.is_some_and(|map| map.values().all(serde_json::Value::is_boolean));
+        let stored: BTreeMap<String, bool> = milestones
+            .map(|map| {
+                map.iter()
+                    .filter_map(|(key, flag)| flag.as_bool().map(|flag| (key.clone(), flag)))
+                    .collect()
+            })
+            .unwrap_or_default();
         match (schema, meals, touch, milestones_ok) {
             (Some(1), Some(meals), Some(first_touch), true) if meals <= u32::MAX as u64 => Self {
                 meals: meals as u32,
                 first_touch,
                 writable: true,
+                milestones: stored,
             },
             _ => Self {
                 writable: false,
                 ..Self::fresh()
             },
         }
+    }
+
+    /// The progress this bond proves: what the counts derive on their own,
+    /// kept next to the flags the record already carries.
+    pub fn progress(&self) -> BondProgress {
+        bond_progress(self.meals, self.first_touch, &self.milestones)
+    }
+
+    /// The `milestones` object the next legitimate write carries: every flag
+    /// the record holds, unknown ones included, plus the milestones the
+    /// counts already prove. An old record therefore gains its earned flags
+    /// at its next meal or touch, in that same write, and never through a
+    /// write of its own. Merging twice changes nothing.
+    pub fn merged_milestones(&self) -> BTreeMap<String, bool> {
+        let mut merged = self.milestones.clone();
+        for milestone in MILESTONES {
+            if milestone.earned_by(self.meals, self.first_touch) {
+                merged.insert(milestone.id.to_owned(), true);
+            }
+        }
+        merged
+    }
+}
+
+/// What a milestone unlocks beyond its line: a gesture the settings preview
+/// can play, or one pose the existing frames already paint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MilestonePreview {
+    Gesture(Gesture),
+    Pose(&'static str),
+}
+
+/// How long a previewed pose stands. The wave of `GREET` holds 0.8 s; a
+/// previewed pose keeps that beat.
+pub const PREVIEW_POSE_SECONDS: f64 = 0.8;
+
+/// One durable pet milestone: a stable `milestones` flag, the meal count and
+/// touch it is proven by, the line that announces it and what it unlocks.
+/// The order of [`MILESTONES`] is the progression order: `firstTouch` sits
+/// after `tameMeals` because the touch itself is only possible from the
+/// sixth meal, so it is the next step there and never an early one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Milestone {
+    /// The flag name in `petBond_v1`'s `milestones` object. Stable: a stored
+    /// record keeps working when a later build renames its lines.
+    pub id: &'static str,
+    /// Meals accepted the milestone is proven by.
+    pub meals: u32,
+    /// Whether the first touch must also stand (`connectedBond` in either
+    /// order: the twelfth meal may come before or after the touch).
+    pub requires_first_touch: bool,
+    /// The i18n key of its line (`pet.accepted` and `pet.petted` are the
+    /// confirmations the machine already announces).
+    pub i18n_key: &'static str,
+    /// The targeted trigger the milestone unlocks. The spontaneous pool
+    /// keeps every gesture regardless; only the preview is earned.
+    pub preview: Option<MilestonePreview>,
+}
+
+impl Milestone {
+    /// Whether `meals` and the touch prove this milestone on their own,
+    /// without reading a stored flag.
+    pub fn earned_by(self, meals: u32, first_touch: bool) -> bool {
+        meals >= self.meals && (!self.requires_first_touch || first_touch)
+    }
+}
+
+/// The milestone table of `petBond_v1`, in progression order. The page
+/// machine receives these values from [`milestone_rules_js`], so the shell
+/// and the page never keep two threshold lists.
+pub const MILESTONES: &[Milestone] = &[
+    Milestone {
+        id: "firstMeal",
+        meals: 1,
+        requires_first_touch: false,
+        i18n_key: "pet.accepted",
+        preview: None,
+    },
+    Milestone {
+        id: "familiarMeals",
+        meals: 3,
+        requires_first_touch: false,
+        i18n_key: "pet.progress.familiar",
+        preview: Some(MilestonePreview::Pose("curious")),
+    },
+    Milestone {
+        id: "tameMeals",
+        meals: 6,
+        requires_first_touch: false,
+        i18n_key: "pet.progress.tame",
+        preview: Some(MilestonePreview::Gesture(Gesture::InspectSpot)),
+    },
+    Milestone {
+        id: "firstTouch",
+        meals: 0,
+        requires_first_touch: true,
+        i18n_key: "pet.petted",
+        preview: None,
+    },
+    Milestone {
+        id: "connectedBond",
+        meals: 12,
+        requires_first_touch: true,
+        i18n_key: "pet.progress.connected",
+        preview: Some(MilestonePreview::Gesture(Gesture::Greet)),
+    },
+    Milestone {
+        id: "sharedMeals25",
+        meals: 25,
+        requires_first_touch: true,
+        i18n_key: "pet.progress.shared25",
+        preview: Some(MilestonePreview::Gesture(Gesture::Groom)),
+    },
+    Milestone {
+        id: "sharedMeals50",
+        meals: 50,
+        requires_first_touch: true,
+        i18n_key: "pet.progress.shared50",
+        preview: Some(MilestonePreview::Pose("happy")),
+    },
+];
+
+/// The milestone a `milestones` flag name stands for.
+pub fn milestone_by_id(id: &str) -> Option<Milestone> {
+    MILESTONES
+        .iter()
+        .find(|milestone| milestone.id == id)
+        .copied()
+}
+
+/// The milestone table as the page machine's rule list: id, meal threshold,
+/// touch condition and announcement key per milestone, in progression order.
+/// Built from [`MILESTONES`] at each mount, so the script and the shell read
+/// one table.
+pub fn milestone_rules_js() -> String {
+    let mut rules = String::from("[");
+    for (index, milestone) in MILESTONES.iter().enumerate() {
+        if index > 0 {
+            rules.push(',');
+        }
+        rules.push_str(&format!(
+            r#"{{"id":{},"meals":{},"touch":{},"key":{}}}"#,
+            serde_json::to_string(milestone.id).expect("a string serializes"),
+            milestone.meals,
+            milestone.requires_first_touch,
+            serde_json::to_string(milestone.i18n_key).expect("a string serializes"),
+        ));
+    }
+    rules.push(']');
+    rules
+}
+
+/// One milestone against a bond: proven by the counts, carried by the
+/// record, or still ahead with what it still needs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MilestoneState {
+    pub milestone: Milestone,
+    /// Derived from the counts or carried by a stored flag: a flag the
+    /// record already earned stays earned even in a record whose counts a
+    /// foreign writer lowered.
+    pub earned: bool,
+    /// The record's own `milestones` flag stands at `true`.
+    pub stored: bool,
+    /// The counts alone prove it (`Milestone::earned_by`).
+    pub derived: bool,
+    /// Meals still ahead of the threshold, saturated at the bound: at
+    /// `u32::MAX` nothing is ahead and nothing wraps.
+    pub meals_remaining: u32,
+    /// The threshold is met and only the first touch is missing.
+    pub touch_missing: bool,
+}
+
+/// The whole progression a bond proves, for the settings card and for the
+/// preview gates. Derived from the stored record alone: no clock, no
+/// session activity and no click counter feeds it, so a pause of weeks
+/// changes nothing and a preview earns nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BondProgress {
+    pub stage: &'static str,
+    pub meals: u32,
+    pub first_touch: bool,
+    pub states: Vec<MilestoneState>,
+}
+
+impl BondProgress {
+    /// The state of one milestone by its flag name.
+    pub fn state(&self, id: &str) -> Option<&MilestoneState> {
+        self.states.iter().find(|state| state.milestone.id == id)
+    }
+
+    /// Whether a milestone stands earned, by derivation or by its flag.
+    pub fn is_earned(&self, id: &str) -> bool {
+        self.state(id).is_some_and(|state| state.earned)
+    }
+
+    /// The earned milestones in progression order.
+    pub fn earned(&self) -> impl Iterator<Item = Milestone> + '_ {
+        self.states
+            .iter()
+            .filter(|state| state.earned)
+            .map(|state| state.milestone)
+    }
+
+    /// The first milestone not yet earned: the one explicit next condition
+    /// the settings card names. `None` is the end state.
+    pub fn next(&self) -> Option<&MilestoneState> {
+        self.states.iter().find(|state| !state.earned)
+    }
+
+    /// Whether every milestone stands earned.
+    pub fn is_complete(&self) -> bool {
+        self.states.iter().all(|state| state.earned)
+    }
+
+    /// The milestones this progress earned that `previous` had not, in
+    /// progression order. Re-deriving the same bond earns nothing twice, so
+    /// a repeated event announces nothing twice.
+    pub fn newly_earned_since(&self, previous: &BondProgress) -> Vec<Milestone> {
+        self.states
+            .iter()
+            .filter(|state| state.earned && !previous.is_earned(state.milestone.id))
+            .map(|state| state.milestone)
+            .collect()
+    }
+
+    /// The highest milestone `previous` had not earned, by progression
+    /// order: at most one announcement per mutation names this one.
+    pub fn highest_new_since(&self, previous: &BondProgress) -> Option<Milestone> {
+        self.newly_earned_since(previous).into_iter().last()
+    }
+}
+
+/// The progression of one bond state: the stage the counts decide, and per
+/// milestone whether the counts prove it, the record carries it, and what
+/// it still needs. Pure arithmetic on `u32` counts, saturating at the bound.
+pub fn bond_progress(
+    meals: u32,
+    first_touch: bool,
+    stored_flags: &BTreeMap<String, bool>,
+) -> BondProgress {
+    let states = MILESTONES
+        .iter()
+        .map(|milestone| {
+            let derived = milestone.earned_by(meals, first_touch);
+            let stored = stored_flags.get(milestone.id) == Some(&true);
+            MilestoneState {
+                milestone: *milestone,
+                earned: derived || stored,
+                stored,
+                derived,
+                meals_remaining: milestone.meals.saturating_sub(meals),
+                touch_missing: milestone.requires_first_touch
+                    && !first_touch
+                    && meals >= milestone.meals,
+            }
+        })
+        .collect();
+    BondProgress {
+        stage: bond_stage(meals, first_touch),
+        meals,
+        first_touch,
+        states,
     }
 }
 
@@ -1326,15 +1685,18 @@ pub fn pet_off(search: &str) -> bool {
     query_pairs(search).any(|(name, value)| name == "pet" && value == Some("off"))
 }
 
-/// `bondStage`: meals and the first touch decide the stage.
+/// `bondStage`: meals and the first touch decide the stage. The thresholds
+/// are the milestone table's (`connectedBond`, `tameMeals`, `familiarMeals`,
+/// `firstMeal`), so the stage and the progression cannot drift apart.
 pub fn bond_stage(meals: u32, first_touch: bool) -> &'static str {
-    if meals >= 12 && first_touch {
+    let meals_of = |id: &str| milestone_by_id(id).expect("the milestone table").meals;
+    if meals >= meals_of("connectedBond") && first_touch {
         "connected"
-    } else if meals >= 6 {
+    } else if meals >= meals_of("tameMeals") {
         "tame"
-    } else if meals >= 3 {
+    } else if meals >= meals_of("familiarMeals") {
         "familiar"
-    } else if meals >= 1 {
+    } else if meals >= meals_of("firstMeal") {
         "skeptical"
     } else {
         "stranger"
@@ -1431,6 +1793,386 @@ mod tests {
             r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":true,"milestones":{}}"#,
         ));
         assert!(kept.writable && kept.meals == 3 && kept.first_touch);
+    }
+
+    /// The milestone table is the one threshold list: ids, meal counts,
+    /// touch conditions and announcement keys in progression order, with
+    /// the previews the existing gestures and frames already paint.
+    #[test]
+    fn the_milestone_table_carries_the_progression() {
+        let table: Vec<(&str, u32, bool, Option<MilestonePreview>)> = MILESTONES
+            .iter()
+            .map(|m| (m.id, m.meals, m.requires_first_touch, m.preview))
+            .collect();
+        assert_eq!(
+            table,
+            [
+                ("firstMeal", 1, false, None),
+                (
+                    "familiarMeals",
+                    3,
+                    false,
+                    Some(MilestonePreview::Pose("curious"))
+                ),
+                (
+                    "tameMeals",
+                    6,
+                    false,
+                    Some(MilestonePreview::Gesture(Gesture::InspectSpot))
+                ),
+                ("firstTouch", 0, true, None),
+                (
+                    "connectedBond",
+                    12,
+                    true,
+                    Some(MilestonePreview::Gesture(Gesture::Greet))
+                ),
+                (
+                    "sharedMeals25",
+                    25,
+                    true,
+                    Some(MilestonePreview::Gesture(Gesture::Groom))
+                ),
+                (
+                    "sharedMeals50",
+                    50,
+                    true,
+                    Some(MilestonePreview::Pose("happy"))
+                ),
+            ]
+        );
+        for milestone in MILESTONES {
+            assert!(milestone_by_id(milestone.id) == Some(*milestone));
+        }
+        assert_eq!(milestone_by_id("invitation"), None);
+        assert_eq!(milestone_by_id(""), None);
+        // The JS rule list is this table, byte for byte.
+        let rules = milestone_rules_js();
+        for fragment in [
+            r#"{"id":"firstMeal","meals":1,"touch":false,"key":"pet.accepted"}"#,
+            r#"{"id":"tameMeals","meals":6,"touch":false,"key":"pet.progress.tame"}"#,
+            r#"{"id":"connectedBond","meals":12,"touch":true,"key":"pet.progress.connected"}"#,
+            r#"{"id":"sharedMeals50","meals":50,"touch":true,"key":"pet.progress.shared50"}"#,
+        ] {
+            assert!(rules.contains(fragment), "{fragment} in {rules}");
+        }
+    }
+
+    /// Each threshold earns directly under and at its count, with and
+    /// without the touch the touch-bound milestones need.
+    #[test]
+    fn milestones_earn_at_their_threshold_and_not_below() {
+        let earned = |id: &str, meals: u32, touch: bool| {
+            milestone_by_id(id)
+                .expect("a table id")
+                .earned_by(meals, touch)
+        };
+        for (id, meals) in [
+            ("firstMeal", 1),
+            ("familiarMeals", 3),
+            ("tameMeals", 6),
+            ("connectedBond", 12),
+            ("sharedMeals25", 25),
+            ("sharedMeals50", 50),
+        ] {
+            assert!(!earned(id, meals - 1, true), "{id} below {meals}");
+            assert!(earned(id, meals, true), "{id} at {meals}");
+        }
+        // The touch-bound milestones stay unearned without the touch, at
+        // and far above their count.
+        for (id, meals) in [
+            ("connectedBond", 12),
+            ("sharedMeals25", 25),
+            ("sharedMeals50", 50),
+        ] {
+            assert!(!earned(id, meals, false), "{id} at {meals} touchless");
+            assert!(!earned(id, u32::MAX, false), "{id} at the bound touchless");
+        }
+        // The meal-only milestones earn touchless.
+        assert!(earned("familiarMeals", 3, false));
+        assert!(earned("tameMeals", 6, false));
+        // The first touch proves itself, at any count the touch allows.
+        assert!(!earned("firstTouch", 6, false));
+        assert!(earned("firstTouch", 6, true));
+    }
+
+    /// A late first touch earns every touch-bound milestone its meal count
+    /// already passed, in one step; the touch arriving first earns them as
+    /// the meals cross, in either order (`connectedBond`).
+    #[test]
+    fn a_late_first_touch_unlocks_what_the_meals_already_proved() {
+        for meals in [12, 25, 50] {
+            let before = bond_progress(meals, false, &BTreeMap::new());
+            assert!(!before.is_earned("connectedBond") || meals < 12);
+            let after = bond_progress(meals, true, &BTreeMap::new());
+            assert!(after.is_earned("firstTouch"), "{meals} touch");
+            assert!(after.is_earned("connectedBond"), "{meals} connected");
+            assert_eq!(
+                after.state("sharedMeals25").expect("a state").earned,
+                meals >= 25,
+                "{meals} shared25"
+            );
+            assert_eq!(
+                after.state("sharedMeals50").expect("a state").earned,
+                meals >= 50,
+                "{meals} shared50"
+            );
+        }
+        // Touch first, meals after: the same milestones, crossed one by one.
+        let touched = bond_progress(6, true, &BTreeMap::new());
+        assert!(touched.is_earned("firstTouch"));
+        assert!(!touched.is_earned("connectedBond"));
+        assert_eq!(
+            touched.next().expect("connected is next").milestone.id,
+            "connectedBond"
+        );
+        let connected = bond_progress(12, true, &BTreeMap::new());
+        assert_eq!(
+            connected.highest_new_since(&touched),
+            milestone_by_id("connectedBond")
+        );
+    }
+
+    /// The next unanswered milestone is the explicit next condition: meals
+    /// ahead of it, or only the touch missing. `invitation` is no milestone
+    /// and never becomes the next step.
+    #[test]
+    fn the_next_milestone_names_what_is_still_missing() {
+        let fresh = bond_progress(0, false, &BTreeMap::new());
+        let next = fresh.next().expect("firstMeal is next");
+        assert_eq!(next.milestone.id, "firstMeal");
+        assert_eq!(next.meals_remaining, 1);
+        assert!(!next.touch_missing);
+
+        let familiar = bond_progress(3, false, &BTreeMap::new());
+        assert_eq!(
+            familiar.next().expect("tame is next").milestone.id,
+            "tameMeals"
+        );
+        assert_eq!(familiar.next().expect("tame is next").meals_remaining, 3);
+
+        // At six meals without the touch, the touch is the next step.
+        let six = bond_progress(6, false, &BTreeMap::new());
+        let next = six.next().expect("the touch is next");
+        assert_eq!(next.milestone.id, "firstTouch");
+        assert!(next.touch_missing);
+        assert_eq!(next.meals_remaining, 0);
+
+        // Twelve meals touchless: still the touch, and `connectedBond`
+        // reports the same missing touch behind it.
+        let twelve = bond_progress(12, false, &BTreeMap::new());
+        assert_eq!(
+            twelve.next().expect("the touch is next").milestone.id,
+            "firstTouch"
+        );
+        let connected = twelve.state("connectedBond").expect("a state");
+        assert!(connected.touch_missing);
+        assert_eq!(connected.meals_remaining, 0);
+
+        // The invitation flag of the sixth-meal offer earns nothing here:
+        // it stays coupled to the offer, not invented from six meals.
+        let invited = bond_progress(6, false, &BTreeMap::from([("invitation".to_owned(), true)]));
+        assert!(!invited.is_earned("firstTouch"));
+        assert_eq!(
+            invited.next().expect("the touch is next").milestone.id,
+            "firstTouch"
+        );
+
+        let done = bond_progress(50, true, &BTreeMap::new());
+        assert!(done.is_complete());
+        assert!(done.next().is_none());
+        assert_eq!(done.earned().count(), MILESTONES.len());
+    }
+
+    /// An old record derives its earned milestones from its counts at once,
+    /// without a single flag stored; the flags it does carry stay earned
+    /// even where the counts no longer prove them, and a `false` flag
+    /// earns nothing.
+    #[test]
+    fn old_records_derive_and_stored_flags_stay_earned() {
+        let old = Bond::read(Some(
+            r#"{"schemaVersion":1,"mealsAccepted":25,"firstTouch":true,"milestones":{"invitation":true}}"#,
+        ));
+        assert!(old.writable);
+        let progress = old.progress();
+        for id in [
+            "firstMeal",
+            "familiarMeals",
+            "tameMeals",
+            "firstTouch",
+            "connectedBond",
+            "sharedMeals25",
+        ] {
+            let state = progress.state(id).expect(id);
+            assert!(state.derived && state.earned && !state.stored, "{id}");
+        }
+        assert!(!progress.is_earned("sharedMeals50"));
+        assert_eq!(progress.stage, "connected");
+
+        let carried = bond_progress(
+            1,
+            false,
+            &BTreeMap::from([
+                ("sharedMeals50".to_owned(), true),
+                ("tameMeals".to_owned(), false),
+            ]),
+        );
+        let shared = carried.state("sharedMeals50").expect("a state");
+        assert!(shared.earned && shared.stored && !shared.derived);
+        let tame = carried.state("tameMeals").expect("a state");
+        assert!(!tame.earned && !tame.stored && !tame.derived);
+    }
+
+    /// The write after an old record carries every derived flag in the same
+    /// record, keeps the foreign ones, and a second derivation changes
+    /// nothing: no write storm, no second announcement.
+    #[test]
+    fn merging_derived_flags_is_idempotent_and_keeps_foreign_flags() {
+        let old = Bond::read(Some(
+            r#"{"schemaVersion":1,"mealsAccepted":12,"firstTouch":true,"milestones":{"invitation":true,"someFutureFlag":true}}"#,
+        ));
+        let merged = old.merged_milestones();
+        for id in [
+            "firstMeal",
+            "familiarMeals",
+            "tameMeals",
+            "firstTouch",
+            "connectedBond",
+        ] {
+            assert_eq!(merged.get(id), Some(&true), "{id}");
+        }
+        assert_eq!(merged.get("invitation"), Some(&true));
+        assert_eq!(merged.get("someFutureFlag"), Some(&true));
+        assert_eq!(merged.get("sharedMeals25"), None);
+
+        let carried = Bond {
+            milestones: merged.clone(),
+            ..old.clone()
+        };
+        assert_eq!(
+            carried.merged_milestones(),
+            merged,
+            "merging twice changes nothing"
+        );
+        let before = old.progress();
+        let after = carried.progress();
+        assert!(
+            after.newly_earned_since(&before).is_empty(),
+            "the carried flags were already derived: no re-announcement"
+        );
+        assert_eq!(after.highest_new_since(&before), None);
+        assert_eq!(after, bond_progress(12, true, &merged));
+    }
+
+    /// One mutation announces at most the highest milestone it newly
+    /// earned, and the same bond derived again announces nothing.
+    #[test]
+    fn a_mutation_announces_only_its_highest_new_milestone_once() {
+        let before = bond_progress(11, true, &BTreeMap::new());
+        let after = bond_progress(12, true, &BTreeMap::new());
+        assert_eq!(
+            after.newly_earned_since(&before),
+            [milestone_by_id("connectedBond").expect("a milestone")]
+        );
+        assert_eq!(
+            after.highest_new_since(&before),
+            milestone_by_id("connectedBond")
+        );
+        assert!(after.newly_earned_since(&after).is_empty());
+        assert_eq!(after.highest_new_since(&after), None);
+
+        // A late touch can cross several at once; the highest is the one
+        // line, the rest stand earned silently behind it.
+        let touchless = bond_progress(50, false, &BTreeMap::new());
+        let touched = bond_progress(50, true, &BTreeMap::new());
+        let fresh = touched.newly_earned_since(&touchless);
+        assert_eq!(
+            fresh.iter().map(|m| m.id).collect::<Vec<_>>(),
+            [
+                "firstTouch",
+                "connectedBond",
+                "sharedMeals25",
+                "sharedMeals50"
+            ]
+        );
+        assert_eq!(
+            touched.highest_new_since(&touchless),
+            milestone_by_id("sharedMeals50")
+        );
+    }
+
+    /// Both sides of the bound: `u32::MAX` is a writable record whose
+    /// remaining counts saturate instead of wrapping; one past it, a
+    /// negative, a fractional count or a non-boolean flag is foreign and
+    /// stays unwritten with its milestones unread.
+    #[test]
+    fn the_bond_bound_is_u32_max_on_both_sides() {
+        let at_max = Bond::read(Some(
+            r#"{"schemaVersion":1,"mealsAccepted":4294967295,"firstTouch":true,"milestones":{}}"#,
+        ));
+        assert!(at_max.writable);
+        assert_eq!(at_max.meals, u32::MAX);
+        let progress = at_max.progress();
+        assert!(progress.is_complete());
+        for state in &progress.states {
+            assert_eq!(state.meals_remaining, 0, "{}", state.milestone.id);
+        }
+        assert!(at_max.merged_milestones()["sharedMeals50"]);
+
+        for raw in [
+            r#"{"schemaVersion":1,"mealsAccepted":4294967296,"firstTouch":true,"milestones":{}}"#,
+            r#"{"schemaVersion":1,"mealsAccepted":1.5,"firstTouch":true,"milestones":{}}"#,
+            r#"{"schemaVersion":1,"mealsAccepted":-1,"firstTouch":true,"milestones":{}}"#,
+            r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":true,"milestones":{"firstMeal":"yes"}}"#,
+            r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":true}"#,
+            r#"{"schemaVersion":2,"mealsAccepted":3,"firstTouch":true,"milestones":{}}"#,
+            r#"{"schemaVersion":1,"mealsAccepted":3,"firstTouch":"yes","milestones":{}}"#,
+        ] {
+            let bond = Bond::read(Some(raw));
+            assert!(!bond.writable, "{raw}");
+            assert_eq!(bond.meals, 0, "{raw}");
+            assert!(bond.milestones.is_empty(), "{raw}");
+        }
+    }
+
+    /// A milestone preview plays on the idle loop without touching the
+    /// draw: a played gesture fills its steps and the loop holds again, a
+    /// solo pose stands for its seconds and is no gesture for the history.
+    #[test]
+    fn a_preview_plays_on_the_idle_loop_and_holds_again() {
+        assert_eq!(Gesture::from_name("greet"), Some(Gesture::Greet));
+        assert_eq!(
+            Gesture::from_name("inspectSpot"),
+            Some(Gesture::InspectSpot)
+        );
+        assert_eq!(Gesture::from_name("groom"), Some(Gesture::Groom));
+        assert_eq!(Gesture::from_name("roam"), None);
+        assert_eq!(Gesture::from_name(""), None);
+
+        let mut idle = IdlePose::new(None);
+        idle.play(Gesture::Groom);
+        assert_eq!(idle.gesture(), Some(Gesture::Groom));
+        let mut keys = Vec::new();
+        // Clean (1.4 s) and happy (0.7 s) at 0.12 s a tick: eighteen ticks
+        // spend the gesture before the hold draws the next one.
+        for _ in 0..18 {
+            keys.push(idle.advance(0.12, 0.5).key);
+        }
+        assert!(keys.iter().any(|key| key.starts_with("clean")), "{keys:?}");
+        assert!(keys.iter().any(|key| key.starts_with("happy")), "{keys:?}");
+        assert_eq!(idle.gesture(), None, "the played gesture ends in the hold");
+
+        let mut solo = IdlePose::new(None);
+        solo.play_preview(MilestonePreview::Pose("curious"));
+        assert_eq!(solo.gesture(), None, "a solo pose is no drawn gesture");
+        assert_eq!(solo.advance(0.12, 0.5).key, "curious");
+        solo.advance(1.0, 0.5);
+        let settled = solo.advance(0.12, 0.5);
+        assert!(
+            settled.key == "idle0" || settled.key == "idle1",
+            "the hold follows the pose: {}",
+            settled.key
+        );
     }
 
     /// The idle cadence of `spriteFor("idle")`: two idles in 0.8 s windows

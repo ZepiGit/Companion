@@ -411,7 +411,10 @@ pub const OVERLAY_PANELS: [Panel; 8] = [
     Panel {
         id: "itemdiff",
         name_key: "overlay.panel.itemdiff",
-        movable: true,
+        // Bound to the scoreboard geometry: its values are differences over
+        // fixed slot positions, so it is not a free panel (the hold row
+        // above stays). The movable six live in overlay::panels.
+        movable: false,
     },
     Panel {
         id: "wards",

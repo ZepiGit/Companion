@@ -476,6 +476,11 @@ pub async fn fetch_recommendations(
             }
         }
     }
+    // The comparison snapshot reads the independent candidates before
+    // `choose_candidate` merges them; afterwards no per-provider row can
+    // be reconstructed. It ships inside this answer (and its cache entry),
+    // so opening the comparison never fetches again.
+    let sources = source_rows(&candidates, &requested);
     let current = current_patch(cache).await;
     let diagnostics: Vec<Value> = ["opgg", "lolalytics", "mobalytics", "deeplol", "blitz"]
         .iter()
@@ -496,6 +501,9 @@ pub async fn fetch_recommendations(
     });
     result["diagnostics"] = json!(diagnostics);
     result["resolvedAt"] = json!(now_secs());
+    if !sources.is_empty() {
+        result["sources"] = json!(sources);
+    }
     if result["stale"] != true {
         cache_put_resolved(cache, key, result.clone());
     }

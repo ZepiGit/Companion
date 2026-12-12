@@ -171,6 +171,10 @@ pub struct LiveBoard {
     /// `ownedIds` and `lastGold`.
     pub(crate) owned: Vec<i64>,
     pub(crate) last_gold: f64,
+    /// The trimmed live snapshot (`team`, `players`, `gamePatch`) the
+    /// situational alternatives read; refreshed each live tick and
+    /// dropped when the game ends.
+    last_live: Option<Value>,
     /// `hotkeyTargetActive`: the manual target came from a build hotkey.
     pub(crate) hotkey_target_active: bool,
     /// How often `renderLivePanel` and `renderLiveMayhem` were called.
@@ -205,6 +209,7 @@ impl LiveBoard {
             empty_hidden: false,
             owned: Vec::new(),
             last_gold: 0.0,
+            last_live: None,
             hotkey_target_active: false,
             panel_calls: 0,
             mayhem_calls: 0,
@@ -573,6 +578,7 @@ impl LiveBoard {
             context: &rules,
             owned: &self.owned,
             gold: self.last_gold,
+            live: self.last_live.as_ref(),
         };
         update_gold_target(&mut self.next, store, &input);
     }
@@ -965,6 +971,13 @@ pub fn live_event(
             .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(Value::as_i64).collect())
             .unwrap_or_default();
+        // Only the fields the situational alternatives read are kept, so
+        // a tick never retains the whole payload.
+        board.last_live = Some(json!({
+            "team": payload.get("team").cloned().unwrap_or(Value::Null),
+            "players": payload.get("players").cloned().unwrap_or(Value::Null),
+            "gamePatch": payload.get("gamePatch").cloned().unwrap_or(Value::Null),
+        }));
         // A manual target that was bought returns the target to the build
         // order; owning a finished item counts its recipe tree.
         if manual_mode(store) {
@@ -984,6 +997,8 @@ pub fn live_event(
         board.update_gold(store, session, env);
     } else {
         let ended = session.was_in_game();
+        board.last_live = None;
+        board.next.alternatives.clear();
         let end = session.live_end();
         board.apply_signals(&end.live, store, session, env, &mut event.board);
         if ended && board.hotkey_target_active {
@@ -1085,7 +1100,7 @@ fn panel_paint(panel: &PanelView) -> String {
 
 fn next_paint(view: &NextBuyView) -> String {
     format!(
-        "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{}\u{1f}{:?}",
+        "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{:?}\u{1f}{:?}\u{1f}{}\u{1f}{}\u{1f}{:?}\u{1f}{}\u{1f}{:?}\u{1f}{:?}",
         view.row_hidden,
         view.components_hidden,
         view.then_hidden,
@@ -1100,6 +1115,7 @@ fn next_paint(view: &NextBuyView) -> String {
         view.components,
         view.held,
         view.then,
+        view.alternatives,
     )
 }
 

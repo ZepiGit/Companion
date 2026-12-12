@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use companion_core::overlay::panels::MOVABLE_PANEL_IDS;
 use companion_core::overlay_cards::registry::read_switch;
 use companion_core::prefs::{hold_config_for, HoldConfig, HoldMode, OverlayHold};
 
@@ -71,15 +72,21 @@ impl Panel {
     ];
 
     /// Panels `body.moving` forces visible (ui/overlay.html:74-80, and
-    /// `#jungler` by ui/jungle-tracker.css:18).
-    pub const MOVABLE: [Panel; 6] = [
-        Self::Items,
-        Self::Skills,
-        Self::Wards,
-        Self::Timers,
-        Self::Jungler,
-        Self::JungleRoute,
-    ];
+    /// `#jungler` by ui/jungle-tracker.css:18), in the z-order the shell
+    /// paints and hit-tests them. The list is derived from core's movable
+    /// ids ([`MOVABLE_PANEL_IDS`]) — the one list the editor and this shell
+    /// share — never re-listed here.
+    pub const MOVABLE: [Panel; 6] = movable_panels();
+
+    /// The panel behind a core movable id (`panel` is [`Panel::Items`]),
+    /// `None` for every id that may not move. The reverse of
+    /// [`Panel::MOVABLE`]'s derivation, for the profile order seeding.
+    pub fn from_movable_id(id: &str) -> Option<Panel> {
+        Panel::MOVABLE
+            .iter()
+            .find(|panel| panel.hold_id() == id)
+            .copied()
+    }
 
     /// Storage key of the panel switch, byte-identical to contract.md.
     pub fn switch_key(self) -> &'static str {
@@ -151,6 +158,54 @@ impl Panel {
             Self::Relics => Freshness::LiveAndOwn,
         }
     }
+}
+
+/// Byte-wise equality for the const derivation below (`str` comparison is
+/// not a const operation).
+const fn const_str_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < a.len() {
+        if a[index] != b[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// The panel behind a core movable id. This is only the id translation; which
+/// ids are movable at all is answered by core ([`MOVABLE_PANEL_IDS`]).
+const fn panel_of_movable_id(id: &str) -> Panel {
+    if const_str_eq(id, "panel") {
+        Panel::Items
+    } else if const_str_eq(id, "skills") {
+        Panel::Skills
+    } else if const_str_eq(id, "wards") {
+        Panel::Wards
+    } else if const_str_eq(id, "timers") {
+        Panel::Timers
+    } else if const_str_eq(id, "jungler") {
+        Panel::Jungler
+    } else if const_str_eq(id, "jungle-route") {
+        Panel::JungleRoute
+    } else {
+        Panel::Live
+    }
+}
+
+/// [`Panel::MOVABLE`], mapped out of core's id list in its order.
+const fn movable_panels() -> [Panel; 6] {
+    let mut panels = [Panel::Live; 6];
+    let mut index = 0;
+    while index < MOVABLE_PANEL_IDS.len() {
+        panels[index] = panel_of_movable_id(MOVABLE_PANEL_IDS[index]);
+        index += 1;
+    }
+    panels
 }
 
 /// Whether an age of exactly the TTL still counts as fresh.
@@ -313,6 +368,12 @@ pub struct GateInput {
     pub down_keys: BTreeSet<String>,
     pub moving: bool,
     pub window_hidden: bool,
+    /// The adaptive-profile mask for this panel: `false` when the
+    /// effective profile layout hides the visual module this panel
+    /// belongs to ([`VISUAL_MODULES`](companion_core::overlay::profiles::VISUAL_MODULES)
+    /// maps gate panels to modules). A profile can only ever AND this
+    /// away; it never grants what the other inputs deny.
+    pub profile_permits: bool,
 }
 
 /// What a panel shows while move mode is on.
@@ -344,6 +405,12 @@ pub fn visible(panel: Panel, input: &GateInput) -> bool {
     // and evidence (ui/overlay.html, `body.moving`).
     if input.moving && Panel::MOVABLE.contains(&panel) {
         return true;
+    }
+    // The profile mask hides output past every other gate (move mode
+    // above still shows the grabbable panels so they stay movable);
+    // it can never show what switch, hold or freshness deny.
+    if !input.profile_permits {
+        return false;
     }
     if !input.switch_on {
         return false;

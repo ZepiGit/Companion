@@ -33,6 +33,10 @@ use companion_core::overlay::minimap_layer::{
 };
 use companion_core::overlay::minimap_tool::{CalibrationTool, DURATION_KEY};
 use companion_core::overlay::next_buy::press_build_hotkey;
+use companion_core::overlay::profiles::{
+    resolve_stored, EffectiveLayout, LiveContextRef, ProfileSession, ProfileSessionUpdate,
+    ProfileTarget, Resolution, PROFILES_KEY,
+};
 use companion_core::overlay::timeline::clock_ran_backwards;
 use companion_core::overlay::wards::{self, WardState, WardTick};
 use companion_core::overlay_control::OverlayControl;
@@ -400,6 +404,34 @@ pub struct OverlayState {
     relic_switch: PrefCache<Option<bool>>,
     panel_positions: PrefCache<serde_json::Map<String, Value>>,
     calibrations: PrefCache<Calibrations>,
+    /// The adaptive-profile guard: accepts each live snapshot with the
+    /// stored `overlayProfiles_v1` document and caches the resolution per
+    /// `(sessionKey, contextGeneration, mode, role, document)`.
+    profile_session: ProfileSession,
+    /// The resolution the shell paints from: the session's last accepted
+    /// one, frozen while move mode runs.
+    profile_resolution: Resolution,
+    /// The move-mode freeze: the profile target and the document string as
+    /// they stood when the mode began. A drop writes only into that target;
+    /// `None` outside move mode or when no profile layer was applied.
+    move_freeze: Option<MoveFreeze>,
+    /// A live snapshot broke the session (or changed target) while a drag
+    /// ran: the shell discards the drag instead of saving it.
+    drag_invalidated: bool,
+    /// A profile-document write is with the host: the next drop waits for
+    /// its ticket instead of stacking a second guarded write on top.
+    profile_write_in_flight: bool,
+}
+
+/// What a native drop may write, frozen when move mode began.
+#[derive(Clone, Debug, PartialEq)]
+struct MoveFreeze {
+    /// The deepest applied profile layer at move-mode start; `None` when
+    /// no layer was configured (drops then keep the legacy position path).
+    target: Option<ProfileTarget>,
+    /// The stored document at move-mode start, the revision the freeze
+    /// was resolved from.
+    document_raw: Option<String>,
 }
 
 impl Default for OverlayState {
@@ -458,6 +490,11 @@ impl OverlayState {
             relic_switch: PrefCache::new(),
             panel_positions: PrefCache::new(),
             calibrations: PrefCache::new(),
+            profile_session: ProfileSession::new(),
+            profile_resolution: Resolution::base(),
+            move_freeze: None,
+            drag_invalidated: false,
+            profile_write_in_flight: false,
         }
     }
 
@@ -552,6 +589,7 @@ impl OverlayState {
                 );
                 self.observe_wards(&raw);
                 self.observe_minimap(&raw);
+                self.accept_profiles(&raw);
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
                 // Observation runs before any gate, so the session, the
                 // switches and a master change are handled while the window
@@ -593,7 +631,22 @@ impl OverlayState {
                 }
             }
             EventName::MoveMode => {
+                // Move mode freezes the profile target and document
+                // revision it began with: a drop writes into that target
+                // only, and a context change meanwhile discards the drag
+                // instead of switching underneath it.
+                let was_moving = self.moving();
                 self.move_mode = Some(received(Parsed::<MoveModePayload>::parse(raw), now));
+                if self.moving() && !was_moving {
+                    self.move_freeze = Some(MoveFreeze {
+                        target: (!self.profile_resolution.rejected_document)
+                            .then_some(self.profile_resolution.active_target)
+                            .flatten(),
+                        document_raw: self.prefs.get(PROFILES_KEY).map(str::to_owned),
+                    });
+                } else if !self.moving() {
+                    self.move_freeze = None;
+                }
                 // The handler re-reads the window's origin, which draws.
                 self.redraw_augments();
                 // Entering the mode renders the jungler once, which hides the
@@ -1036,6 +1089,9 @@ impl OverlayState {
         // created after the storage is loaded (minimap-timers.js:184).
         self.minimap_tool
             .set_stored_duration(self.prefs.get(DURATION_KEY));
+        // The snapshot carries the profile document (or its absence) in
+        // full: resolve it against the last live snapshot right away.
+        self.refresh_profiles_now();
     }
 
     /// `minimapController.observe(lastLive)` and the tool's layout check of
@@ -1074,6 +1130,155 @@ impl OverlayState {
                     .get_json::<Value>(keys::RELIC_TRACKER_V1)
                     .and_then(|value| value.get("enabled")?.as_bool())
             })
+    }
+
+    /// Accepts one live snapshot into the profile guard: the stored
+    /// document and the normalized context resolve the effective layout,
+    /// an identical `(mode, role, stamp, document)` reuses the cache, and
+    /// during move mode a change freezes the resolution instead of
+    /// switching under the drag (a broken session also invalidates it).
+    fn accept_profiles(&mut self, live: &Value) {
+        let stored = self.prefs.get(PROFILES_KEY).map(str::to_owned);
+        let update = self
+            .profile_session
+            .accept(stored.as_deref(), live, self.moving());
+        if matches!(
+            update,
+            ProfileSessionUpdate::Frozen {
+                context_broke: true,
+                ..
+            }
+        ) {
+            self.drag_invalidated = true;
+        }
+        self.profile_resolution = update.resolution().clone();
+    }
+
+    /// Re-resolves the profiles from the current mirror after the stored
+    /// document changed underneath the shell (snapshot, foreign change,
+    /// own conflict rollback). Never applies during move mode: the frozen
+    /// resolution stands until the mode ends.
+    pub(crate) fn refresh_profiles_now(&mut self) {
+        if self.moving() {
+            return;
+        }
+        self.profile_session.invalidate();
+        let stored = self.prefs.get(PROFILES_KEY).map(str::to_owned);
+        let live = self.live.as_ref().map(|live| live.value.raw.clone());
+        self.profile_resolution = match &live {
+            Some(live) => self
+                .profile_session
+                .accept(stored.as_deref(), live, false)
+                .resolution()
+                .clone(),
+            None => resolve_stored(
+                stored.as_deref(),
+                &LiveContextRef {
+                    in_game: false,
+                    mode: "UNKNOWN".to_owned(),
+                    role: None,
+                    session_key: None,
+                    context_generation: None,
+                },
+            ),
+        };
+    }
+
+    /// The effective layout of the last accepted resolution: hidden visual
+    /// modules, per-panel placements and the completed movable order.
+    pub fn effective_layout(&self) -> EffectiveLayout {
+        self.profile_resolution.effective.clone()
+    }
+
+    /// The last accepted profile resolution.
+    pub fn profile_resolution(&self) -> &Resolution {
+        &self.profile_resolution
+    }
+
+    /// The stored profile document string, if the key exists.
+    pub fn profiles_raw(&self) -> Option<String> {
+        self.prefs.get(PROFILES_KEY).map(str::to_owned)
+    }
+
+    /// Whether a profile document is stored (defective counts: its
+    /// resolution is the base layout, which seeds empty placements).
+    pub fn profiles_document_present(&self) -> bool {
+        self.prefs.get(PROFILES_KEY).is_some()
+    }
+
+    /// The profile target a native drop writes into: the one frozen when
+    /// move mode began. `None` outside move mode or without an applied
+    /// profile layer — drops then keep the legacy position path.
+    pub(crate) fn move_freeze_target(&self) -> Option<ProfileTarget> {
+        self.move_freeze.as_ref().and_then(|freeze| freeze.target)
+    }
+
+    /// The profile document string frozen when move mode began: the
+    /// revision a drop may merge into and guard with. `None` outside move
+    /// mode (or when no document was stored at freeze time).
+    pub(crate) fn move_freeze_document_raw(&self) -> Option<&str> {
+        self.move_freeze
+            .as_ref()
+            .and_then(|freeze| freeze.document_raw.as_deref())
+    }
+
+    /// Consumes the drag-invalidation flag: a live snapshot broke the
+    /// session while a drag ran, so the shell discards that drag.
+    pub(crate) fn take_drag_invalidation(&mut self) -> bool {
+        std::mem::replace(&mut self.drag_invalidated, false)
+    }
+
+    /// Whether a profile-document write is still with the host.
+    pub(crate) fn profile_write_in_flight(&self) -> bool {
+        self.profile_write_in_flight
+    }
+
+    /// Marks a profile-document write as handed to the host chain.
+    pub(crate) fn mark_profile_write_pending(&mut self) {
+        self.profile_write_in_flight = true;
+    }
+
+    /// Settles the pending profile-document write (success, failure or
+    /// conflict): the next drop may write again.
+    // This and the next two are driven by the Windows-only pipe shell; the
+    // other platforms reach them from tests only.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn settle_profile_write(&mut self) {
+        self.profile_write_in_flight = false;
+    }
+
+    /// Advances the move-mode freeze to the mirror's current document
+    /// after this shell's own profile write succeeded: the committed
+    /// document is the revision the next drop of the same move mode
+    /// merges into and guards with. A foreign revision landing later
+    /// still differs from the advanced freeze and refuses the drop.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn advance_move_freeze(&mut self) {
+        if let Some(freeze) = &mut self.move_freeze {
+            freeze.document_raw = self.prefs.get(PROFILES_KEY).map(str::to_owned);
+        }
+    }
+
+    /// Adopts the winning value of one conflicted key from a fresh
+    /// `storage_initialize` snapshot: applied through
+    /// [`PrefStore::apply_remote_change`] under a foreign source id (never
+    /// the whole-snapshot replace, which would drop this window's pending
+    /// writes on other keys), then the profiles re-resolve from the
+    /// adopted mirror when the key is the profile document. The caller
+    /// has already rolled the losing ticket back with `write_conflict`,
+    /// so no write failure is recorded and nothing is retried.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn adopt_conflict_value(&mut self, key: &str, value: Option<String>) {
+        self.touch();
+        let change = RemoteChange {
+            key: key.to_owned(),
+            value,
+            source_id: "backend".to_owned(),
+        };
+        Arc::make_mut(&mut self.prefs).apply_remote_change(&change);
+        if key == PROFILES_KEY {
+            self.refresh_profiles_now();
+        }
     }
 
     /// `overlayPanelPos_v1`: the saved position of each movable panel, by its
@@ -1250,6 +1455,12 @@ impl OverlayState {
                 if !self.moving() {
                     self.render_jungler_panel(now);
                 }
+            }
+            // A profile-document change (foreign, imported or the echo of
+            // the shell's own drop) re-resolves the effective layout from
+            // the mirror; during move mode the freeze stands instead.
+            if change.key == PROFILES_KEY {
+                self.refresh_profiles_now();
             }
         }
     }
@@ -1512,7 +1723,7 @@ impl OverlayState {
 /// switches). The other settings, the API keys among them, stay in the main
 /// process: the host sends only these, and the store keeps only these.
 /// `tests/storage_keys.rs` scans the readers so a new read cannot be missed.
-pub const READ_STORAGE_KEYS: [&str; 27] = [
+pub const READ_STORAGE_KEYS: [&str; 28] = [
     // Panel switches (`Panel::switch_key`).
     keys::ITEM_PROGRESS_V1,
     keys::SKILLS_V1,
@@ -1529,6 +1740,8 @@ pub const READ_STORAGE_KEYS: [&str; 27] = [
     keys::OVERLAY_HOLD_V1,
     keys::OVERLAY_ITEM_MODE_V1,
     keys::OVERLAY_PANEL_POS_V1,
+    // The adaptive profile document: layout, module mask and placements.
+    keys::OVERLAY_PROFILES_V1,
     "overlayBackground_v1",
     keys::UI_LANG_V1,
     keys::UI_ANIM_V1,
@@ -1754,5 +1967,50 @@ mod snapshot_tests {
         state.note_host_eof();
         assert!(state.host_eof());
         assert_eq!(requests.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_conflict_loser_adopts_the_winners_value_without_a_write_failure() {
+        // The host's stored document moved past our guarded write's
+        // `expected`: the winner's echo arrived while our ticket was
+        // pending and was dropped, the ticket rolls back without
+        // recording a failure, and the winner's value is adopted from
+        // the fresh snapshot — no retry of the losing write.
+        let base = r#"{"version":1,"defaultLayout":{"hidden":[]}}"#;
+        let ours = r#"{"version":1,"defaultLayout":{"hidden":["skills"]}}"#;
+        let winner = r#"{"version":1,"defaultLayout":{"hidden":["wards"]}}"#;
+        let mut state = OverlayState::new();
+        state.apply_storage_snapshot([(PROFILES_KEY, base)]);
+
+        let mutation = state
+            .prefs_mut()
+            .set_item(PROFILES_KEY, ours)
+            .expect("our guarded write is queued");
+        let ticket = mutation.ticket;
+        // The winner's echo lands while our write is pending: dropped.
+        let dropped = state.prefs_mut().apply_remote_change(&RemoteChange {
+            key: PROFILES_KEY.to_owned(),
+            value: Some(winner.to_owned()),
+            source_id: "main".to_owned(),
+        });
+        assert!(
+            dropped.is_none(),
+            "foreign echo loses against the pending write"
+        );
+
+        state.prefs_mut().write_conflict(&ticket);
+        state.settle_profile_write();
+        state.adopt_conflict_value(PROFILES_KEY, Some(winner.to_owned()));
+
+        assert_eq!(state.profiles_raw().as_deref(), Some(winner));
+        assert!(
+            state.prefs_mut().take_write_errors().is_empty(),
+            "a conflict is the other writer winning, not a write failure"
+        );
+        assert!(
+            state.effective_layout().is_hidden("wards"),
+            "the resolution follows the winner's document"
+        );
+        assert!(!state.effective_layout().is_hidden("skills"));
     }
 }

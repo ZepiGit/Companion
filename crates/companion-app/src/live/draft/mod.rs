@@ -20,6 +20,9 @@ use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::draft_board::view::BoardView;
 use companion_core::draft_board::{BannerEnv, DraftSession, Effect, Env, Outcome, Request};
 use companion_core::i18n::Lang;
+use companion_core::notes::{
+    visible_enemy_ids, ChampionNotesDocument, NoteContext, VisibleNotes, CHAMPION_NOTES_KEY,
+};
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::TabId;
 use companion_ipc::backend::Backend;
@@ -42,6 +45,7 @@ pub mod bridges;
 mod comp;
 mod lane;
 mod lobby_scout;
+pub mod note_summary;
 mod pick_advisor;
 mod plan;
 mod teams;
@@ -577,6 +581,52 @@ impl DraftHandle {
     }
 }
 
+/// The notebook context of the accepted draft state: the own champion of
+/// the session's match context and the visible enemies the sequence-checked
+/// champ-select snapshots left behind, canonicalised by
+/// `companion_core::notes`. The browse selection and a provider answer
+/// never contribute. Outside the champ select — before the pick, in a
+/// running game, after the draft ended — there is no context and the
+/// summary shows nothing.
+fn note_context(session: &DraftSession) -> Option<NoteContext> {
+    if session.phase() != "ChampSelect" || session.in_game() {
+        return None;
+    }
+    let own = session.context()?.champion_id()?;
+    NoteContext::new(own, visible_enemy_ids(session.enemies()))
+}
+
+/// The notes a context may show, read fail-closed: no stored document or a
+/// malformed one shows nothing and is never rewritten here.
+fn visible_notes(raw: Option<&str>, context: &NoteContext) -> VisibleNotes {
+    let Some(raw) = raw else {
+        return VisibleNotes::default();
+    };
+    ChampionNotesDocument::parse_str(raw)
+        .map(|document| document.visible_for(context))
+        .unwrap_or_default()
+}
+
+/// The edit button's jump: select the draft's champion like a pick would
+/// and open the Champions tab on it, where the notebook editor waits. No
+/// other state changes — the draft session keeps running untouched.
+fn open_note_editor(state: &AppState, champion_id: i64) {
+    let assets = state.data.static_data.assets();
+    let name = assets
+        .champs
+        .as_ref()
+        .and_then(|champs| champs.get(&champion_id))
+        .map(|champ| champ.name.clone())
+        .unwrap_or_default();
+    state.data.champion.select(
+        state,
+        champion_id,
+        &name,
+        crate::data::champion::SelectOptions::default(),
+    );
+    state.switch_tab(TabId::Recs);
+}
+
 /// The board inside the live tab, with the catalog waits and the language
 /// switch wired to the session.
 #[component]
@@ -667,7 +717,43 @@ pub fn DraftBoardHost() -> Element {
         let draft = draft.clone();
         Callback::new(move |row: usize| draft.pick_suggestion(&state, row))
     };
+    // The notebook summary of the accepted draft state: the stored notes
+    // read reactively, matched only against the session's own champion and
+    // visible enemies. Without a context nothing renders.
+    let summary = {
+        let session = draft.session.read();
+        note_context(&session).map(|context| {
+            let raw: Option<String> = {
+                let prefs = state.prefs();
+                let guard = prefs.read();
+                guard.get(CHAMPION_NOTES_KEY).map(str::to_owned)
+            };
+            let visible = visible_notes(raw.as_deref(), &context);
+            let assets = state.data.static_data.assets();
+            let enemy_labels: Vec<(i64, String)> = context
+                .visible_enemy_ids()
+                .iter()
+                .filter_map(|enemy_id| {
+                    assets
+                        .champs
+                        .as_ref()
+                        .and_then(|champs| champs.get(enemy_id))
+                        .map(|champ| (*enemy_id, champ.name.clone()))
+                })
+                .collect();
+            (context.own_champion_id(), visible, enemy_labels)
+        })
+    };
+    let edit_state = state.clone();
     rsx! {
+        if let Some((own_id, visible, enemy_labels)) = summary {
+            note_summary::NoteSummary {
+                visible,
+                enemy_labels,
+                lang,
+                on_edit: Callback::new(move |_: ()| open_note_editor(&edit_state, own_id)),
+            }
+        }
         DraftBoard { view, lang, on_pick: pick }
     }
 }
@@ -744,5 +830,119 @@ pub fn DraftBoard(view: BoardView, lang: Lang, on_pick: Callback<usize>) -> Elem
             }
             LobbyScout { rows: view.scout.clone(), labels: labels.clone(), epoch: view.epochs.scout }
         }
+    }
+}
+
+#[cfg(test)]
+mod note_host_tests {
+    use super::{note_context, open_note_editor, visible_notes};
+    use crate::builds::in_runtime;
+    use crate::state::AppState;
+    use dioxus::prelude::*;
+    use serde_json::json;
+
+    fn payload(seq: i64, champion_id: i64, enemies: serde_json::Value) -> serde_json::Value {
+        json!({
+            "seq": seq, "active": true, "championId": champion_id, "name": "Jinx", "mode": "RIFT",
+            "gameMode": "CLASSIC", "queueId": 420, "mapId": 11, "role": "ADC", "position": "ADC",
+            "enemies": enemies,
+            "enemyPositions": [],
+            "allies": [],
+        })
+    }
+
+    #[test]
+    fn the_context_comes_from_the_accepted_champ_select_only() {
+        in_runtime(|| {
+            let state = AppState::new();
+            let draft = state.live.clone();
+            // No draft yet: no context, whatever the browse selection says.
+            assert!(note_context(&draft.session.peek()).is_none());
+            draft.gameflow(&state, "ChampSelect");
+            assert!(
+                note_context(&draft.session.peek()).is_none(),
+                "before the own pick there is nothing to match"
+            );
+            draft.champ_select(
+                &state,
+                &payload(
+                    1,
+                    222,
+                    json!([
+                        { "championId": 51, "name": "Caitlyn" },
+                        { "championId": 0, "name": "" },
+                        { "championId": 51, "name": "Caitlyn" },
+                    ]),
+                ),
+            );
+            let context = note_context(&draft.session.peek()).expect("the accepted pick");
+            assert_eq!(context.own_champion_id(), 222);
+            assert_eq!(context.visible_enemy_ids(), &[51]);
+
+            // An older sequence never overwrites the accepted state.
+            draft.champ_select(
+                &state,
+                &payload(0, 103, json!([{ "championId": 86, "name": "Garen" }])),
+            );
+            let context = note_context(&draft.session.peek()).expect("still the accepted pick");
+            assert_eq!(context.own_champion_id(), 222);
+            assert_eq!(context.visible_enemy_ids(), &[51]);
+
+            // A newer pick replaces champion and enemies together.
+            draft.champ_select(
+                &state,
+                &payload(2, 103, json!([{ "championId": 157, "name": "Yasuo" }])),
+            );
+            let context = note_context(&draft.session.peek()).expect("the new pick");
+            assert_eq!(context.own_champion_id(), 103);
+            assert_eq!(context.visible_enemy_ids(), &[157]);
+
+            // The ended draft clears the context. The backend's ended snapshot
+            // always carries championId 0 and no enemies (`clear_champ_select`).
+            let mut ended = payload(3, 0, json!([]));
+            ended["active"] = json!(false);
+            draft.champ_select(&state, &ended);
+            assert!(note_context(&draft.session.peek()).is_none());
+        });
+    }
+
+    #[test]
+    fn visible_notes_match_the_context_and_fail_closed_on_garbage() {
+        in_runtime(|| {
+            let state = AppState::new();
+            let draft = state.live.clone();
+            draft.gameflow(&state, "ChampSelect");
+            draft.champ_select(
+                &state,
+                &payload(1, 222, json!([{ "championId": 51, "name": "Caitlyn" }])),
+            );
+            let context = note_context(&draft.session.peek()).expect("the accepted pick");
+            let raw = r#"{"222":{"build":"IE first","matchups":{"51":"vs Caitlyn: farm","86":"vs Garen: gone"}}}"#;
+            let visible = visible_notes(Some(raw), &context);
+            assert_eq!(visible.build.as_deref(), Some("IE first"));
+            assert_eq!(visible.matchups.len(), 1);
+            assert_eq!(visible.matchups[0].enemy_id, 51);
+            assert!(visible_notes(Some("garbage"), &context).is_empty());
+            assert!(visible_notes(None, &context).is_empty());
+        });
+    }
+
+    #[test]
+    fn opening_the_editor_selects_the_champion_and_shows_the_champs_tab() {
+        in_runtime(|| {
+            let state = AppState::new();
+            open_note_editor(&state, 222);
+            assert_eq!(
+                state
+                    .data
+                    .champion
+                    .current
+                    .peek()
+                    .as_ref()
+                    .map(|pick| pick.id),
+                Some(222)
+            );
+            assert_eq!(*state.active_tab.peek(), companion_core::shell::TabId::Recs);
+        });
     }
 }

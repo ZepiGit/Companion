@@ -47,7 +47,7 @@ fn ssr_renders_the_shell_hulls() {
         html.contains("skip-link"),
         "missing skip links in SSR output"
     );
-    // Tab rail: role=tablist with exactly the five rail tabs, each controlling
+    // Tab rail: role=tablist with exactly the six rail tabs, each controlling
     // its panel.
     assert!(
         html.contains(r#"id="tabs-nav""#),
@@ -57,7 +57,7 @@ fn ssr_renders_the_shell_hulls() {
         html.contains(r#"role="tablist""#),
         "missing the tablist role"
     );
-    for tab in ["live", "recs", "builds", "profile", "settings"] {
+    for tab in ["live", "recs", "builds", "patch", "profile", "settings"] {
         assert!(
             html.contains(&format!(r#"data-tab="{tab}""#)),
             "missing the {tab} tab button in SSR output"
@@ -67,12 +67,13 @@ fn ssr_renders_the_shell_hulls() {
             "missing aria-controls of the {tab} tab in SSR output"
         );
     }
-    // Five tab panels with the old UI's ids, live active (tab-router.js boot).
+    // Six tab panels with the old UI's ids, live active (tab-router.js boot).
     assert!(html.contains(r#"id="main""#), "missing #main in SSR output");
     for (tab, class) in [
         ("live", "tab-panel active dashboard-grid"),
         ("recs", "tab-panel"),
         ("builds", "tab-panel"),
+        ("patch", "tab-panel"),
         ("profile", "tab-panel"),
         ("settings", "tab-panel"),
     ] {

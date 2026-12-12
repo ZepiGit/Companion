@@ -6,6 +6,7 @@
 //! roll back on failure.
 
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::rc::Rc;
 
 use companion_core::i18n::Lang;
@@ -13,13 +14,15 @@ use companion_core::prefs::keys as PrefKeys;
 use companion_core::prefs::{Mutation, PrefStore, RemoteChange, WriteCommand};
 use companion_core::shell::{normalize_mode, Mode, TabId};
 use companion_ipc::backend::Backend;
-use companion_ipc::commands::{StorageInitializeArgs, StorageRemoveArgs, StorageSetArgs};
+use companion_ipc::commands::{
+    StorageExpected, StorageInitializeArgs, StorageRemoveArgs, StorageSetArgs,
+};
 use companion_ipc::payloads::{
     AppStorageChangedPayload, GameflowPayload, LivePayload, LocalePayload, StatusPayload,
     SummonerPayload,
 };
 use companion_ipc::ChampSelectSnapshot;
-use companion_ipc::{AppEvent, CommandName, EventName};
+use companion_ipc::{AppEvent, CommandName, EventName, STORAGE_CONFLICT_PREFIX};
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use futures_util::StreamExt;
@@ -107,6 +110,16 @@ pub struct AppState {
     /// The active rail tab. Session-only, exactly like tab-router.js: a manual
     /// rail click pins the tab, storage keeps only the mode.
     pub active_tab: Signal<TabId>,
+    /// The patch tab's "new" badge for this start only (feature 06): set
+    /// when the start manifest names a family newer than `patchSeen_v1`,
+    /// cleared by the first visit to the patch tab. Never persisted.
+    pub patch_new: Signal<bool>,
+    /// Whether the patch tab was visited this session; a patch detected
+    /// afterwards is still persisted at once but no longer badged.
+    pub(crate) patch_visited: Signal<bool>,
+    /// Whether the one start evaluation already ran (first fresh manifest
+    /// answer of the session).
+    pub(crate) patch_start_checked: Signal<bool>,
     /// Static catalogs and the champion selection; shares the backend.
     pub data: DataLayer,
     /// The profile tab: its state, activation counter and backend handle.
@@ -124,6 +137,13 @@ pub struct AppState {
     pub jungle: Signal<Option<serde_json::Value>>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
+    /// A pet milestone preview the settings card asked for, waiting for the
+    /// pet host's walk tick: the request lives in Rust until a standing tick
+    /// plays it (or a prohibited context discards it), so a click during a
+    /// walk is not lost. Session-only, like the page's own preview asks the
+    /// machine script makes — those cross to the walk tick on the page
+    /// channel and are stashed here by the host, never the other way round.
+    pub pet_preview: Signal<Option<crate::pet::PreviewRequest>>,
 }
 
 impl AppState {
@@ -156,12 +176,67 @@ impl AppState {
         let storage_verdict = Signal::new(StorageVerdict::Initialised);
         let settle: SettleWrite = {
             let overlay = overlay.clone();
+            // A conflict loser re-adopts its key from a fresh snapshot, which
+            // needs the backend and the spawn executor inside the sync settle.
+            let conflict_backend = backend.clone();
+            let conflict_spawn = spawn.clone();
+            let conflict_overlay = overlay.clone();
             Rc::new(move |ticket, command, outcome| {
                 match outcome {
                     // `null` is the mock's success shape for storage writes.
                     // A confirmed write only retires its ticket: the value was
                     // visible since it was issued, so no reader wakes.
                     Ok(_) => change_store(prefs, |store| store.write_succeeded(ticket), |_| false),
+                    Err(error) if error == format!("{STORAGE_CONFLICT_PREFIX}{}", ticket.key()) => {
+                        // Another writer won the guarded write: roll this
+                        // ticket back WITHOUT recording a failure (no storage
+                        // alert, no MemoryOnly), then adopt the winning value
+                        // for this key from a fresh snapshot — a foreign echo
+                        // that arrived while the write was pending was
+                        // dropped, so the rollback value alone would be stale.
+                        let rolled_back = change_store(
+                            prefs,
+                            |store| store.write_conflict(ticket),
+                            Option::is_some,
+                        );
+                        if let Some(change) = rolled_back {
+                            overlay.storage_changed(&change.key, &prefs.peek());
+                        }
+                        let key = ticket.key().to_owned();
+                        let conflict_backend = conflict_backend.clone();
+                        let conflict_overlay = conflict_overlay.clone();
+                        conflict_spawn(Box::pin(async move {
+                            let snapshot = conflict_backend
+                                .invoke(
+                                    CommandName::StorageInitialize,
+                                    serde_json::to_value(StorageInitializeArgs::default())
+                                        .expect("storage args serialize"),
+                                )
+                                .await
+                                .and_then(snapshot_entries);
+                            match snapshot {
+                                Ok(entries) => {
+                                    let remote = RemoteChange {
+                                        key: key.clone(),
+                                        value: entries.get(&key).cloned(),
+                                        source_id: "backend".to_owned(),
+                                    };
+                                    let adopted = change_store(
+                                        prefs,
+                                        |store| store.apply_remote_change(&remote),
+                                        Option::is_some,
+                                    );
+                                    if let Some(change) = adopted {
+                                        conflict_overlay
+                                            .storage_changed(&change.key, &prefs.peek());
+                                    }
+                                }
+                                Err(error) => log_error(&format!(
+                                    "storage conflict re-import for {key} failed: {error}"
+                                )),
+                            }
+                        }));
+                    }
                     Err(error) => {
                         // The visible value rolls back while no newer write for
                         // the key is queued, like the failure path of persist().
@@ -213,6 +288,10 @@ impl AppState {
             update: Signal::new(None),
             boot_ready: Signal::new(false),
             active_tab: Signal::new(TabId::Live),
+            patch_new: Signal::new(false),
+            patch_visited: Signal::new(false),
+            patch_start_checked: Signal::new(false),
+            pet_preview: Signal::new(None),
         }
     }
 
@@ -304,6 +383,17 @@ impl AppState {
         self.writes.take_failures_since(seq)
     }
 
+    /// The conflict sibling of [`Self::flush_errors_since`]: waits until
+    /// the writes issued so far were answered, then reports the keys of
+    /// those from `seq` on that another writer won. A conflicted write is
+    /// no failure (no storage warning, no MemoryOnly verdict); the writer
+    /// maps it to its own notice and keeps its draft, then saves again
+    /// onto the winner its settlement already adopted.
+    pub(crate) async fn flush_conflicts_since(&self, seq: u64) -> Vec<String> {
+        self.writes.settled().await;
+        self.writes.take_conflicts_since(seq)
+    }
+
     /// The item ids of the latest in-game snapshot (`ownedIds`).
     pub fn owned_items(&self) -> Vec<i64> {
         self.owned_items.read().clone()
@@ -319,6 +409,14 @@ impl AppState {
     pub fn switch_tab(&self, tab: TabId) {
         let mut active_tab = self.active_tab;
         active_tab.set(tab);
+        // The first visit to the patch tab consumes the session badge; the
+        // persisted waterline already moved at detection time.
+        if tab == TabId::Patch {
+            let mut patch_new = self.patch_new;
+            patch_new.set(false);
+            let mut patch_visited = self.patch_visited;
+            patch_visited.set(true);
+        }
         // The live board catches up on the live tab and leaves the edit mode
         // on every other one.
         self.board.tab_switched(self, tab);
@@ -356,6 +454,27 @@ impl AppState {
         self.enqueue_mutation(mutation);
     }
 
+    /// `AppStorage.setItem` with the compare-and-swap guard: `expected` is
+    /// the stored value the writer read when it decided on this write
+    /// (`None` expects no entry yet). The write queues with
+    /// `StorageExpected { value: expected }`, so a foreign commit between
+    /// the decision and the backend write wins instead of being silently
+    /// overwritten; the settlement then rolls this ticket back without a
+    /// storage warning and the writer reads the conflict from
+    /// [`Self::flush_conflicts_since`]. Legacy writers keep omitting the
+    /// field through [`Self::store_set`].
+    pub fn store_set_expected(&self, key: &str, value: &str, expected: Option<String>) {
+        // Writing the value already shown is no write and wakes nobody.
+        let Some(mutation) = change_store(
+            self.prefs,
+            |store| store.set_item(key, value),
+            Option::is_some,
+        ) else {
+            return;
+        };
+        self.enqueue_mutation_expected(mutation, Some(expected));
+    }
+
     /// Runs storage helpers against the mirror and flushes every write they
     /// caused. The data layer's bridges (`data::builds`, `data::champion`)
     /// read and write in one breath and hand their mutations back; the store
@@ -391,6 +510,10 @@ impl AppState {
     }
 
     fn enqueue_mutation(&self, mutation: Mutation) {
+        self.enqueue_mutation_expected(mutation, None);
+    }
+
+    fn enqueue_mutation_expected(&self, mutation: Mutation, expected: Option<Option<String>>) {
         // The page's `change` event: the overlay cards hear about the visible
         // change right away, before the write leaves.
         self.notify_overlay_storage_changed(&mutation.change.key);
@@ -401,6 +524,10 @@ impl AppState {
                     key: key.clone(),
                     value: value.clone(),
                     source_id: SOURCE_ID.to_owned(),
+                    // `None` (the legacy writers) leaves the field absent on
+                    // the wire like their old writes; `Some(expected)` is
+                    // the compare-and-swap guard of `store_set_expected`.
+                    expected: expected.map(|value| StorageExpected { value }),
                 })
                 .expect("storage args serialize"),
             ),
@@ -465,6 +592,13 @@ impl AppState {
                 }
             }
         });
+        // The patch start check (feature 06): one non-blocking task over
+        // the first fresh manifest answer of this start. It never delays
+        // the boot or the event pump.
+        let this = self.clone();
+        spawn(async move {
+            this.evaluate_patch_start().await;
+        });
 
         let mut events = std::pin::pin!(self.backend.subscribe());
         // `LoadingView.init` asks for the cached snapshot only after the
@@ -504,6 +638,84 @@ impl AppState {
         );
         for change in changes {
             self.notify_overlay_storage_changed(&change.key);
+        }
+    }
+
+    /// The one patch start evaluation of this session (feature 06): asks
+    /// the manifest once and compares its first fresh, non-stale answer
+    /// with `patchSeen_v1`. A newer family persists immediately and sets
+    /// the session badge (unless the patch tab was already visited); no
+    /// stored value initialises silently. A failed waterline write is
+    /// logged but the badge still shows for this start.
+    async fn evaluate_patch_start(&self) {
+        let backend = self.backend.clone();
+        self.evaluate_patch_start_with(async move {
+            backend
+                .invoke(CommandName::GetDataDragonVersion, json!({}))
+                .await
+        })
+        .await;
+    }
+
+    /// The manifest version of one start answer, but only as fresh
+    /// evidence: `manifestStale` must be present and explicitly `false`.
+    /// An absent or `null` flag says nothing about freshness and never
+    /// counts (the catalog readers keep their tolerant fallback; the
+    /// badge is stricter than the catalogs).
+    fn patch_start_version(answer: Result<Value, String>) -> Option<String> {
+        let value = answer.ok()?;
+        let status: companion_ipc::payloads::catalog::ManifestStatus =
+            serde_json::from_value(value).ok()?;
+        if status.manifest_stale != companion_ipc::payloads::Field::Value(false) {
+            return None;
+        }
+        status.manifest_version.value().cloned()
+    }
+
+    /// [`Self::evaluate_patch_start`] over an injected manifest answer,
+    /// so the two-start behaviour runs against a fake backend in tests.
+    async fn evaluate_patch_start_with(&self, fetch: impl Future<Output = Result<Value, String>>) {
+        if *self.patch_start_checked.peek() {
+            return;
+        }
+        let mut checked = self.patch_start_checked;
+        checked.set(true);
+        let answer = fetch.await;
+        let Some(version) = Self::patch_start_version(answer) else {
+            return;
+        };
+        let stored = self
+            .prefs
+            .peek()
+            .get(PrefKeys::PATCH_SEEN_V1)
+            .map(str::to_owned);
+        let evaluation = companion_core::patch::evaluate_start(stored.as_deref(), &version, false);
+        let Some(family) = evaluation.family else {
+            return;
+        };
+        use companion_core::patch::StartDecision;
+        match evaluation.decision {
+            StartDecision::Initialise => {
+                let seq = self.write_seq();
+                self.store_set(PrefKeys::PATCH_SEEN_V1, &family.as_str());
+                let _ = self.flush_errors_since(seq).await;
+            }
+            StartDecision::NewPatch => {
+                if !*self.patch_visited.peek() {
+                    let mut patch_new = self.patch_new;
+                    patch_new.set(true);
+                }
+                let seq = self.write_seq();
+                self.store_set(PrefKeys::PATCH_SEEN_V1, &family.as_str());
+                let failed = self.flush_errors_since(seq).await;
+                if failed.iter().any(|key| key == PrefKeys::PATCH_SEEN_V1) {
+                    log_error(&format!(
+                        "persisting patchSeen_v1={} failed; the badge stays for this start",
+                        family.as_str()
+                    ));
+                }
+            }
+            StartDecision::Unchanged | StartDecision::Regressed | StartDecision::Unknown => {}
         }
     }
 
@@ -756,6 +968,9 @@ mod tests {
         command: CommandName,
         key: String,
         value: Option<String>,
+        /// The `expected` field as sent: `None` when absent (legacy
+        /// writers), `Some(null)`-valued object when guarded.
+        expected: Option<Value>,
         answer: RefCell<Option<Result<Value, String>>>,
     }
 
@@ -789,6 +1004,7 @@ mod tests {
                     command,
                     key: args["key"].as_str().expect("a storage key").to_owned(),
                     value: args["value"].as_str().map(str::to_owned),
+                    expected: args.get("expected").cloned(),
                     answer: RefCell::new(None),
                 });
                 host.calls.borrow_mut().push(call.clone());
@@ -818,6 +1034,18 @@ mod tests {
             }
         }
 
+        /// One poll pass over the spawned tasks: newly spawned tasks wait
+        /// unpolled, so a test can inspect the settlement before the
+        /// conflict re-import it spawned runs.
+        fn poll_once(&self) {
+            let mut cx = Context::from_waker(Waker::noop());
+            let mut tasks = std::mem::take(&mut *self.tasks.borrow_mut());
+            tasks.retain_mut(|task| task.as_mut().poll(&mut cx).is_pending());
+            let mut spawned = std::mem::take(&mut *self.tasks.borrow_mut());
+            tasks.append(&mut spawned);
+            *self.tasks.borrow_mut() = tasks;
+        }
+
         /// The keys of the invokes seen so far, in arrival order.
         fn sent(&self) -> Vec<String> {
             self.calls
@@ -832,6 +1060,153 @@ mod tests {
             *call.answer.borrow_mut() = Some(answer);
             self.settle();
         }
+    }
+
+    /// Seeds the mirror the way the boot snapshot does: a stored
+    /// waterline the start evaluation then compares against.
+    fn seed_patch_seen(state: &AppState, value: &str) {
+        let mut prefs = state.prefs();
+        let _ = prefs.write().set_item(PrefKeys::PATCH_SEEN_V1, value);
+    }
+
+    fn fresh_manifest_answer() -> Result<Value, String> {
+        Ok(json!({ "manifestVersion": "16.18.1", "manifestStale": false }))
+    }
+
+    /// Runs one start evaluation over a fake manifest answer, answering
+    /// every storage write the evaluation issues with `write_answer`
+    /// (in issue order, like the real host would).
+    fn drive_patch_start(
+        state: &AppState,
+        host: &FakeHost,
+        answer: Result<Value, String>,
+        write_answer: Result<Value, String>,
+    ) {
+        let mut next = host.calls.borrow().len();
+        let mut fut = Box::pin(state.evaluate_patch_start_with(async move { answer }));
+        let mut cx = Context::from_waker(Waker::noop());
+        for _ in 0..100 {
+            match fut.as_mut().poll(&mut cx) {
+                Poll::Ready(()) => return,
+                Poll::Pending => {
+                    host.settle();
+                    if next < host.calls.borrow().len() {
+                        host.answer(next, write_answer.clone());
+                        next += 1;
+                    }
+                }
+            }
+        }
+        panic!("the patch start evaluation did not finish");
+    }
+
+    #[test]
+    fn a_missing_manifest_stale_is_no_fresh_evidence() {
+        // Explicit `manifestStale: false` is the only fresh answer; absent,
+        // `null`, `true` and a failed call never badge and never write.
+        for answer in [
+            Ok(json!({ "manifestVersion": "16.18.1" })),
+            Ok(json!({ "manifestVersion": "16.18.1", "manifestStale": null })),
+            Ok(json!({ "manifestVersion": "16.18.1", "manifestStale": true })),
+            Ok(json!({ "manifestStale": false })),
+            Err("offline".to_owned()),
+        ] {
+            assert_eq!(AppState::patch_start_version(answer), None);
+        }
+        assert_eq!(
+            AppState::patch_start_version(fresh_manifest_answer()),
+            Some("16.18.1".to_owned())
+        );
+        // And the evaluation itself stays silent on an absent flag.
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            seed_patch_seen(&state, "16.17");
+            drive_patch_start(
+                &state,
+                &host,
+                Ok(json!({ "manifestVersion": "16.18.1" })),
+                Ok(Value::Null),
+            );
+            assert!(!*state.patch_new.peek());
+            assert!(host.calls.borrow().is_empty(), "nothing was persisted");
+        });
+    }
+
+    #[test]
+    fn two_real_starts_badge_once_and_persist_the_waterline() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+
+            // First start: stored waterline one family behind the fake
+            // manifest. Nothing is seeded with the expected outcome —
+            // the write below must come out of the evaluation itself.
+            let first = host.state();
+            seed_patch_seen(&first, "16.17");
+            drive_patch_start(&first, &host, fresh_manifest_answer(), Ok(Value::Null));
+            assert!(*first.patch_new.peek(), "the first start badges");
+            let persisted = host.calls.borrow()[0]
+                .value
+                .clone()
+                .expect("the evaluation persisted the new family");
+            assert_eq!(persisted, "16.18");
+            assert_eq!(
+                first.prefs().peek().get(PrefKeys::PATCH_SEEN_V1),
+                Some("16.18")
+            );
+
+            // Second start over the persisted value (the boot snapshot of
+            // the next launch): same family, no badge, no further write.
+            let second = host.state();
+            seed_patch_seen(&second, &persisted);
+            let calls_before = host.calls.borrow().len();
+            drive_patch_start(&second, &host, fresh_manifest_answer(), Ok(Value::Null));
+            assert!(!*second.patch_new.peek(), "the second start stays silent");
+            assert_eq!(
+                host.calls.borrow().len(),
+                calls_before,
+                "an unchanged family writes nothing"
+            );
+        });
+    }
+
+    #[test]
+    fn an_early_patch_visit_persists_without_the_badge() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            seed_patch_seen(&state, "16.17");
+            // The visit lands before the start evaluation runs.
+            state.switch_tab(TabId::Patch);
+            drive_patch_start(&state, &host, fresh_manifest_answer(), Ok(Value::Null));
+            assert!(!*state.patch_new.peek());
+            assert_eq!(
+                state.prefs().peek().get(PrefKeys::PATCH_SEEN_V1),
+                Some("16.18"),
+                "the waterline still moved"
+            );
+        });
+    }
+
+    #[test]
+    fn a_failed_waterline_write_keeps_the_badge_and_rolls_back() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            seed_patch_seen(&state, "16.17");
+            drive_patch_start(
+                &state,
+                &host,
+                fresh_manifest_answer(),
+                Err("disk full".to_owned()),
+            );
+            assert!(*state.patch_new.peek(), "the badge stays for this start");
+            assert_eq!(
+                state.prefs().peek().get(PrefKeys::PATCH_SEEN_V1),
+                Some("16.17"),
+                "the failed write rolled the mirror back"
+            );
+        });
     }
 
     #[test]
@@ -1098,6 +1473,111 @@ mod tests {
                 async move { state.flush_errors_since(pet).await }
             });
             assert_eq!(again.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
+        });
+    }
+
+    /// Both directions of the guarded profile write at the app level: the
+    /// fake host plays the backend's compare-and-swap — it accepts when
+    /// the stored value still matches the carried expectation (the app
+    /// wins, a later guarded overlay drop would lose) and answers the
+    /// exact conflict text when a foreign commit landed first (the app
+    /// loses: rollback without a failure, reported as a conflict).
+    #[test]
+    fn a_guarded_write_carries_its_expectation_and_wins_when_it_still_matches() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            let key = companion_core::overlay::profiles::PROFILES_KEY;
+            state.store_set(key, "old");
+            host.settle();
+            host.answer(0, Ok(Value::Null));
+
+            let seq = state.write_seq();
+            state.store_set_expected(key, "mine", Some("old".to_owned()));
+            host.settle();
+            assert_eq!(
+                host.calls.borrow()[1].expected,
+                Some(json!({ "value": "old" })),
+                "the guarded write carries the decision-time value"
+            );
+            host.answer(1, Ok(Value::Null));
+            host.settle();
+            assert_eq!(state.prefs().peek().get(key), Some("mine"));
+
+            let mut cx = Context::from_waker(Waker::noop());
+            let mut conflicts: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_conflicts_since(seq).await }
+            });
+            assert_eq!(conflicts.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
+            let mut failures: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_errors_since(seq).await }
+            });
+            assert_eq!(failures.as_mut().poll(&mut cx), Poll::Ready(Vec::new()));
+
+            // A legacy write still carries no guard at all.
+            state.store_set(key, "legacy");
+            host.settle();
+            assert_eq!(host.calls.borrow()[2].expected, None);
+            host.answer(2, Ok(Value::Null));
+
+            // Expecting absence guards with a null value, not with no field.
+            state.store_set_expected("fresh-key", "v", None);
+            host.settle();
+            assert_eq!(
+                host.calls.borrow()[3].expected,
+                Some(json!({ "value": null }))
+            );
+            host.answer(3, Ok(Value::Null));
+        });
+    }
+
+    #[test]
+    fn a_guarded_write_loses_without_a_failure_when_foreign_committed_first() {
+        in_runtime(|| {
+            let host = Rc::new(FakeHost::default());
+            let state = host.state();
+            let key = companion_core::overlay::profiles::PROFILES_KEY;
+            state.store_set(key, "old");
+            host.settle();
+            host.answer(0, Ok(Value::Null));
+
+            // The decision read "old"; another writer committed meanwhile,
+            // so the backend answers the conflict for this key.
+            let seq = state.write_seq();
+            state.store_set_expected(key, "mine", Some("old".to_owned()));
+            host.settle();
+            host.answer(1, Err(format!("{STORAGE_CONFLICT_PREFIX}{key}")));
+            // One pass settles the write and queues the winner re-import;
+            // the re-import itself stays unpolled here.
+            host.poll_once();
+
+            // The visible value rolled back to what stood before the write…
+            assert_eq!(state.prefs().peek().get(key), Some("old"));
+            // …without a storage warning or the MemoryOnly downgrade…
+            assert!(!*state.storage_error.peek());
+            assert_eq!(*state.storage_verdict.peek(), StorageVerdict::Initialised);
+
+            let mut cx = Context::from_waker(Waker::noop());
+            let mut conflicts: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_conflicts_since(seq).await }
+            });
+            assert_eq!(
+                conflicts.as_mut().poll(&mut cx),
+                Poll::Ready(vec![key.to_owned()]),
+                "the losing writer is told about its conflict"
+            );
+            let mut failures: Pin<Box<dyn Future<Output = Vec<String>>>> = Box::pin({
+                let state = state.clone();
+                async move { state.flush_errors_since(seq).await }
+            });
+            assert_eq!(
+                failures.as_mut().poll(&mut cx),
+                Poll::Ready(Vec::new()),
+                "a conflict is no failure"
+            );
         });
     }
 

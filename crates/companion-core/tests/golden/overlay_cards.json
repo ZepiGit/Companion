@@ -232,7 +232,7 @@
           {
             "id": "itemdiff",
             "nameKey": "overlay.panel.itemdiff",
-            "movable": true
+            "movable": false
           },
           {
             "id": "wards",

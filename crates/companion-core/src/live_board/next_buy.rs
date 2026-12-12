@@ -38,6 +38,25 @@ pub struct ComponentRow {
     pub width: String,
 }
 
+/// One situational alternative of the card (`#next-alternative` rows):
+/// the candidate under the normal target with its localized reason. The
+/// reason text element carries `reason_id`, which the row references
+/// with `aria-describedby`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlternativeRow {
+    pub img: Img,
+    pub name: String,
+    /// The localized reason sentence, enemy count filled in.
+    pub reason: String,
+    /// DOM id of the reason element (`next-alt-reason-<index>`).
+    pub reason_id: String,
+    /// The net cost as its own remaining-gold text (`2,900 g`).
+    pub detail: String,
+    pub item_id: i64,
+    pub enemy_count: u32,
+    pub reason_key: &'static str,
+}
+
 /// What the card's hosts hold.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NextBuyView {
@@ -65,6 +84,9 @@ pub struct NextBuyView {
     pub then: Vec<Img>,
     /// Remount key for `#next-then`, advanced only when the image list changes.
     pub then_epoch: u64,
+    /// Situational alternatives under the target; empty whenever no
+    /// target shows or no confirmed enemy gear justifies one.
+    pub alternatives: Vec<AlternativeRow>,
     /// How often the hosts were built.
     pub renders: u64,
 }
@@ -90,6 +112,7 @@ impl Default for NextBuyView {
             held: dash,
             then: Vec::new(),
             then_epoch: 0,
+            alternatives: Vec::new(),
             renders: 0,
         }
     }
@@ -106,6 +129,9 @@ pub struct GoldInputs<'a> {
     pub context: &'a ItemContext,
     pub owned: &'a [i64],
     pub gold: f64,
+    /// The current live snapshot the situational alternatives read
+    /// (`team` + `players` + `gamePatch`); `None` shows none.
+    pub live: Option<&'a Value>,
 }
 
 pub(crate) fn item_icon(assets: &Assets, id: i64) -> Option<String> {
@@ -159,6 +185,7 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         view.row_hidden = true;
         view.components_hidden = true;
         view.then_hidden = true;
+        view.alternatives.clear();
         return;
     };
     let net = net_cost(db, target, input.owned, Some(context))
@@ -250,4 +277,32 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     }
     view.then = next_then;
     view.then_hidden = view.then.is_empty();
+
+    // Situational alternatives from the current live snapshot only: the
+    // browse recommendation never feeds them, and a missing snapshot
+    // (or an unjustified one) clears what a previous pass showed.
+    view.alternatives = match input.live {
+        Some(live) => crate::overlay::situational_buy::alternatives(
+            live,
+            db,
+            context,
+            input.owned,
+            &build,
+            target,
+        )
+        .into_iter()
+        .enumerate()
+        .map(|(index, alt)| AlternativeRow {
+            img: Img::new(item_icon(input.assets, alt.item_id), None, Some(&alt.name)),
+            name: alt.name.clone(),
+            reason: alt.reason_text(lang),
+            reason_id: format!("next-alt-reason-{index}"),
+            detail: format!("{} g", grouped_number(alt.net_cost, lang)),
+            item_id: alt.item_id,
+            enemy_count: alt.enemy_count,
+            reason_key: alt.reason_key,
+        })
+        .collect(),
+        None => Vec::new(),
+    };
 }

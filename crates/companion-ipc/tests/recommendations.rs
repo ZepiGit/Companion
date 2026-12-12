@@ -207,3 +207,45 @@ fn the_preview_answer_loads() {
     assert!(rec.sections.is_absent());
     assert!(rec.provenance.is_absent());
 }
+
+#[test]
+fn sources_roundtrip_when_present_and_stay_absent_on_old_answers() {
+    // An older cache entry carries no `sources` at all: the field stays
+    // absent (and out of `extra`), so the answer re-serializes unchanged.
+    let old: RecommendationsPayload = roundtrip(&fixture_in(FIXTURES, "recommendations_rift.json"));
+    assert!(old.sources.is_absent());
+    assert!(
+        !old.extra.contains_key("sources"),
+        "sources is a named field, not an extra"
+    );
+
+    // A populated `sources` roundtrips row by row, explicit nulls included.
+    let mut with_sources = fixture_in(FIXTURES, "recommendations_rift.json");
+    with_sources["sources"] = json!([
+        {
+            "provider": "op.gg", "championId": 222, "mode": "RIFT", "modeVariant": null,
+            "queue": "SR", "position": "ADC", "region": "EUW", "tier": "emerald",
+            "patch": "16.19", "stale": false, "core": [3071, 3156, 3031],
+        },
+        {
+            "provider": "lolalytics", "championId": 222, "mode": "RIFT", "modeVariant": null,
+            "queue": "SR", "position": "ADC", "region": "GLOBAL", "tier": "emerald",
+            "patch": null, "stale": true, "core": [3071, 3031],
+        },
+    ]);
+    let rec: RecommendationsPayload = roundtrip(&with_sources);
+    let rows = rec.sources.value().expect("sources");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].provider.as_deref(), Some("op.gg"));
+    assert_eq!(rows[0].champion_id.copied(), Some(222));
+    assert!(matches!(rows[0].mode_variant, Field::Null));
+    assert_eq!(rows[0].stale.copied(), Some(false));
+    assert_eq!(
+        rows[0].core.value().map(Vec::as_slice),
+        Some([3071, 3156, 3031].as_slice())
+    );
+    assert_eq!(rows[1].provider.as_deref(), Some("lolalytics"));
+    assert!(matches!(rows[1].patch, Field::Null));
+    assert_eq!(rows[1].stale.copied(), Some(true));
+    assert_eq!(rows[1].core.value().map(Vec::len), Some(2));
+}

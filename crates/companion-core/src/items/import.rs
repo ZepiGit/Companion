@@ -15,7 +15,7 @@ pub const DEFAULT_SEARCH_LIMIT: usize = 400;
 
 /// Finished items cost at least this much to show up in the empty search
 /// (`LolData.COMPLETE_MIN_GOLD`).
-const COMPLETE_MIN_GOLD: i64 = 2200;
+pub(crate) const COMPLETE_MIN_GOLD: i64 = 2200;
 
 /// Below this price a final item is a starter (Doran's, potions, wards) and
 /// an imported item set drops it.

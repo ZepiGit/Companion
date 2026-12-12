@@ -16,6 +16,7 @@
 
 pub mod augments;
 pub mod callouts;
+pub mod editor;
 pub mod inhibitors;
 pub mod item_diff;
 pub mod jungle_route;
@@ -26,7 +27,9 @@ pub mod minimap_layer;
 pub mod minimap_tool;
 pub mod next_buy;
 pub mod panels;
+pub mod profiles;
 pub mod relics;
+pub mod situational_buy;
 pub mod skills;
 pub mod timeline;
 pub mod timers;

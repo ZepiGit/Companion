@@ -51,8 +51,8 @@ use companion_core::overlay::next_buy::in_game;
 use companion_core::prefs::{Mutation, WriteCommand};
 #[cfg(windows)]
 use companion_ipc::commands::{
-    CommandName, GetJungleRouteArgs, JungleRouteSide, SetOverlayMoveModeArgs, StorageRemoveArgs,
-    StorageSetArgs,
+    CommandName, GetJungleRouteArgs, JungleRouteSide, SetOverlayMoveModeArgs,
+    StorageInitializeArgs, StorageRemoveArgs, StorageSetArgs,
 };
 #[cfg(windows)]
 use companion_ipc::events::EventName;
@@ -507,10 +507,16 @@ impl crate::writes::WriteHost for SessionWriteHost {
     > {
         let session = self.session.clone();
         Box::pin(async move {
-            session
-                .invoke(command, args)
-                .await
-                .map_err(|error| error.to_string())
+            session.invoke(command, args).await.map_err(|error| {
+                // A host refusal travels as its bare message: the storage
+                // conflict answer must compare exactly against
+                // `STORAGE_CONFLICT_PREFIX` + key, which the formatted
+                // `command failed: …` display would never match.
+                match error {
+                    companion_ipc::protocol::session::SessionError::Command(message) => message,
+                    other => other.to_string(),
+                }
+            })
         })
     }
 }
@@ -534,8 +540,15 @@ struct PipeShell {
 }
 
 #[cfg(windows)]
-impl Shell for PipeShell {
-    fn save_pref(&self, mutation: Mutation) {
+impl PipeShell {
+    /// Queues one storage write on the FIFO chain; `expected` rides only
+    /// on a guarded `storage_set` (the profile-document drop), every
+    /// other write keeps its pre-contract wire shape.
+    fn enqueue(
+        &self,
+        mutation: Mutation,
+        expected: Option<companion_ipc::commands::StorageExpected>,
+    ) {
         let (cmd, args) = match &mutation.write {
             WriteCommand::Set { key, value } => (
                 mutation.write.command(),
@@ -543,6 +556,7 @@ impl Shell for PipeShell {
                     key: key.clone(),
                     value: value.clone(),
                     source_id: OVERLAY_SOURCE_ID.to_owned(),
+                    expected,
                 })
                 .expect("storage_set args serialize"),
             ),
@@ -571,6 +585,20 @@ impl Shell for PipeShell {
                 write.command
             );
         }
+    }
+}
+
+#[cfg(windows)]
+impl Shell for PipeShell {
+    fn save_pref(&self, mutation: Mutation) {
+        self.enqueue(mutation, None);
+    }
+
+    fn save_pref_with_expected(&self, mutation: Mutation, expected: Option<String>) {
+        self.enqueue(
+            mutation,
+            Some(companion_ipc::commands::StorageExpected { value: expected }),
+        );
     }
 
     fn finish_move_mode(&self) {
@@ -656,6 +684,12 @@ impl Shell for LateShell {
     fn save_pref(&self, mutation: Mutation) {
         if let Some(shell) = self.inner.get() {
             shell.save_pref(mutation);
+        }
+    }
+
+    fn save_pref_with_expected(&self, mutation: Mutation, expected: Option<String>) {
+        if let Some(shell) = self.inner.get() {
+            shell.save_pref_with_expected(mutation, expected);
         }
     }
 
@@ -864,18 +898,92 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             let catalog_sync = CatalogSync::new(catalog_for_pipe, Arc::clone(&write_host) as _);
             spawn_catalog_load(&catalog_sync, catalog_sync.request(None));
             let shared_for_writer = Arc::clone(&shared);
+            // A conflict loser re-adopts its key from a fresh snapshot,
+            // which needs the session inside the sync confirm callback.
+            let conflict_session = backend.session().clone();
+            let conflict_shared = Arc::clone(&shared);
             tokio::spawn(crate::writes::WriteChain::run(
                 write_receiver,
                 write_host,
                 move |ticket, outcome| {
-                    let mut state = shared_for_writer
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    match outcome {
-                        Ok(_value) => state.prefs_mut().write_succeeded(ticket),
-                        Err(_error) => {
-                            state.prefs_mut().write_failed(ticket);
+                    // The lock scope ends before the adoption spawns, so
+                    // the spawned task never waits on this callback.
+                    let adopt_key = {
+                        let mut state = shared_for_writer
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let is_profiles =
+                            ticket.key() == companion_core::overlay::profiles::PROFILES_KEY;
+                        match outcome {
+                            Ok(_value) => {
+                                state.prefs_mut().write_succeeded(ticket);
+                                if is_profiles {
+                                    state.settle_profile_write();
+                                    state.advance_move_freeze();
+                                }
+                                None
+                            }
+                            Err(error) => {
+                                // The one answer that is no failure: the host's
+                                // stored value moved past our `expected`, so a
+                                // storage conflict for exactly this key. Only
+                                // this key rolls back, nothing is recorded as a
+                                // write failure, and the winning value is
+                                // adopted from a fresh snapshot below — a
+                                // foreign echo that arrived while this write
+                                // was pending was dropped, so the rollback
+                                // value alone would be stale.
+                                let conflict = format!(
+                                    "{}{}",
+                                    companion_ipc::commands::STORAGE_CONFLICT_PREFIX,
+                                    ticket.key()
+                                );
+                                if *error == conflict {
+                                    state.prefs_mut().write_conflict(ticket);
+                                    if is_profiles {
+                                        state.settle_profile_write();
+                                    }
+                                    Some(ticket.key().to_owned())
+                                } else {
+                                    state.prefs_mut().write_failed(ticket);
+                                    if is_profiles {
+                                        state.settle_profile_write();
+                                    }
+                                    None
+                                }
+                            }
                         }
+                    };
+                    if let Some(key) = adopt_key {
+                        let session = conflict_session.clone();
+                        let shared = conflict_shared.clone();
+                        tokio::spawn(async move {
+                            let snapshot = session
+                                .invoke(
+                                    CommandName::StorageInitialize.as_str(),
+                                    serde_json::to_value(StorageInitializeArgs::default())
+                                        .expect("storage args serialize"),
+                                )
+                                .await;
+                            match snapshot {
+                                Ok(snapshot) => {
+                                    let winner = snapshot
+                                        .as_object()
+                                        .and_then(|object| object.get(&key))
+                                        .and_then(serde_json::Value::as_str)
+                                        .map(str::to_owned);
+                                    let mut state = shared
+                                        .lock()
+                                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                                    state.adopt_conflict_value(&key, winner);
+                                }
+                                Err(error) => {
+                                    eprintln!(
+                                        "overlay: storage conflict re-import for {key} failed: {error}"
+                                    );
+                                }
+                            }
+                        });
                     }
                 },
             ));

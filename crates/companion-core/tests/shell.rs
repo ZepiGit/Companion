@@ -26,20 +26,23 @@ fn normalize_mode_falls_back_to_rift() {
 }
 
 #[test]
-fn main_tabs_are_the_five_rail_entries_in_dom_order() {
+fn main_tabs_are_the_six_rail_entries_in_dom_order() {
     let names: Vec<&str> = MAIN_TABS.iter().map(|tab| tab.as_str()).collect();
-    assert_eq!(names, ["live", "recs", "builds", "profile", "settings"]);
+    assert_eq!(
+        names,
+        ["live", "recs", "builds", "patch", "profile", "settings"]
+    );
 }
 
 #[test]
 fn roving_focus_wraps_like_the_rail_keydown() {
     // ArrowUp/ArrowLeft move up with wraparound, ArrowDown/ArrowRight down.
-    assert_eq!(roving_next(RovingKey::ArrowDown, 0, 5), Some(1));
-    assert_eq!(roving_next(RovingKey::ArrowUp, 0, 5), Some(4));
-    assert_eq!(roving_next(RovingKey::ArrowRight, 4, 5), Some(0));
-    assert_eq!(roving_next(RovingKey::ArrowLeft, 0, 5), Some(4));
-    assert_eq!(roving_next(RovingKey::Home, 3, 5), Some(0));
-    assert_eq!(roving_next(RovingKey::End, 3, 5), Some(4));
+    assert_eq!(roving_next(RovingKey::ArrowDown, 0, 6), Some(1));
+    assert_eq!(roving_next(RovingKey::ArrowUp, 0, 6), Some(5));
+    assert_eq!(roving_next(RovingKey::ArrowRight, 5, 6), Some(0));
+    assert_eq!(roving_next(RovingKey::ArrowLeft, 0, 6), Some(5));
+    assert_eq!(roving_next(RovingKey::Home, 3, 6), Some(0));
+    assert_eq!(roving_next(RovingKey::End, 3, 6), Some(5));
     // No tabs to move within: no target.
     assert_eq!(roving_next(RovingKey::ArrowDown, 0, 0), None);
     assert_eq!(roving_next(RovingKey::Home, 0, 0), None);
@@ -48,10 +51,11 @@ fn roving_focus_wraps_like_the_rail_keydown() {
 #[test]
 fn digit_shortcuts_select_visible_tabs() {
     // Digits 1..N map onto the visible tabs; a digit past the last tab is no-op.
-    assert_eq!(digit_target(1, 5), Some(0));
-    assert_eq!(digit_target(5, 5), Some(4));
-    assert_eq!(digit_target(6, 5), None);
-    assert_eq!(digit_target(0, 5), None);
+    assert_eq!(digit_target(1, 6), Some(0));
+    assert_eq!(digit_target(4, 6), Some(3));
+    assert_eq!(digit_target(6, 6), Some(5));
+    assert_eq!(digit_target(7, 6), None);
+    assert_eq!(digit_target(0, 6), None);
 }
 
 #[test]

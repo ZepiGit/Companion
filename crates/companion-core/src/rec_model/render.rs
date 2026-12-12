@@ -6,6 +6,7 @@
 //! [`Sticky`]: the chosen variant, the `data-data-state` of a section that
 //! once showed its no-data card and the row class of the spells.
 
+use serde::Serialize;
 use serde_json::Value;
 
 use super::context::recommendation_mode;
@@ -21,7 +22,7 @@ use crate::shell::Mode;
 /// An `img` the way `imgEl(url, cls, title)` builds it: no `src` without a
 /// source (the image then hides), the title only when there is one, the alt
 /// text equal to the title.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Img {
     pub src: Option<String>,
     pub title: Option<String>,

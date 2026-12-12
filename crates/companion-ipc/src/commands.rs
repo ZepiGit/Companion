@@ -81,11 +81,14 @@ pub enum CommandName {
     GetStaticMeta,
     GetImage,
     GetDataDragonVersion,
+    // Patch notes (feature 06)
+    GetPatchNotes,
+    OpenPatchNotes,
 }
 
 impl CommandName {
-    /// All 63 commands, in `contract.md` table order.
-    pub const ALL: [CommandName; 63] = [
+    /// All 65 commands, in `contract.md` table order.
+    pub const ALL: [CommandName; 65] = [
         Self::GetOverlayControl,
         Self::SetOverlayControl,
         Self::SetOverlayMoveMode,
@@ -149,6 +152,8 @@ impl CommandName {
         Self::GetStaticMeta,
         Self::GetImage,
         Self::GetDataDragonVersion,
+        Self::GetPatchNotes,
+        Self::OpenPatchNotes,
     ];
 
     /// The exact wire spelling of the command.
@@ -217,6 +222,8 @@ impl CommandName {
             Self::GetStaticMeta => "get_static_meta",
             Self::GetImage => "get_image",
             Self::GetDataDragonVersion => "get_data_dragon_version",
+            Self::GetPatchNotes => "get_patch_notes",
+            Self::OpenPatchNotes => "open_patch_notes",
         }
     }
 }
@@ -297,6 +304,24 @@ pub struct StorageInitializeArgs {
     pub legacy_read_succeeded: bool,
 }
 
+/// The prefix of the one storage error that is not a failure: the backend
+/// answers `Err("storage-conflict: <key>")` when a `storage_set` carried
+/// an `expected` the stored value did not match. The full message for the
+/// written key is `STORAGE_CONFLICT_PREFIX` + key; writers compare that
+/// exact text (on the overlay pipe, the content of
+/// `SessionError::Command`, not its formatted display).
+pub const STORAGE_CONFLICT_PREFIX: &str = "storage-conflict: ";
+
+/// The `expected` guard of `storage_set`: the value the writer read when
+/// it decided on its write. `value: null` expects that no entry exists
+/// yet. The field itself is absent for writers that do not guard (every
+/// writer before this contract), so their wire shape stays unchanged.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageExpected {
+    pub value: Option<String>,
+}
+
 /// Arguments of `storage_set`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -304,6 +329,10 @@ pub struct StorageSetArgs {
     pub key: String,
     pub value: String,
     pub source_id: String,
+    /// Optional compare-and-swap guard; absent (not `null`) for old
+    /// writers. Serialized only when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected: Option<StorageExpected>,
 }
 
 /// Arguments of `storage_remove`.
@@ -348,9 +377,31 @@ mod tests {
                 key: "timers_v1".to_owned(),
                 value: "1".to_owned(),
                 source_id: "main".to_owned(),
+                expected: None,
             })
             .unwrap(),
-            json!({ "key": "timers_v1", "value": "1", "sourceId": "main" })
+            json!({ "key": "timers_v1", "value": "1", "sourceId": "main" }),
+            "an absent guard stays absent on the wire (old writers)"
+        );
+        assert_eq!(
+            serde_json::to_value(StorageSetArgs {
+                key: "timers_v1".to_owned(),
+                value: "1".to_owned(),
+                source_id: "main".to_owned(),
+                expected: Some(StorageExpected { value: None }),
+            })
+            .unwrap(),
+            json!({
+                "key": "timers_v1", "value": "1", "sourceId": "main",
+                "expected": { "value": null }
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(StorageExpected {
+                value: Some("0".to_owned())
+            })
+            .unwrap(),
+            json!({ "value": "0" })
         );
         assert_eq!(
             serde_json::to_value(StorageRemoveArgs {

@@ -131,6 +131,376 @@ pub fn place_panel(
     clamp_panel_pos(stack_x, stack_y, panel_w, panel_h, view_w, view_h)
 }
 
+/// The six panels the user may move freely, by their storage ids (the keys
+/// inside `overlayPanelPos_v1` and `overlayHold_v1`), in the order the
+/// overlay paints them: a later panel lies above an earlier one and takes a
+/// press that lands on both. This is the one authoritative list the web
+/// editor and the native shell both derive from — `itemdiff` is deliberately
+/// absent, because its values are bound to the scoreboard geometry and must
+/// never become a free panel (its hold row stays). New placements may only
+/// name these ids; anything else is ignored, never drawn.
+pub const MOVABLE_PANEL_IDS: [&str; 6] = [
+    "panel",
+    "skills",
+    "wards",
+    "timers",
+    "jungler",
+    "jungle-route",
+];
+
+/// One movable panel: its id and the HUD anchor fraction of the 1920x1080
+/// reference it starts at before it was ever moved (`PANEL_ANCHOR`,
+/// overlay.js:117-126). `None` means the panel takes the stack instead.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MovablePanelDef {
+    pub id: &'static str,
+    pub anchor: Option<(f64, f64)>,
+}
+
+/// [`MOVABLE_PANEL_IDS`] with their default anchors, in the same order.
+pub const MOVABLE_PANELS: [MovablePanelDef; 6] = [
+    MovablePanelDef {
+        id: "panel",
+        anchor: Some((1054.0 / 1920.0, 766.0 / 1080.0)), // above the item slots
+    },
+    MovablePanelDef {
+        id: "skills",
+        anchor: Some((640.0 / 1920.0, 846.0 / 1080.0)), // above the skill bar
+    },
+    MovablePanelDef {
+        id: "wards",
+        anchor: Some((220.0 / 1920.0, 684.0 / 1080.0)), // next to the chat
+    },
+    MovablePanelDef {
+        id: "timers",
+        anchor: Some((40.0 / 1920.0, 240.0 / 1080.0)), // timeline, left edge
+    },
+    MovablePanelDef {
+        id: "jungler",
+        anchor: Some((0.37, 0.2)), // enemy jungler, top center
+    },
+    // No anchor: the jungle route takes the stack until it is moved.
+    MovablePanelDef {
+        id: "jungle-route",
+        anchor: None,
+    },
+];
+
+/// Whether `id` is one of the six movable panels. Unknown ids and the fixed
+/// layers (above all `itemdiff`) are not movable.
+pub fn is_movable_panel(id: &str) -> bool {
+    MOVABLE_PANEL_IDS.contains(&id)
+}
+
+/// The default anchor fraction of a movable panel, `None` for the stacked
+/// panel and for every id that is not movable.
+pub fn movable_anchor(id: &str) -> Option<(f64, f64)> {
+    MOVABLE_PANELS
+        .iter()
+        .find(|panel| panel.id == id)
+        .and_then(|panel| panel.anchor)
+}
+
+/// The z-order of the movable panels, back to front: unknown ids are
+/// dropped, duplicates keep their first (backmost) place, and every movable
+/// panel the input missed is appended in [`MOVABLE_PANEL_IDS`] order, so the
+/// result always names each movable panel exactly once.
+pub fn sanitize_panel_order(ids: &[&str]) -> Vec<&'static str> {
+    let mut order: Vec<&'static str> = Vec::with_capacity(MOVABLE_PANEL_IDS.len());
+    for id in ids {
+        if let Some(known) = MOVABLE_PANEL_IDS.iter().find(|known| **known == *id) {
+            if !order.contains(known) {
+                order.push(known);
+            }
+        }
+    }
+    for id in MOVABLE_PANEL_IDS {
+        if !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    order
+}
+
+/// The JS fallback panel size (overlay.js:136-137): a panel that was never
+/// measured yet is placed and clamped with this size.
+pub const DEFAULT_PANEL_SIZE: (f64, f64) = (160.0, 60.0);
+
+/// The old stack geometry (overlay.js:97, 132-133): it starts at 62% of the
+/// viewport width, 8px from the top, and steps by the panel height plus a
+/// 4px gap.
+pub const PANEL_STACK_START_FX: f64 = 0.62;
+pub const PANEL_STACK_TOP: f64 = 8.0;
+pub const PANEL_GAP: f64 = 4.0;
+
+/// The running stack position for panels without an anchor. The JS keeps one
+/// `stackY` per `applyPanelPositions` call; a caller keeps one per pass.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelStack {
+    /// The x every stacked panel takes (overlay.js:132, `startX`).
+    pub x: f64,
+    /// The y the next stacked panel takes (overlay.js:133, `stackY`).
+    pub y: f64,
+}
+
+impl PanelStack {
+    /// The stack of one placement pass for a viewport width.
+    pub fn new(view_w: f64) -> Self {
+        Self {
+            x: js_round(view_w * PANEL_STACK_START_FX),
+            y: PANEL_STACK_TOP,
+        }
+    }
+
+    /// overlay.js:147 — a panel that took a stack slot moves the next one
+    /// down by its height plus the gap.
+    pub fn advance(&mut self, panel_h: f64) {
+        self.y += panel_h + PANEL_GAP;
+    }
+}
+
+/// The legacy placement decision for one movable panel, at scale 1: a saved
+/// legacy position wins, then the panel's anchor, then the stack — and the
+/// stack advances only for a panel that actually took a stack slot. This is
+/// the decision the overlay made before placements existed; a normalized
+/// [`PanelPlacement`] replaces it wholesale (see [`resolve_panel_position`]),
+/// never a reinterpretation of the legacy `{x, y}` shape.
+pub fn place_movable_panel(
+    id: &str,
+    saved: Option<PanelPos>,
+    size: (f64, f64),
+    view: (f64, f64),
+    stack: &mut PanelStack,
+) -> PanelPos {
+    let anchor = movable_anchor(id);
+    let pos = place_panel(
+        saved, anchor, size.0, size.1, view.0, view.1, stack.x, stack.y,
+    );
+    if saved.is_none() && anchor.is_none() {
+        stack.advance(size.1);
+    }
+    pos
+}
+
+/// The smallest scale a movable panel may take.
+pub const MIN_PANEL_SCALE: f64 = 0.75;
+/// The largest scale a movable panel may take.
+pub const MAX_PANEL_SCALE: f64 = 1.5;
+/// Scales live on a 0.05 grid between the bounds.
+pub const PANEL_SCALE_STEP: f64 = 0.05;
+/// The scale of a panel without an explicit placement.
+pub const DEFAULT_PANEL_SCALE: f64 = 1.0;
+
+/// Brings a raw scale onto the grid: a non-finite value means "no scale"
+/// (the default), a finite one snaps to the nearest 0.05 step and clamps
+/// into [`MIN_PANEL_SCALE`]..=[`MAX_PANEL_SCALE`]. Editor, renderer and
+/// drag all clamp through here, so a stored value can never leave the grid.
+pub fn clamp_panel_scale(raw: f64) -> f64 {
+    if !raw.is_finite() {
+        return DEFAULT_PANEL_SCALE;
+    }
+    let steps = (raw / PANEL_SCALE_STEP).round();
+    let snapped = steps / 20.0;
+    snapped.clamp(MIN_PANEL_SCALE, MAX_PANEL_SCALE)
+}
+
+/// The size a panel occupies when its unscaled (measured) size is drawn at
+/// `scale`.
+pub fn scaled_panel_size(size: (f64, f64), scale: f64) -> (f64, f64) {
+    (size.0 * scale, size.1 * scale)
+}
+
+/// A movable panel's normalized placement: `u`/`v` are the share of the
+/// remaining free space the panel's top-left corner takes on its axis
+/// (`0` flush with the start edge, `1` flush with the far edge), and `scale`
+/// is its draw scale. Shares, not pixels, are stored so the layout survives
+/// a viewport or resolution change: at any viewport the free space is
+/// `max(0, viewport - panel * scale)` per axis and the position is
+/// `share * free`.
+///
+/// This is the one placement type: the profile document's placements
+/// (`overlay::profiles::Placement` is an alias for it) and the shell's
+/// session placements are both this shape. Unknown fields a newer build
+/// wrote inside a placement object ride along in `extra` (flattened on
+/// the wire) and are written back unchanged, so a targeted edit by this
+/// build never strips data it does not understand.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct PanelPlacement {
+    pub u: f64,
+    pub v: f64,
+    pub scale: f64,
+    /// Unknown placement fields, preserved verbatim.
+    #[serde(flatten, default)]
+    pub extra: Map<String, Value>,
+}
+
+impl PanelPlacement {
+    /// The unit placement at scale 1: the panel owns its whole free run.
+    pub fn identity() -> PanelPlacement {
+        PanelPlacement {
+            u: 1.0,
+            v: 1.0,
+            scale: 1.0,
+            extra: Map::new(),
+        }
+    }
+
+    /// Strict validity of a placement as stored: both shares finite inside
+    /// `0..=1` and the scale a finite 0.05 step inside the clamp bounds.
+    /// Unlike [`PanelPlacement::new`] this never clamps — a stored value
+    /// off the grid is defective, not silently repaired. The error is the
+    /// human-readable reason.
+    pub fn validate(&self) -> Result<(), String> {
+        for (axis, value) in [("u", self.u), ("v", self.v)] {
+            if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                return Err(format!("{axis}={value} outside 0..=1"));
+            }
+        }
+        let steps = (self.scale / PANEL_SCALE_STEP).round();
+        if !self.scale.is_finite()
+            || !(MIN_PANEL_SCALE..=MAX_PANEL_SCALE).contains(&self.scale)
+            || (self.scale - steps * PANEL_SCALE_STEP).abs() > 1e-9
+        {
+            return Err(format!(
+                "scale={} not a {PANEL_SCALE_STEP} step in {MIN_PANEL_SCALE}..={MAX_PANEL_SCALE}",
+                self.scale
+            ));
+        }
+        Ok(())
+    }
+
+    /// A placement from raw shares and a raw scale. `None` when a share is
+    /// non-finite or outside `0..=1`, or the scale is non-finite — an invalid
+    /// stored number rejects the whole placement instead of being guessed
+    /// at. A finite scale is clamped and snapped by [`clamp_panel_scale`].
+    pub fn new(u: f64, v: f64, scale: f64) -> Option<Self> {
+        if !u.is_finite() || !(0.0..=1.0).contains(&u) {
+            return None;
+        }
+        if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+            return None;
+        }
+        if !scale.is_finite() {
+            return None;
+        }
+        Some(Self {
+            u,
+            v,
+            scale: clamp_panel_scale(scale),
+            extra: Map::new(),
+        })
+    }
+
+    /// The same placement with its scale brought onto the grid; the shares
+    /// are already valid by construction.
+    pub fn with_scale(self, scale: f64) -> Self {
+        Self {
+            scale: clamp_panel_scale(scale),
+            ..self
+        }
+    }
+}
+
+/// The position of a placement for an unscaled panel `size` in a `view`:
+/// per axis `anteil * max(0, view - size * scale)`, rounded like an anchor
+/// position. A panel larger than the viewport (at its scale) lands at 0 on
+/// that axis.
+pub fn placement_position(
+    placement: PanelPlacement,
+    size: (f64, f64),
+    view: (f64, f64),
+) -> PanelPos {
+    let (scaled_w, scaled_h) = scaled_panel_size(size, placement.scale);
+    let free_x = (view.0 - scaled_w).max(0.0);
+    let free_y = (view.1 - scaled_h).max(0.0);
+    PanelPos {
+        x: js_round(placement.u * free_x),
+        y: js_round(placement.v * free_y),
+    }
+}
+
+/// The inverse of [`placement_position`]: the placement of a panel standing
+/// at `pos`. The position is clamped with the scaled size first, so an
+/// off-screen drop parks at the edge share; where the panel fills the whole
+/// axis there is no free space to divide by and the share is 0.
+pub fn placement_from_position(
+    pos: PanelPos,
+    size: (f64, f64),
+    view: (f64, f64),
+    scale: f64,
+) -> PanelPlacement {
+    let scale = clamp_panel_scale(scale);
+    let (scaled_w, scaled_h) = scaled_panel_size(size, scale);
+    let clamped = clamp_panel_pos(pos.x, pos.y, scaled_w, scaled_h, view.0, view.1);
+    let free_x = (view.0 - scaled_w).max(0.0);
+    let free_y = (view.1 - scaled_h).max(0.0);
+    PanelPlacement {
+        u: if free_x > 0.0 {
+            clamped.x / free_x
+        } else {
+            0.0
+        },
+        v: if free_y > 0.0 {
+            clamped.y / free_y
+        } else {
+            0.0
+        },
+        scale,
+        extra: Map::new(),
+    }
+}
+
+/// The one position decision both surfaces share: a valid placement for a
+/// movable panel wins and yields its scale; anything else (no placement, or
+/// an id that may not move) falls back to the legacy decision at scale 1 —
+/// saved legacy position, then anchor, then stack. The stack advances only
+/// on the legacy stack slot, exactly as [`place_movable_panel`].
+pub fn resolve_panel_position(
+    id: &str,
+    placement: Option<PanelPlacement>,
+    saved: Option<PanelPos>,
+    size: (f64, f64),
+    view: (f64, f64),
+    stack: &mut PanelStack,
+) -> (PanelPos, f64) {
+    resolve_panel_position_with_legacy(id, placement, saved, size, view, stack, false)
+}
+
+/// [`resolve_panel_position`] with the factory-default choice: when
+/// `ignore_legacy` stands (the profile document's factory marker, see
+/// `overlay::profiles::EffectiveLayout::factory`), a panel without a
+/// placement goes straight to its anchor or the stack — the saved legacy
+/// `overlayPanelPos_v1` coordinates are ignored, never deleted, so
+/// leaving factory mode brings the hand-moved positions back. A placement
+/// still wins over both.
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_panel_position_with_legacy(
+    id: &str,
+    placement: Option<PanelPlacement>,
+    saved: Option<PanelPos>,
+    size: (f64, f64),
+    view: (f64, f64),
+    stack: &mut PanelStack,
+    ignore_legacy: bool,
+) -> (PanelPos, f64) {
+    if is_movable_panel(id) {
+        if let Some(placement) = placement {
+            let scale = placement.scale;
+            return (placement_position(placement, size, view), scale);
+        }
+    }
+    (
+        place_movable_panel(
+            id,
+            if ignore_legacy { None } else { saved },
+            size,
+            view,
+            stack,
+        ),
+        DEFAULT_PANEL_SCALE,
+    )
+}
+
 /// Golden dispatcher. `fn_name` is the recorded call: a `LolData` method, or
 /// the arrow wrapper the hold-visibility cases use.
 // Replay/test support kept out of the shipped build.

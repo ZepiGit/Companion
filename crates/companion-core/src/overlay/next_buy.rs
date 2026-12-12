@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::situational_buy::{AlternativeBuy, SituationalSignal};
 use crate::build::{
     component_gold_rows, cycle_build_target, effective_build, net_cost, next_targets,
     progress_counts,
@@ -67,6 +68,44 @@ pub enum View {
     },
 }
 
+/// One situational alternative row of the panel: the model-localized
+/// reason under the normal target. The pure decision (which item, why)
+/// is [`AlternativeBuy`]; this row only adds the language of the frame,
+/// the icon-mode URL the rows carry and the formatted net cost.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlternativeRow {
+    pub id: i64,
+    pub name: String,
+    pub icon_url: Option<String>,
+    /// The localized reason sentence, enemy count filled in.
+    pub reason: String,
+    pub signal: SituationalSignal,
+    pub reason_key: &'static str,
+    pub enemy_count: u32,
+    pub net_cost: i64,
+    /// The net cost in the UI language's grouping (`3.000 g` in German),
+    /// like the `gold_text` of a primary row.
+    pub cost_text: String,
+}
+
+impl From<(AlternativeBuy, Lang)> for AlternativeRow {
+    fn from((alt, lang): (AlternativeBuy, Lang)) -> Self {
+        let reason = alt.reason_text(lang);
+        let cost_text = format!("{} g", locale_int(alt.net_cost, lang));
+        Self {
+            id: alt.item_id,
+            name: alt.name,
+            icon_url: alt.icon_url,
+            reason,
+            signal: alt.signal,
+            reason_key: alt.reason_key,
+            enemy_count: alt.enemy_count,
+            net_cost: alt.net_cost,
+            cost_text,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct NextBuyModel {
     pub view: View,
@@ -79,6 +118,9 @@ pub struct NextBuyModel {
     /// for [`View::Hidden`] (no game, no item table) only hides it and
     /// leaves what it last showed in place.
     pub emptied: bool,
+    /// Situational alternatives under the primary target; empty unless
+    /// the view shows rows and confirmed enemy gear justifies one.
+    pub alternatives: Vec<AlternativeRow>,
 }
 
 impl NextBuyModel {
@@ -88,13 +130,14 @@ impl NextBuyModel {
     pub fn build(live: Option<&Value>, items: Option<&ItemDb>, prefs: &PrefStore) -> Self {
         let lang = ui_lang(prefs);
         let icon_mode = prefs.get(keys::OVERLAY_ITEM_MODE_V1) == Some("icon");
-        let (view, emptied) = match (live.filter(|live| in_game(live)), items) {
+        let (view, emptied, alternatives) = match (live.filter(|live| in_game(live)), items) {
             (Some(live), Some(db)) => view_of(live, db, prefs, lang, icon_mode),
-            _ => (View::Hidden, false),
+            _ => (View::Hidden, false, Vec::new()),
         };
         Self {
             view,
             emptied,
+            alternatives,
             icon_mode,
             opacity_percent: opacity_percent(prefs),
         }
@@ -113,7 +156,7 @@ fn view_of(
     prefs: &PrefStore,
     lang: Lang,
     icon_mode: bool,
-) -> (View, bool) {
+) -> (View, bool, Vec<AlternativeRow>) {
     let owned = owned_ids(live);
     let gold = live["gold"].as_f64().unwrap_or(0.0);
     let game = normalize_context(live);
@@ -127,7 +170,7 @@ fn view_of(
     let Some(target) = target else {
         if !build.is_empty() {
             // The build is fully bought.
-            return (View::Hidden, true);
+            return (View::Hidden, true, Vec::new());
         }
         // A saved build can be unverified rather than gone, when the mode is
         // unknown or the item data does not vouch for it.
@@ -139,7 +182,7 @@ fn view_of(
             "live.noBuild"
         };
         let note = format!("{} G \u{2014} {}", gold.floor() as i64, tr(reason, lang));
-        return (View::Note(note), false);
+        return (View::Note(note), false, Vec::new());
     };
 
     let url = |id: i64| icon_mode.then(|| icon_url(db, id)).flatten();
@@ -181,12 +224,27 @@ fn view_of(
             )
         })
         .collect();
+    // Only after the regular target stands do the situational
+    // alternatives join it; they price their own components and never
+    // touch the primary target's purse.
+    let alternatives =
+        super::situational_buy::alternatives(live, db, &context, &owned, &build, target)
+            .into_iter()
+            .map(|alt| {
+                let mut row = AlternativeRow::from((alt, lang));
+                if !icon_mode {
+                    row.icon_url = None;
+                }
+                row
+            })
+            .collect();
     (
         View::Rows {
             target: target_row,
             components,
         },
         false,
+        alternatives,
     )
 }
 
@@ -238,7 +296,7 @@ fn row_of(input: RowInput, lang: Lang) -> Row {
 
 /// `iconUrl(id) || itemIconUrl(id)` (ui/shared.js:399, :429): the Data Dragon
 /// file of the item at the asset patch it was normalized for.
-fn icon_url(db: &ItemDb, id: i64) -> Option<String> {
+pub(crate) fn icon_url(db: &ItemDb, id: i64) -> Option<String> {
     let item = db.item(id)?;
     if item.asset_version.is_empty() {
         return None;

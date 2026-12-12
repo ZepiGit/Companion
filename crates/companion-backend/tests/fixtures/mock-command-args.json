@@ -76,7 +76,8 @@
       ],
       "args": [
         "key",
-        "value"
+        "value",
+        "expected"
       ]
     },
     {
@@ -410,6 +411,25 @@
         "get_pick_suggestions"
       ],
       "args": []
+    },
+    {
+      "commands": [
+        "get_patch_notes"
+      ],
+      "args": [
+        "family",
+        "lang"
+      ]
+    },
+    {
+      "commands": [
+        "open_patch_notes"
+      ],
+      "args": [
+        "family",
+        "lang",
+        "target"
+      ]
     }
   ]
 }

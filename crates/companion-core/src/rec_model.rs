@@ -20,6 +20,7 @@
 
 mod adopt;
 mod chain;
+mod comparison;
 mod context;
 mod head;
 mod import;
@@ -34,6 +35,10 @@ pub use adopt::{adopt_build, AdoptOutcome};
 pub use chain::{
     AfterItems, AfterMeta, AfterRec, DetailPage, EmptyBox, PageInputs, ProArea, ProRequest,
     ProToggle, RecRequest, SynRequest, PRO_INITIAL_ROWS,
+};
+pub use comparison::{
+    source_comparison, ComparedToken, ComparisonHint, ComparisonStatus, ComparisonView,
+    SourceRowView,
 };
 pub use context::{
     browse_context, compatible_recommendation, compatible_recommendation_in, item_context,

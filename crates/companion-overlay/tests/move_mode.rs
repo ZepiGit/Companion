@@ -33,6 +33,7 @@ fn input() -> GateInput {
         down_keys: BTreeSet::new(),
         moving: true,
         window_hidden: false,
+        profile_permits: true,
     }
 }
 
@@ -390,6 +391,7 @@ fn plate(view: View, emptied: bool) -> NextBuyModel {
         icon_mode: false,
         opacity_percent: 55.0,
         emptied,
+        alternatives: Vec::new(),
     }
 }
 
