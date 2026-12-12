@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
+use companion_ipc::CommandName;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -185,7 +186,7 @@ impl IconCache {
     pub async fn serve(self, mut requests: UnboundedReceiver<String>, host: Arc<dyn WriteHost>) {
         while let Some(url) = requests.recv().await {
             let reply = host
-                .invoke("get_image", json!({ "url": url }))
+                .invoke(CommandName::GetImage.as_str(), json!({ "url": url }))
                 .await
                 .and_then(|value| match value {
                     Value::String(text) => Ok(text),

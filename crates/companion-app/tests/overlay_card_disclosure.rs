@@ -36,7 +36,7 @@ mod ssr_render;
 #[path = "common/event_fakes.rs"]
 mod event_fakes;
 
-use event_fakes::{RecordingDocument, TestKey, TestMouse};
+use event_fakes::{listeners_of, RecordingDocument, TestKey, TestMouse};
 
 // ---- the rendered tree ----------------------------------------------------------------------------
 
@@ -268,18 +268,6 @@ fn card_dom(
         },
         (),
     )
-}
-
-/// The elements that listen for one event, by the id the runtime dispatches to.
-fn listeners_of(dom: &mut VirtualDom, event: &str) -> Vec<dioxus::core::ElementId> {
-    dom.rebuild_to_vec()
-        .edits
-        .iter()
-        .filter_map(|edit| match edit {
-            dioxus::core::Mutation::NewEventListener { name, id } if name == event => Some(*id),
-            _ => None,
-        })
-        .collect()
 }
 
 fn press_escape() -> Event<dyn Any> {

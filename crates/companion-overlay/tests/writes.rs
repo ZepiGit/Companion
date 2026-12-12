@@ -311,3 +311,22 @@ fn a_push_to_a_dropped_chain_returns_the_write_for_settlement() {
     );
     assert_eq!(prefs.take_write_errors(), vec!["overlayPanelPos_v1"]);
 }
+
+/// The chain sends the command names the core store hands it as plain
+/// strings, because companion-core cannot depend on companion-ipc; they must
+/// be the wire names the host registers.
+#[test]
+fn the_store_writes_use_the_ipc_command_names() {
+    use companion_core::prefs::WriteCommand;
+    use companion_ipc::CommandName;
+
+    let set = WriteCommand::Set {
+        key: "timers_v1".to_owned(),
+        value: "1".to_owned(),
+    };
+    let remove = WriteCommand::Remove {
+        key: "timers_v1".to_owned(),
+    };
+    assert_eq!(set.command(), CommandName::StorageSet.as_str());
+    assert_eq!(remove.command(), CommandName::StorageRemove.as_str());
+}

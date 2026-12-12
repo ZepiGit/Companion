@@ -4,6 +4,9 @@
 //! does not: which URL the webview may open, where the files land, what a
 //! second start is, what closing does, and the exact string the Run key gets.
 
+#[path = "../../companion-backend/tests/common/env_lock.rs"]
+mod env_lock;
+
 use companion_app::desktop::{
     is_show_request, navigation_allowed, overlay_process_wanted, pipe_missing_or_busy,
     registry_value, respawn_pause, restore_steps, retry_show, stored_after_click, tray_action,
@@ -12,8 +15,8 @@ use companion_app::desktop::{
 };
 use companion_app::settings::app;
 use companion_core::prefs::{keys, PrefStore};
+use env_lock::{lock_env, temp_root};
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 #[test]
@@ -153,27 +156,6 @@ fn shutdown_blocks_overlay_restarts_without_advancing_crash_counters() {
             assert_eq!((deaths, quick_deaths), before);
         }
     }
-}
-
-static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-fn lock_env() -> MutexGuard<'static, ()> {
-    ENV_LOCK
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
-fn temp_root(name: &str) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "companion-app-{name}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
-    root
 }
 
 #[test]

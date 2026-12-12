@@ -18,6 +18,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+mod json_close;
+pub use json_close::assert_json_close;
+
 /// One recorded case from `tests/golden/<module>.json`
 /// (`node tools/oracle/run.mjs` writes id, fn, args, result in this order).
 #[derive(Deserialize, Clone)]
@@ -62,44 +65,6 @@ pub fn golden(module: &'static str) -> &'static [GoldenCase] {
     cache
         .entry(module)
         .or_insert_with(|| Vec::leak(load_golden(module)))
-}
-
-/// Golden equality: numbers match within 1e-9 (the JS oracle prints doubles),
-/// everything else — strings, bools, null, structure, object key sets — exact.
-pub fn assert_json_close(actual: &Value, expected: &Value) {
-    match (actual, expected) {
-        (Value::Number(a), Value::Number(b)) => {
-            let (a, b) = (
-                a.as_f64().expect("finite JSON number"),
-                b.as_f64().expect("finite JSON number"),
-            );
-            assert!((a - b).abs() <= 1e-9, "number differs: {a} vs {b}");
-        }
-        (Value::Array(a), Value::Array(b)) => {
-            assert_eq!(
-                a.len(),
-                b.len(),
-                "array length differs: {actual} vs {expected}"
-            );
-            for (x, y) in a.iter().zip(b) {
-                assert_json_close(x, y);
-            }
-        }
-        (Value::Object(a), Value::Object(b)) => {
-            assert_eq!(
-                a.len(),
-                b.len(),
-                "object key set differs: {actual} vs {expected}"
-            );
-            for (key, x) in a {
-                let y = b
-                    .get(key)
-                    .unwrap_or_else(|| panic!("object key {key} missing on the expected side"));
-                assert_json_close(x, y);
-            }
-        }
-        _ => assert_eq!(actual, expected, "JSON values differ"),
-    }
 }
 
 /// Golden equality with the case id in the message, so a red run names its

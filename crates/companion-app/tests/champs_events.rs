@@ -17,7 +17,7 @@ use companion_core::champs_model::AugmentEntry;
 use dioxus::document::Document;
 use dioxus::html::{Code, HtmlEventConverter, Key, KeyboardData, PlatformEventData};
 use dioxus::prelude::*;
-use event_fakes::{RecordingDocument, TestKey};
+use event_fakes::{listeners_of, RecordingDocument, TestKey};
 
 /// `body!` is the one place a converter does real work: the keyboard group
 /// reads the test payload, every other event group is never delivered here.
@@ -100,15 +100,7 @@ fn press_in_the_drawer(key: Key, code: Code, shown: bool) -> (DrawerState, Drawe
         },
         (),
     );
-    let mutations = dom.rebuild_to_vec();
-    let listeners: Vec<_> = mutations
-        .edits
-        .iter()
-        .filter_map(|edit| match edit {
-            dioxus::core::Mutation::NewEventListener { name, id } if name == "keydown" => Some(*id),
-            _ => None,
-        })
-        .collect();
+    let listeners = listeners_of(&mut dom, "keydown");
     assert_eq!(
         listeners.len(),
         1,

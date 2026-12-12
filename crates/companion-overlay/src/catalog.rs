@@ -95,6 +95,7 @@ use companion_core::overlay::skills::ChampionTable;
 use companion_ipc::payloads::catalog::{
     load_args, manifest_answer_of, ItemDbPayload, MetaStatus, StaticLoadFailure,
 };
+use companion_ipc::CommandName;
 use serde_json::Value;
 
 use crate::writes::WriteHost;
@@ -895,7 +896,10 @@ impl CatalogSync {
             if self.catalog.makes_manifest_call(call) {
                 let answer = self
                     .host
-                    .invoke("get_data_dragon_version", serde_json::json!({}))
+                    .invoke(
+                        CommandName::GetDataDragonVersion.as_str(),
+                        serde_json::json!({}),
+                    )
                     .await;
                 self.catalog
                     .manifest_call_answered(call, answer, self.clock.now());
@@ -924,7 +928,10 @@ impl CatalogSync {
             return None;
         };
         let args = self.catalog.item_load_args(ticket.locale(), generation);
-        let reply = self.host.invoke("get_item_db", args).await;
+        let reply = self
+            .host
+            .invoke(CommandName::GetItemDb.as_str(), args)
+            .await;
         let now = self.clock.now();
         let fallback_error = reply
             .as_ref()
@@ -966,7 +973,10 @@ impl CatalogSync {
             return None;
         };
         let args = self.catalog.meta_load_args(ticket.locale(), chain);
-        let reply = self.host.invoke("get_static_meta", args).await;
+        let reply = self
+            .host
+            .invoke(CommandName::GetStaticMeta.as_str(), args)
+            .await;
         let retry_after_ms = reply.as_ref().err().and_then(|error| {
             StaticLoadFailure::from_error_text(error)
                 .retry_after_ms

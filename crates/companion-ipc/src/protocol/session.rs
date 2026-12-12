@@ -763,6 +763,20 @@ where
         Ok(Self { stream, buffer })
     }
 
+    /// Serves until the session ends: requests go to `handler` (run
+    /// concurrently, answered by id as they finish), the items of `events`
+    /// are forwarded as `Event` messages. Returns `Ok` on a clean end — the
+    /// peer said `Bye` or the stream ran out — and `Err` on a codec or
+    /// transport death.
+    pub async fn serve<H, Fut, E>(self, handler: H, events: E) -> Result<(), SessionError>
+    where
+        H: Fn(String, Value) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Value, String>> + Send + 'static,
+        E: Stream<Item = AppEvent> + Unpin,
+    {
+        self.serve_with_windows(handler, events, EmptyStream).await
+    }
+
     /// Like [`serve`](Self::serve), and additionally forwards every item of
     /// `windows` onto the pipe as the `Window` message it already is. The
     /// overlay process places and shows its windows from these messages;
@@ -781,38 +795,9 @@ where
         E: Stream<Item = AppEvent> + Unpin,
         W: Stream<Item = Message> + Unpin,
     {
-        self.serve_inner(handler, events, Some(windows)).await
-    }
-
-    /// Serves until the session ends: requests go to `handler` (run
-    /// concurrently, answered by id as they finish), the items of `events`
-    /// are forwarded as `Event` messages. Returns `Ok` on a clean end — the
-    /// peer said `Bye` or the stream ran out — and `Err` on a codec or
-    /// transport death.
-    pub async fn serve<H, Fut, E>(self, handler: H, events: E) -> Result<(), SessionError>
-    where
-        H: Fn(String, Value) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Value, String>> + Send + 'static,
-        E: Stream<Item = AppEvent> + Unpin,
-    {
-        self.serve_inner(handler, events, None::<EmptyStream>).await
-    }
-
-    async fn serve_inner<H, Fut, E, W>(
-        self,
-        handler: H,
-        events: E,
-        windows: Option<W>,
-    ) -> Result<(), SessionError>
-    where
-        H: Fn(String, Value) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Value, String>> + Send + 'static,
-        E: Stream<Item = AppEvent> + Unpin,
-        W: Stream<Item = Message> + Unpin,
-    {
         let handler = Arc::new(handler);
         let mut events = events;
-        let mut windows = windows;
+        let mut windows = Some(windows);
         let (mut reader, mut writer) = tokio::io::split(self.stream);
         let mut buffer = self.buffer;
         let (response_tx, mut response_rx) = mpsc::channel::<Message>(RESPONSE_BUFFER);
@@ -843,7 +828,7 @@ where
                 response = response_rx.recv() => {
                     // serve holds the only sender, so the channel never closes.
                     let response = response.expect("response channel stays open");
-                    write_message(&mut writer, &response).await?;
+                    write_response(&mut writer, response).await?;
                 }
                 event = std::future::poll_fn(|cx| Pin::new(&mut events).poll_next(cx)), if events_open => match event {
                     Some(app_event) => {
@@ -921,7 +906,7 @@ async fn dispatch<H, Fut>(
 }
 
 /// A stream that ends immediately. `serve` passes it when nobody mirrors
-/// windows, so the window branch of the select never fires.
+/// windows: the window branch sees its end at the first poll and drops it.
 struct EmptyStream;
 
 impl Stream for EmptyStream {
@@ -930,6 +915,30 @@ impl Stream for EmptyStream {
     fn poll_next(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         Poll::Ready(None)
     }
+}
+
+/// Writes one answer. A reply longer than [`MAX_LINE_BYTES`] would end the
+/// whole session at the client's reader, so that request gets an error
+/// answer instead and the session carries on.
+async fn write_response<S>(writer: &mut WriteHalf<S>, response: Message) -> Result<(), SessionError>
+where
+    S: AsyncWrite + Unpin,
+{
+    let mut line = encode(&response);
+    // The framing newline does not count toward the limit.
+    if line.len() > MAX_LINE_BYTES + 1 {
+        if let Message::Response { id, .. } = response {
+            line = encode(&Message::Response {
+                id,
+                ok: None,
+                err: Some(format!("the reply exceeds {MAX_LINE_BYTES} bytes")),
+            });
+        }
+    }
+    writer
+        .write_all(line.as_bytes())
+        .await
+        .map_err(|error| SessionError::Io(Arc::new(error)))
 }
 
 async fn write_message<S>(writer: &mut WriteHalf<S>, message: &Message) -> Result<(), SessionError>

@@ -81,19 +81,23 @@ fn scenario_events_with_typed_payloads_roundtrip() {
 
 /// Five of the twelve typed events are exercised only by the shapes below;
 /// they have no recorded scenario yet (the `mayhem-tiers` event is covered by
-/// its fixtures in `command_payloads.rs`). Their shapes below are copied from
-/// the emit sites named in `contract.md` section 2.
+/// its fixtures in `command_payloads.rs`). The shapes are hand copies of what
+/// the backend emits, so they pin the typed payloads, not the emitters: a
+/// changed `json!` at an emit site still passes here. Two emitters publish
+/// the typed payload itself (`overlay-control`, `app-storage-changed`); the
+/// `locale` emit is pinned by a unit test in `lcu_client.rs`.
 #[test]
 fn typed_payloads_without_recorded_scenarios_roundtrip() {
-    // lcu_client.rs:470 — `{ "locale": … }`
+    // lcu_client.rs, the LCU locale watcher — `{ "locale": … }`
     roundtrip::<LocalePayload>(&json!({ "locale": "de-DE" }));
-    // main.rs:270 — `OverlayControl { enabled, revision }`
+    // shell_commands.rs — the backend's `state::OverlayControl` is this type.
     roundtrip::<OverlayControlPayload>(&json!({ "enabled": true, "revision": 3 }));
-    // main.rs:175 — `{ "on": true }`
+    // shell_commands.rs, the move-mode toggle — `{ "on": true }`
     roundtrip::<MoveModePayload>(&json!({ "on": true }));
-    // hold_keys.rs:149 — `{ "key": …, "down": … }`
+    // hold_keys.rs, the key poll loop — `{ "key": …, "down": … }`
     roundtrip::<GlobalKeyPayload>(&json!({ "key": "F8", "down": true }));
-    // storage.rs:756 — a set carries the value; a removal carries `value: null`.
+    // storage.rs `publish_change` — a set carries the value; a removal
+    // carries `value: null`.
     roundtrip::<AppStorageChangedPayload>(&json!({
         "key": "timers_v1",
         "value": "1",
@@ -132,6 +136,33 @@ fn live_idle_and_in_game_do_not_swallow_each_other() {
         matches!(snapshot, LivePayload::InGame(_)),
         "the recorded snapshot stays the in-game variant"
     );
+}
+
+/// The backend writes the three game.cfg HUD values as `null` when game.cfg
+/// has no usable value (`host.rs::minimap_hud`). Such a snapshot must still
+/// parse as in-game, or the main window drops its in-game state, and the
+/// nulls must survive re-serialization.
+#[test]
+fn a_live_snapshot_with_null_hud_values_stays_in_game() {
+    let (_, mut payload) = load_scenario("ingame-early")
+        .into_iter()
+        .find(|(event, _)| event == "live")
+        .expect("ingame-early records a live event");
+    // The recorded scenarios carry `hud: null`; this is the backend's shape
+    // for a game.cfg without the three HUD keys.
+    payload["hud"] = json!({
+        "gameClientRectPx": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+        "flipMinimap": null,
+        "minimapScaleMilli": null,
+        "globalScaleMilli": null
+    });
+    let snapshot: LivePayload =
+        serde_json::from_value(payload.clone()).expect("a snapshot with null HUD values parses");
+    assert!(
+        matches!(snapshot, LivePayload::InGame(_)),
+        "null HUD values keep the in-game variant"
+    );
+    roundtrip::<LivePayload>(&payload);
 }
 
 /// The idle marker must not be reachable through the "no game" shape of the

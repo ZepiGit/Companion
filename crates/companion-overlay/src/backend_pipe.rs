@@ -6,9 +6,7 @@
 //! cannot reconstruct from the event stream alone: the storage snapshot, the
 //! master-switch snapshot, and a replay of the runtime events.
 
-use companion_ipc::commands::{
-    CommandName, GetOverlayControlArgs, ReplayRuntimeSnapshotArgs, StorageInitializeArgs,
-};
+use companion_ipc::commands::{CommandName, StorageInitializeArgs};
 use companion_ipc::protocol::session::{ClientSession, SessionError};
 use serde_json::Value;
 
@@ -34,13 +32,13 @@ where
     let control = session
         .invoke(
             CommandName::GetOverlayControl.as_str(),
-            serde_json::to_value(GetOverlayControlArgs {}).expect("args serialize"),
+            serde_json::json!({}),
         )
         .await?;
     session
         .invoke(
             CommandName::ReplayRuntimeSnapshot.as_str(),
-            serde_json::to_value(ReplayRuntimeSnapshotArgs {}).expect("args serialize"),
+            serde_json::json!({}),
         )
         .await?;
     Ok(StartupSnapshots { storage, control })

@@ -91,13 +91,24 @@ pub struct AppStorageChangedPayload {
     pub source_id: String,
 }
 
-/// `overlay-control` — master switch. Mirrors `state.rs::OverlayControl`.
+/// `overlay-control` — master switch. The backend keeps its state in this
+/// type (`state.rs::OverlayControl` is an alias).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OverlayControlPayload {
     pub enabled: bool,
     /// Increments on every change so stale replies can be dropped.
     pub revision: u64,
+}
+
+/// The switch starts on, at revision 0.
+impl Default for OverlayControlPayload {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            revision: 0,
+        }
+    }
 }
 
 /// `live` — the in-game snapshot at up to 1 Hz, or the explicit "no game"
@@ -325,9 +336,11 @@ pub struct Hud {
     /// must not reappear when re-serializing them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub game_foreground: Option<bool>,
-    pub flip_minimap: bool,
-    pub minimap_scale_milli: i64,
-    pub global_scale_milli: i64,
+    /// The three game.cfg values are `null` when game.cfg has no usable
+    /// value (`game_config.rs`); `None` re-serializes as that `null`.
+    pub flip_minimap: Option<bool>,
+    pub minimap_scale_milli: Option<i64>,
+    pub global_scale_milli: Option<i64>,
 }
 
 /// Client rectangle in pixels.
