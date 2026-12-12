@@ -331,8 +331,14 @@ fn the_disclosure_hands_its_focus_back_on_escape_and_on_its_button() {
     let clicks = listeners_of(&mut dom, "click");
     assert_eq!(
         clicks.len(),
-        1,
-        "the card without detail buttons carries only the disclosure click"
+        2,
+        "the disclosure and the independent example"
+    );
+    dom.runtime()
+        .handle_event("click", press_primary(), clicks[1]);
+    assert!(
+        open.borrow().as_ref().expect("the card rendered").read()[5],
+        "testing leaves the details open"
     );
     dom.runtime()
         .handle_event("click", press_primary(), clicks[0]);

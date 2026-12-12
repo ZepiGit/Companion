@@ -12,16 +12,16 @@
 use std::sync::Arc;
 
 use companion_core::overlay::jungler_page::{Body, Card, Content, Detail, Level, Strip, Tracking};
-use egui::epaint::Vertex;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Color32, ColorImage, FontFamily, FontId, Galley, Mesh, Pos2, Rect, Sense, Shape, Stroke,
-    StrokeKind, TextureHandle, TextureOptions, Vec2, WidgetInfo,
+    Color32, ColorImage, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind,
+    TextureHandle, TextureOptions, Vec2, WidgetInfo,
 };
 
 use super::text::lay_out;
 use super::{
-    paint_labelled_text, PanelCtx, PLATE_MAX_WIDTH as MAX_WIDTH, PLATE_PADDING as PADDING,
+    paint_hud_backdrop, paint_labelled_text, PanelCtx, PLATE_MAX_WIDTH as MAX_WIDTH,
+    PLATE_PADDING as PADDING,
 };
 use crate::theme::{mono_bold, JunglerLevelPalette, Theme};
 
@@ -483,25 +483,6 @@ fn text_at(ui: &mut egui::Ui, at: Pos2, text: Text, id: impl std::hash::Hash + s
     );
 }
 
-/// The vertical gradient of a tinted card: `linear-gradient(top, bottom)`,
-/// interpolated like CSS does, in premultiplied colour.
-fn gradient(rect: Rect, top: Color32, bottom: Color32) -> Shape {
-    let mut mesh = Mesh::default();
-    let vertex = |pos: Pos2, color: Color32| Vertex {
-        pos,
-        uv: egui::epaint::WHITE_UV,
-        color,
-    };
-    mesh.vertices.extend([
-        vertex(rect.left_top(), top),
-        vertex(rect.right_top(), top),
-        vertex(rect.right_bottom(), bottom),
-        vertex(rect.left_bottom(), bottom),
-    ]);
-    mesh.indices.extend([0, 1, 2, 0, 2, 3]);
-    Shape::mesh(mesh)
-}
-
 /// The error function, Abramowitz and Stegun 7.1.26 (error below 1.5e-7).
 fn erf(x: f32) -> f32 {
     let sign = x.signum();
@@ -722,23 +703,9 @@ pub fn paint_with(
     let boxes = place(&plan);
     let (plate, _) = ui.allocate_exact_size(plan.size, Sense::hover());
     let at = |rect: Rect| rect.translate(plate.min.to_vec2());
-    ui.painter().rect(
-        plate,
-        0.0,
-        theme.plate(opacity_percent),
-        Stroke::new(BORDER, palette.plate_border),
-        StrokeKind::Inside,
-    );
+    paint_hud_backdrop(ui, plate, theme, opacity_percent);
     let title = at(boxes.title);
     text_at(ui, title.min, plan.title, "title");
-    ui.painter().rect_filled(
-        Rect::from_min_size(
-            Pos2::new(title.left(), title.bottom() - BORDER),
-            Vec2::new(plan.width, BORDER),
-        ),
-        0.0,
-        palette.title_rule,
-    );
     match plan.body {
         BodyPlan::State { note, detail } => {
             if let (Some(note_box), Some(detail_box)) = (boxes.state_note, boxes.state_detail) {
@@ -768,7 +735,7 @@ pub fn paint_with(
                     palette.strip_rule,
                 );
                 let origin = Pos2::new(block.left(), block.top() + BORDER + STRIP_PADDING_TOP);
-                let galley = strip.galley.clone();
+                let galley = strip.galley;
                 ui.painter().galley(origin, galley.clone(), Color32::WHITE);
                 let response = ui.interact(
                     Rect::from_min_size(origin, galley.size()),
@@ -821,18 +788,12 @@ fn paint_card(
             Color32::WHITE.gamma_multiply(pulse.glow),
         );
     }
-    match tint {
-        Some(level) => {
-            ui.painter().add(gradient(rect, level.top, level.bottom));
-        }
-        None => {
-            ui.painter()
-                .rect_filled(rect, 0.0, palette.muted_background);
-        }
-    }
     let border = tint.map_or(palette.muted_border, |level| level.border);
-    ui.painter()
-        .rect_stroke(rect, 0.0, Stroke::new(BORDER, border), StrokeKind::Inside);
+    ui.painter().rect_filled(
+        Rect::from_min_size(rect.min, Vec2::new(3.0, rect.height())),
+        0.0,
+        border,
+    );
     if let Some(head) = card.head {
         if let Some(icon_box) = boxes.icon {
             let icon_rect = at(icon_box);

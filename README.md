@@ -74,6 +74,19 @@ die Wiederholung des Laufzeitzustands (Sprache, Ladebildschirm) und die Schnapps
 von Jungle-Tracker, Augment-Auswahl und Heilrelikten. Der Kindprozess endet mit der App.
 ## Overlay-Steuerung
 
+Unter **Einstellungen → Overlay** findest du zuerst die Karten für **Summoner's Rift**,
+danach **ARAM & Arena** mit Augment-Wertungen und ARAM-Heilrelikten. Gemeinsam genutzte
+Module stehen nur einmal unter Rift. Die Vollbildoptionen folgen unter **Spielkonfiguration**.
+Jede Modulkarte zeigt, was im Spiel erscheint und wo.
+**Beispiel testen** wechselt zwischen zwei Beispielen direkt in der Karte, auch wenn das
+Overlay aus ist. Dabei startet keine Bildschirmaufnahme und deine Einstellungen bleiben
+unverändert. **Anpassen** öffnet die Optionen des jeweiligen Moduls.
+
+Im Spiel zeigt die goldene Taste die nächste Fähigkeit an. Beim Einkauf ist das
+fehlende Gold für das Ziel goldfarben, kaufbare Items sind grün markiert.
+Mit **Deckkraft** regelst du den Hintergrund von Kaufziel, Fähigkeiten, Jungle-Route
+und Gegnertracker. Bei 10 % bleibt der Hintergrund vollständig durchsichtig.
+
 Unter **Einstellungen → Overlay → Overlays einschalten** lassen sich alle
 nativen Overlays gemeinsam abschalten: Spielpanels, Augment-Badges und
 Ladebildschirm. Die Auswahl der einzelnen Module bleibt gespeichert. Vorschau

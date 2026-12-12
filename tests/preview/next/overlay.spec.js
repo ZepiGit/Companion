@@ -91,7 +91,7 @@ test("the master off cancels preview and move, keeps the module choices and surv
   await openOverlay(page);
   await page.locator("#timers-toggle").uncheck();
   await expect(page.locator("#overlay-card-timers-status")).toHaveText("Disabled");
-  await expect(page.locator("#overlay-preflight-modules")).toContainText("5 overlay modules enabled");
+  await expect(page.locator("#overlay-preflight-modules")).toContainText("Enabled overlays: 5");
   await page.locator("#ov-move").click();
   await expect(page.locator("#ov-move")).toHaveText("Save position");
   await page.locator("#overlay-master-toggle").uncheck();

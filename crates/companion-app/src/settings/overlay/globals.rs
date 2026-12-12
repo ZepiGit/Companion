@@ -66,112 +66,116 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
 
     rsx! {
         section { class: "card overlay-globals", id: "overlay-globals", hidden, "data-search-hidden": hidden_mark,
-            h2 { "data-i18n": "settings.preflight", {text(lang, "settings.preflight").into_owned()} }
-            label { class: "switch-row", r#for: "overlay-master-toggle",
-                input {
-                    r#type: "checkbox",
-                    role: "switch",
-                    id: "overlay-master-toggle",
-                    aria_describedby: "overlay-master-hint overlay-master-status",
-                    aria_busy: toggle_busy,
-                    checked: controls.toggle_checked,
-                    disabled: controls.toggle_disabled,
-                    onchange: move |event| {
-                        let host = master_host.clone();
-                        let desired = event.checked();
-                        spawn(async move { runtime::change_master(&host, desired).await });
-                    },
-                }
-                span { "data-i18n": "settings.overlay.master", {text(lang, "settings.overlay.master").into_owned()} }
-            }
-            p { class: "settings-hint", id: "overlay-master-hint", "data-i18n": "settings.overlay.masterHint",
-                {text(lang, "settings.overlay.masterHint").into_owned()}
-            }
-            p {
-                class: "settings-hint",
-                id: "overlay-master-status",
-                role: "status",
-                aria_live: "polite",
-                "data-i18n": controls.status_key,
-                "data-error": controls.status_error.map(|error| error.to_string()),
-                {text(lang, controls.status_key).into_owned()}
-            }
-            div { class: "overlay-preflight", id: "overlay-preflight",
-                div { class: "preflight-row", id: "overlay-preflight-modules",
-                    {preflight_spans(flight.map(|flight| flight.modules), lang)}
-                }
-                div { class: "preflight-row", id: "overlay-preflight-hold",
-                    {preflight_spans(flight.map(|flight| flight.hold), lang)}
-                    button {
-                        r#type: "button",
-                        class: "mini preflight-action",
-                        id: "overlay-preflight-change",
-                        "data-i18n": "settings.preflight.change",
-                        hidden: flight.as_ref().is_some_and(|flight| flight.change_hidden),
-                        onclick: move |_| {
-                            // The first hold row opens with its card and takes the focus.
-                            if let Some(flag) = disclosures.write().get_mut(0) {
-                                *flag = true;
-                            }
-                            spawn(async move {
-                                let _ = dioxus::document::eval(HOLD_ROW_SCRIPT).await;
-                            });
+            div { class: "overlay-display",
+                h2 { "data-i18n": "settings.preflight", {text(lang, "settings.preflight").into_owned()} }
+                label { class: "switch-row", r#for: "overlay-master-toggle",
+                    input {
+                        r#type: "checkbox",
+                        role: "switch",
+                        id: "overlay-master-toggle",
+                        aria_describedby: "overlay-master-hint overlay-master-status",
+                        aria_busy: toggle_busy,
+                        checked: controls.toggle_checked,
+                        disabled: controls.toggle_disabled,
+                        onchange: move |event| {
+                            let host = master_host.clone();
+                            let desired = event.checked();
+                            spawn(async move { runtime::change_master(&host, desired).await });
                         },
-                        {text(lang, "settings.preflight.change").into_owned()}
+                    }
+                    span { "data-i18n": "settings.overlay.master", {text(lang, "settings.overlay.master").into_owned()} }
+                }
+                p { class: "settings-hint", id: "overlay-master-hint", "data-i18n": "settings.overlay.masterHint",
+                    {text(lang, "settings.overlay.masterHint").into_owned()}
+                }
+                p {
+                    class: "settings-hint",
+                    id: "overlay-master-status",
+                    role: "status",
+                    aria_live: "polite",
+                    "data-i18n": controls.status_key,
+                    "data-error": controls.status_error.map(|error| error.to_string()),
+                    {text(lang, controls.status_key).into_owned()}
+                }
+                div { class: "overlay-preflight", id: "overlay-preflight",
+                    div { class: "preflight-row", id: "overlay-preflight-modules",
+                        {preflight_spans(flight.map(|flight| flight.modules), lang)}
+                    }
+                    div { class: "preflight-row", id: "overlay-preflight-hold",
+                        {preflight_spans(flight.map(|flight| flight.hold), lang)}
+                        button {
+                            r#type: "button",
+                            class: "mini preflight-action",
+                            id: "overlay-preflight-change",
+                            "data-i18n": "settings.preflight.change",
+                            hidden: flight.as_ref().is_some_and(|flight| flight.change_hidden),
+                            onclick: move |_| {
+                                // The first hold row opens with its card and takes the focus.
+                                if let Some(flag) = disclosures.write().get_mut(0) {
+                                    *flag = true;
+                                }
+                                spawn(async move {
+                                    let _ = dioxus::document::eval(HOLD_ROW_SCRIPT).await;
+                                });
+                            },
+                            {text(lang, "settings.preflight.change").into_owned()}
+                        }
+                    }
+                    div { class: "preflight-row", id: "overlay-preflight-fullscreen",
+                        {preflight_spans(flight.map(|flight| flight.fullscreen), lang)}
+                    }
+                    match &flight {
+                        Some(flight) => rsx! {
+                            div { class: flight.result_class(), id: "overlay-preflight-result", "data-i18n": flight.result_key(),
+                                {text(lang, flight.result_key()).into_owned()}
+                            }
+                        },
+                        None => rsx! { div { class: "preflight-status", id: "overlay-preflight-result" } },
                     }
                 }
-                div { class: "preflight-row", id: "overlay-preflight-fullscreen",
-                    {preflight_spans(flight.map(|flight| flight.fullscreen), lang)}
+                div { class: "btn-row", id: "ov-btn-row",
+                    ActionButton { id: "ov-move", label_key: controls.move_key, disabled: controls.move_disabled, kind: ActionKind::Move, lang }
+                    ActionButton { id: "ov-preview", label_key: controls.preview_key, disabled: controls.preview_disabled, kind: ActionKind::Preview, lang }
                 }
-                match &flight {
-                    Some(flight) => rsx! {
-                        div { class: flight.result_class(), id: "overlay-preflight-result", "data-i18n": flight.result_key(),
-                            {text(lang, flight.result_key()).into_owned()}
-                        }
-                    },
-                    None => rsx! { div { class: "preflight-status", id: "overlay-preflight-result" } },
-                }
-            }
-            div { class: "btn-row", id: "ov-btn-row",
-                ActionButton { id: "ov-move", label_key: controls.move_key, disabled: controls.move_disabled, kind: ActionKind::Move, lang }
-                ActionButton { id: "ov-preview", label_key: controls.preview_key, disabled: controls.preview_disabled, kind: ActionKind::Preview, lang }
-            }
-            div { class: "settings-grid settings-control-block",
-                label { r#for: "ov-alpha",
-                    span { "data-i18n": "settings.opacity", {text(lang, "settings.opacity").into_owned()} }
-                    " ("
-                    span { id: "ov-alpha-val", "{opacity_text}" }
-                    "%)"
-                }
-                input {
-                    r#type: "range",
-                    id: "ov-alpha",
-                    min: "10",
-                    max: "100",
-                    step: "5",
-                    value: "{opacity_text}",
-                    oninput: move |event| {
-                        let host = opacity_host.clone();
-                        let value = event.value();
-                        spawn(async move { runtime::change_opacity(&host, &value).await });
-                    },
+                div { class: "settings-grid settings-control-block",
+                    label { r#for: "ov-alpha",
+                        span { "data-i18n": "settings.opacity", {text(lang, "settings.opacity").into_owned()} }
+                        " ("
+                        span { id: "ov-alpha-val", "{opacity_text}" }
+                        "%)"
+                    }
+                    input {
+                        r#type: "range",
+                        id: "ov-alpha",
+                        min: "10",
+                        max: "100",
+                        step: "5",
+                        value: "{opacity_text}",
+                        oninput: move |event| {
+                            let host = opacity_host.clone();
+                            let value = event.value();
+                            spawn(async move { runtime::change_opacity(&host, &value).await });
+                        },
+                    }
                 }
             }
-            h2 { "data-i18n": "settings.hotkeys.heading", {text(lang, "settings.hotkeys.heading").into_owned()} }
-            p { class: "settings-hint", id: "build-hotkeys-hint", "data-i18n": "settings.hotkeys.hint", {text(lang, "settings.hotkeys.hint").into_owned()} }
-            div { class: "hotkey-grid", aria_describedby: "build-hotkeys-hint",
-                HotkeySelect { id: "build-hotkey-previous", label_key: "settings.hotkeys.previous", value: previous.clone(), other: next.clone(), direction: Direction::Previous, lang }
-                HotkeySelect { id: "build-hotkey-next", label_key: "settings.hotkeys.next", value: next, other: previous, direction: Direction::Next, lang }
+            div { class: "overlay-hotkeys",
+                h2 { "data-i18n": "settings.hotkeys.heading", {text(lang, "settings.hotkeys.heading").into_owned()} }
+                p { class: "settings-hint", id: "build-hotkeys-hint", "data-i18n": "settings.hotkeys.hint", {text(lang, "settings.hotkeys.hint").into_owned()} }
+                div { class: "hotkey-grid", aria_describedby: "build-hotkeys-hint",
+                    HotkeySelect { id: "build-hotkey-previous", label_key: "settings.hotkeys.previous", value: previous.clone(), other: next.clone(), direction: Direction::Previous, lang }
+                    HotkeySelect { id: "build-hotkey-next", label_key: "settings.hotkeys.next", value: next, other: previous, direction: Direction::Next, lang }
+                }
+                p {
+                    class: "settings-status",
+                    id: "build-hotkeys-status",
+                    role: "status",
+                    aria_live: "polite",
+                    "data-i18n": hotkey_status,
+                    {hotkey_status.map(|key| text(lang, key).into_owned()).unwrap_or_default()}
+                }
+                HotkeyDiagram { lang, bound }
             }
-            p {
-                class: "settings-status",
-                id: "build-hotkeys-status",
-                role: "status",
-                aria_live: "polite",
-                "data-i18n": hotkey_status,
-                {hotkey_status.map(|key| text(lang, key).into_owned()).unwrap_or_default()}
-            }
-            HotkeyDiagram { lang, bound }
         }
     }
 }

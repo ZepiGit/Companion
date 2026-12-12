@@ -46,6 +46,17 @@ pub(crate) fn child_at(ui: &mut egui::Ui, rect: egui::Rect, layout: egui::Layout
     ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout))
 }
 
+/// Keep the slider's full range, including a clear background at the minimum.
+pub(crate) fn paint_hud_backdrop(ui: &egui::Ui, rect: egui::Rect, theme: &Theme, percent: f64) {
+    let [r, g, b] = theme.plate_rgb;
+    let alpha = ((percent.clamp(10.0, 100.0) - 10.0) * 2.25).round() as u8;
+    ui.painter().rect_filled(
+        rect,
+        2.0,
+        egui::Color32::from_rgba_unmultiplied(r, g, b, alpha),
+    );
+}
+
 /// Paints a laid-out text at `at` and, when `label` is `Some`, gives it the
 /// accessible name `label` under `id`. An empty name stays the caller's
 /// `None`, so a line carried by a parent node gets no node of its own.
@@ -57,6 +68,11 @@ pub(crate) fn paint_labelled_text(
     label: Option<&str>,
 ) {
     let rect = egui::Rect::from_min_size(at, galley.size());
+    ui.painter().galley_with_override_text_color(
+        at + egui::vec2(0.0, 1.0),
+        galley.clone(),
+        egui::Color32::from_black_alpha(210),
+    );
     ui.painter().galley(at, galley, egui::Color32::WHITE);
     if let Some(label) = label {
         let response = ui.interact(rect, id, egui::Sense::hover());

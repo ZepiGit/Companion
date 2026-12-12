@@ -1,68 +1,186 @@
-/* Terminal settings cards; no styles leak into the in-game windows. */
+/* Terminal settings only. Keep the module switch and the sample independent. */
 #overlay-cards-host { min-width: 0; }
-#overlay-cards-host .overlay-globals {
-  min-width: 0;
-  margin-bottom: var(--s-3);
-  font-family: var(--font-mono);
-}
-#overlay-cards-host #ov-btn-row { margin-block: var(--s-3); }
+#overlay-cards-host .overlay-globals,
 #overlay-card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-3);
   align-items: start;
 }
+#overlay-cards-host .overlay-globals {
+  padding: var(--s-4);
+  background: var(--bg);
+  margin-bottom: var(--s-4);
+  gap: var(--s-5);
+}
+#overlay-cards-host .overlay-globals[hidden] { display: none; }
+#overlay-cards-host .overlay-globals > div { min-width: 0; }
+#overlay-cards-host .overlay-hotkeys {
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--s-5);
+}
+#overlay-cards-host .overlay-globals h2 {
+  margin: 0 0 var(--s-3);
+  color: var(--text);
+}
+#overlay-cards-host :is(.settings-hint, .settings-status) {
+  line-height: 1.5;
+  margin: var(--s-1) 0;
+  overflow-wrap: anywhere;
+}
+#overlay-cards-host :is(.settings-hint, .settings-status, .overlay-card-status):empty { display: none; }
+#overlay-cards-host .overlay-preflight {
+  margin-block: var(--s-3);
+  padding: var(--s-2) 0;
+  border: solid var(--line);
+  border-width: 1px 0;
+}
+#overlay-cards-host .preflight-row { display: grid; grid-template-columns: 58px 1fr auto; }
+#overlay-cards-host .state-chip { justify-self: start; }
+#overlay-cards-host .preflight-status { margin-top: var(--s-1); }
+#overlay-cards-host #ov-btn-row { flex-wrap: wrap; }
+#overlay-cards-host .settings-grid { grid-template-columns: auto 1fr; }
+#overlay-cards-host #ov-alpha { width: 100%; margin: 0; }
+#overlay-cards-host .hotkey-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-1) var(--s-3);
+}
+#overlay-cards-host .hotkey-grid label { grid-row: 1; align-self: end; }
+#overlay-cards-host .hotkey-grid select { padding: var(--s-1) var(--s-2); min-height: 32px; }
+#overlay-cards-host .hotkey-diagram { display: grid; grid-template-columns: 1fr 1fr; padding: 0; border: 0; }
+#overlay-cards-host .hotkey-diagram .hk-chain { grid-column: 1 / -1; grid-row: 1; }
+#overlay-cards-host .hk-chain-item { max-width: 100%; }
+#overlay-cards-host .hk-chip { padding-block: var(--s-1); }
+#overlay-card-grid .overlay-group-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: var(--s-3) 0 0;
+  color: var(--accent);
+  font-size: var(--fs-lg);
+  line-height: 1.5;
+}
+#overlay-card-grid .overlay-group-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line-strong);
+}
+#overlay-card-grid .overlay-group-title:not(:first-child) { margin-top: var(--s-5); }
 #overlay-card-grid > .overlay-card {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   margin: 0;
   padding: var(--s-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 0;
   background: var(--bg);
   box-shadow: none;
-  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
-#overlay-cards-host .settings-preview {
+#overlay-card-grid .overlay-card-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+#overlay-card-grid .overlay-card-heading h3 { flex: 1 1 12ch; }
+#overlay-card-grid .overlay-card h3::before { content: "> "; color: var(--accent); }
+#overlay-card-grid .overlay-card h3 {
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: 1.4;
+}
+#overlay-card-grid .overlay-card-description {
+  margin: var(--s-2) 0 0;
+  line-height: 1.5;
+  min-height: 3em;
+  font-size: var(--fs-md);
+  color: color-mix(in srgb, var(--text) 45%, var(--muted));
+}
+#overlay-card-grid .settings-preview {
+  margin: var(--s-3) 0;
   min-width: 0;
-  margin: 0 0 var(--s-3);
-  background: var(--bg);
+  background: var(--card-hi);
+  padding: var(--s-2) var(--s-3);
+}
+#overlay-card-grid .overlay-preview-location {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+#overlay-card-grid .overlay-preview-location > :last-child {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  letter-spacing: .06em;
 }
 #overlay-card-grid .settings-preview > svg {
   display: block;
   width: 100%;
-  max-width: none;
+  max-width: 440px;
   height: auto;
-  margin: 0;
-  background: var(--bg);
-  font-family: var(--font-mono);
+  margin: var(--s-1) auto;
 }
-#overlay-card-grid .overlay-card > h2 {
-  color: var(--text);
-  font-size: var(--fs-lg);
-  overflow-wrap: anywhere;
-}
-#overlay-card-grid .overlay-card-description,
 #overlay-card-grid .settings-preview figcaption {
-  color: var(--muted);
+  color: color-mix(in srgb, var(--text) 28%, var(--muted));
   font-size: var(--fs-sm);
   line-height: 1.5;
-  overflow-wrap: anywhere;
+  min-height: 3em;
 }
 #overlay-card-grid .overlay-card-actions {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: space-between;
   gap: var(--s-2);
+  flex-wrap: wrap;
+}
+#overlay-card-grid .overlay-card-actions button {
+  display: inline-flex;
   align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  padding: var(--s-1) var(--s-3);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  font-size: var(--fs-sm);
+  margin: 0;
+}
+#overlay-card-grid .overlay-card-customize::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+#overlay-card-grid .overlay-card-customize[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+#overlay-card-grid .overlay-card-test::before {
+  content: "";
+  border-block: 5px solid transparent;
+  border-inline-start: 8px solid var(--accent);
+}
+#overlay-card-grid .overlay-card-test[aria-pressed="true"]::before { border: 4px solid var(--accent); }
+#overlay-card-grid .overlay-card-actions button:is(:hover, [aria-expanded="true"], [aria-pressed="true"]) {
+  border-color: var(--accent);
+  background: var(--card-hi);
 }
 #overlay-card-grid .overlay-card-status {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-sm);
   line-height: 1.5;
-  overflow-wrap: anywhere;
 }
-#overlay-card-grid [data-state="disabled"] .overlay-card-status,
-#overlay-card-grid [data-state="unknown"] .overlay-card-status { color: var(--off); }
+#overlay-card-grid [data-error="true"] .overlay-card-status { color: var(--state-danger); }
+#overlay-card-grid [data-error="false"]:is([data-state="disabled"], [data-state="unknown"]) .overlay-card-status { color: var(--off); }
 #overlay-cards-host .overlay-card-details {
   border-top: 1px solid var(--line);
   margin-top: var(--s-3);
@@ -133,7 +251,6 @@
 #overlay-cards-host :is(select, input[type="range"]) { max-width: 100%; }
 #overlay-cards-host select { border-radius: 0; }
 #overlay-cards-host input[type="radio"] { width: 24px; height: 24px; }
-#overlay-cards-host .hotkey-grid,
 #overlay-card-grid .calibration-controls { grid-template-columns: minmax(0, 1fr); }
 #overlay-cards-host .hotkey-grid select,
 #overlay-card-grid .calibration-controls input { width: 100%; min-width: 24px; }
@@ -146,23 +263,53 @@
 }
 #overlay-card-grid .hold-name { grid-column: 1 / -1; overflow-wrap: anywhere; }
 #overlay-card-grid .hold-row select { width: 100%; min-width: 0; min-height: 24px; }
-#overlay-cards-host .hotkey-diagram { flex-wrap: wrap; }
-#overlay-cards-host .hotkey-diagram .hk-chain { overflow-wrap: anywhere; min-width: 0; }
-#overlay-card-grid .overlay-card-illustration .preview-frame { fill: none; stroke: var(--muted); stroke-width: 1.5; }
-#overlay-card-grid .overlay-card-illustration .preview-outline { fill: none; stroke: var(--off); stroke-width: 1; }
-#overlay-card-grid .overlay-card-illustration .preview-guide { fill: none; stroke: var(--off); stroke-width: 0.75; }
-#overlay-card-grid .overlay-card-illustration .preview-estimate { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-#overlay-card-grid .overlay-card-illustration .preview-accent { fill: none; stroke: var(--accent); stroke-width: 1.5; }
-#overlay-card-grid .overlay-card-illustration .preview-muted-fill { fill: var(--muted); stroke: none; }
-#overlay-card-grid .overlay-card-illustration .preview-accent-fill { fill: var(--accent); stroke: none; }
-#overlay-card-grid .overlay-card-illustration .preview-value-fill { fill: var(--text); stroke: none; }
-#overlay-card-grid .overlay-card-illustration .preview-window { fill: var(--bg); stroke: var(--accent); stroke-width: 1.5; }
-#overlay-card-grid .overlay-card-illustration text { font-size: 11px; fill: var(--text); stroke: none; }
-#overlay-card-grid .overlay-card-illustration .preview-label { font-size: 10px; fill: var(--muted); }
-#overlay-card-grid .overlay-card-illustration .preview-muted-text { fill: var(--muted); }
-#overlay-card-grid .overlay-card-illustration .preview-accent-text { fill: var(--accent); }
-#overlay-card-grid .overlay-card-illustration .preview-tier-s { fill: var(--tier-s); }
-#overlay-card-grid .overlay-card-illustration .preview-tier-a { fill: var(--tier-a); }
+#overlay-card-grid .overlay-card-illustration {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#overlay-card-grid .preview-surface { fill: color-mix(in srgb, var(--line) 55%, var(--bg)); stroke: var(--line-strong); }
+#overlay-card-grid .preview-track { fill: var(--line-strong); }
+#overlay-card-grid .preview-light { fill: var(--text); }
+#overlay-card-grid .preview-value { font-size: 15px; }
+#overlay-card-grid .preview-muted { fill: color-mix(in srgb, var(--text) 35%, var(--muted)); }
+#overlay-card-grid .preview-accent { fill: var(--accent); }
+#overlay-card-grid .preview-emphasis { fill: var(--accent2); font-size: 14px; }
+#overlay-card-grid .preview-selected { fill: color-mix(in srgb, var(--accent) 12%, var(--bg)); stroke: var(--accent); }
+#overlay-card-grid .preview-stroke, #overlay-card-grid .preview-path, #overlay-card-grid .preview-icon {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#overlay-card-grid .preview-path { stroke: var(--accent); stroke-width: 2; }
+#overlay-card-grid .preview-icon { stroke: var(--text); }
+#overlay-card-grid .preview-estimate {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: var(--accent2);
+  stroke-dasharray: 3 3;
+}
+@media (min-width: 900px) {
+  #overlay-card-grid > :is(#overlay-card-loadscreen, #overlay-card-fullscreen) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-5);
+    align-items: start;
+  }
+  #overlay-card-grid > :is(#overlay-card-loadscreen, #overlay-card-fullscreen) > * { grid-column: 1; }
+  #overlay-card-grid > :is(#overlay-card-loadscreen, #overlay-card-fullscreen) > .settings-preview {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+  #overlay-card-grid #overlay-card-fullscreen > .settings-preview { grid-row-end: span 6; }
+  #overlay-card-grid #overlay-card-loadscreen > :is(.overlay-card-actions, .overlay-card-details) { grid-column: 1 / -1; }
+  #overlay-card-grid #overlay-card-loadscreen > .overlay-card-actions { margin-top: var(--s-3); }
+}
 @media (max-width: 899px) {
-  #overlay-card-grid { grid-template-columns: minmax(0, 1fr); }
+  #overlay-cards-host .overlay-globals, #overlay-card-grid { grid-template-columns: minmax(0, 1fr); }
+  #overlay-cards-host .overlay-hotkeys { padding: var(--s-3) 0 0; border: 0; border-top: 1px solid var(--line); }
 }

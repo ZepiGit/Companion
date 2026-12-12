@@ -26,8 +26,8 @@ use crate::theme::{css_mono, has_bold, Theme, BOLD_FAMILY};
 const BORDER: f32 = 1.0;
 /// `border-left: 2px solid var(--aug-tone)`.
 const TONE_EDGE: f32 = 2.0;
-/// `color-mix(in srgb, var(--card) 96%, transparent)`, as an alpha byte.
-const BACKGROUND_ALPHA: u8 = 245;
+/// Small text has to remain readable over bright card art.
+const BACKGROUND_ALPHA: u8 = 165;
 
 /// The colours of the `.aug-badge` rules: the terminal tokens the CSS names
 /// (`--card`, `--line-strong`, `--text`, `--muted`, `--tier-*`), taken from the
@@ -293,7 +293,8 @@ fn paint_plate(
     );
     let painter = ui.painter().clone();
 
-    painter.rect_filled(rect, 0.0, colors.background);
+    let tier_color = tone(ctx.theme, badge);
+    painter.rect_filled(rect, 1.0, colors.background);
     // Three 1 px borders and the 2 px accent edge, which wins the corners.
     let width = rect.width();
     for edge in [
@@ -312,7 +313,7 @@ fn paint_plate(
     painter.rect_filled(
         Rect::from_min_size(rect.min, Vec2::new(TONE_EDGE, rect.height())),
         0.0,
-        tone(ctx.theme, badge),
+        tier_color,
     );
 
     // The content box inside the borders and the padding.
@@ -335,7 +336,7 @@ fn paint_plate(
             RichText::new(badge.tier)
                 .family(faces.bold.clone())
                 .size(m.tier_font as f32)
-                .color(colors.text),
+                .color(tier_color.lerp_to_gamma(colors.text, 0.38)),
         )
         .wrap_mode(TextWrapMode::Extend)
         .selectable(false),

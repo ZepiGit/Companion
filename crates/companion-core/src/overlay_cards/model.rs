@@ -20,7 +20,7 @@ use crate::prefs::PrefStore;
 use super::card::{status_text, CardRecord, CardView, External};
 use super::control::{ActionKind, ControlModel};
 use super::hold::{build_hotkeys, hold_count, monitored_keys, select_value, HoldDoc, MonitorSync};
-use super::illustration::{illustration, Content, Shape};
+use super::illustration::{illustration, Content, Kind, Shape};
 use super::jungle::{
     CalContext, Controller, Inputs, JungleSettings, LiveContext, Proposal, SettingsView,
 };
@@ -29,7 +29,7 @@ use super::preflight::{preflight, Preflight};
 use super::preview::{Page, PreviewState};
 use super::registry::{
     build_keys, key_label_key, mode_label_key, CardDef, Source, CARDS, FULLSCREEN, HOLD_KEYS,
-    HOLD_MODES, PREFIX,
+    HOLD_MODES,
 };
 use super::relic::RelicState;
 
@@ -365,7 +365,7 @@ impl OverlayModel {
 
     // ---- text -----------------------------------------------------------------------------------
 
-    /// The text content of the thirteen settings cards in DOM order: the
+    /// The text content of the thirteen settings cards in registry order: the
     /// global section, the eleven cards and the fullscreen card.
     pub fn texts(&self, store: &PrefStore, ctx: &ViewCtx) -> Vec<String> {
         let mut out = vec![self.globals_text(store, ctx)];
@@ -430,15 +430,10 @@ impl OverlayModel {
         let lang = ctx.lang;
         let view = self.card_view(index);
         let mut text = String::new();
-        text.push_str(&svg_text(card.kind, lang));
-        text.push_str(&t("settings.preview.illustrative", lang));
-        text.push_str(" — ");
-        text.push_str(&t(card.caption_key, lang));
         text.push_str(&t(card.title_key, lang));
-        text.push_str(&t(card.description_key, lang));
-        text.push_str(&t(card.switch_key, lang));
         text.push_str(&status_text(&view, lang));
-        text.push_str(&t(&format!("{PREFIX}customize"), lang));
+        text.push_str(&t(card.switch_key, lang));
+        text.push_str(&t(card.description_key, lang));
         let jungle_view = (index == JUNGLER && self.is_bound()).then(|| self.settings_view(ctx));
         if card.external {
             text.push_str(&t("jungle.enableHint", lang));
@@ -449,6 +444,9 @@ impl OverlayModel {
         if let Some(hint) = card.hint {
             text.push_str(&t(hint.key, lang));
         }
+        append_sample(&mut text, card.kind, card.caption_key, lang);
+        text.push_str(&t("settings.overlay.cards.customize", lang));
+        text.push_str(&t("settings.preview.try", lang));
         text.push_str(&self.details_text(card, store, ctx, jungle_view.as_ref()));
         text
     }
@@ -628,33 +626,26 @@ fn build_key_labels(lang: Lang) -> String {
         .collect()
 }
 
-/// The text of an illustration's SVG.
-fn svg_text(kind: super::illustration::Kind, lang: Lang) -> String {
-    illustration(kind)
-        .shapes
-        .iter()
-        .filter_map(|shape| match shape {
-            Shape::Text {
-                content: Content::Literal(text),
-                ..
-            } => Some((*text).to_owned()),
-            Shape::Text {
-                content: Content::Key(key),
-                ..
-            } => Some(t(key, lang).into_owned()),
-            _ => None,
-        })
-        .collect()
+/// Index the initial example so cycling it never hides the current search result.
+fn append_sample(text: &mut String, kind: Kind, caption: &str, lang: Lang) {
+    text.push_str(&t(kind.anchor(), lang));
+    text.push_str(&t("settings.preview.sampleTag", lang));
+    for shape in illustration(kind, false).shapes {
+        if let Shape::Text { content, .. } = shape {
+            match content {
+                Content::Literal(value) => text.push_str(value),
+                Content::Key(key) => text.push_str(&t(key, lang)),
+            }
+        }
+    }
+    text.push_str(&t(caption, lang));
 }
 
 fn fullscreen_text(ctx: &ViewCtx) -> String {
     let lang = ctx.lang;
-    let mut text = svg_text(super::illustration::Kind::Fullscreen, lang);
-    text.push_str(&t("settings.preview.illustrative", lang));
-    text.push_str(" — ");
-    text.push_str(&t("fullscreen.preview", lang));
-    text.push_str(&t(FULLSCREEN.title_key, lang));
+    let mut text = t(FULLSCREEN.title_key, lang).into_owned();
     text.push_str(&t("fullscreen.description", lang));
+    append_sample(&mut text, Kind::Fullscreen, "fullscreen.preview", lang);
     text.push_str(&t("fullscreen.limit", lang));
     text.push_str(&t("fullscreen.restart", lang));
     for proxy in FULLSCREEN.proxies {

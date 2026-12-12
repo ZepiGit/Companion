@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Overlay-Einstellungen und Spielanzeigen
+
+- Zuerst kommen die Karten für Summoner's Rift, danach Augment-Wertungen und Heilrelikte unter ARAM & Arena. Die Spielkonfiguration steht separat. Die Suche findet auch die Spielmodi und blendet leere Gruppen aus.
+- Name, Schalter und Zweck stehen auf jeder Karte über der Grafik. Die elf Module zeigen ihren Anzeigeort und ein zweites, umschaltbares Beispiel. So lassen sich etwa ein bezahlbares Item oder ein abgelaufener Timer auch ohne laufende Partie und ohne Bildschirmaufnahme ausprobieren.
+- Im Spiel heben sich das fehlende Gold, kaufbare Items, die nächste Fähigkeit und dringende Timer vom Rest ab. Der Jungle-Tracker markiert die Gefahr am Rand statt mit einem Farbverlauf. Die Route zeigt die Sollzeiten ohne technischen Abrufzeitstempel. Bei den Kontrollaugen bleiben die Flächen zwischen den Porträts frei.
+- Prüfungen: Karten- und Sprachtests, Tastaturbedienung, Barrierefreiheit, Linux-Referenzbilder der Einstellungen und native HUD-Szenarien.
+
 ## [Build 51 — Zweite Cleanup-Runde: ungeprüfte Audit-Findings, fünf Entscheidungen, belegte Fehler] - 2026-12-11
 
 - **Umfang:** Ein Schwarm hat 9 260 bisher ungeprüfte Audit-Findings am Code geprüft. 5 062 waren Dubletten,

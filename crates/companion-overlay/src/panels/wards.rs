@@ -14,7 +14,7 @@ use companion_core::overlay::wards::{Cell, PlayerRow, WardsModel};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Color32, Direction, FontFamily, FontId, Galley, Label, Layout, Rect, RichText, Sense,
-    StrokeKind, Vec2,
+    Vec2,
 };
 
 use super::{child_at, PanelCtx};
@@ -57,30 +57,20 @@ const ROW_PITCH: f32 = SQUARE + ROW_GAP;
 /// The portrait, its gap and the field, centered in a row of `.row`.
 const ROW_WIDTH: f32 = 2.0 * SQUARE + PORTRAIT_GAP;
 
-/// The colours of the `.ward-counter` rules. They are the tokens the CSS names
-/// (`--line`, `--bg2`, `--text`, `--muted`, `--card`, `--bg`), taken from the
-/// shell's [`Theme`] like every other panel's, but on an opaque plate instead
-/// of the translucent one; `tests/panel_wards.rs` compares each one with the
-/// computed styles in `tests/golden/overlay_theme.json`.
+/// Only the text and counts need contrast against the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Colors {
-    pub border: Color32,
-    pub background: Color32,
     pub text: Color32,
     pub muted: Color32,
-    pub field: Color32,
     pub badge: Color32,
 }
 
 impl Colors {
     pub fn from_theme(theme: &Theme) -> Self {
         Self {
-            border: theme.line,
-            background: theme.bg2,
             text: theme.text,
             muted: theme.muted,
-            field: theme.card,
-            badge: theme.bg,
+            badge: theme.bg.gamma_multiply(0.8),
         }
     }
 }
@@ -151,9 +141,7 @@ pub fn plate_size(ui: &egui::Ui, model: &WardsModel) -> Vec2 {
     plan(ui, model).size
 }
 
-/// Paints the plate and its rows at the top left of `ui`'s cursor and returns
-/// the plate. The colours are the tokens of `ctx.theme`; only the
-/// plate is opaque where the other panels are translucent.
+/// Paints the transparent panel and its rows at the top left of `ui`'s cursor.
 pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &IconCache) -> Rect {
     let colors = Colors::from_theme(ctx.theme);
     let Plan {
@@ -164,13 +152,12 @@ pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &
     let title = text_job(&model.title, title_font(ui.ctx()), colors.text, TITLE_LINE);
     let hint = text_job(&model.hint, mono(HINT_FONT), colors.muted, HINT_LINE);
     let (plate, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect(
-        plate,
-        0.0,
-        colors.background,
-        egui::Stroke::new(BORDER, colors.border),
-        StrokeKind::Inside,
+    let header = Rect::from_min_size(
+        plate.min,
+        Vec2::new(WIDTH, title_height + hint_height + HINT_GAP + 2.0 * PADDING),
     );
+    ui.painter()
+        .rect_filled(header, 2.0, ctx.theme.bg.gamma_multiply(0.58));
     let left = plate.left() + BORDER + PADDING;
     let mut top = plate.top() + BORDER + PADDING;
 
@@ -206,7 +193,7 @@ pub fn paint(ui: &mut egui::Ui, model: &WardsModel, ctx: &PanelCtx<'_>, icons: &
 
 fn paint_image(ui: &egui::Ui, rect: Rect, icons: &IconCache, url: &str) {
     // A pending or failed image leaves its box as it is: the portrait is an
-    // empty box without an address, and the field keeps its colour.
+    // empty box without an address, and counts remain visible.
     if let Icon::Ready(texture) = icons.icon(ui.ctx(), url) {
         ui.painter().image(
             texture.id(),
@@ -234,7 +221,6 @@ fn paint_field(
     icons: &IconCache,
     colors: &Colors,
 ) {
-    ui.painter().rect_filled(rect, 0.0, colors.field);
     match &row.cell {
         Cell::Untrackable | Cell::Unknown => {
             let mut dash = child_at(ui, rect, Layout::centered_and_justified(Direction::TopDown));

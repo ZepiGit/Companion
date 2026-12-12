@@ -166,17 +166,13 @@ fn the_colours_are_what_the_overlay_document_computes() {
     let theme = Theme::overlay();
     let palette = theme.jungle_route;
     let pairs = [
-        ("jungle_route.border", theme.line),
         ("jungle_route.static_rule", theme.line),
-        ("jungle_route.meta_rule", theme.line),
-        ("jungle_route.background", theme.plate(55.0)),
         ("jungle_route.text", theme.plate_text),
         ("jungle_route.name", theme.plate_text),
         ("jungle_route.title", palette.title),
         ("jungle_route.static", palette.static_line),
         ("jungle_route.number", palette.number),
         ("jungle_route.time", palette.time),
-        ("jungle_route.meta", palette.meta),
         ("jungle_route.note", theme.warn),
         ("jungle_route.link_first", palette.first),
         ("jungle_route.dot_first", palette.first),
@@ -362,9 +358,8 @@ fn the_shell_paints_the_blue_route() {
     for row in ROUTE_ROWS {
         assert!(rig.painted(row), "{row}");
     }
-    assert!(rig.painted("Source: Blitz junglePaths"));
-    // The source time is the fetch time of the answer, never "now".
-    assert!(rig.painted("Fetched (UTC): 2026-10-16T00:00:00.000Z"));
+    assert!(!rig.painted("Source: Blitz junglePaths"));
+    assert!(!rig.painted("Fetched (UTC): 2026-10-16T00:00:00.000Z"));
     assert!(
         !rig.painted("panel:jungle-route"),
         "no placeholder behind the route"

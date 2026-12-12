@@ -11,11 +11,9 @@ use std::sync::{Arc, LazyLock};
 
 use companion_core::overlay::timeline::{Axis, EventRow, Quiet, Tone};
 use egui::text::LayoutJob;
-use egui::{Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use egui::{Color32, FontFamily, FontId, Galley, Pos2, Rect, Sense, Vec2};
 
-use crate::theme::{
-    css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_SOFT_TEXT,
-};
+use crate::theme::{css_color, mono_bold, CSS_BRIGHT_TEXT, CSS_MUTED_TEXT, CSS_SOFT_TEXT};
 
 /// `.tmx-line { width: 1px }`.
 const LINE_WIDTH: f32 = 1.0;
@@ -57,7 +55,6 @@ pub struct Colors {
     pub urgent: Color32,
     pub quiet: Color32,
     pub row_fill: Color32,
-    pub row_border: Color32,
     pub label: Color32,
     pub value: Color32,
 }
@@ -73,9 +70,7 @@ impl Colors {
             mark_ally: css_color("#b4b4b4"),
             urgent: css_color("#FF4444"),
             quiet: css_color(CSS_MUTED_TEXT),
-            // rgba(2, 3, 5, 0.88)
-            row_fill: Color32::from_rgba_unmultiplied(2, 3, 5, 224),
-            row_border: css_color(CSS_ICON_BORDER),
+            row_fill: Color32::from_rgba_unmultiplied(2, 3, 5, 150),
             label: css_color(CSS_SOFT_TEXT),
             value: css_color(CSS_BRIGHT_TEXT),
         }
@@ -224,7 +219,7 @@ fn paint_event(
     let value = text(
         ui,
         &row.value,
-        ROW_FONT,
+        ROW_FONT + 1.0,
         colors.value_of(row.tone),
         0.0,
         bold_family.clone(),
@@ -235,13 +230,7 @@ fn paint_event(
         at(ROW_LEFT, row.y as f32),
         Vec2::new(width, row.height as f32),
     );
-    ui.painter().rect(
-        plate,
-        0.0,
-        colors.row_fill,
-        Stroke::new(ROW_BORDER, colors.row_border),
-        StrokeKind::Inside,
-    );
+    ui.painter().rect_filled(plate, 2.0, colors.row_fill);
     // `align-items: center`: both texts sit on the plate's middle line.
     let middle = plate.center().y;
     let label_x = plate.left() + inner;
@@ -288,6 +277,11 @@ fn text(
 /// reader (and the tests) read what the page's `textContent` holds.
 fn place(ui: &mut egui::Ui, kind: &str, index: usize, pos: Pos2, galley: Arc<Galley>, label: &str) {
     let rect = Rect::from_min_size(pos, galley.size());
+    ui.painter().galley_with_override_text_color(
+        pos + egui::vec2(0.0, 1.0),
+        galley.clone(),
+        Color32::from_black_alpha(210),
+    );
     ui.painter().galley(pos, galley, Color32::PLACEHOLDER);
     let response = ui.interact(
         rect,

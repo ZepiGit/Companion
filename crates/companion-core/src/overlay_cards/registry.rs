@@ -10,7 +10,14 @@ use super::illustration::Kind;
 /// Prefix of the card-specific dictionary keys (`settings.overlay.cards.*`).
 pub const PREFIX: &str = "settings.overlay.cards.";
 
-/// Where a card's switch state lives.
+/// The game context a settings card belongs to. Keeping this on the definition
+/// makes the settings order independent from registry indices.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Rift,
+    AramArena,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     /// A `"1"`/`"0"` storage key. `default_on` is the getter's rule: a
@@ -50,6 +57,7 @@ pub struct CardDef {
     pub external: bool,
     pub source: Source,
     pub kind: Kind,
+    pub group: Group,
 }
 
 impl CardDef {
@@ -71,6 +79,23 @@ impl CardDef {
 
     pub fn description_id(&self) -> String {
         format!("overlay-card-{}-description", self.id)
+    }
+
+    pub fn example_key(&self) -> &'static str {
+        match self.kind {
+            Kind::Items => "settings.preview.test.items",
+            Kind::Skills => "settings.preview.test.skills",
+            Kind::ItemDiff => "settings.preview.test.itemdiff",
+            Kind::Timers => "settings.preview.test.timers",
+            Kind::Inhibitors => "settings.preview.test.inhibitors",
+            Kind::Augments => "settings.preview.test.augments",
+            Kind::Loadscreen => "settings.preview.test.loadscreen",
+            Kind::Jungler => "settings.preview.test.jungler",
+            Kind::Wards => "settings.preview.test.wards",
+            Kind::AramHeal => "settings.preview.test.aramHeal",
+            Kind::JungleRoute => "settings.preview.test.jungleRoute",
+            Kind::Fullscreen => unreachable!("fullscreen is information only"),
+        }
     }
 
     pub fn status_id(&self) -> String {
@@ -116,7 +141,7 @@ const fn storage(key: &'static str, default_on: bool) -> Source {
     Source::Storage { key, default_on }
 }
 
-/// The eleven cards in grid order.
+/// The eleven cards in stable model order, independent of the settings layout.
 pub const CARDS: [CardDef; 11] = [
     CardDef {
         id: "items",
@@ -130,6 +155,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("itemProgress_v1", true),
         kind: Kind::Items,
+        group: Group::Rift,
     },
     CardDef {
         id: "skills",
@@ -143,6 +169,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("skills_v1", true),
         kind: Kind::Skills,
+        group: Group::Rift,
     },
     CardDef {
         id: "itemdiff",
@@ -156,6 +183,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("itemdiff_v1", true),
         kind: Kind::ItemDiff,
+        group: Group::Rift,
     },
     CardDef {
         id: "timers",
@@ -169,6 +197,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("timers_v1", true),
         kind: Kind::Timers,
+        group: Group::Rift,
     },
     CardDef {
         id: "inhibitors",
@@ -182,6 +211,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("inhibitors_v1", true),
         kind: Kind::Inhibitors,
+        group: Group::Rift,
     },
     CardDef {
         id: "augments",
@@ -195,6 +225,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("mayhemTier_v1", false),
         kind: Kind::Augments,
+        group: Group::AramArena,
     },
     CardDef {
         id: "loadscreen",
@@ -208,6 +239,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: Source::Loadscreen,
         kind: Kind::Loadscreen,
+        group: Group::Rift,
     },
     CardDef {
         id: "jungler",
@@ -221,6 +253,7 @@ pub const CARDS: [CardDef; 11] = [
         external: true,
         source: Source::Jungler,
         kind: Kind::Jungler,
+        group: Group::Rift,
     },
     CardDef {
         id: "wards",
@@ -234,6 +267,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("wards_v1", false),
         kind: Kind::Wards,
+        group: Group::Rift,
     },
     CardDef {
         id: "aram-heal",
@@ -250,6 +284,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: Source::Relic,
         kind: Kind::AramHeal,
+        group: Group::AramArena,
     },
     CardDef {
         id: "jungle-route",
@@ -263,6 +298,7 @@ pub const CARDS: [CardDef; 11] = [
         external: false,
         source: storage("jungleRoute_v1", false),
         kind: Kind::JungleRoute,
+        group: Group::Rift,
     },
 ];
 

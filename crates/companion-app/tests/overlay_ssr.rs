@@ -1,8 +1,4 @@
-//! SSR oracle for the overlay settings. The golden file
-//! `companion-core/tests/golden/overlay_cards.json` holds the DOM the real
-//! ui/overlay-cards.js leaves in `#overlay-cards-host` as canonical lines (one
-//! per node, attributes in name order); the components must render the same
-//! tree, element for element, before and after the cards are bound.
+//! The overlay settings snapshots cover both binding states and every language.
 
 #[path = "common/ssr_render.rs"]
 mod ssr_render;
@@ -396,14 +392,10 @@ fn compare(actual: Vec<String>, expected: Vec<String>, what: &str) {
 }
 
 #[test]
-fn the_unbound_panel_renders_the_tree_of_the_old_page() {
+fn the_unbound_panel_matches_the_settings_snapshot() {
     let html = panel(Vec::new(), unbound);
     let actual = host_lines(&html);
-    assert!(
-        actual.len() > 1300,
-        "the whole tree renders: {} lines",
-        actual.len()
-    );
+    assert_eq!(card_texts(&html).len(), CARDS.len() + 2);
     compare(
         actual,
         dom_lines::strings(&golden("tree/unbound")),
@@ -412,14 +404,10 @@ fn the_unbound_panel_renders_the_tree_of_the_old_page() {
 }
 
 #[test]
-fn the_bound_panel_renders_the_tree_of_the_old_page() {
+fn the_bound_panel_matches_the_settings_snapshot() {
     let html = panel(Vec::new(), bound);
     let actual = host_lines(&html);
-    assert!(
-        actual.len() > 1300,
-        "the whole tree renders: {} lines",
-        actual.len()
-    );
+    assert_eq!(card_texts(&html).len(), CARDS.len() + 2);
     compare(
         actual,
         dom_lines::strings(&golden("tree/bound")),
@@ -441,35 +429,15 @@ fn text_content(node: &Node, out: &mut String) {
     }
 }
 
-/// The text of every `section.card` of the host, in DOM order.
+/// The search snapshots use registry order, independently of the visible groups.
 fn card_texts(html: &str) -> Vec<String> {
-    fn collect(node: &Node, out: &mut Vec<String>) {
-        if let Node::Element {
-            name,
-            attrs,
-            children,
-        } = node
-        {
-            let is_card = name == "section"
-                && attrs.iter().any(|(key, value)| {
-                    key == "class" && value.split_whitespace().any(|c| c == "card")
-                });
-            if is_card {
-                let mut text = String::new();
-                text_content(node, &mut text);
-                out.push(text);
-                return;
-            }
-            for child in children {
-                collect(child, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for node in &parse(html) {
-        collect(node, &mut out);
-    }
-    out
+    let tree = parse(html);
+    let mut ids = vec!["overlay-globals".to_owned()];
+    ids.extend(CARDS.iter().map(|card| card.root_id()));
+    ids.push("overlay-card-fullscreen".to_owned());
+    ids.iter()
+        .map(|id| text_of_node(find_node(&tree, id).expect("registered card")))
+        .collect()
 }
 
 fn with_lang(lang: &'static str) -> Vec<(&'static str, &'static str)> {
@@ -477,7 +445,7 @@ fn with_lang(lang: &'static str) -> Vec<(&'static str, &'static str)> {
 }
 
 #[test]
-fn every_card_says_what_the_old_page_says_in_every_language() {
+fn the_rendered_cards_match_the_search_snapshots_in_every_language() {
     for lang in ["en", "de", "es", "ko", "fr"] {
         for (state, setup) in [
             ("unbound", unbound as fn(&AppState, &AppHost)),
@@ -607,7 +575,7 @@ fn stored_switch_values_decide_each_switch_with_the_getters_of_the_old_page() {
     // augments, the route and the loading screen.
     assert_eq!(
         text_of_node(page.node("overlay-preflight-modules")),
-        "OK6 overlay modules enabled"
+        "OKEnabled overlays: 6"
     );
 }
 
@@ -1475,86 +1443,26 @@ fn every_w2_key_exists_in_the_four_languages() {
     }
 }
 
-/// `settings-previews.test.mjs` "the shared preview grammar keys exist in
-/// en/de/es/ko": every key of the preview grammar — the section, the anchors,
-/// the legend columns and the sample tags — has a text in all four languages.
 #[test]
-fn every_preview_grammar_key_exists_in_the_four_languages() {
-    use companion_core::i18n::{t, Lang};
-
+fn every_preview_label_and_example_has_a_translation() {
     let catalog = catalog();
     for key in [
         "settings.preview",
-        "settings.preview.anchor.aramHeal",
-        "settings.preview.anchor.augments",
-        "settings.preview.anchor.fullscreen",
-        "settings.preview.anchor.inhibitors",
-        "settings.preview.anchor.itemdiff",
-        "settings.preview.anchor.items",
-        "settings.preview.anchor.jungleRoute",
-        "settings.preview.anchor.jungler",
-        "settings.preview.anchor.loadscreen",
-        "settings.preview.anchor.skills",
-        "settings.preview.anchor.timers",
-        "settings.preview.anchor.wards",
-        "settings.preview.augments",
-        "settings.preview.illustrative",
-        "settings.preview.itemdiff",
-        "settings.preview.items",
-        "settings.preview.jungleRoute",
-        "settings.preview.legend.alsoHere",
-        "settings.preview.legend.decreases",
-        "settings.preview.legend.difference",
-        "settings.preview.legend.enemy",
-        "settings.preview.legend.estimate",
-        "settings.preview.legend.game",
-        "settings.preview.legend.location",
-        "settings.preview.legend.mayHide",
-        "settings.preview.legend.next",
-        "settings.preview.legend.ownWindow",
-        "settings.preview.legend.progress",
-        "settings.preview.legend.relic",
-        "settings.preview.legend.start",
-        "settings.preview.legend.tier",
-        "settings.preview.loading",
-        "settings.preview.next",
-        "settings.preview.sampleTag",
-        "settings.preview.skills",
-        "settings.preview.timers",
         "settings.previewHide",
         "settings.previewSample",
-    ] {
+        "settings.preview.try",
+        "settings.preview.reset",
+        "settings.preview.sampleTag",
+        "settings.preview.anchor.fullscreen",
+        "fullscreen.preview",
+    ]
+    .into_iter()
+    .chain(
+        CARDS
+            .iter()
+            .flat_map(|card| [card.kind.anchor(), card.caption_key, card.example_key()]),
+    ) {
         assert_translated(&catalog, key);
-        for lang in [Lang::En, Lang::De, Lang::Es, Lang::Ko] {
-            assert_ne!(t(key, lang), key, "{key} is missing for {lang:?}");
-        }
-    }
-
-    // The legend column is x 14..80 at font size 10, which fits eleven Latin
-    // characters; every language the column draws has to stay inside it.
-    for key in [
-        "settings.preview.legend.alsoHere",
-        "settings.preview.legend.decreases",
-        "settings.preview.legend.difference",
-        "settings.preview.legend.enemy",
-        "settings.preview.legend.estimate",
-        "settings.preview.legend.game",
-        "settings.preview.legend.location",
-        "settings.preview.legend.mayHide",
-        "settings.preview.legend.next",
-        "settings.preview.legend.ownWindow",
-        "settings.preview.legend.progress",
-        "settings.preview.legend.relic",
-        "settings.preview.legend.start",
-        "settings.preview.legend.tier",
-    ] {
-        for lang in ["en", "de", "es"] {
-            let label = translated(&catalog, key, lang);
-            assert!(
-                label.chars().count() <= 11,
-                "{key}:{lang} overflows the legend column: {label}"
-            );
-        }
     }
 }
 
@@ -1870,7 +1778,11 @@ fn a_language_switch_repaints_the_cards_without_rebuilding_them() {
     }
     let mut seen = 0;
     walk(&parse(&german_html), Lang::De, &mut seen);
-    assert!(seen >= 250, "the page carries its markers, found {seen}");
+    assert_eq!(
+        seen,
+        english_html.matches("data-i18n=\"").count(),
+        "all translation markers survive the language switch"
+    );
     for key in [
         "settings.overlay.cards.itemsDescription",
         "settings.preview.sampleTag",

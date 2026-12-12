@@ -53,6 +53,12 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
         None if def.external => (false, true),
         None => (view.checked, view.disabled),
     };
+    let mut testing = use_signal(|| false);
+    let test_label = if testing() {
+        "settings.preview.reset"
+    } else {
+        "settings.preview.try"
+    };
     let toggle_host = host.clone();
     let hidden_mark = hidden.then_some("1");
 
@@ -83,12 +89,9 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
             aria_busy: if def.external { busy_attr } else { None },
             hidden,
             "data-search-hidden": hidden_mark,
-            PreviewFigure { kind: def.kind, caption_id: def.caption_id, caption_key: def.caption_key, lang }
-            h2 { id: "{title_id}", "data-i18n": def.title_key, {text(lang, def.title_key).into_owned()} }
-            p { class: "overlay-card-description", id: "{description_id}", "data-i18n": def.description_key,
-                {text(lang, def.description_key).into_owned()}
-            }
-            div { class: "overlay-card-actions",
+            div { class: "overlay-card-heading",
+                h3 { id: "{title_id}", "data-i18n": def.title_key, {text(lang, def.title_key).into_owned()} }
+                p { class: "overlay-card-status", id: "{status_id}", role: "status", aria_live: "polite", {status} }
                 label { class: "switch-row", r#for: def.toggle_id,
                     input {
                         r#type: "checkbox",
@@ -103,29 +106,11 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
                         disabled,
                         onchange: toggle,
                     }
-                    span { "data-i18n": def.switch_key, {text(lang, def.switch_key).into_owned()} }
+                    span { class: "sr-only", "data-i18n": def.switch_key, {text(lang, def.switch_key).into_owned()} }
                 }
-                p { class: "overlay-card-status", id: "{status_id}", role: "status", aria_live: "polite", {status} }
-                button {
-                    r#type: "button",
-                    class: "overlay-card-customize",
-                    id: "{customize_id}",
-                    "data-i18n": "settings.overlay.cards.customize",
-                    aria_controls: "{details_id}",
-                    aria_expanded: if open { "true" } else { "false" },
-                    onclick: move |_| {
-                        // Closing from inside the details hands the focus back first:
-                        // a hidden element cannot keep it.
-                        if open {
-                            hand_focus_back(&customize_details, &customize_target);
-                        }
-                        let mut open_flags = disclosures.write();
-                        if let Some(flag) = open_flags.get_mut(index) {
-                            *flag = !open;
-                        }
-                    },
-                    {label(&format!("{PREFIX}customize"), lang).into_owned()}
-                }
+            }
+            p { class: "overlay-card-description", id: "{description_id}", "data-i18n": def.description_key,
+                {text(lang, def.description_key).into_owned()}
             }
             if def.external {
                 p { class: "settings-hint", id: "jungle-enabled-hint", "data-i18n": "jungle.enableHint",
@@ -141,6 +126,41 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
             }
             if let Some(hint) = def.hint {
                 p { class: "settings-hint", id: hint.id, "data-i18n": hint.key, {text(lang, hint.key).into_owned()} }
+            }
+            PreviewFigure { kind: def.kind, caption_id: def.caption_id, caption_key: def.caption_key, lang, testing: testing(), example_key: def.example_key() }
+            div { class: "overlay-card-actions",
+                button {
+                    r#type: "button",
+                    class: "overlay-card-customize",
+                    id: "{customize_id}",
+                    "data-i18n": "settings.overlay.cards.customize",
+                    aria_describedby: "{title_id}",
+                    aria_controls: "{details_id}",
+                    aria_expanded: if open { "true" } else { "false" },
+                    onclick: move |_| {
+                        // Closing from inside the details hands the focus back first:
+                        // a hidden element cannot keep it.
+                        if open {
+                            hand_focus_back(&customize_details, &customize_target);
+                        }
+                        let mut open_flags = disclosures.write();
+                        if let Some(flag) = open_flags.get_mut(index) {
+                            *flag = !open;
+                        }
+                    },
+                    {label(&format!("{PREFIX}customize"), lang).into_owned()}
+                }
+                button {
+                    r#type: "button",
+                    id: "overlay-card-{def.id}-test",
+                    class: "overlay-card-test",
+                    aria_controls: def.caption_id,
+                    aria_describedby: "{title_id}",
+                    aria_pressed: if testing() { "true" } else { "false" },
+                    "data-i18n": test_label,
+                    onclick: move |_| testing.toggle(),
+                    {text(lang, test_label).into_owned()}
+                }
             }
             div {
                 class: "overlay-card-details",
@@ -171,14 +191,20 @@ pub(crate) fn PreviewFigure(
     caption_id: &'static str,
     caption_key: &'static str,
     lang: Lang,
+    #[props(default)] testing: bool,
+    example_key: Option<&'static str>,
 ) -> Element {
+    let anchor = kind.anchor();
+    let caption = example_key.filter(|_| testing).unwrap_or(caption_key);
     rsx! {
         figure { class: "settings-preview", aria_labelledby: caption_id,
-            Illustration { kind, lang }
-            figcaption { id: caption_id,
-                span { "data-i18n": "settings.preview.illustrative", {text(lang, "settings.preview.illustrative").into_owned()} }
-                " — "
-                span { "data-i18n": caption_key, {text(lang, caption_key).into_owned()} }
+            div { class: "overlay-preview-location",
+                span { "data-i18n": anchor, {text(lang, anchor).into_owned()} }
+                span { "data-i18n": "settings.preview.sampleTag", {text(lang, "settings.preview.sampleTag").into_owned()} }
+            }
+            Illustration { kind, lang, testing }
+            figcaption { id: caption_id, aria_live: "polite", "data-i18n": caption,
+                {text(lang, caption).into_owned()}
             }
         }
     }

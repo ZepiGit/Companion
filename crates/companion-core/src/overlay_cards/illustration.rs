@@ -1,14 +1,5 @@
-//! The preview graphics of the overlay cards: the `illustration()` builder of
-//! ui/overlay-cards.js as data. Every preview answers the same three
-//! questions in the same order: where the module appears (a screen miniature
-//! on the left), what it looks like (a magnifier on the right) and what the
-//! colours mean (a legend at the bottom left). Colour and weight come only
-//! from the `preview-*` classes, never from attributes, so the model carries
-//! none.
-//!
-//! The model is a list of shapes in a fixed 280 x 120 viewBox; a component
-//! paints it. Text shapes carry either a literal (a sample value such as
-//! `1:24`) or a translation key.
+//! Local HUD examples for settings. Only the two sample frames change;
+//! placement and explanations use normal HTML so translations can wrap.
 
 /// What a text shape says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +101,7 @@ impl Kind {
     }
 
     /// The suffix of the anchor label key (`settings.preview.anchor.<name>`).
-    fn anchor(self) -> &'static str {
+    pub fn anchor(self) -> &'static str {
         match self {
             Kind::Items => "settings.preview.anchor.items",
             Kind::Skills => "settings.preview.anchor.skills",
@@ -128,24 +119,15 @@ impl Kind {
     }
 }
 
-/// The SVG of one card: always `viewBox="0 0 280 120"`, class
+/// The SVG of one card: always `viewBox="0 0 280 88"`, class
 /// `overlay-card-illustration`, `aria-hidden="true"` and `focusable="false"`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Illustration {
     pub shapes: Vec<Shape>,
 }
 
-pub const VIEW_BOX: &str = "0 0 280 120";
+pub const VIEW_BOX: &str = "0 0 280 88";
 pub const SVG_CLASS: &str = "overlay-card-illustration";
-
-/// How a legend swatch is drawn. The swatch follows the shape it explains:
-/// `Bar` is a line drawn as a fill so the timeline keeps its line count.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Swatch {
-    Rect,
-    Circle,
-    Bar,
-}
 
 #[derive(Default)]
 struct Builder {
@@ -217,461 +199,382 @@ impl Builder {
         });
     }
 
-    /// The plain label of the grammar: start-anchored, label class.
     fn note(&mut self, x: f64, y: f64, key: &'static str) {
-        self.keyed(x, y, key, "start", "preview-label");
+        self.keyed(x, y, key, "start", "preview-muted");
     }
 
-    /// Header row, screen miniature and the two in-game HUD landmarks. The
-    /// loading screen and fullscreen are not in-game HUDs, so they skip the
-    /// landmarks. The minimap landmark takes the class that tells whether the
-    /// minimap is the main location.
-    fn skeleton(&mut self, kind: Kind, minimap_class: Option<&'static str>) {
-        self.note(4.0, 11.0, kind.anchor());
-        self.keyed(
-            276.0,
-            11.0,
-            "settings.preview.sampleTag",
-            "end",
-            "preview-label",
-        );
-        self.rect(4.0, 18.0, 72.0, 40.0, "preview-frame");
-        if let Some(minimap_class) = minimap_class {
-            self.rect(26.0, 53.0, 20.0, 5.0, "preview-outline");
-            self.rect(65.0, 47.0, 11.0, 11.0, minimap_class);
-        }
+    fn map(&mut self) {
+        self.rect(192., 4., 80., 80., "preview-surface");
+        self.path("M199 77V11H265V77ZM199 77L265 11", "preview-stroke");
+        self.path("M197 27L216 37L226 51L244 59L257 80", "preview-track");
+        self.path("M204 72H214L204 62ZM260 16H250L260 26Z", "preview-light");
     }
 
-    fn magnifier(&mut self) {
-        self.rect(88.0, 18.0, 188.0, 98.0, "preview-guide");
-    }
-
-    /// Legend row `i` sits on baseline 74 + 12 * i.
-    fn legend(&mut self, i: u32, key: &'static str, class: &'static str, swatch: Swatch) {
-        let baseline = 74.0 + 12.0 * f64::from(i);
-        match swatch {
-            Swatch::Circle => self.circle(7.0, baseline - 3.0, 3.0, class),
-            Swatch::Bar => self.rect(4.0, baseline - 5.0, 7.0, 1.5, class),
-            Swatch::Rect => self.rect(4.0, baseline - 7.0, 7.0, 7.0, class),
-        }
-        self.note(14.0, baseline, key);
-    }
-
-    /// Legend row 0 of the in-game graphics: where the module appears.
-    fn location_legend(&mut self) {
-        self.legend(
-            0,
-            "settings.preview.legend.location",
-            "preview-accent-fill",
-            Swatch::Rect,
-        );
+    fn clock(&mut self, x: f64, y: f64, value: &'static str) {
+        self.rect(x - 21., y - 10., 42., 20., "preview-selected");
+        self.label(x, y + 4., value, "preview-text", "middle");
     }
 }
 
-/// The graphic of one card.
-pub fn illustration(kind: Kind) -> Illustration {
+/// The second frame is another example, never a live observation or a command.
+pub fn illustration(kind: Kind, testing: bool) -> Illustration {
     let mut b = Builder::default();
     match kind {
-        Kind::Items => items(&mut b),
-        Kind::Skills => skills(&mut b),
-        Kind::ItemDiff => item_diff(&mut b),
-        Kind::Timers => timers(&mut b),
-        Kind::Inhibitors => inhibitors(&mut b),
-        Kind::Augments => augments(&mut b),
-        Kind::Loadscreen => loadscreen(&mut b),
-        Kind::Jungler => jungler(&mut b),
-        Kind::Wards => wards(&mut b),
-        Kind::AramHeal => aram_heal(&mut b),
-        Kind::JungleRoute => jungle_route(&mut b),
-        Kind::Fullscreen => fullscreen(&mut b),
+        Kind::Items => {
+            b.rect(17., 15., 54., 54., "preview-selected");
+            b.path(
+                "M30 43L46 59M35 48L55 26L61 25L60 32L40 53M36 53L27 62M25 60L29 64",
+                "preview-icon",
+            );
+            b.keyed(86., 29., "settings.preview.sword", "start", "preview-text");
+            b.label(
+                260.,
+                29.,
+                if testing { "0 g" } else { "−450 g" },
+                "preview-emphasis",
+                "end",
+            );
+            b.rect(86., 39., 174., 7., "preview-track");
+            b.rect(
+                86.,
+                39.,
+                if testing { 174. } else { 114. },
+                7.,
+                "preview-accent",
+            );
+            b.label(
+                86.,
+                65.,
+                if testing {
+                    "1 300 / 1 300 g"
+                } else {
+                    "850 / 1 300 g"
+                },
+                "preview-muted",
+                "start",
+            );
+            if testing {
+                b.path("M244 60L249 65L259 54", "preview-icon");
+            }
+        }
+        Kind::Skills => {
+            for (i, key) in ["Q", "W", "E", "R"].into_iter().enumerate() {
+                let x = 56. + i as f64 * 56.;
+                let next = if testing { key == "R" } else { key == "E" };
+                b.rect(
+                    x - 22.,
+                    22.,
+                    44.,
+                    42.,
+                    if next {
+                        "preview-selected"
+                    } else {
+                        "preview-surface"
+                    },
+                );
+                b.label(
+                    x,
+                    48.,
+                    key,
+                    if next {
+                        "preview-emphasis"
+                    } else {
+                        "preview-value"
+                    },
+                    "middle",
+                );
+                if next {
+                    b.path(
+                        if testing {
+                            "M217 10H231L224 17Z"
+                        } else {
+                            "M161 10H175L168 17Z"
+                        },
+                        "preview-accent",
+                    );
+                    b.rect(x - 22., 63., 44., 3., "preview-accent");
+                }
+            }
+        }
+        Kind::ItemDiff => {
+            b.keyed(61., 22., "overlay.itemdiff.ally", "middle", "preview-muted");
+            b.keyed(
+                219.,
+                22.,
+                "overlay.itemdiff.enemy",
+                "middle",
+                "preview-muted",
+            );
+            b.label(140., 22., "Δ", "preview-muted", "middle");
+            b.line(10., 31., 270., 31., "preview-stroke");
+            b.label(
+                61.,
+                54.,
+                if testing { "9 700" } else { "12 400" },
+                "preview-value",
+                "middle",
+            );
+            b.label(
+                140.,
+                54.,
+                if testing { "−400" } else { "+2 300" },
+                "preview-emphasis",
+                "middle",
+            );
+            b.label(219., 54., "10 100", "preview-value", "middle");
+            let split = if testing { 137. } else { 153. };
+            b.rect(12., 66., split - 14., 5., "preview-light");
+            b.rect(split + 2., 66., 266. - split, 5., "preview-track");
+        }
+        Kind::Timers => {
+            b.line(30., 12., 30., 75., "preview-stroke");
+            for (y, key, time) in [
+                (18., "minimap.baron", if testing { "2:55" } else { "3:10" }),
+                (44., "minimap.dragon", if testing { "1:09" } else { "1:24" }),
+                (
+                    70.,
+                    "settings.preview.enemy",
+                    if testing { "0:03" } else { "0:18" },
+                ),
+            ] {
+                b.circle(
+                    30.,
+                    y,
+                    4.,
+                    if y == 70. {
+                        "preview-accent"
+                    } else {
+                        "preview-light"
+                    },
+                );
+                b.note(46., y + 4., key);
+                b.label(
+                    248.,
+                    y + 5.,
+                    time,
+                    if y == 70. {
+                        "preview-emphasis"
+                    } else {
+                        "preview-value"
+                    },
+                    "end",
+                );
+            }
+        }
+        Kind::Inhibitors => {
+            b.map();
+            let (top, bot) = if testing {
+                ("3:44", "0:00")
+            } else {
+                ("4:12", "0:28")
+            };
+            b.note(16., 21., "minimap.inhibitor");
+            b.note(16., 45., "overlay.timer.lane.top");
+            b.label(158., 45., top, "preview-text", "end");
+            b.clock(246., 24., top);
+            if !testing {
+                b.note(16., 69., "overlay.timer.lane.bot");
+                b.label(158., 69., bot, "preview-text", "end");
+                b.clock(218., 64., bot);
+            }
+        }
+        Kind::Augments => {
+            let tiers = if testing {
+                ["A", "B", "S"]
+            } else {
+                ["S", "S", "A"]
+            };
+            for (i, tier) in tiers.into_iter().enumerate() {
+                let x = 56. + i as f64 * 84.;
+                b.rect(
+                    x - 32.,
+                    7.,
+                    64.,
+                    73.,
+                    if tier == "S" {
+                        "preview-selected"
+                    } else {
+                        "preview-surface"
+                    },
+                );
+                b.line(x - 20., 49., x + 20., 49., "preview-stroke");
+                b.label(
+                    x,
+                    69.,
+                    tier,
+                    if tier == "S" {
+                        "preview-emphasis"
+                    } else {
+                        "preview-value"
+                    },
+                    "middle",
+                );
+            }
+            b.path("M58 16L45 31H55L53 42L67 26H57ZM140 16L152 21V30Q150 37 140 42Q130 37 128 30V21ZM224 16L228 25L238 29L228 33L224 42L220 33L210 29L220 25Z", "preview-icon");
+        }
+        Kind::Loadscreen => {
+            for (i, (rank, rate, kda)) in [
+                ("E2", "54%", "3.4"),
+                ("D4", "51%", "2.7"),
+                ("P1", "56%", "4.1"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let x = 14. + 86. * i as f64;
+                b.rect(x, 7., 79., 74., "preview-surface");
+                b.rect(x, 7., 38., 74., "preview-selected");
+                b.circle(x + 58., 34., 9., "preview-stroke");
+                b.path(
+                    [
+                        "M57 63Q72 37 87 63Z",
+                        "M143 63Q158 37 173 63Z",
+                        "M229 63Q244 37 259 63Z",
+                    ][i],
+                    "preview-track",
+                );
+                for (y, value) in [(27., rank), (48., rate), (69., kda)] {
+                    b.label(
+                        x + 19.,
+                        y,
+                        if testing && i == 1 { "—" } else { value },
+                        "preview-text",
+                        "middle",
+                    );
+                }
+            }
+        }
+        Kind::Jungler => {
+            b.map();
+            b.note(14., 27., "jungle.panel.title");
+            b.circle(32., 54., 13., "preview-stroke");
+            b.path("M32 46V54L39 58", "preview-icon");
+            b.label(
+                56.,
+                60.,
+                if testing { "24 s" } else { "8 s" },
+                "preview-value",
+                "start",
+            );
+            b.path(
+                if testing {
+                    "M198 32L233 16L259 32L260 54L235 74L201 62Z"
+                } else {
+                    "M211 30L228 24L240 34L232 50L215 46Z"
+                },
+                "preview-estimate",
+            );
+        }
+        Kind::Wards => {
+            b.path(
+                "M14 43Q38 13 62 43Q38 73 14 43ZM38 19V12M20 24L15 17M56 24L61 17",
+                "preview-icon",
+            );
+            b.circle(38., 43., 7., "preview-accent");
+            for (i, (name, n)) in [
+                ("Jinx", if testing { "3" } else { "2" }),
+                ("Lux", ""),
+                ("Vi", "—"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let y = 19. + i as f64 * 25.;
+                b.label(87., y + 4., name, "preview-muted", "start");
+                b.rect(212., y - 10., 34., 20., "preview-surface");
+                if !n.is_empty() {
+                    b.label(
+                        229.,
+                        y + 4.,
+                        n,
+                        if i == 0 {
+                            "preview-emphasis"
+                        } else {
+                            "preview-muted"
+                        },
+                        "middle",
+                    );
+                }
+            }
+        }
+        Kind::AramHeal => {
+            b.path("M47 78L204 10H236L79 78ZM61 78L220 10", "preview-stroke");
+            for (x, y) in [(83., 69.), (118., 54.), (166., 34.), (198., 20.)] {
+                b.circle(x, y, 7., "preview-surface");
+                b.line(x - 3., y, x + 3., y, "preview-icon");
+                b.line(x, y - 3., x, y + 3., "preview-icon");
+            }
+            if !testing {
+                b.clock(82., 42., "0:29");
+            }
+            b.clock(202., 48., if testing { "0:43" } else { "1:12" });
+        }
+        Kind::JungleRoute => {
+            b.map();
+            let camps = if testing {
+                ["minimap.redBuff", "minimap.raptors", "minimap.wolves"]
+            } else {
+                ["minimap.blueBuff", "minimap.gromp", "minimap.wolves"]
+            };
+            let points = if testing {
+                [(251., 65.), (236., 45.), (211., 45.)]
+            } else {
+                [(227., 43.), (205., 28.), (211., 60.)]
+            };
+            b.path(
+                if testing {
+                    "M251 65L236 45L211 45"
+                } else {
+                    "M227 43L205 28L211 60"
+                },
+                "preview-path",
+            );
+            for (i, (x, y)) in points.into_iter().enumerate() {
+                let number = ["1", "2", "3"][i];
+                let row = 19. + i as f64 * 25.;
+                for (cx, cy) in [(25., row), (x, y)] {
+                    b.circle(
+                        cx,
+                        cy,
+                        9.,
+                        if i == 0 {
+                            "preview-selected"
+                        } else {
+                            "preview-surface"
+                        },
+                    );
+                    b.label(cx, cy + 4., number, "preview-text", "middle");
+                }
+                b.note(44., row + 4., camps[i]);
+            }
+        }
+        Kind::Fullscreen => {
+            for (x, key) in [
+                (72., "settings.windowMode.borderless"),
+                (208., "settings.windowMode.fullscreen"),
+            ] {
+                b.keyed(x, 17., key, "middle", "preview-muted");
+                b.rect(x - 55., 25., 110., 51., "preview-surface");
+                b.rect(
+                    x - 5.,
+                    35.,
+                    48.,
+                    25.,
+                    if x == 72. {
+                        "preview-selected"
+                    } else {
+                        "preview-estimate"
+                    },
+                );
+                b.label(
+                    x - 28.,
+                    55.,
+                    if x == 72. { "✓" } else { "?" },
+                    "preview-value",
+                    "middle",
+                );
+            }
+        }
     }
     Illustration { shapes: b.shapes }
-}
-
-fn items(b: &mut Builder) {
-    b.skeleton(Kind::Items, Some("preview-outline"));
-    b.rect(44.0, 43.0, 16.0, 8.0, "preview-accent-fill");
-    b.magnifier();
-    b.rect(100.0, 28.0, 164.0, 76.0, "preview-frame");
-    b.rect(108.0, 36.0, 16.0, 16.0, "preview-outline");
-    b.rect(130.0, 37.0, 60.0, 4.0, "preview-muted-fill");
-    b.rect(130.0, 46.0, 80.0, 4.0, "preview-outline");
-    b.rect(130.0, 46.0, 48.0, 4.0, "preview-value-fill");
-    b.label(256.0, 50.0, "\u{2212}842 g", "preview-text", "end");
-    b.rect(120.0, 60.0, 12.0, 12.0, "preview-outline");
-    b.rect(138.0, 61.0, 44.0, 3.0, "preview-muted-fill");
-    b.rect(138.0, 67.0, 72.0, 3.0, "preview-outline");
-    b.rect(138.0, 67.0, 72.0, 3.0, "preview-value-fill");
-    b.label(256.0, 71.0, "\u{2713}", "preview-text", "end");
-    b.rect(120.0, 80.0, 12.0, 12.0, "preview-outline");
-    b.rect(138.0, 81.0, 36.0, 3.0, "preview-muted-fill");
-    b.rect(138.0, 87.0, 72.0, 3.0, "preview-outline");
-    b.rect(138.0, 87.0, 29.0, 3.0, "preview-value-fill");
-    b.label(256.0, 91.0, "\u{2212}575 g", "preview-text", "end");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.progress",
-        "preview-value-fill",
-        Swatch::Rect,
-    );
-}
-
-fn skills(b: &mut Builder) {
-    b.skeleton(Kind::Skills, Some("preview-outline"));
-    b.rect(28.0, 46.0, 18.0, 5.0, "preview-accent-fill");
-    b.magnifier();
-    b.rect(112.0, 30.0, 140.0, 72.0, "preview-frame");
-    b.note(122.0, 44.0, "overlay.panel.skills");
-    for (i, value) in ["Q", "W", "E", "R"].into_iter().enumerate() {
-        let x = 122.0 + i as f64 * 32.0;
-        let next = value == "E";
-        b.rect(
-            x,
-            52.0,
-            24.0,
-            22.0,
-            if next {
-                "preview-accent"
-            } else {
-                "preview-outline"
-            },
-        );
-        b.label(
-            x + 12.0,
-            67.0,
-            value,
-            if next {
-                "preview-text"
-            } else {
-                "preview-muted-text"
-            },
-            "middle",
-        );
-    }
-    b.note(122.0, 92.0, "settings.preview.next");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.next",
-        "preview-accent",
-        Swatch::Rect,
-    );
-}
-
-fn item_diff(b: &mut Builder) {
-    b.skeleton(Kind::ItemDiff, Some("preview-outline"));
-    b.rect(16.0, 27.0, 48.0, 19.0, "preview-outline");
-    b.line(40.0, 27.0, 40.0, 46.0, "preview-muted");
-    b.rect(31.0, 46.0, 18.0, 4.0, "preview-accent-fill");
-    b.magnifier();
-    b.rect(94.0, 22.0, 176.0, 74.0, "preview-frame");
-    b.line(182.0, 22.0, 182.0, 96.0, "preview-muted");
-    for row in 0..5 {
-        let y = 33.0 + f64::from(row) * 13.0;
-        b.label(100.0, y, "2.4k", "preview-accent-text", "start");
-        b.label(264.0, y, "2.0k", "preview-accent-text", "end");
-        b.label(182.0, y, "400", "preview-accent-text", "middle");
-        b.rect(100.0, y + 3.0, 50.0, 3.0, "preview-muted-fill");
-        b.rect(214.0, y + 3.0, 50.0, 3.0, "preview-muted-fill");
-    }
-    b.rect(130.0, 96.0, 104.0, 14.0, "preview-outline");
-    b.label(136.0, 106.0, "12.4k", "preview-text", "start");
-    b.label(182.0, 106.0, "2.3k", "preview-accent-text", "middle");
-    b.label(228.0, 106.0, "10.1k", "preview-text", "end");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.difference",
-        "preview-accent-fill",
-        Swatch::Rect,
-    );
-}
-
-fn timers(b: &mut Builder) {
-    b.skeleton(Kind::Timers, Some("preview-accent"));
-    b.rect(6.0, 26.0, 4.0, 21.0, "preview-accent-fill");
-    b.magnifier();
-    b.line(104.0, 26.0, 104.0, 96.0, "preview-frame");
-    b.line(98.0, 96.0, 112.0, 96.0, "preview-frame");
-    b.rect(104.0, 79.0, 11.0, 1.0, "preview-outline");
-    b.label(122.0, 83.0, "1:24", "preview-label", "start");
-    b.note(150.0, 83.0, "minimap.dragon");
-    b.rect(104.0, 59.0, 11.0, 1.0, "preview-outline");
-    b.label(122.0, 63.0, "3:10", "preview-label", "start");
-    b.note(150.0, 63.0, "minimap.baron");
-    b.line(104.0, 93.0, 116.0, 93.0, "preview-accent");
-    b.rect(116.0, 86.0, 150.0, 14.0, "preview-frame");
-    b.rect(122.0, 91.0, 56.0, 4.0, "preview-muted-fill");
-    b.label(260.0, 97.0, "0:18", "preview-accent-text", "end");
-    b.note(104.0, 108.0, "overlay.timers.now");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.alsoHere",
-        "preview-accent",
-        Swatch::Rect,
-    );
-    b.legend(
-        2,
-        "settings.preview.legend.enemy",
-        "preview-accent-fill",
-        Swatch::Bar,
-    );
-}
-
-/// The overlay draws only the number on the minimap, so there are no building
-/// or destroyed symbols. Both times stay neutral because only the timeline
-/// row is coloured in the real overlay.
-fn inhibitors(b: &mut Builder) {
-    b.skeleton(Kind::Inhibitors, Some("preview-accent-fill"));
-    b.rect(6.0, 26.0, 4.0, 21.0, "preview-accent");
-    b.magnifier();
-    b.rect(140.0, 24.0, 84.0, 84.0, "preview-outline");
-    b.rect(142.0, 96.0, 10.0, 10.0, "preview-outline");
-    b.rect(212.0, 26.0, 10.0, 10.0, "preview-outline");
-    b.label(160.0, 94.0, "0:28", "preview-text", "middle");
-    // x 198 instead of the label anchor 200 keeps the time clear of the red
-    // base square.
-    b.label(198.0, 40.0, "4:12", "preview-text", "middle");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.alsoHere",
-        "preview-accent",
-        Swatch::Rect,
-    );
-}
-
-fn augments(b: &mut Builder) {
-    b.skeleton(Kind::Augments, Some("preview-outline"));
-    for x in [25.0, 33.0, 41.0] {
-        b.rect(x, 26.0, 6.0, 14.0, "preview-accent-fill");
-    }
-    b.magnifier();
-    for x in [100.0, 158.0, 216.0] {
-        b.rect(x, 24.0, 50.0, 86.0, "preview-outline");
-        b.circle(x + 25.0, 46.0, 10.0, "preview-outline");
-        b.rect(x + 8.0, 64.0, 34.0, 3.0, "preview-muted-fill");
-    }
-    // The tier edge is a filled 2-unit rect like the real left border, so no
-    // outline class is needed for the badges.
-    for (i, (tier, tone)) in [
-        ("S", "preview-tier-s"),
-        ("S", "preview-tier-s"),
-        ("A", "preview-tier-a"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let x = 104.0 + i as f64 * 58.0;
-        b.rect(x, 88.0, 42.0, 14.0, "preview-frame");
-        b.rect(x, 88.0, 2.0, 14.0, tone);
-        b.label(x + 10.0, 99.0, tier, tone, "middle");
-        b.rect(x + 18.0, 93.0, 20.0, 3.0, "preview-muted-fill");
-    }
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.tier",
-        "preview-tier-s",
-        Swatch::Rect,
-    );
-}
-
-/// Own window over the loading screen, so there is no HUD. The card grid
-/// follows the real card geometry; the own team is always the top row.
-fn loadscreen(b: &mut Builder) {
-    b.skeleton(Kind::Loadscreen, None);
-    let columns = [13.0, 24.0, 35.0, 46.0, 57.0];
-    for y in [20.5, 40.0] {
-        for x in columns {
-            b.rect(x, y, 9.5, 14.0, "preview-outline");
-        }
-    }
-    for y1 in [21.5, 41.0] {
-        for x in columns {
-            b.line(x + 1.0, y1, x + 1.0, y1 + 12.0, "preview-accent");
-        }
-    }
-    b.magnifier();
-    b.rect(150.0, 24.0, 64.0, 86.0, "preview-outline");
-    b.circle(198.0, 52.0, 12.0, "preview-outline");
-    b.rect(188.0, 96.0, 20.0, 3.0, "preview-muted-fill");
-    b.rect(150.0, 24.0, 32.0, 86.0, "preview-frame");
-    b.label(166.0, 38.0, "M", "preview-text", "middle");
-    b.label(166.0, 52.0, "E2", "preview-text", "middle");
-    b.label(166.0, 66.0, "54%", "preview-text", "middle");
-    b.label(166.0, 80.0, "3/5", "preview-text", "middle");
-    b.label(166.0, 94.0, "3.4", "preview-text", "middle");
-    b.label(166.0, 106.0, "+.++.", "preview-label", "middle");
-    b.location_legend();
-}
-
-fn jungler(b: &mut Builder) {
-    b.skeleton(Kind::Jungler, Some("preview-accent"));
-    b.rect(31.0, 24.0, 16.0, 6.0, "preview-accent-fill");
-    b.magnifier();
-    // The title is a full-width heading above the panel/minimap split, so the
-    // long German title cannot run from the panel into the minimap.
-    b.note(94.0, 30.0, "jungle.panel.title");
-    b.rect(94.0, 34.0, 104.0, 40.0, "preview-frame");
-    b.rect(100.0, 40.0, 14.0, 14.0, "preview-outline");
-    b.rect(120.0, 43.0, 36.0, 4.0, "preview-muted-fill");
-    b.rect(160.0, 41.0, 32.0, 10.0, "preview-outline");
-    b.label(176.0, 49.0, "24s", "preview-label", "middle");
-    b.rect(100.0, 61.0, 70.0, 3.0, "preview-muted-fill");
-    b.rect(206.0, 34.0, 64.0, 64.0, "preview-outline");
-    // A dashed outline marks an estimate. The real heatmap layer paints only
-    // probability cells, so there is no discrete observed position on the
-    // minimap.
-    b.path(
-        "M214 62L232 50L252 58L254 76L236 88L216 80Z",
-        "preview-estimate",
-    );
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.alsoHere",
-        "preview-accent",
-        Swatch::Rect,
-    );
-    b.legend(
-        2,
-        "settings.preview.legend.estimate",
-        "preview-estimate",
-        Swatch::Rect,
-    );
-}
-
-fn wards(b: &mut Builder) {
-    b.skeleton(Kind::Wards, Some("preview-outline"));
-    b.rect(12.0, 40.0, 8.0, 12.0, "preview-accent-fill");
-    b.magnifier();
-    b.rect(120.0, 22.0, 140.0, 90.0, "preview-frame");
-    b.rect(128.0, 29.0, 72.0, 4.0, "preview-muted-fill");
-    b.rect(128.0, 40.0, 100.0, 3.0, "preview-muted-fill");
-    // A zero count is an empty cell in the real panel, so only 2 and the dash
-    // show.
-    b.rect(160.0, 52.0, 16.0, 16.0, "preview-outline");
-    b.rect(182.0, 52.0, 16.0, 16.0, "preview-outline");
-    b.label(197.0, 66.0, "2", "preview-text", "end");
-    b.rect(160.0, 72.0, 16.0, 16.0, "preview-outline");
-    b.rect(182.0, 72.0, 16.0, 16.0, "preview-outline");
-    b.rect(160.0, 92.0, 16.0, 16.0, "preview-outline");
-    b.rect(182.0, 92.0, 16.0, 16.0, "preview-outline");
-    b.label(190.0, 104.0, "\u{2014}", "preview-muted-text", "middle");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.decreases",
-        "preview-outline",
-        Swatch::Rect,
-    );
-}
-
-fn aram_heal(b: &mut Builder) {
-    b.skeleton(Kind::AramHeal, Some("preview-accent-fill"));
-    b.magnifier();
-    b.rect(140.0, 24.0, 84.0, 84.0, "preview-outline");
-    b.line(146.0, 102.0, 194.0, 54.0, "preview-outline");
-    // Relic points follow the measured ARAM profile; the accent ones have an
-    // observed pickup.
-    b.circle(171.0, 82.0, 3.0, "preview-outline");
-    b.circle(179.0, 74.0, 3.0, "preview-accent");
-    b.circle(189.0, 63.0, 3.0, "preview-outline");
-    b.circle(198.0, 56.0, 3.0, "preview-accent");
-    b.label(160.0, 72.0, "29", "preview-text", "end");
-    b.label(222.0, 50.0, "1:12", "preview-text", "end");
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.relic",
-        "preview-accent",
-        Swatch::Circle,
-    );
-}
-
-/// Static schema: no clock, source, percent or done values, so camp names and
-/// expected times stay placeholders.
-fn jungle_route(b: &mut Builder) {
-    b.skeleton(Kind::JungleRoute, Some("preview-accent-fill"));
-    b.rect(49.0, 19.0, 14.0, 6.0, "preview-accent-fill");
-    b.magnifier();
-    b.rect(94.0, 24.0, 82.0, 82.0, "preview-frame");
-    b.rect(100.0, 31.0, 56.0, 4.0, "preview-muted-fill");
-    let steps: [(f64, f64, f64, f64, &'static str); 3] = [
-        (52.0, 46.0, 40.0, 51.0, "1"),
-        (70.0, 64.0, 34.0, 69.0, "2"),
-        (88.0, 82.0, 30.0, 87.0, "3"),
-    ];
-    for (text_y, name_y, name_width, time_y, number) in steps {
-        b.label(104.0, text_y, number, "preview-text", "middle");
-        b.rect(114.0, name_y, name_width, 3.0, "preview-muted-fill");
-        b.rect(114.0, time_y, 24.0, 2.0, "preview-muted-fill");
-    }
-    b.rect(100.0, 97.0, 64.0, 2.0, "preview-muted-fill");
-    b.rect(182.0, 24.0, 88.0, 88.0, "preview-outline");
-    b.line(210.0, 69.0, 217.0, 75.0, "preview-outline");
-    b.line(225.0, 84.0, 229.0, 91.0, "preview-outline");
-    let points: [(f64, f64, &'static str, &'static str); 3] = [
-        (205.0, 65.0, "preview-accent", "1"),
-        (222.0, 79.0, "preview-outline", "2"),
-        (232.0, 96.0, "preview-outline", "3"),
-    ];
-    for (cx, cy, class, number) in points {
-        b.circle(cx, cy, 6.0, class);
-        b.label(cx, cy + 4.0, number, "preview-text", "middle");
-    }
-    b.location_legend();
-    b.legend(
-        1,
-        "settings.preview.legend.start",
-        "preview-accent",
-        Swatch::Rect,
-    );
-}
-
-/// Own windows on top of the game, not part of it. Dashed means not
-/// guaranteed.
-fn fullscreen(b: &mut Builder) {
-    b.skeleton(Kind::Fullscreen, None);
-    b.line(40.0, 58.0, 40.0, 62.0, "preview-outline");
-    b.rect(8.0, 22.0, 64.0, 32.0, "preview-outline");
-    b.rect(40.0, 26.0, 28.0, 18.0, "preview-window");
-    b.rect(40.0, 26.0, 28.0, 4.0, "preview-accent-fill");
-    b.magnifier();
-    b.note(94.0, 30.0, "settings.windowMode.borderless");
-    b.rect(94.0, 36.0, 84.0, 52.0, "preview-outline");
-    b.rect(132.0, 44.0, 40.0, 26.0, "preview-window");
-    b.rect(132.0, 44.0, 40.0, 5.0, "preview-accent-fill");
-    b.keyed(
-        270.0,
-        30.0,
-        "settings.windowMode.fullscreen",
-        "end",
-        "preview-label",
-    );
-    b.rect(186.0, 36.0, 84.0, 52.0, "preview-frame");
-    b.rect(224.0, 44.0, 40.0, 26.0, "preview-estimate");
-    b.label(136.0, 104.0, "\u{2713}", "preview-text", "middle");
-    b.label(228.0, 104.0, "?", "preview-muted-text", "middle");
-    b.legend(
-        0,
-        "settings.preview.legend.ownWindow",
-        "preview-window",
-        Swatch::Rect,
-    );
-    b.legend(
-        1,
-        "settings.preview.legend.game",
-        "preview-outline",
-        Swatch::Rect,
-    );
-    b.legend(
-        2,
-        "settings.preview.legend.mayHide",
-        "preview-estimate",
-        Swatch::Rect,
-    );
 }

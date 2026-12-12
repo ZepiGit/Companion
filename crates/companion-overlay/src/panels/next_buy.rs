@@ -11,7 +11,7 @@
 use companion_core::overlay::next_buy::{NextBuyModel, Row, View};
 use egui::{Align, Color32, Layout, Rect, RichText, Sense, StrokeKind, Vec2};
 
-use super::{child_at, PanelCtx};
+use super::{child_at, paint_hud_backdrop, PanelCtx};
 use crate::icons::{Icon, IconCache};
 use crate::theme::{
     css_color, CSS_BRIGHT_TEXT, CSS_ICON_BORDER, CSS_MUTED_TEXT, CSS_PLATE_BORDER, CSS_SOFT_TEXT,
@@ -42,10 +42,9 @@ const COMPONENT_INDENT: f32 = 12.0;
 /// 1 px border adds to both sides.
 const ICON_SIZE: f32 = 22.0;
 const COMPONENT_ICON_SIZE: f32 = 18.0;
-/// Font sizes: `.orow` 12, `.orow.comp` 11, `.orow.ready .gold` 10.
+/// Font sizes: `.orow` 12 and `.orow.comp` 11.
 const ROW_FONT: f32 = 12.0;
 const COMPONENT_FONT: f32 = 11.0;
-const READY_GOLD_FONT: f32 = 10.0;
 /// Box of the painted tick, about the size of a `✓` at the ready-gold size.
 const TICK_SIZE: Vec2 = Vec2::new(9.0, 8.0);
 
@@ -59,10 +58,8 @@ pub struct Colors {
     pub component_name: Color32,
     pub icon_border: Color32,
     pub ready_icon_border: Color32,
-    pub bar_background: Color32,
     pub bar_fill: Color32,
     pub gold: Color32,
-    pub ready_gold: Color32,
 }
 
 impl Colors {
@@ -73,10 +70,8 @@ impl Colors {
             component_name: css_color(CSS_MUTED_TEXT),
             icon_border: css_color(CSS_ICON_BORDER),
             ready_icon_border: css_color(CSS_BRIGHT_TEXT),
-            bar_background: css_color("#1a1a1a"),
             bar_fill: css_color(CSS_SOFT_TEXT),
             gold: css_color(CSS_BRIGHT_TEXT),
-            ready_gold: css_color(CSS_SOFT_TEXT),
         }
     }
 }
@@ -159,7 +154,7 @@ pub fn paint_with(
     icons: &IconCache,
     min_content_width: f32,
 ) {
-    let colors = Colors::css();
+    static COLORS: std::sync::LazyLock<Colors> = std::sync::LazyLock::new(Colors::css);
     let rows = rows_of(model);
     if rows.is_empty() {
         return;
@@ -171,18 +166,12 @@ pub fn paint_with(
     } = plan(ui, &rows, model.icon_mode, icons, min_content_width);
     let (plate, _) = ui.allocate_exact_size(plate_size, Sense::hover());
 
-    ui.painter().rect(
-        plate,
-        0.0,
-        ctx.theme.plate(model.opacity_percent),
-        egui::Stroke::new(BORDER, colors.border),
-        StrokeKind::Inside,
-    );
+    paint_hud_backdrop(ui, plate, ctx.theme, model.opacity_percent);
     let mut top = plate.top() + BORDER + PLATE_PADDING.y;
     let left = plate.left() + BORDER + PLATE_PADDING.x;
     for (index, (kind, row)) in rows.iter().zip(&measured).enumerate() {
         let rect = Rect::from_min_size(egui::pos2(left, top), Vec2::new(content_width, row.height));
-        paint_row(ui, rect, index, kind, row, ctx, &colors);
+        paint_row(ui, rect, index, kind, row, ctx, &COLORS);
         top += row.height;
     }
 }
@@ -355,12 +344,32 @@ fn paint_row(
     }
 
     // Bar: the track, then the share of the gold (`.fill` width in percent).
-    ui.painter().rect_filled(bar, 0.0, colors.bar_background);
+    ui.painter().rect_stroke(
+        bar,
+        0.0,
+        egui::Stroke::new(1.0, colors.border),
+        StrokeKind::Inside,
+    );
     let filled = Rect::from_min_size(
         bar.min,
         Vec2::new(bar.width() * f32::from(item.percent) / 100.0, bar.height()),
     );
-    ui.painter().rect_filled(filled, 0.0, colors.bar_fill);
+    let gold_color = if item.ready {
+        ctx.theme.ok
+    } else if component {
+        colors.gold
+    } else {
+        ctx.theme.warn
+    };
+    ui.painter().rect_filled(
+        filled,
+        0.0,
+        if component && !item.ready {
+            colors.bar_fill
+        } else {
+            gold_color
+        },
+    );
     let bar_response = ui.interact(
         bar,
         ui.scope_id().with(("next_buy_bar", index)),
@@ -372,25 +381,18 @@ fn paint_row(
         info
     });
 
-    // Gold: right-aligned in its 64 px cell; a ready row writes it smaller.
-    let (gold_size, gold_color) = if item.ready {
-        (READY_GOLD_FONT, colors.ready_gold)
-    } else {
-        (size, colors.gold)
-    };
     if item.done {
         paint_tick(ui, index, gold, item, gold_color);
         return;
     }
     let mut gold_ui = child_at(ui, gold, Layout::right_to_left(Align::Center));
-    gold_ui.add(
-        egui::Label::new(
-            RichText::new(&item.gold_text)
-                .size(gold_size)
-                .color(gold_color),
-        )
-        .wrap_mode(egui::TextWrapMode::Extend),
-    );
+    let gold_text = RichText::new(&item.gold_text).color(gold_color);
+    let gold_text = if item.ready || !component {
+        gold_text.font(egui::FontId::new(size, crate::theme::mono_bold(ui.ctx())))
+    } else {
+        gold_text.size(size)
+    };
+    gold_ui.add(egui::Label::new(gold_text).wrap_mode(egui::TextWrapMode::Extend));
 }
 
 /// The `✓` of an owned component. The shipped font has no U+2713 and a

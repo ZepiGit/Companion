@@ -258,10 +258,10 @@ fn svg_lines(kind: Kind, lang: Lang) -> Vec<String> {
         serde_json::to_string(text).expect("a string serializes")
     }
     let mut out = vec![
-        r#"<svg aria-hidden="true" class="overlay-card-illustration" focusable="false" viewBox="0 0 280 120">"#
+        r#"<svg aria-hidden="true" class="overlay-card-illustration" focusable="false" viewBox="0 0 280 88">"#
             .to_owned(),
     ];
-    for shape in &illustration(kind).shapes {
+    for shape in &illustration(kind, false).shapes {
         let mut attrs: Vec<(&str, String)> = match shape {
             Shape::Rect {
                 x,
@@ -344,7 +344,7 @@ fn svg_lines(kind: Kind, lang: Lang) -> Vec<String> {
 }
 
 #[test]
-fn every_illustration_reproduces_the_js_golden() {
+fn every_illustration_matches_the_settings_snapshot() {
     let golden = cases("illustration/");
     assert_eq!(golden.len(), Kind::ALL.len(), "twelve previews");
     for kind in Kind::ALL {
@@ -369,32 +369,34 @@ fn every_illustration_reproduces_the_js_golden() {
 #[test]
 fn illustrations_use_token_classes_and_stay_inside_the_safe_area() {
     for kind in Kind::ALL {
-        for shape in &illustration(kind).shapes {
-            let class = match shape {
-                Shape::Rect { class, .. }
-                | Shape::Line { class, .. }
-                | Shape::Circle { class, .. }
-                | Shape::Path { class, .. }
-                | Shape::Text { class, .. } => *class,
-            };
-            let previews = class
-                .split_whitespace()
-                .filter(|name| name.starts_with("preview-"))
-                .count();
-            assert_eq!(previews, 1, "{kind:?}: {class}");
-            assert_ne!(class, "preview-line");
-            if let Shape::Rect {
-                x,
-                y,
-                width,
-                height,
-                ..
-            } = shape
-            {
-                assert!(
-                    *x >= 0.0 && *y >= 0.0 && x + width <= 276.0 && y + height <= 116.0,
-                    "{kind:?}: {shape:?}"
-                );
+        for testing in [false, true] {
+            for shape in &illustration(kind, testing).shapes {
+                let class = match shape {
+                    Shape::Rect { class, .. }
+                    | Shape::Line { class, .. }
+                    | Shape::Circle { class, .. }
+                    | Shape::Path { class, .. }
+                    | Shape::Text { class, .. } => *class,
+                };
+                let previews = class
+                    .split_whitespace()
+                    .filter(|name| name.starts_with("preview-"))
+                    .count();
+                assert_eq!(previews, 1, "{kind:?}: {class}");
+                assert_ne!(class, "preview-line");
+                if let Shape::Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                    ..
+                } = shape
+                {
+                    assert!(
+                        *x >= 0.0 && *y >= 0.0 && x + width <= 276.0 && y + height <= 84.0,
+                        "{kind:?}: {shape:?}"
+                    );
+                }
             }
         }
     }
@@ -1677,7 +1679,7 @@ fn jungle_settings_text_matches_the_extended_golden_in_every_language() {
 }
 
 #[test]
-fn the_card_texts_reproduce_the_js_golden() {
+fn the_card_texts_match_the_rendered_settings_snapshots() {
     let golden = cases("texts/");
     assert_eq!(golden.len(), 10, "five languages, unbound and bound");
     for case in golden {
@@ -1712,7 +1714,7 @@ fn the_card_texts_reproduce_the_js_golden() {
 }
 
 #[test]
-fn the_preflight_reproduces_the_js_golden() {
+fn preflight_matches_the_settings_snapshots() {
     let golden = cases("preflight/");
     assert_eq!(golden.len(), 15);
     for case in golden {

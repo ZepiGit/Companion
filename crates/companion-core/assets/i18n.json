@@ -1158,10 +1158,10 @@
     "ko": "독점 전체 화면에서는 이 창이 가려질 수 있습니다. 이 기능은 League 내부 렌더링을 지원하지 않습니다."
   },
   "fullscreen.preview": {
-    "en": "Not in the game: Companion draws in its own windows on top. Exclusive fullscreen can hide them. Not proof of fullscreen support.",
-    "de": "Nicht im Spiel: Companion zeichnet in eigenen Fenstern darüber. Exklusives Vollbild kann sie verdecken. Kein Vollbild-Funktionsnachweis.",
-    "es": "No en el juego: Companion dibuja en ventanas propias encima. La pantalla completa exclusiva puede ocultarlas. No prueba compatibilidad.",
-    "ko": "게임 내부가 아님: Companion은 위에 별도 창으로 표시합니다. 독점 전체 화면에서는 가려질 수 있으며 지원을 증명하지 않습니다."
+    "en": "Borderless keeps the overlay visible. Exclusive fullscreen may cover it.",
+    "de": "Randlos lässt das Overlay sichtbar. Exklusives Vollbild kann es verdecken.",
+    "es": "El modo sin bordes permite ver el overlay. La pantalla completa exclusiva puede ocultarlo.",
+    "ko": "테두리 없는 모드에서는 오버레이가 보이지만 독점 전체 화면에서는 가려질 수 있습니다."
   },
   "fullscreen.restart": {
     "en": "Borderless and restore actions modify the existing game config only after your click. Restart League for changes to take effect.",
@@ -1776,10 +1776,10 @@
     "ko": "적 정글러 — {location}"
   },
   "jungleRoute.description": {
-    "en": "Static camp order for your champion with Smite on Summoner’s Rift.",
-    "de": "Statische Campfolge für deinen Champion mit Smite in der Kluft der Beschwörer.",
-    "es": "Orden estático de campamentos para tu campeón con Aplastar en la Grieta del Invocador.",
-    "ko": "소환사의 협곡에서 강타를 든 내 챔피언의 고정 캠프 순서입니다."
+    "en": "With Smite on Summoner’s Rift, follow a suggested camp order. Completed camps are not tracked.",
+    "de": "Mit Smite in der Kluft siehst du eine empfohlene Camp-Reihenfolge. Erledigte Camps werden nicht erkannt.",
+    "es": "Con Aplastar en la Grieta, sigue una ruta sugerida. No se detectan campamentos completados.",
+    "ko": "협곡에서 강타를 들면 추천 캠프 순서를 표시합니다. 완료한 캠프는 추적하지 않습니다."
   },
   "jungleRoute.expected": {
     "en": "Expected",
@@ -4728,16 +4728,16 @@
     "ko": "각 방향에는 서로 다른 키가 필요합니다. 다른 키 지정이 해제되었습니다."
   },
   "settings.hotkeys.heading": {
-    "en": "In-game item target hotkeys",
-    "de": "Hotkeys für In-Game-Itemziele",
-    "es": "Atajos para objetivos de objetos",
-    "ko": "인게임 아이템 목표 단축키"
+    "en": "Item shortcuts",
+    "de": "Item-Tasten",
+    "es": "Atajos de objetos",
+    "ko": "아이템 단축키"
   },
   "settings.hotkeys.hint": {
-    "en": "Choose optional keys to cycle the current companion item target while a game is running. No input is sent to League.",
-    "de": "Optionale Tasten wechseln während einer laufenden Partie nur das aktuelle Itemziel im Companion. Es wird keine Eingabe an League gesendet.",
-    "es": "Elige teclas opcionales para cambiar solo el objetivo de objeto del Companion durante una partida. No se envía ninguna entrada a League.",
-    "ko": "게임 중 Companion의 현재 아이템 목표만 전환할 선택적 키를 지정하세요. League에는 어떤 입력도 보내지 않습니다."
+    "en": "Switch targets in your build during a match. These keys only control Companion.",
+    "de": "Wechsle im Spiel das Itemziel deines Builds. Die Tasten steuern nur Companion.",
+    "es": "Cambia de objetivo en tu build durante la partida. Las teclas solo controlan Companion.",
+    "ko": "게임 중 빌드의 목표 아이템을 바꿉니다. 단축키는 Companion만 제어합니다."
   },
   "settings.hotkeys.next": {
     "en": "Next item target",
@@ -4914,10 +4914,10 @@
     "ko": "지금 테두리 없는 모드 적용"
   },
   "settings.overlay.cards.augmentsDescription": {
-    "en": "Uses screen capture to show tier badges above observed augment choices.",
-    "de": "Zeigt per Bildschirmaufnahme Tier-Badges über erkannten Augment-Angeboten.",
-    "es": "Usa captura de pantalla para mostrar niveles sobre las opciones de aumentos observadas.",
-    "ko": "화면 캡처로 관찰된 증강 선택지 위에 티어 배지를 표시합니다."
+    "en": "Compare ratings on the augment choices detected by screen capture. Unrated choices have no badge.",
+    "de": "Vergleiche die Wertungen der per Bildschirmaufnahme erkannten Augments. Ohne Wertung bleibt die Karte frei.",
+    "es": "Compara los aumentos detectados por captura de pantalla. Los que no tienen valoración no llevan insignia.",
+    "ko": "화면 캡처로 감지한 증강의 등급을 비교하세요. 등급이 없으면 배지가 표시되지 않습니다."
   },
   "settings.overlay.cards.busy": {
     "en": "Saving…",
@@ -4950,70 +4950,70 @@
     "ko": "이 설정을 저장하지 못했습니다."
   },
   "settings.overlay.cards.inhibitorsDescription": {
-    "en": "Shows inhibitor respawn countdowns on the minimap and in the timeline from live game events.",
-    "de": "Zeigt Inhibitor-Respawn-Countdowns auf der Minimap und in der Zeitachse aus Live-Spielereignissen.",
-    "es": "Muestra cuentas atrás de reaparición de inhibidores en el minimapa y en la línea de tiempo a partir de eventos de la partida.",
-    "ko": "실시간 게임 이벤트를 바탕으로 미니맵과 타임라인에 억제기 재생성 카운트다운을 표시합니다."
+    "en": "See how long each destroyed inhibitor will stay down. Its timer disappears when it returns.",
+    "de": "Verfolge, wann zerstörte Inhibitoren wieder da sind. Danach verschwindet ihr Timer.",
+    "es": "Consulta cuándo vuelve cada inhibidor destruido. Al reaparecer, su contador desaparece.",
+    "ko": "파괴된 억제기가 재생성될 때까지 남은 시간을 표시합니다. 재생성되면 타이머가 사라집니다."
   },
   "settings.overlay.cards.inhibitorsIllustration": {
-    "en": "On the minimap where an inhibitor fell, plus a row in the timeline: respawn countdown from live events. Sample values.",
-    "de": "Auf der Minimap am gefallenen Inhibitor und als Zeile in der Zeitachse: Respawn-Countdown aus Live-Ereignissen. Beispielwerte.",
-    "es": "En el minimapa donde cayó un inhibidor y en la línea de tiempo: cuenta atrás de eventos en vivo. Valores de ejemplo.",
-    "ko": "파괴된 억제기 위치의 미니맵과 타임라인: 실시간 이벤트 기반 재생성 카운트다운. 예시 값입니다."
+    "en": "The bottom inhibitor returns in 28 seconds, the top one in 4:12.",
+    "de": "Unten sind es noch 28 Sekunden, oben noch 4:12 Minuten.",
+    "es": "Al inhibidor inferior le quedan 28 segundos y al superior, 4:12.",
+    "ko": "하단 억제기는 28초, 상단은 4분 12초 후 재생성됩니다."
   },
   "settings.overlay.cards.itemdiffDescription": {
-    "en": "Shows item values and team differences inside the Tab scoreboard.",
-    "de": "Zeigt Itemwerte und Teamdifferenzen im Tab-Scoreboard.",
-    "es": "Muestra valores de objetos y diferencias entre equipos dentro del marcador de Tab.",
-    "ko": "Tab 점수판 안에 아이템 가치와 팀 간 차이를 표시합니다."
+    "en": "Compare the gold value of equipped items for each matchup and both teams.",
+    "de": "Vergleiche den Goldwert der Items pro Duell und für beide Teams.",
+    "es": "Compara el valor de los objetos equipados por duelo y por equipo.",
+    "ko": "상대별, 팀별로 보유 아이템의 골드 가치를 비교합니다."
   },
   "settings.overlay.cards.itemsDescription": {
-    "en": "Shows your next item target and the gold still needed.",
-    "de": "Zeigt dein nächstes Itemziel und das noch fehlende Gold.",
-    "es": "Muestra tu próximo objeto objetivo y el oro que falta.",
-    "ko": "다음 목표 아이템과 아직 필요한 골드를 표시합니다."
+    "en": "See which item to buy next from your build and how much more gold you need.",
+    "de": "Sieh, welches Item aus deinem Build als Nächstes dran ist und wie viel Gold noch fehlt.",
+    "es": "Consulta qué objeto comprar después y cuánto oro te falta para conseguirlo.",
+    "ko": "빌드에서 다음에 살 아이템과 부족한 골드를 확인하세요."
   },
   "settings.overlay.cards.junglerDescription": {
-    "en": "Estimates the enemy jungler's position from visible sightings after you opt in to screen capture.",
-    "de": "Schätzt nach deiner Freigabe zur Bildschirmaufnahme die Position des gegnerischen Junglers aus sichtbaren Sichtungen.",
-    "es": "Estima la posición del jungla rival a partir de avistamientos visibles tras autorizar la captura de pantalla.",
-    "ko": "화면 캡처에 동의하면 화면에 보인 정보를 바탕으로 적 정글러의 위치를 추정합니다."
+    "en": "With screen capture enabled, the last sighting suggests a possible area, not a live position.",
+    "de": "Die letzte Sichtung per Bildschirmaufnahme liefert eine Schätzung, keine Live-Position.",
+    "es": "La última aparición por captura de pantalla permite estimar una zona, no la posición en vivo.",
+    "ko": "화면 캡처에서 마지막으로 본 정보를 바탕으로 예상 범위를 표시합니다. 실시간 위치가 아닙니다."
   },
   "settings.overlay.cards.junglerIllustration": {
-    "en": "Top center panel with the last sighting; dashed estimated area on the minimap. An estimate, not a live position.",
-    "de": "Panel oben Mitte mit der letzten Sichtung; gestrichelter geschätzter Bereich auf der Minimap. Eine Schätzung, keine Live-Position.",
-    "es": "Panel arriba en el centro con el último avistamiento; área estimada discontinua en el minimapa. Estimación, no posición en vivo.",
-    "ko": "위쪽 중앙 패널에 마지막 목격, 미니맵에 점선 추정 영역. 추정이며 실시간 위치가 아닙니다."
+    "en": "Last seen 8 seconds ago. The dashed area is an estimate.",
+    "de": "Zuletzt vor 8 Sekunden gesehen. Die gestrichelte Fläche ist eine Schätzung.",
+    "es": "Visto hace 8 segundos. La zona discontinua es una estimación.",
+    "ko": "8초 전에 마지막으로 보였습니다. 점선 영역은 추정치입니다."
   },
   "settings.overlay.cards.loadscreenDescription": {
-    "en": "Shows player statistics while the match is loading.",
-    "de": "Zeigt Spielerstatistiken, während die Partie lädt.",
-    "es": "Muestra estadísticas de jugadores mientras se carga la partida.",
-    "ko": "게임을 불러오는 동안 플레이어 통계를 표시합니다."
+    "en": "Read rank, win rate and KDA alongside each player while the match loads.",
+    "de": "Lies Rang, Siegquote und KDA direkt an den Spielerkarten, während die Partie lädt.",
+    "es": "Consulta rango, porcentaje de victorias y KDA en las cartas durante la carga.",
+    "ko": "게임을 불러오는 동안 플레이어 카드에서 랭크, 승률, KDA를 확인하세요."
   },
   "settings.overlay.cards.relicDescription": {
-    "en": "After screen-capture opt-in, shows timers only after an observed heal-relic icon disappears.",
-    "de": "Zeigt nach Freigabe zur Bildschirmaufnahme nur nach beobachtetem Verschwinden eines Heilrelikt-Symbols einen Timer.",
-    "es": "Tras autorizar la captura de pantalla, muestra temporizadores solo cuando se observa desaparecer el icono de una reliquia de curación.",
-    "ko": "화면 캡처에 동의하면 체력 유물 아이콘이 사라지는 것이 관측된 경우에만 타이머를 표시합니다."
+    "en": "Screen capture starts a countdown only when a visible health relic icon disappears.",
+    "de": "Der Timer startet erst, wenn die Bildschirmaufnahme erkennt, dass ein Heilrelikt-Symbol verschwindet.",
+    "es": "La captura de pantalla inicia la cuenta solo al detectar que desaparece el icono de una reliquia.",
+    "ko": "화면 캡처로 체력 유물 아이콘이 사라지는 것을 확인한 경우에만 타이머를 시작합니다."
   },
   "settings.overlay.cards.relicIllustration": {
-    "en": "ARAM minimap: a countdown over a heal relic only after its pickup was observed. Not a screen capture.",
-    "de": "ARAM-Minimap: ein Countdown über einem Heilrelikt erst nach beobachteter Aufnahme. Keine Bildschirmaufnahme.",
-    "es": "Minimapa de ARAM: cuenta atrás sobre una reliquia solo tras observar su recogida. No es una captura de pantalla.",
-    "ko": "ARAM 미니맵: 획득이 관측된 체력 유물 위에만 카운트다운. 화면 캡처가 아닙니다."
+    "en": "Two relics are on cooldown. The one on the left returns first.",
+    "de": "Zwei Relikte laden nach. Das linke ist zuerst wieder da.",
+    "es": "Dos reliquias se recargan. La de la izquierda vuelve primero.",
+    "ko": "유물 두 개가 재생성 중이며 왼쪽이 먼저 돌아옵니다."
   },
   "settings.overlay.cards.skillsDescription": {
-    "en": "Shows the recommended order for leveling your abilities.",
-    "de": "Zeigt die empfohlene Reihenfolge zum Steigern deiner Fähigkeiten.",
-    "es": "Muestra el orden recomendado para subir tus habilidades.",
-    "ko": "스킬 레벨을 올리는 추천 순서를 표시합니다."
+    "en": "When you level up, the highlighted key tells you which ability to upgrade.",
+    "de": "Beim Levelaufstieg zeigt die markierte Taste, welche Fähigkeit du steigern solltest.",
+    "es": "Al subir de nivel, la tecla resaltada indica qué habilidad mejorar.",
+    "ko": "레벨이 오르면 강조된 키로 다음에 올릴 스킬을 확인하세요."
   },
   "settings.overlay.cards.timersDescription": {
-    "en": "Shows dragon, Baron and champion respawn timers from live game data.",
-    "de": "Zeigt Drachen-, Baron- und Champion-Respawn-Timer aus den Live-Spieldaten.",
-    "es": "Muestra temporizadores de dragón, Barón y reaparición de campeones con datos de la partida.",
-    "ko": "실시간 게임 데이터로 드래곤, 바론, 챔피언 부활 타이머를 표시합니다."
+    "en": "Check when Dragon, Baron and defeated champions return. The next respawn is at the bottom.",
+    "de": "Wann kommen Drache, Baron und Champions zurück? Der nächste Respawn steht unten.",
+    "es": "Consulta cuándo vuelven el dragón, el Barón y los campeones. La próxima reaparición está abajo.",
+    "ko": "드래곤, 바론, 챔피언의 부활 시간을 확인하세요. 가장 빨리 부활하는 대상이 아래에 표시됩니다."
   },
   "settings.overlay.cards.unknown": {
     "en": "Unknown",
@@ -5022,16 +5022,16 @@
     "ko": "알 수 없음"
   },
   "settings.overlay.cards.wardsDescription": {
-    "en": "Counts control-ward inventory decreases since observation began, not confirmed placements.",
-    "de": "Zählt Inventarrückgänge von Kontrollaugen seit Beobachtungsbeginn, keine bestätigten Platzierungen.",
-    "es": "Cuenta disminuciones de guardianes de control desde el inicio de la observación, no colocaciones confirmadas.",
-    "ko": "관측 시작 이후 제어 와드의 인벤토리 감소량이며, 확인된 설치 횟수가 아닙니다."
+    "en": "Counts control wards lost from each ally’s inventory since tracking began. It cannot confirm placement.",
+    "de": "Zählt, wie viele Kontrollaugen seit Beginn der Beobachtung aus dem Inventar verschwinden. Das belegt keine Platzierung.",
+    "es": "Cuenta guardianes de control que desaparecen del inventario aliado. No confirma su colocación.",
+    "ko": "관찰 시작 후 아군 인벤토리에서 사라진 제어 와드를 셉니다. 실제 설치 여부는 확인할 수 없습니다."
   },
   "settings.overlay.cards.wardsIllustration": {
-    "en": "Bottom left, next to the chat: control-ward inventory decreases per ally; empty for 0, — when untrackable. Sample values.",
-    "de": "Unten links neben dem Chat: Inventarrückgänge von Kontrollaugen je Verbündetem; leer bei 0, — wenn nicht verfolgbar. Beispielwerte.",
-    "es": "Abajo a la izquierda, junto al chat: bajadas del inventario de guardianes de control por aliado; vacío con 0, — si no se puede seguir. Valores de ejemplo.",
-    "ko": "왼쪽 아래 채팅 옆: 아군별 제어 와드 인벤토리 감소량. 0이면 비어 있고 추적 불가 시 —. 예시 값입니다."
+    "en": "Jinx lost two wards. A blank means zero, a dash means no data.",
+    "de": "Bei Jinx fehlen zwei. Leer bedeutet null, ein Strich steht für fehlende Daten.",
+    "es": "Jinx perdió dos. Una casilla vacía indica cero y un guion, falta de datos.",
+    "ko": "징크스는 2개 감소했습니다. 빈칸은 0, 대시는 데이터 없음입니다."
   },
   "settings.overlay.checkConfig": {
     "en": "Check Game Config",
@@ -5100,10 +5100,10 @@
     "ko": "오버레이 활성화"
   },
   "settings.overlay.masterHint": {
-    "en": "Applies to in-game panels, augment badges and the loading screen. Your module choices stay saved.",
-    "de": "Gilt für Spielpanels, Augment-Badges und den Ladebildschirm. Deine Modulauswahl bleibt gespeichert.",
-    "es": "Incluye paneles, indicadores de mejoras y pantalla de carga. Se conserva tu selección de módulos.",
-    "ko": "게임 패널, 증강 배지 및 로딩 화면에 적용됩니다. 모듈 선택은 유지됩니다."
+    "en": "Applies to all panels, augment badges and loading stats. Turning this off keeps your choices.",
+    "de": "Gilt für alle Anzeigen, Augment-Wertungen und Ladestatistiken. Beim Ausschalten bleibt deine Auswahl erhalten.",
+    "es": "Afecta a los paneles, aumentos y estadísticas de carga. Al desactivarlos se conserva tu selección.",
+    "ko": "모든 패널, 증강 등급 및 로딩 통계에 적용됩니다. 꺼도 선택 항목은 유지됩니다."
   },
   "settings.overlay.modules": {
     "en": "Overlay modules",
@@ -5130,10 +5130,10 @@
     "ko": "오버레이 설정을 불러오지 못했습니다. 앱을 다시 열어 주세요."
   },
   "settings.preflight": {
-    "en": "Preflight",
-    "de": "Vorabprüfung",
-    "es": "Comprobación previa",
-    "ko": "사전 점검"
+    "en": "Overlay controls",
+    "de": "Overlay-Steuerung",
+    "es": "Controles del overlay",
+    "ko": "오버레이 설정"
   },
   "settings.preflight.change": {
     "en": "Change",
@@ -5160,10 +5160,10 @@
     "ko": "전체 화면 충돌 가능성이 있습니다. 오버레이가 보이지 않으면 리그 영상 설정에서 테두리 없음을 선택하세요."
   },
   "settings.preflight.hold": {
-    "en": "{n} panels only while a key is held",
-    "de": "{n} Panels nur bei gehaltener Taste",
-    "es": "{n} paneles solo con tecla mantenida",
-    "ko": "{n}개 패널은 키를 누를 때만 표시"
+    "en": "Hold a key to show: {n}",
+    "de": "Nur bei gedrückter Taste: {n}",
+    "es": "Con tecla pulsada: {n}",
+    "ko": "키를 눌러야 표시: {n}"
   },
   "settings.preflight.holdAlways": {
     "en": "All panels always visible",
@@ -5172,10 +5172,10 @@
     "ko": "모든 패널 항상 표시"
   },
   "settings.preflight.modules": {
-    "en": "{n} overlay modules enabled",
-    "de": "{n} Overlay-Module aktiv",
-    "es": "{n} módulos de overlay activos",
-    "ko": "{n}개 오버레이 모듈 활성"
+    "en": "Enabled overlays: {n}",
+    "de": "Aktive Overlays: {n}",
+    "es": "Overlays activos: {n}",
+    "ko": "활성 오버레이: {n}"
   },
   "settings.preflight.modulesOff": {
     "en": "No overlay modules enabled — the overlay will be empty",
@@ -5280,130 +5280,46 @@
     "ko": "왼쪽 아래, 채팅 옆"
   },
   "settings.preview.augments": {
-    "en": "On the augment choice cards: one click-through tier badge per rated card; unrated cards get none. Illustration only.",
-    "de": "Auf den Augment-Auswahlkarten: ein durchklickbares Tier-Badge pro bewerteter Karte; unbewertete bekommen keins. Nur Illustration.",
-    "es": "Sobre las cartas de aumento: un indicador por carta valorada, sin bloquear clics; las no valoradas no tienen. Solo ilustración.",
-    "ko": "증강 선택 카드 위: 평가된 카드마다 클릭 통과 티어 배지 하나. 평가 없는 카드는 없음. 예시입니다."
+    "en": "The first two choices share the highest tier, S.",
+    "de": "Die ersten beiden Angebote haben die höchste Wertung S.",
+    "es": "Las dos primeras opciones comparten la mejor categoría, S.",
+    "ko": "처음 두 선택지는 모두 최고 등급 S입니다."
   },
-  "settings.preview.illustrative": {
-    "en": "Illustrative preview",
-    "de": "Illustrative Vorschau",
-    "es": "Vista previa ilustrativa",
-    "ko": "설명용 미리보기"
+  "settings.preview.enemy": {
+    "en": "Enemy champion",
+    "de": "Gegner",
+    "es": "Campeón rival",
+    "ko": "적 챔피언"
   },
   "settings.preview.itemdiff": {
-    "en": "Inside the Tab scoreboard: item values above inventories, pair differences at the center seam and team totals below. Sample values.",
-    "de": "Im Tab-Scoreboard: Itemwerte über den Inventaren, Paar-Differenzen an der Mittelnaht und Teamsummen darunter. Beispielwerte.",
-    "es": "Dentro del marcador de Tab: valores sobre los inventarios, diferencias en el centro y totales de equipo debajo. Valores de ejemplo.",
-    "ko": "Tab 점수판 안: 인벤토리 위의 아이템 가치, 중앙의 플레이어 간 차이와 아래의 팀 합계. 예시 값입니다."
+    "en": "Your team’s items are worth 2,300 gold more.",
+    "de": "Die Items deines Teams sind 2.300 Gold mehr wert.",
+    "es": "Los objetos de tu equipo valen 2300 de oro más.",
+    "ko": "아군 아이템의 가치가 2,300골드 더 높습니다."
   },
   "settings.preview.items": {
-    "en": "Bottom right, above your item slots: next item target, gold bar, missing gold and components. Uses your saved build.",
-    "de": "Unten rechts über den Item-Slots: nächstes Itemziel, Goldbalken, fehlendes Gold und Komponenten. Nutzt deinen gespeicherten Build.",
-    "es": "Abajo a la derecha, sobre los objetos: próximo objetivo, barra de oro, oro restante y componentes. Usa tu build guardada.",
-    "ko": "오른쪽 아래 아이템 슬롯 위: 다음 목표 아이템, 골드 막대, 부족한 골드와 하위 아이템. 저장한 빌드를 사용합니다."
+    "en": "You have 850 gold. You still need 450 for the sword.",
+    "de": "Du hast 850 Gold. Für das Schwert fehlen noch 450.",
+    "es": "Tienes 850 de oro. Te faltan 450 para la espada.",
+    "ko": "현재 850골드로, 대검 구매까지 450골드가 더 필요합니다."
   },
   "settings.preview.jungleRoute": {
-    "en": "Movable panel and numbered minimap markers: a static camp order. No camp completion tracking.",
-    "de": "Verschiebbares Panel und nummerierte Minimap-Marker: eine statische Campfolge. Keine Campabschluss-Erkennung.",
-    "es": "Panel móvil y marcadores numerados en el minimapa: orden estático de campamentos. No detecta campamentos completados.",
-    "ko": "이동식 패널과 번호가 붙은 미니맵 표시: 고정 캠프 순서. 캠프 완료를 추적하지 않습니다."
-  },
-  "settings.preview.legend.alsoHere": {
-    "en": "Also here",
-    "de": "Auch hier",
-    "es": "También",
-    "ko": "추가 위치"
-  },
-  "settings.preview.legend.decreases": {
-    "en": "Decreases",
-    "de": "Rückgänge",
-    "es": "Bajadas",
-    "ko": "감소 횟수"
-  },
-  "settings.preview.legend.difference": {
-    "en": "Difference",
-    "de": "Differenz",
-    "es": "Diferencia",
-    "ko": "차이"
-  },
-  "settings.preview.legend.enemy": {
-    "en": "Enemy",
-    "de": "Gegner",
-    "es": "Rival",
-    "ko": "적"
-  },
-  "settings.preview.legend.estimate": {
-    "en": "Estimate",
-    "de": "Schätzung",
-    "es": "Estimación",
-    "ko": "추정"
-  },
-  "settings.preview.legend.game": {
-    "en": "Game",
-    "de": "Spiel",
-    "es": "Juego",
-    "ko": "게임"
-  },
-  "settings.preview.legend.location": {
-    "en": "Location",
-    "de": "Position",
-    "es": "Posición",
-    "ko": "표시 위치"
-  },
-  "settings.preview.legend.mayHide": {
-    "en": "May hide",
-    "de": "Verdeckbar",
-    "es": "Ocultable",
-    "ko": "가려질 수 있음"
-  },
-  "settings.preview.legend.next": {
-    "en": "Next skill",
-    "de": "Nächster",
-    "es": "Siguiente",
-    "ko": "다음 스킬"
-  },
-  "settings.preview.legend.ownWindow": {
-    "en": "Own window",
-    "de": "App-Fenster",
-    "es": "Ventana",
-    "ko": "별도 창"
-  },
-  "settings.preview.legend.progress": {
-    "en": "Progress",
-    "de": "Fortschritt",
-    "es": "Progreso",
-    "ko": "진행도"
-  },
-  "settings.preview.legend.relic": {
-    "en": "Relic",
-    "de": "Relikt",
-    "es": "Reliquia",
-    "ko": "유물"
-  },
-  "settings.preview.legend.start": {
-    "en": "Start",
-    "de": "Start",
-    "es": "Inicio",
-    "ko": "시작"
-  },
-  "settings.preview.legend.tier": {
-    "en": "Tier",
-    "de": "Tier",
-    "es": "Nivel",
-    "ko": "티어"
+    "en": "Start at blue buff, then take Gromp and Wolves.",
+    "de": "Beginne beim blauen Buff, danach Gromp und Wölfe.",
+    "es": "Empieza en la mejora azul, luego ve a por Gromp y los lobos.",
+    "ko": "블루 버프, 두꺼비, 늑대 순으로 진행하세요."
   },
   "settings.preview.loading": {
-    "en": "Own window over the loading screen: a vertical stat strip on the left edge of each of the 10 champion cards. Sample values.",
-    "de": "Eigenes Fenster über dem Ladebildschirm: ein senkrechter Statistikstreifen an der linken Kante jeder der 10 Champion-Karten. Beispielwerte.",
-    "es": "Ventana propia sobre la pantalla de carga: una franja vertical en el borde izquierdo de cada una de las 10 cartas. Valores de ejemplo.",
-    "ko": "로딩 화면 위 별도 창: 챔피언 카드 10장 각각의 왼쪽 가장자리에 세로 통계 띠. 예시 값입니다."
+    "en": "First card: Emerald II, 54% wins and a 3.4 KDA.",
+    "de": "Erste Karte: Smaragd II, 54 % Siege und eine KDA von 3,4.",
+    "es": "Primera carta: Esmeralda II, 54 % de victorias y 3,4 de KDA.",
+    "ko": "첫 번째 카드: 에메랄드 II, 승률 54%, KDA 3.4."
   },
-  "settings.preview.next": {
-    "en": "Next: E",
-    "de": "Als Nächstes: E",
-    "es": "Siguiente: E",
-    "ko": "다음: E"
+  "settings.preview.reset": {
+    "en": "Reset example",
+    "de": "Zurücksetzen",
+    "es": "Restablecer",
+    "ko": "예시 초기화"
   },
   "settings.preview.sampleTag": {
     "en": "SAMPLE",
@@ -5412,16 +5328,94 @@
     "ko": "예시"
   },
   "settings.preview.skills": {
-    "en": "Bottom center, above the skill bar: Q / W / E / R with the next skill highlighted. Example: E.",
-    "de": "Unten Mitte über der Skillleiste: Q / W / E / R, der nächste Skill hervorgehoben. Beispiel: E.",
-    "es": "Abajo en el centro, sobre las habilidades: Q / W / E / R con la siguiente resaltada. Ejemplo: E.",
-    "ko": "아래 중앙 스킬 바 위: Q / W / E / R 중 다음 스킬을 강조합니다. 예시: E."
+    "en": "Put your next skill point into E.",
+    "de": "Investiere den nächsten Punkt in E.",
+    "es": "Asigna el siguiente punto a E.",
+    "ko": "다음 스킬 포인트는 E에 투자하세요."
+  },
+  "settings.preview.sword": {
+    "en": "B.F. Sword",
+    "de": "Riesenschwert",
+    "es": "Espadón",
+    "ko": "B.F. 대검"
+  },
+  "settings.preview.test.aramHeal": {
+    "en": "After 29 seconds the left timer ends. The right one has 43 seconds left.",
+    "de": "Nach 29 Sekunden endet der linke Timer. Rechts bleiben noch 43 Sekunden.",
+    "es": "A los 29 segundos termina el contador izquierdo. Al derecho le quedan 43 segundos.",
+    "ko": "29초 후 왼쪽 타이머가 끝나고 오른쪽에 43초가 남습니다."
+  },
+  "settings.preview.test.augments": {
+    "en": "New choices: the S rating is now on the right. You still make the selection.",
+    "de": "Neue Auswahl: Jetzt steht S rechts. Du entscheidest selbst, was du wählst.",
+    "es": "Nuevas opciones: ahora la S está a la derecha. Tú eliges.",
+    "ko": "새 선택지에서는 오른쪽이 S등급입니다. 선택은 직접 합니다."
+  },
+  "settings.preview.test.inhibitors": {
+    "en": "The bottom inhibitor is back. Only the top timer remains.",
+    "de": "Der untere Inhibitor steht wieder. Nur der obere Timer bleibt.",
+    "es": "El inhibidor inferior ha vuelto. Solo queda el contador superior.",
+    "ko": "하단 억제기가 재생성되어 상단 타이머만 남았습니다."
+  },
+  "settings.preview.test.itemdiff": {
+    "en": "A negative difference means the other team leads, here by 400 gold.",
+    "de": "Bei einem Minus liegt das andere Team vorn, hier um 400 Gold.",
+    "es": "El signo negativo indica que el rival lleva ventaja, aquí de 400 de oro.",
+    "ko": "음수는 상대 팀이 앞선다는 뜻입니다. 여기서는 400골드 차이입니다."
+  },
+  "settings.preview.test.items": {
+    "en": "You gained 450 gold. The full bar means you can afford the sword.",
+    "de": "450 Gold dazu: Der volle Balken zeigt, dass du das Schwert jetzt kaufen kannst.",
+    "es": "Ganas 450 de oro. La barra llena indica que ya puedes comprar la espada.",
+    "ko": "450골드를 얻어 막대가 찼습니다. 이제 대검을 살 수 있습니다."
+  },
+  "settings.preview.test.jungleRoute": {
+    "en": "Another route starts at red buff. Numbers match the list to the map.",
+    "de": "Eine andere Route startet beim roten Buff. Die Zahlen verbinden Liste und Karte.",
+    "es": "Otra ruta empieza en la mejora roja. Los números corresponden a la lista.",
+    "ko": "다른 경로는 레드 버프에서 시작합니다. 번호로 목록과 지도를 대조하세요."
+  },
+  "settings.preview.test.jungler": {
+    "en": "After 24 seconds without a sighting, the estimated area is larger.",
+    "de": "Nach 24 Sekunden ohne Sichtung ist der mögliche Bereich größer.",
+    "es": "Tras 24 segundos sin verlo, la zona estimada es mayor.",
+    "ko": "24초 동안 다시 보이지 않아 예상 범위가 커졌습니다."
+  },
+  "settings.preview.test.loadscreen": {
+    "en": "The middle player’s stats are unavailable. Dashes do not mean zero.",
+    "de": "Für die mittlere Karte fehlen Daten. Striche bedeuten nicht null.",
+    "es": "Faltan datos del jugador central. Los guiones no equivalen a cero.",
+    "ko": "가운데 플레이어의 통계가 없습니다. 대시는 0이 아닙니다."
+  },
+  "settings.preview.test.skills": {
+    "en": "At level 6 the recommendation changes to R, your ultimate.",
+    "de": "Auf Stufe 6 wechselt die Empfehlung zu R, deiner ultimativen Fähigkeit.",
+    "es": "En el nivel 6 la recomendación cambia a R, tu definitiva.",
+    "ko": "6레벨이 되면 궁극기인 R을 추천합니다."
+  },
+  "settings.preview.test.timers": {
+    "en": "15 seconds later: the enemy is back in 3 seconds. Dragon is still 1:09 away.",
+    "de": "15 Sekunden später: Der Gegner kommt in 3 Sekunden zurück, der Drache in 1:09.",
+    "es": "15 segundos después: faltan 3 segundos para el rival y 1:09 para el dragón.",
+    "ko": "15초 후에는 적 부활까지 3초, 드래곤까지 1분 9초가 남습니다."
+  },
+  "settings.preview.test.wards": {
+    "en": "One more ward leaves Jinx’s inventory. Her count rises to three.",
+    "de": "Ein weiteres Kontrollauge verschwindet bei Jinx. Der Zähler steigt auf drei.",
+    "es": "Desaparece otro guardián de Jinx. Su contador sube a tres.",
+    "ko": "징크스의 제어 와드가 하나 더 사라져 횟수가 3이 됩니다."
   },
   "settings.preview.timers": {
-    "en": "Vertical timeline on the left edge, now at the bottom: dragon, Baron and champion respawns; dragon and Baron also on the minimap. Sample values.",
-    "de": "Senkrechte Zeitachse am linken Rand, jetzt unten: Drache, Baron und Champion-Respawns; Drache und Baron auch auf der Minimap. Beispielwerte.",
-    "es": "Línea de tiempo vertical en el borde izquierdo, ahora abajo: dragón, Barón y reapariciones de campeones; dragón y Barón también en el minimapa. Valores de ejemplo.",
-    "ko": "왼쪽 가장자리의 세로 타임라인, 현재는 아래: 드래곤, 바론, 챔피언 부활 시간. 드래곤과 바론은 미니맵에도 표시. 예시 값입니다."
+    "en": "An enemy returns in 18 seconds, before Dragon spawns.",
+    "de": "Ein Gegner ist in 18 Sekunden zurück, noch vor dem Drachen.",
+    "es": "Un rival vuelve en 18 segundos, antes de que aparezca el dragón.",
+    "ko": "드래곤보다 먼저 적 챔피언이 18초 후 부활합니다."
+  },
+  "settings.preview.try": {
+    "en": "Test example",
+    "de": "Beispiel testen",
+    "es": "Probar ejemplo",
+    "ko": "예시 테스트"
   },
   "settings.previewHide": {
     "en": "Hide preview",

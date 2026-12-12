@@ -745,6 +745,7 @@ fn the_now_label_hangs_below_the_axis() {
 #[test]
 fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
     let colors = timers::Colors::css();
+    assert!(colors.row_fill.a() < common::overlay_element("timers.row_fill").a());
     let checks = [
         ("timers.line", colors.line),
         ("timers.grid", colors.grid),
@@ -755,8 +756,6 @@ fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
         ("timers.mark_soon", colors.urgent),
         ("timers.mark_enemy", colors.urgent),
         ("timers.quiet", colors.quiet),
-        ("timers.row_fill", colors.row_fill),
-        ("timers.row_border", colors.row_border),
         ("timers.label", colors.label),
         ("timers.value", colors.value),
         ("timers.value_soon", colors.urgent),

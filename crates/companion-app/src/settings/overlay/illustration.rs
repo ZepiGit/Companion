@@ -1,7 +1,7 @@
 //! The preview graphics of the overlay cards, painted from
 //! `companion_core::overlay_cards::illustration`. Every node carries exactly
 //! one `preview-` class and no colour attribute: the colours live in
-//! `ui/overlay-cards.css`. The SVG itself is decorative (`aria-hidden`, not
+//! `overlay-cards.css`. The SVG itself is decorative (`aria-hidden`, not
 //! focusable).
 
 use companion_core::i18n::Lang;
@@ -59,10 +59,10 @@ fn node(index: usize, shape: Shape, lang: Lang) -> Element {
 
 /// The SVG of one card.
 #[component]
-pub fn Illustration(kind: Kind, lang: Lang) -> Element {
+pub fn Illustration(kind: Kind, lang: Lang, testing: bool) -> Element {
     rsx! {
         svg { view_box: VIEW_BOX, class: SVG_CLASS, "aria-hidden": "true", "focusable": "false",
-            for (index, shape) in illustration(kind).shapes.into_iter().enumerate() {
+            for (index, shape) in illustration(kind, testing).shapes.into_iter().enumerate() {
                 {node(index, shape, lang)}
             }
         }

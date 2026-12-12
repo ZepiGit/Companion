@@ -665,7 +665,7 @@ fn key_state<S>(harness: &Harness<'_, S>, letter: &str) -> (bool, bool) {
 }
 
 #[test]
-fn the_panel_paints_title_keys_and_the_line() {
+fn the_panel_labels_the_group_and_paints_the_keys_and_action() {
     let harness = panel_harness(model_of(&scenario("ingame-early"), Lang::En));
     harness.get_by_label("Skill order");
     harness.get_by_label("Next: Q");
@@ -683,12 +683,9 @@ fn the_panel_paints_title_keys_and_the_line() {
         );
         assert_eq!(pair[0].top(), pair[1].top(), "one row");
     }
-    let title = harness.get_by_label("Skill order").rect();
+    let group = harness.get_by_label("Skill order").rect();
     let line = harness.get_by_label("Next: Q").rect();
-    assert!(
-        title.bottom() < rects[0].top(),
-        "the title is above the keys"
-    );
+    assert!(group.contains_rect(rects[0]) && group.contains_rect(line));
     assert!(rects[0].bottom() < line.top(), "the line is below the keys");
 }
 
@@ -817,26 +814,7 @@ fn rule(html: &str, selector: &str) -> String {
 }
 
 #[test]
-fn the_panel_colours_are_the_computed_styles_of_the_overlay_document() {
-    let colors = skills::Colors::css();
-    let checks = [
-        ("skills.title", colors.title),
-        ("skills.title_rule", colors.title_rule),
-        ("skills.key_border", colors.key_border),
-        ("skills.key", colors.key),
-        ("skills.next_border", colors.next_border),
-        ("skills.next", colors.next),
-        ("skills.line", colors.line),
-        ("skills.line_key", colors.line_key),
-        ("skills.border", colors.border),
-    ];
-    for (key, expected) in checks {
-        assert_eq!(
-            expected,
-            common::overlay_element(key),
-            "{key} differs from the computed overlay document"
-        );
-    }
+fn the_panel_keeps_the_placement_insets() {
     // The rules of the deleted `ui/overlay.html`, frozen by Ticket 63.
     let html = std::fs::read_to_string(
         repo_root().join("crates/companion-overlay/tests/fixtures/legacy-overlay.css"),
@@ -1990,11 +1968,11 @@ fn the_default_position_is_the_anchor_above_the_skill_bar() {
     // overlay.js:123 — `skills: { fx: 640 / 1920, fy: 846 / 1080 }`.
     let mut rig = shell_rig(scenario("ingame-early"));
     rig.harness.run_steps(3);
-    let title = rig.harness.get_by_label("Skill order").rect();
+    let first_key = rig.harness.get_by_label("Q").rect();
     assert!(
-        (title.left() - (640.0 + 10.0)).abs() < 0.01,
+        (first_key.left() - (640.0 + 10.0)).abs() < 0.01,
         "{}",
-        title.left()
+        first_key.left()
     );
 }
 
@@ -2038,16 +2016,16 @@ fn a_panel_saved_near_the_bottom_edge_is_clamped_with_its_real_height() {
 fn a_panel_saved_beyond_the_top_left_corner_sits_at_the_origin() {
     let mut rig = shell_rig(saved_at(-50.0, -20.0));
     rig.harness.run_steps(3);
-    let title = rig.harness.get_by_label("Skill order").rect();
+    let first_key = rig.harness.get_by_label("Q").rect();
     assert!(
-        (title.left() - 10.0).abs() < 0.01,
+        (first_key.left() - 10.0).abs() < 0.01,
         "left edge: {}",
-        title.left()
+        first_key.left()
     );
     assert!(
-        title.top() >= 8.0 && title.top() < 12.0,
+        first_key.top() >= 8.0 && first_key.top() < 12.0,
         "top: {}",
-        title.top()
+        first_key.top()
     );
 }
 
@@ -2079,6 +2057,7 @@ fn a_dragged_panel_is_clamped_with_its_real_size() {
     );
     rig.harness.run_steps(3);
 
+    let size = rig.harness.get_by_label("Skill order").rect().size();
     rig.harness.hover_at(egui::pos2(1010.0, 110.0));
     rig.harness.run_steps(1);
     rig.harness.drag_at(egui::pos2(1010.0, 110.0));
@@ -2108,11 +2087,8 @@ fn a_dragged_panel_is_clamped_with_its_real_size() {
         saved["skills"]["x"].as_f64().expect("x"),
         saved["skills"]["y"].as_f64().expect("y"),
     );
-    // The plate is at least 131 px wide and 80 px tall.
-    assert!(x <= 1920.0 - 131.0, "the drop left x = {x}");
-    assert!(x > 1700.0, "the drop is clamped, not thrown back: x = {x}");
-    assert!(y <= 1080.0 - 80.0, "the drop left y = {y}");
-    assert!(y > 950.0, "the drop is clamped, not thrown back: y = {y}");
+    assert!((x + f64::from(size.x) - 1920.0).abs() <= 1.0, "x = {x}");
+    assert!((y + f64::from(size.y) - 1080.0).abs() <= 1.0, "y = {y}");
 }
 
 /// The answer of `get_data_dragon_version` of a host whose item answer is

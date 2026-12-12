@@ -543,9 +543,9 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
 
     let [r, g, b, _] = theme.card.to_array();
     assert_eq!(
-        fills(egui::Color32::from_rgba_unmultiplied(r, g, b, 245)),
+        fills(egui::Color32::from_rgba_unmultiplied(r, g, b, 165)),
         3,
-        "--card at 96 %"
+        "translucent card art"
     );
     assert_eq!(fills(theme.line_strong), 9, "three 1 px borders per plate");
     assert_eq!(fills(theme.tier[0]), 1, "S: --tier-s");
@@ -563,7 +563,11 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
             })
             .unwrap_or_else(|| panic!("no text {text:?} was painted"))
     };
-    assert_eq!(text_color("S"), theme.text, "the tier letter");
+    assert_eq!(
+        text_color("S"),
+        theme.tier[0].lerp_to_gamma(theme.text, 0.38),
+        "the tier letter"
+    );
     assert_eq!(
         text_color("Blitz \u{b7} For Ahri"),
         theme.text,
@@ -598,7 +602,7 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
 }
 
 #[test]
-fn the_pick_rate_value_is_the_only_coloured_text() {
+fn the_pick_rate_colour_is_independent_of_the_tier_letter() {
     // augment-selection.js:133 — teal for source tiers 1 and 2, grey for 3,
     // red for 4 and 5, the plate's own colour for anything else.
     let theme = Theme::overlay();
@@ -708,7 +712,10 @@ fn the_pick_rate_value_is_the_only_coloured_text() {
     };
     assert_eq!(section_color("Pick Rate 9.59%", true), css_color("#FC5C5C"));
     assert_eq!(section_color("Pick Rate 9.59%", false), theme.text);
-    assert_eq!(section_color("S", false), theme.text);
+    assert_eq!(
+        section_color("S", false),
+        theme.tier[0].lerp_to_gamma(theme.text, 0.38)
+    );
     assert_eq!(section_color("Blitz \u{b7} For Ahri", false), theme.text);
     let a_shapes = painted_shapes(&theme, &plates[2..]);
     assert_eq!(
@@ -826,10 +833,9 @@ fn the_colours_are_what_the_overlay_document_computes_for_the_plates() {
     // plates"), and nothing below rebuilds a cascade.
     let theme = Theme::overlay();
     let colors = augment_badges::Colors::from_theme(&theme);
-    assert_eq!(colors.background, overlay_element("augment.background"));
+    assert!(colors.background.a() < overlay_element("augment.background").a());
     assert_eq!(colors.border, overlay_element("augment.border"));
     assert_eq!(colors.border, overlay_element("augment.border_right"));
-    assert_eq!(colors.text, overlay_element("augment.tier"));
     assert_eq!(colors.text, overlay_element("augment.context"));
     assert_eq!(colors.muted, overlay_element("augment.source"));
     assert_eq!(colors.text, overlay_element("augment.pick_rate_label"));

@@ -33,18 +33,23 @@ for (const viewport of VIEWPORTS) {
       return {
         order: [...host.children].map(node => node.id),
         columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
-        cards: [...grid.children].every(node => node.classList.contains("overlay-card")),
+        orderInGrid: [...grid.children].map(node => node.dataset.overlayCard ?? node.dataset.i18n),
+        headingsSpanGrid: [...grid.querySelectorAll(":scope > h2")].every(node => node.offsetWidth === grid.clientWidth),
         globals: document.querySelectorAll("#overlay-globals").length,
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       };
     });
     expect(layout.order).toEqual(["overlay-globals", "overlay-card-grid"]);
     expect(layout.columns).toBe(2);
-    expect(layout.cards).toBe(true);
+    expect(layout.orderInGrid).toEqual([
+      "mode.rift", "items", "skills", "itemdiff", "timers", "inhibitors", "jungler", "wards", "jungle-route", "loadscreen",
+      "mode.alt", "augments", "aram-heal",
+      "settings.gameConfig", "fullscreen",
+    ]);
+    expect(layout.headingsSpanGrid).toBe(true);
     expect(layout.globals).toBe(1);
     expect(layout.overflow).toBe(false);
-    // Eleven card definitions with an h2 and an action row. The fullscreen info card
-    // (h3, own action bar) is checked separately below for visibility and width.
+    // The fullscreen info card has its own action bar and no module switch.
     const figures = page.locator('#overlay-card-grid .overlay-card:not([data-overlay-info="true"]) > .settings-preview');
     await expect(figures).toHaveCount(cardIds.length);
     const infoFigure = page.locator('#overlay-card-fullscreen > .settings-preview');
@@ -58,11 +63,14 @@ for (const viewport of VIEWPORTS) {
       const box = await figure.boundingBox();
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
-      // The illustration sits above the title and the action row of its card.
+      // The heading and purpose precede the example; both actions follow it.
       const order = await figure.evaluate(node => {
         const root = node.parentElement;
-        return node.getBoundingClientRect().bottom <= root.querySelector("h2").getBoundingClientRect().top + 1
-          && root.querySelector("h2").getBoundingClientRect().bottom <= root.querySelector(".overlay-card-actions").getBoundingClientRect().top + 1;
+        const bounds = selector => root.querySelector(selector).getBoundingClientRect();
+        return bounds(".overlay-card-heading").bottom <= bounds(".overlay-card-description").top + 1
+          && (bounds(".overlay-card-description").bottom <= node.getBoundingClientRect().top + 1
+            || bounds(".overlay-card-description").right <= node.getBoundingClientRect().left)
+          && node.getBoundingClientRect().bottom <= bounds(".overlay-card-actions").top + 1;
       });
       expect(order).toBe(true);
     }
@@ -177,6 +185,36 @@ test("Overlay cards collapse to one column below 900px without horizontal overfl
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
   }));
   expect(result).toEqual({ columns: 1, overflow: false });
+});
+
+test("Examples show a second scenario without enabling overlays or starting capture", async ({ page }) => {
+  await openOverlaySettings(page);
+  await page.locator("#overlay-master-toggle").uncheck();
+  await expect(page.locator("#ov-preview")).toBeDisabled();
+  const settings = () => page.evaluate(() => ({
+    switches: [...document.querySelectorAll('#overlay-cards-host [role="switch"]')].map(node => node.checked),
+    writes: previewRuntime.invokeCalls.filter(({ command }) => /^(set_|start_|storage_set|overlay_)/.test(command)).length,
+  }));
+  const before = await settings();
+  for (const id of cardIds) {
+    const card = page.locator(`[data-overlay-card="${id}"]`);
+    const button = card.locator(".overlay-card-test");
+    const caption = card.locator("figcaption");
+    const graphic = card.locator(".settings-preview svg");
+    const initial = await caption.textContent();
+    const drawing = await graphic.innerHTML();
+    await button.press("Enter");
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(caption).not.toHaveText(initial);
+    await expect(caption).toHaveAttribute("data-i18n", /^settings\.preview\.test\./);
+    expect(await graphic.innerHTML()).not.toBe(drawing);
+    await expect(card.locator(".overlay-card-details")).toBeHidden();
+    await button.press("Space");
+    await expect(caption).toHaveText(initial);
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(await graphic.innerHTML()).toBe(drawing);
+  }
+  expect(await settings()).toEqual(before);
 });
 
 test("Every overlay disclosure is closed initially, keyboard operable and closes with Escape back to its button", async ({ page }) => {
@@ -326,20 +364,30 @@ test("Settings preview captions and card texts follow every existing language, c
   const checkLanguage = async () => {
     for (const figure of await page.locator("#overlay-card-grid .settings-preview").all()) {
       const caption = figure.locator("figcaption");
-      await expect(caption).toContainText(await page.evaluate(() => I18N.t("settings.preview.illustrative")));
+      await expect(figure.locator(".overlay-preview-location > :last-child")).toHaveText(await page.evaluate(() => I18N.t("settings.preview.sampleTag")));
+      await expect(caption).toHaveText(await caption.evaluate(node => I18N.t(node.dataset.i18n)));
       expect(await figure.locator("[data-i18n]").evaluateAll(nodes => nodes.every(n => n.textContent === I18N.t(n.dataset.i18n)))).toBe(true);
       expect(await figure.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     }
     const result = await page.evaluate(() => {
       const nodes = [...document.querySelectorAll("#overlay-cards-host [data-i18n]")];
       return {
+        clipped: [...document.querySelectorAll("#overlay-card-grid svg text")].filter(node => {
+          const box = node.getBBox(), view = node.ownerSVGElement.viewBox.baseVal;
+          if (box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > view.height) return true;
+          return [...node.ownerSVGElement.querySelectorAll("text")].some(other => {
+            if (other === node) return false;
+            const b = other.getBBox();
+            return box.x < b.x + b.width && b.x < box.x + box.width && box.y < b.y + b.height && b.y < box.y + box.height;
+          });
+        }).map(node => node.textContent),
         raw: nodes.filter(n => n.textContent.trim() === n.dataset.i18n || /^settings\.overlay\.cards\./.test(n.textContent.trim())).map(n => n.dataset.i18n),
         stale: nodes.filter(n => n.textContent !== I18N.t(n.dataset.i18n)).map(n => n.dataset.i18n),
         overflow: [...document.querySelectorAll("#overlay-card-grid .overlay-card")].filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.id),
         page: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
       };
     });
-    expect(result).toEqual({ raw: [], stale: [], overflow: [], page: false });
+    expect(result).toEqual({ clipped: [], raw: [], stale: [], overflow: [], page: false });
   };
   for (const lang of ["de", "es", "ko", "fr", "en"]) {
     await page.evaluate(code => I18N.setLang(code), lang);
@@ -356,11 +404,21 @@ test("Settings search finds hidden detail text, clears again and keeps working a
   await openOverlaySettings(page);
   const search = page.locator("#settings-search"), cards = page.locator("#overlay-card-grid > .overlay-card");
   const visibleIds = () => page.evaluate(() => [...document.querySelectorAll("#overlay-card-grid > .overlay-card")].filter(n => !n.hidden).map(n => n.dataset.overlayCard));
+  const headings = page.locator("#overlay-card-grid > h2:visible");
+  await expect(headings).toHaveText(["Summoner's Rift", "ARAM & Arena", "Game config"]);
+  await search.fill("Arena");
+  await expect(headings).toHaveText(["ARAM & Arena"]);
+  await expect(page.locator("#overlay-card-augments")).toBeVisible();
+  await expect(page.locator("#overlay-card-aram-heal")).toBeVisible();
+  await search.fill("Game config");
+  await expect(headings).toHaveText(["Game config"]);
+  await expect.poll(visibleIds).toEqual(["fullscreen"]);
   // The text exists only in the closed details of the loading-screen card.
   const needle = await page.evaluate(() => I18N.t("calibration.hint").slice(0, 24).toLowerCase());
   await expect(page.locator("#overlay-card-loadscreen-details")).toBeHidden();
   await search.fill(needle);
   await expect.poll(visibleIds).toEqual(["loadscreen"]);
+  await expect(headings).toHaveText(["Summoner's Rift"]);
   await expect(page.locator("#overlay-card-loadscreen-details")).toBeHidden();
   await disclosure(page, "loadscreen").click();
   await expect(page.locator("#overlay-card-loadscreen-details")).toBeVisible();
@@ -373,9 +431,11 @@ test("Settings search finds hidden detail text, clears again and keeps working a
   // A language change keeps working while a search is active.
   await search.fill("zzzz-no-match");
   await expect.poll(visibleIds).toEqual([]);
+  await expect(headings).toHaveCount(0);
   await page.evaluate(() => I18N.setLang("de"));
   await page.locator("#settings-search-clear").click();
   await expect.poll(visibleIds).toHaveLength(GRID_CHILDREN);
+  await expect(headings).toHaveText(["Summoner's Rift", "ARAM & Arena", "Spielkonfiguration"]);
   await page.evaluate(() => I18N.setLang("en"));
 });
 

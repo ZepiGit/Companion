@@ -104,15 +104,10 @@ pub struct Theme {
     pub jungler: JunglerPalette,
 }
 
-/// One level of the status card (`.ov-jungler--<level>`): its border, the
-/// vertical gradient that tints its top, and its chip.
+/// Status rail and chip colours for one threat level.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JunglerLevelPalette {
     pub border: Color32,
-    /// `linear-gradient(top, bottom)`; the bottom is the card's own
-    /// background.
-    pub top: Color32,
-    pub bottom: Color32,
     pub chip: Color32,
     pub chip_border: Color32,
 }
@@ -124,11 +119,7 @@ pub struct JunglerLevelPalette {
 /// value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JunglerPalette {
-    /// `#jungler`'s border; the plate itself is [`Theme::plate`].
-    pub plate_border: Color32,
-    /// `.op-title` and the rule under it.
     pub title: Color32,
-    pub title_rule: Color32,
     /// `.ov-jungler__icon`'s border.
     pub icon_border: Color32,
     pub name: Color32,
@@ -148,7 +139,6 @@ pub struct JunglerPalette {
     pub safe: JunglerLevelPalette,
     /// `.ov-jungler` without a level tint, and `--muted`'s text.
     pub muted_border: Color32,
-    pub muted_background: Color32,
     pub muted_text: Color32,
     /// The glow of a danger card (`box-shadow` of its `::after`), at full
     /// opacity of the animation.
@@ -165,11 +155,8 @@ pub struct JunglerPalette {
 impl JunglerPalette {
     /// The values of ui/jungle-tracker.css.
     pub fn overlay() -> Self {
-        let bottom = css_color("#0a0b0de6");
         Self {
-            plate_border: css_color(CSS_PLATE_BORDER),
             title: css_color(CSS_MUTED_TEXT),
-            title_rule: css_color("#1c1c1c"),
             icon_border: css_color("#3a3a3a"),
             name: css_color(CSS_BRIGHT_TEXT),
             detail: css_color("#a9a9a9"),
@@ -181,34 +168,25 @@ impl JunglerPalette {
             strip_ago: css_color("#a9a9a9"),
             warning: JunglerLevelPalette {
                 border: css_color("#f5c451"),
-                top: css_color("#ffb84d29"),
-                bottom,
                 chip: css_color("#f5c451"),
                 chip_border: css_color("#f5c451"),
             },
             danger: JunglerLevelPalette {
                 border: css_color("#ffb3b3"),
-                top: css_color("#ff3b472e"),
-                bottom,
                 chip: css_color("#ffb3b3"),
                 chip_border: css_color("#ffb3b3"),
             },
             info: JunglerLevelPalette {
                 border: css_color("#6e7bff"),
-                top: css_color("#38bdf81f"),
-                bottom,
                 chip: css_color("#9fd6ff"),
                 chip_border: css_color("#6e7bff"),
             },
             safe: JunglerLevelPalette {
                 border: css_color("#52e39c"),
-                top: css_color("#33e0a124"),
-                bottom,
                 chip: css_color("#52e39c"),
                 chip_border: css_color("#52e39c"),
             },
             muted_border: css_color("#2a2a2a"),
-            muted_background: bottom,
             muted_text: css_color("#a9a9a9"),
             glow: css_color("#ff3b4773"),
             strip_pulse: css_color("#f5c4512e"),
@@ -235,8 +213,6 @@ pub struct JungleRoutePalette {
     pub number: Color32,
     /// `.jungle-route__time`.
     pub time: Color32,
-    /// `.jungle-route__meta`.
-    pub meta: Color32,
     /// The first target's line, dot and ring: `rgba(255,148,23,120/255)`.
     pub first: Color32,
     /// Every other line and dot: `rgba(255,255,255,120/255)`.
@@ -254,7 +230,6 @@ impl JungleRoutePalette {
             static_line: css_color("#c8c8c8"),
             number: css_color("#fff"),
             time: css_color("#c8c8c8"),
-            meta: css_color("#a9a9a9"),
             first: Color32::from_rgba_unmultiplied(255, 148, 23, 120),
             other: Color32::from_rgba_unmultiplied(255, 255, 255, 120),
             digit: css_color("#fff"),

@@ -828,17 +828,16 @@ fn the_panel_takes_its_colours_from_the_theme_it_is_given() {
         })
         .collect();
     assert!(
-        rects.contains(&(theme.bg2, theme.line)),
-        "the plate is --bg2 inside a --line border: {rects:?}"
-    );
-    assert_eq!(
-        rects.iter().filter(|(fill, _)| *fill == theme.card).count(),
-        model.rows.len(),
-        "one --card field per ally"
+        !rects
+            .iter()
+            .any(|(fill, _)| *fill == theme.bg2 || *fill == theme.card),
+        "no opaque panel or field behind the portraits"
     );
     assert!(
-        rects.iter().any(|(fill, _)| *fill == theme.bg),
-        "the count badge is --bg"
+        rects
+            .iter()
+            .any(|(fill, _)| *fill == theme.bg.gamma_multiply(0.8)),
+        "the count has its own translucent backing"
     );
 
     let text_color = |text: &str| -> egui::Color32 {
@@ -873,12 +872,8 @@ fn the_panel_colours_and_sizes_match_overlay_html() {
     // Every colour is a token the CSS names; the overlay document computes
     // the colour of each element.
     let checks = [
-        ("wards.border", colors.border),
-        ("wards.background", colors.background),
         ("wards.text", colors.text),
         ("wards.hint", colors.muted),
-        ("wards.field", colors.field),
-        ("wards.badge", colors.badge),
         // The panel paints the count and the cell text in `--text`, a field
         // that cannot be tracked or is unknown in `--muted`.
         ("wards.badge_text", colors.text),

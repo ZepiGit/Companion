@@ -47,9 +47,7 @@ fn the_colours_are_what_the_overlay_document_computes() {
     let palette = Theme::overlay().jungler;
     let colour = overlay_element;
     for (name, found, expected) in [
-        ("plate_border", palette.plate_border, "jungler.plate_border"),
         ("title", palette.title, "jungler.title"),
-        ("title_rule", palette.title_rule, "jungler.title_rule"),
         ("icon_border", palette.icon_border, "jungler.icon_border"),
         ("name", palette.name, "jungler.name"),
         ("detail", palette.detail, "jungler.detail"),
@@ -60,11 +58,6 @@ fn the_colours_are_what_the_overlay_document_computes() {
         ("strip", palette.strip, "jungler.strip"),
         ("strip_ago", palette.strip_ago, "jungler.strip_ago"),
         ("muted_border", palette.muted_border, "jungler.muted_border"),
-        (
-            "muted_background",
-            palette.muted_background,
-            "jungler.muted_background",
-        ),
         ("muted_text", palette.muted_text, "jungler.muted_text"),
         ("glow", palette.glow, "jungler.glow"),
         (
@@ -92,16 +85,6 @@ fn the_colours_are_what_the_overlay_document_computes() {
             level.border,
             colour(&format!("jungler.{name}_border")),
             "{name} border"
-        );
-        assert_eq!(
-            level.top,
-            colour(&format!("jungler.{name}_gradient.top")),
-            "{name} top"
-        );
-        assert_eq!(
-            level.bottom,
-            colour(&format!("jungler.{name}_gradient.bottom")),
-            "{name} bottom"
         );
         assert_eq!(
             level.chip,

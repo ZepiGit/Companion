@@ -23,14 +23,14 @@ pub mod speech;
 mod web_hooks;
 
 use companion_core::i18n::Lang;
-use companion_core::overlay_cards::model::{OverlayModel, ViewCtx};
-use companion_core::overlay_cards::registry::CARDS;
+use companion_core::overlay_cards::model::{OverlayModel, ViewCtx, LOADSCREEN};
+use companion_core::overlay_cards::registry::{Group, CARDS};
 use companion_core::prefs::keys as K;
 use companion_core::prefs::PrefStore;
 use dioxus::prelude::*;
 
-use crate::settings::hidden_at;
 use crate::settings::log::DiagLog;
+use crate::settings::{hidden_at, text};
 use crate::state::AppState;
 
 use self::card::OverlayCard;
@@ -78,12 +78,28 @@ fn read_overlay_with<R>(
     state.overlay.read(|model| read(model, &store, &ctx))
 }
 
+// Search flags, disclosures and writes use registry indices even when the cards move.
+fn group_key(group: Group) -> &'static str {
+    match group {
+        Group::Rift => "mode.rift",
+        Group::AramArena => "mode.alt",
+    }
+}
+
 /// The text content of the thirteen settings cards, for the search of the
 /// settings page. `config_status` is the status line of the game-config card,
 /// which the fullscreen card mirrors.
 pub(crate) fn card_texts(state: &AppState, config_status: &str) -> Vec<String> {
     read_overlay_with(state, config_status, |model, store, ctx| {
-        model.texts(store, ctx)
+        let mut texts = model.texts(store, ctx);
+        for (index, card) in texts[1..=CARDS.len()].iter_mut().enumerate() {
+            card.push(' ');
+            card.push_str(&text(ctx.lang, group_key(CARDS[index].group)));
+        }
+        if let Some(fullscreen) = texts.last_mut() {
+            fullscreen.push_str(&text(ctx.lang, "settings.gameConfig"));
+        }
+        texts
     })
 }
 
@@ -108,7 +124,7 @@ fn sanitize_stored_json(state: &AppState) {
 }
 
 /// The Overlay section. `hidden` is the search result per settings card in
-/// DOM order: the global section, the eleven cards, the fullscreen card.
+/// registry order: the global section, the eleven cards, the fullscreen card.
 #[component]
 pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
     let state = use_context::<AppState>();
@@ -192,8 +208,25 @@ pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
         div { id: "overlay-cards-host",
             Globals { hidden: hidden_at(&hidden, 0), lang, bound }
             div { class: "settings-overlay-grid", id: "overlay-card-grid",
-                for index in 0..CARDS.len() {
-                    OverlayCard { key: "{index}", index, hidden: hidden_at(&hidden, index + 1), lang, bound }
+                for group in [Group::Rift, Group::AramArena] {
+                    {
+                        // The wide loading-screen card closes the two-column Rift grid.
+                        let cards = (0..CARDS.len())
+                            .filter(|&i| i != LOADSCREEN && CARDS[i].group == group)
+                            .chain((CARDS[LOADSCREEN].group == group).then_some(LOADSCREEN));
+                        let empty = cards.clone().all(|index| hidden_at(&hidden, index + 1));
+                        rsx! {
+                            h2 { class: "overlay-group-title", hidden: empty, "data-i18n": group_key(group),
+                                {text(lang, group_key(group)).into_owned()}
+                            }
+                            for index in cards {
+                                OverlayCard { key: "{index}", index, hidden: hidden_at(&hidden, index + 1), lang, bound }
+                            }
+                        }
+                    }
+                }
+                h2 { class: "overlay-group-title", hidden: hidden_at(&hidden, CARDS.len() + 1), "data-i18n": "settings.gameConfig",
+                    {text(lang, "settings.gameConfig").into_owned()}
                 }
                 FullscreenCard { hidden: hidden_at(&hidden, CARDS.len() + 1), lang, bound }
             }

@@ -374,7 +374,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
                 }
             }
         }
-        h3 { "data-i18n": "jungle.calibration.title", {text(lang, "jungle.calibration.title").into_owned()} }
+        h4 { "data-i18n": "jungle.calibration.title", {text(lang, "jungle.calibration.title").into_owned()} }
         p { class: "settings-hint", "data-i18n": "jungle.calibration.hint", {text(lang, "jungle.calibration.hint").into_owned()} }
         div { class: "settings-actions",
             button {

@@ -11,14 +11,12 @@
 use std::sync::Arc;
 
 use companion_core::overlay::jungle_route::{Path, RouteView, Tone, RING_BORDER_PX};
-use egui::{
-    Color32, FontId, Galley, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2, WidgetInfo,
-};
+use egui::{Color32, FontId, Galley, Pos2, Rect, Sense, Shape, Stroke, Vec2, WidgetInfo};
 
 use super::text::lay_out;
 use super::{
-    paint_labelled_text, PanelCtx, PLATE_MAX_WIDTH as MAX_WIDTH, PLATE_MIN_WIDTH as MIN_WIDTH,
-    PLATE_PADDING as PADDING,
+    paint_hud_backdrop, paint_labelled_text, PanelCtx, PLATE_MAX_WIDTH as MAX_WIDTH,
+    PLATE_MIN_WIDTH as MIN_WIDTH, PLATE_PADDING as PADDING,
 };
 use crate::jungle_route::RingPose;
 use crate::theme::{css_mono, css_mono_bold, Theme};
@@ -41,11 +39,6 @@ const ROW_GAP: f32 = 8.0;
 const ROW_PADDING: f32 = 2.0;
 /// `.jungle-route__num { min-width: 1.4em }`.
 const NUMBER_MIN_WIDTH: f32 = 1.4 * FONT;
-/// `.jungle-route__meta`: 10 px, `margin-top: 4px`; the first one after the
-/// list has `padding-top: 5px` below a 1 px rule.
-const META_FONT: f32 = 10.0;
-const META_MARGIN_TOP: f32 = 4.0;
-const META_RULE_PADDING: f32 = 5.0;
 /// `.jungle-route__note`: 11 px, `margin-top: 4px`.
 const NOTE_FONT: f32 = 11.0;
 const NOTE_MARGIN_TOP: f32 = 4.0;
@@ -71,8 +64,6 @@ struct Plan {
     title: Arc<Galley>,
     static_line: Arc<Galley>,
     rows: Vec<RowPlan>,
-    source: Arc<Galley>,
-    fetched: Arc<Galley>,
     note: Option<Arc<Galley>>,
     size: Vec2,
 }
@@ -107,24 +98,6 @@ fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
             false,
             0.0,
         );
-        let source = lay_out(
-            ui,
-            &texts.source,
-            regular(META_FONT),
-            palette.meta,
-            width,
-            true,
-            0.0,
-        );
-        let fetched = lay_out(
-            ui,
-            &texts.fetched,
-            regular(META_FONT),
-            palette.meta,
-            width,
-            true,
-            0.0,
-        );
         let note = texts
             .note
             .as_ref()
@@ -145,7 +118,7 @@ fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
                 let time = lay_out(
                     ui,
                     &row.time,
-                    regular(FONT),
+                    bold(FONT),
                     palette.time,
                     f32::INFINITY,
                     false,
@@ -174,19 +147,13 @@ fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
                 }
             })
             .collect();
-        (title, static_line, source, fetched, note, rows)
+        (title, static_line, note, rows)
     };
 
     // `display: inline-block` takes the width its widest line wants, held
     // between the min and max of the content box.
-    let (title, static_line, source, fetched, note, rows) = at(f32::INFINITY);
-    let wanted =
-        [
-            title.size().x,
-            static_line.size().x,
-            source.size().x,
-            fetched.size().x,
-        ]
+    let (title, static_line, note, rows) = at(f32::INFINITY);
+    let wanted = [title.size().x, static_line.size().x]
         .into_iter()
         .chain(note.iter().map(|note| note.size().x))
         .chain(rows.iter().map(|row| {
@@ -194,7 +161,7 @@ fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
         }))
         .fold(0.0, f32::max);
     let width = wanted.clamp(MIN_WIDTH, MAX_WIDTH);
-    let (title, static_line, source, fetched, note, rows) = at(width);
+    let (title, static_line, note, rows) = at(width);
 
     let list_height: f32 = rows.iter().map(|row| row.height + 2.0 * ROW_PADDING).sum();
     let mut height = title.size().y
@@ -203,13 +170,7 @@ fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
         + STATIC_PADDING_BOTTOM
         + BORDER
         + LIST_MARGIN_TOP
-        + list_height
-        + META_MARGIN_TOP
-        + META_RULE_PADDING
-        + BORDER
-        + source.size().y
-        + META_MARGIN_TOP
-        + fetched.size().y;
+        + list_height;
     if let Some(note) = &note {
         height += NOTE_MARGIN_TOP + note.size().y;
     }
@@ -218,8 +179,6 @@ fn plan(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Plan {
         title,
         static_line,
         rows,
-        source,
-        fetched,
         note,
         size: Vec2::new(width, height) + PADDING * 2.0 + Vec2::splat(BORDER * 2.0),
     }
@@ -232,9 +191,7 @@ pub fn plate_size(ui: &egui::Ui, view: &RouteView, theme: &Theme) -> Vec2 {
     plan(ui, view, theme).size
 }
 
-/// Paints the list at the top left of `ui`'s cursor: the plate at the slider
-/// opacity, the title, the static notice, one line per camp, the source, the
-/// source time and, when the minimap path is missing, why.
+/// Keep the static-route caveat, but leave fetch metadata off the HUD.
 pub fn paint(ui: &mut egui::Ui, view: &RouteView, ctx: &PanelCtx<'_>, opacity_percent: f64) {
     let theme = ctx.theme;
     let Plan {
@@ -242,19 +199,11 @@ pub fn paint(ui: &mut egui::Ui, view: &RouteView, ctx: &PanelCtx<'_>, opacity_pe
         title,
         static_line,
         rows,
-        source,
-        fetched,
         note,
         size,
     } = plan(ui, view, theme);
     let (plate, _) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().rect(
-        plate,
-        0.0,
-        theme.plate(opacity_percent),
-        Stroke::new(BORDER, theme.line),
-        StrokeKind::Inside,
-    );
+    paint_hud_backdrop(ui, plate, theme, opacity_percent);
     let left = plate.left() + BORDER + PADDING.x;
     let mut top = plate.top() + BORDER + PADDING.y;
     let rule = |ui: &egui::Ui, y: f32| {
@@ -300,27 +249,6 @@ pub fn paint(ui: &mut egui::Ui, view: &RouteView, ctx: &PanelCtx<'_>, opacity_pe
         top += height + 2.0 * ROW_PADDING;
     }
 
-    top += META_MARGIN_TOP;
-    rule(ui, top);
-    top += BORDER + META_RULE_PADDING;
-    let source_height = source.size().y;
-    text_at(
-        ui,
-        Pos2::new(left, top),
-        source,
-        "source",
-        &view.texts.source,
-    );
-    top += source_height + META_MARGIN_TOP;
-    let fetched_height = fetched.size().y;
-    text_at(
-        ui,
-        Pos2::new(left, top),
-        fetched,
-        "fetched",
-        &view.texts.fetched,
-    );
-    top += fetched_height;
     if let (Some(galley), Some(text)) = (note, &view.texts.note) {
         top += NOTE_MARGIN_TOP;
         text_at(ui, Pos2::new(left, top), galley, "note", text);

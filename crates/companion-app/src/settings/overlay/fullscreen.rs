@@ -35,9 +35,9 @@ pub fn FullscreenCard(hidden: bool, lang: Lang, bound: bool) -> Element {
             aria_labelledby: FULLSCREEN.title_id,
             hidden,
             "data-search-hidden": hidden_mark,
-            PreviewFigure { kind: Kind::Fullscreen, caption_id: FULLSCREEN.caption_id, caption_key: "fullscreen.preview", lang }
             h3 { id: FULLSCREEN.title_id, "data-i18n": FULLSCREEN.title_key, {text(lang, FULLSCREEN.title_key).into_owned()} }
             p { class: "overlay-card-description", "data-i18n": "fullscreen.description", {text(lang, "fullscreen.description").into_owned()} }
+            PreviewFigure { kind: Kind::Fullscreen, caption_id: FULLSCREEN.caption_id, caption_key: "fullscreen.preview", lang }
             p { class: "settings-hint", id: "fullscreen-limit", "data-i18n": "fullscreen.limit", {text(lang, "fullscreen.limit").into_owned()} }
             p { class: "settings-hint", id: "fullscreen-restart", "data-i18n": "fullscreen.restart", {text(lang, "fullscreen.restart").into_owned()} }
             div { class: "settings-actions settings-control-block",

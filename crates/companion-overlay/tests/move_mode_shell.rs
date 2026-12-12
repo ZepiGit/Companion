@@ -504,46 +504,36 @@ fn a_panel_that_was_empty_at_the_start_keeps_its_name_when_data_arrives() {
 }
 
 #[test]
-fn the_boxes_of_move_mode_are_the_ones_the_page_measures() {
-    // The golden's `during` boxes of the scene with filled panels: the plate
-    // is as wide as its rows in move mode (`min-width: 90px` replaces the
-    // 340 px of the plate, ui/overlay.html:46-48 and :74-80), not 340.
+fn move_mode_fits_the_item_rows_and_the_compact_skill_group() {
     let mut rig = Rig::new(
         play("ingame-early", prefs("always")),
         egui::vec2(1920.0, 1080.0),
     );
     rig.harness.run_steps(3);
     rig.move_mode(true);
-    let boxes = rig.harness.state().panel_boxes().to_vec();
-    let scene = &common::move_mode_scenes()["filled panels"]["during"];
-    // The page measures with the oracle machine's fallback monospace face,
-    // whose lines are shorter than JetBrains Mono's: every text line of the
-    // plates is up to 2 px shorter there. The widths do not depend on the
-    // line height and agree to a pixel.
-    for (panel, id, lines) in [
-        (companion_overlay::gate::Panel::Items, "panel", 3.0),
-        (companion_overlay::gate::Panel::Skills, "skills", 3.0),
-    ] {
-        let rect = boxes
+    let bounds = |panel| {
+        rig.harness
+            .state()
+            .panel_boxes()
             .iter()
             .find(|(shown, _)| *shown == panel)
             .map(|(_, rect)| *rect)
-            .unwrap_or_else(|| panic!("{id} is not shown"));
-        let (width, height) = (
-            scene[id]["width"].as_f64().expect("width"),
-            scene[id]["height"].as_f64().expect("height"),
-        );
-        assert!(
-            (f64::from(rect.width()) - width).abs() <= 1.0,
-            "{id} is {} wide, the page measures {width}",
-            rect.width()
-        );
-        assert!(
-            (f64::from(rect.height()) - height).abs() <= 1.0 + 2.0 * lines,
-            "{id} is {} tall, the page measures {height}",
-            rect.height()
-        );
-    }
+            .unwrap_or_else(|| panic!("{panel:?} is not shown"))
+    };
+    let skills = bounds(Panel::Skills);
+    let key = rig.harness.get_by_label("Q").rect();
+    let line = rig.harness.get_by_label("Next: Q").rect();
+    assert!(skills.contains_rect(key) && skills.contains_rect(line));
+    assert_eq!(skills, rig.harness.get_by_label("Skill order").rect());
+    assert!((key.top() - skills.top() - (skills.bottom() - line.bottom())).abs() <= 1.0);
+
+    // Three item rows can differ by up to 2 px per font line from the browser.
+    let items = bounds(Panel::Items);
+    let scene = &common::move_mode_scenes()["filled panels"]["during"]["panel"];
+    let width = scene["width"].as_f64().expect("width");
+    let height = scene["height"].as_f64().expect("height");
+    assert!((f64::from(items.width()) - width).abs() <= 1.0);
+    assert!((f64::from(items.height()) - height).abs() <= 7.0);
 }
 
 /// The pixel of the plate of `panel`, a little inside its corner: past the
