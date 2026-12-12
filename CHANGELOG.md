@@ -1,5 +1,61 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Aufräumrunde 3
+
+Dritte Aufräumrunde nach einem Audit der ganzen Codebase (24 Bereiche, je zwei Prüfer). Erst
+löschen, dann vereinfachen. Goldens, Snapshots, Befehls- und Eventnamen, Speicherschlüssel und
+SQLite-Migrationen sind unverändert. Netto rund 2.400 Zeilen weniger.
+
+Sichtbar:
+- **Saison aus dem Client:** Die Saison-Beschriftungen im Profil waren fest auf 2026/2025
+  gesetzt. Sie folgen jetzt der Spielversion des Clients (Patch 16 ist 2026), gelesen mit dem
+  GET auf `/lol-patch/v1/game-version`, den die Augment-Erkennung schon nutzt. Nur ohne Antwort
+  des Clients gilt das Kalenderjahr.
+- **Live-Stand ohne HUD-Wert:** Fehlte in der game.cfg ein HUD-Wert (Minimap spiegeln, Minimap-
+  oder globale Skalierung), las das Hauptfenster den Live-Stand nicht mehr und hielt sich für
+  „nicht im Spiel“. Solche Werte gelten jetzt als unbekannt.
+- **Overlay-Sitzung:** Eine einzelne übergroße Antwort des Hosts (über 4 MiB) scheitert nur noch
+  als diese Anfrage und beendet nicht mehr die ganze Overlay-Sitzung.
+- **Overlay-Symbole:** Ein Item- oder Champion-Symbol, dessen Abruf einmal fehlschlägt, wird nach
+  60 Sekunden erneut angefragt, statt bis zum Neustart nur als Name zu erscheinen. Der Rückoff des
+  Item-Katalogs läuft auf einer monotonen Uhr.
+- **Riot-Nachlade-Import:** Fehlgeschlagene Abrufe (z. B. 403/429) oder Speicherfehler werden als
+  Fehler gemeldet statt als „bereits aktuell“.
+- **Mobalytics:** Ein fehlgeschlagener Abruf sperrt nur noch genau diese Anfrage für die
+  Abklingzeit, nicht alle Anfragen an denselben Endpunkt.
+- **CDragon-Metadaten** (Skins, Icons, Emotes, Wards) werden nach 6 Stunden neu geladen; schlägt
+  das fehl, bleiben die alten Daten.
+- **Profil offline:** Der gespeicherte Profil-Schnappschuss verliert seine Saison-Zeilen nicht
+  mehr, wenn die Saisonabfrage nach einem frischen Laden fehlschlägt oder leer zurückkommt.
+- **Log-Dateien:** Fehlerzeilen der Desktop-App (Speichern, Katalog, Empfehlungen) landen jetzt
+  auch in den Log-Dateien, nicht nur in der unsichtbaren WebView-Konsole.
+- **Weniger Leerlauf-Arbeit:** Der Pet-Lauftimer meldet im Spiel und bei verstecktem Fenster
+  nichts mehr an die Shell, die Phasenuhr der Championauswahl hält an, wenn die Seite nicht mehr
+  antwortet, und die Heilrelikt-Timer senden außerhalb von ARAM keine unveränderten Updates.
+
+Intern:
+- **App:** Jeder Live-Tick parst den Spielstand einmal statt drei- bis viermal; die Katalogkopie
+  für Live-Board und Draft wird einmal gebaut; die Einstellungssuche arbeitet nur bei aktiver
+  Suche; 51 von terminal.css immer überschriebene CSS-Regeln und weitere tote CSS-Regeln entfernt;
+  nur von Tests genutzte Modelle und doppelte Helfer entfernt.
+- **Backend:** ein gemeinsamer größenbegrenzter Body-Leser; Jungle-Konstanten kommen aus
+  companion-core; die op.gg-Tierliste für Summoner's Rift wird einmal für alle Rollen geladen.
+- **Kern und Overlay:** Testnähte aus dem ausgelieferten Build entfernt oder hinter
+  `test-support`; Frame-Kopien teilen Prefs und Jungler-Seite; doppelte Tests und Helfer
+  zusammengeführt; Golden-Tests prüfen exakte Fallzahlen und parsen große Goldens einmal je
+  Testbinary.
+- **IPC:** fünf leere Argument-Strukturen entfernt, Overlay-Befehlsnamen vom Compiler geprüft,
+  `deny(unsafe_code)` auch unter Windows außer im Pipe-Modul; der Test für die falsche PID wartet
+  nicht mehr 8 s, der für umsortierte Antworten ist deterministisch.
+- **Vorschau-Suite:** `next-parity.json` führt nur noch `"all"`-Dateien; tote Overlay-Szenarien
+  und Mock-Pfade entfernt; Heilrelikt- und Jungler-Karte der Standalone-Datei haben gültige
+  Snapshots; Standalone-Projekt in eigener Playwright-Config.
+- **Werkzeuge und CI:** Linux-CI-Job `linux-core` entfernt (Linux ist kein Zielsystem);
+  `deny.toml` prüft nur Windows und wasm, dadurch sechs von sieben Advisory-Ausnahmen und drei
+  Lizenzfreigaben weniger; `cargo audit`, `web-time`, ungenutzte tokio- und Windows-Features,
+  `npm run sync:latest` und die doppelte `kittest.toml` entfernt; die Toolchain-Version steht nur
+  noch in `rust-toolchain.toml`; `windows-app` prüft die Formatierung des App-Crates.
+
 ## [Build 51 — Zweite Cleanup-Runde: ungeprüfte Audit-Findings, fünf Entscheidungen, belegte Fehler] - 2026-12-11
 
 - **Umfang:** Ein Schwarm hat 9 260 bisher ungeprüfte Audit-Findings am Code geprüft. 5 062 waren Dubletten,
