@@ -43,8 +43,13 @@ pub mod host;
 mod http;
 pub mod image_cache;
 pub mod inproc;
+// The calibration, estimator and route graph serve only the Windows capture
+// observer in `jungle_tracker`; elsewhere they stay compiled for their tests.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod jungle_capture;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod jungle_estimator;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod jungle_map;
 pub(crate) mod jungle_objectives;
 pub mod jungle_route;
@@ -78,6 +83,8 @@ pub mod recommendations;
 // Same as `jungle_tracker`: the observer that uses the helpers is Windows-only.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod relic_tracker;
+// Same as `relic_tracker`: its only consumer is the Windows capture observer.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod relic_vision;
 pub mod riot_api;
 // Same as `relic_tracker`: the key/capture consumers are Windows-only.
