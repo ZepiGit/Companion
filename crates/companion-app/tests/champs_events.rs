@@ -154,12 +154,16 @@ fn the_escape_listener_is_removed_when_the_tab_surface_goes_away() {
         },
         (),
     );
+    // A teardown is the script that releases one install of the slot; the
+    // install script itself also holds a release (of the install before it).
+    let is_teardown = |script: &str| {
+        script
+            .trim_start()
+            .starts_with("if (window.__companionEscape?.id ===")
+    };
     dom.rebuild_in_place();
     assert!(
-        scripts
-            .borrow()
-            .iter()
-            .all(|script| !script.contains("abort()")),
+        scripts.borrow().iter().all(|script| !is_teardown(script)),
         "a mounted bridge keeps its listener: {:?}",
         scripts.borrow()
     );
@@ -170,7 +174,7 @@ fn the_escape_listener_is_removed_when_the_tab_surface_goes_away() {
     let teardowns: Vec<String> = scripts
         .borrow()
         .iter()
-        .filter(|script| script.contains("abort()"))
+        .filter(|script| is_teardown(script))
         .cloned()
         .collect();
     assert_eq!(
@@ -180,7 +184,7 @@ fn the_escape_listener_is_removed_when_the_tab_surface_goes_away() {
         scripts.borrow()
     );
     assert!(
-        teardowns[0].contains("window.__companionEscape"),
+        teardowns[0].contains("window.__companionEscape.release()"),
         "{}",
         teardowns[0]
     );

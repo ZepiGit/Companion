@@ -25,7 +25,6 @@ use companion_core::champs_model::{
     MayhemHub, MetaStart, NameRanks, TierListState, TierQueue, TierRequest, TierRole,
     TierSelection,
 };
-use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::shell::{Mode, TabId};
 use companion_ipc::backend::Backend;
@@ -37,6 +36,7 @@ use serde_json::json;
 
 use crate::builds::Shared;
 use crate::data::static_data::StaticDataState;
+use crate::live::use_language_changed;
 use crate::state::{AppBackend, AppState};
 use quick_pick::ProfileState;
 
@@ -231,14 +231,6 @@ impl ChampsState {
                 run_tier_fetch(&this.tier, this.backend.as_ref(), &selection, seq).await;
             });
         }
-    }
-
-    /// The retry of the error card: `loadTierList(true)` fetches the list
-    /// again and asks for the meta again with it. A meta load that failed is
-    /// started over only once its lock is over; inside the lock the new
-    /// attempt fails again at once, like the old `loadMeta` that rejects.
-    pub fn retry_tier_list(&self, state: &AppState) {
-        self.load_tier_list(state, true);
     }
 
     /// `renderChampionOverview`: the queue follows the mode and the list
@@ -606,7 +598,26 @@ pub struct ChampsCtx {
     pub ranks: Signal<NameRanks>,
 }
 
+/// The name of a champion in the meta in use; `None` for an id the meta does
+/// not know. A plain lookup in the catalog map the champion list is built
+/// from (not `champ_by_id`, which adds the Arena id rule).
+pub(crate) fn catalog_name(assets: &Assets, id: i64) -> Option<&str> {
+    assets
+        .champs
+        .as_ref()?
+        .get(&id)
+        .map(|asset| asset.name.as_str())
+}
+
 impl ChampsCtx {
+    /// The champion of the meta in use with this id, for an event handler
+    /// (`peek`: a handler subscribes to nothing).
+    pub(crate) fn champ_ref(&self, id: i64) -> Option<ChampRef> {
+        let assets = self.assets.peek();
+        let name = catalog_name(&assets.0, id)?.to_owned();
+        Some(ChampRef { id, name })
+    }
+
     /// The icon URL of a champion, `None` until the meta is loaded.
     pub(crate) fn icon_of(&self, id: i64) -> Option<String> {
         self.assets.read().0.champ_icon_url(id)
@@ -761,19 +772,10 @@ pub fn ChampsTab() -> Element {
     // the tier list statement of `onI18nApply`. The first run is the mount.
     {
         let champs = champs.clone();
-        let state = state.clone();
-        let previous = use_hook(|| Rc::new(RefCell::new(None::<Lang>)));
-        use_effect(move || {
-            let lang = state.lang();
-            let changed = previous
-                .borrow_mut()
-                .replace(lang)
-                .is_some_and(|old| old != lang);
-            if changed {
-                champs
-                    .tier
-                    .with_state(TierListState::redraw_after_language_switch);
-            }
+        use_language_changed(&state, move |_| {
+            champs
+                .tier
+                .with_state(TierListState::redraw_after_language_switch);
         });
     }
 

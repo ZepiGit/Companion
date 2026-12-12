@@ -52,7 +52,7 @@ use companion_core::champs_model::NameRanks;
 use companion_core::i18n::Lang;
 use companion_core::profile::fmt_compact;
 use companion_core::profile_history::data::HistoryRow;
-use companion_core::profile_overview::sidebar::{teammate_window_label, window_label};
+use companion_core::profile_overview::sidebar::{match_rows, teammate_window_label, window_label};
 use companion_core::shell::{roving_next, RovingKey, TabId};
 use companion_ipc::SummonerPayload;
 use dioxus::dioxus_core::spawn_forever;
@@ -101,8 +101,13 @@ pub(crate) type AssetsMemo = Memo<Shared<Assets>>;
 /// icon id, another account) starts a new render, which takes a new snapshot.
 pub(crate) fn use_snapshot_assets() -> Rc<Assets> {
     let live = use_context::<AssetsMemo>();
-    // `peek`: the component must not subscribe to the catalog.
-    use_hook(move || Rc::clone(&live.peek().0))
+    use_hook(move || fresh_assets(live))
+}
+
+/// The champion catalog as it is now: the sources of what the next render
+/// builds. `peek`: the caller must not subscribe to the catalog.
+pub(crate) fn fresh_assets(live: AssetsMemo) -> Rc<Assets> {
+    Rc::clone(&live.peek().0)
 }
 
 /// The primary and fallback source of a profile icon: the Data Dragon URL
@@ -525,12 +530,10 @@ fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element
         Aggregates::Loading => (None, None),
     };
     let window = window_label(displayed.cached, data.match_values().len(), &t);
-    let live_matches: Vec<serde_json::Value> = data
-        .match_values()
-        .iter()
-        .take(MATCH_WINDOW)
-        .cloned()
-        .collect();
+    // Parsed once per render: a click on a queue tab of the card filters the
+    // typed rows instead of reading the window again.
+    let values = data.match_values();
+    let live_matches = match_rows(&values[..values.len().min(MATCH_WINDOW)]);
     rsx! {
         div { class: "profile-overview-grid profile-layout",
             div { class: "profile-sidebar",
@@ -538,7 +541,7 @@ fn Overview(displayed: Displayed, aggregates: Aggregates, lang: Lang) -> Element
                     RankCard { label_key: "profile.solo", entry: ranked.solo.clone(), history: solo_history, lang }
                     RankCard { label_key: "profile.flex", entry: ranked.flex.clone(), history: flex_history, lang }
                 }
-                MostPlayedCard { matches: live_matches, window_label: window, lang }
+                MostPlayedCard { rows: live_matches, window_label: window, lang }
                 match aggregates {
                     Aggregates::Loading => rsx! {
                         StateCard {

@@ -4,8 +4,6 @@
 //! model; this module adds the profile chain that feeds it, the markup of
 //! `#quick-pick` and the star/expand handlers.
 
-use std::collections::HashMap;
-
 use companion_core::assets_url::Assets;
 use companion_core::champs_model::{quick_pick_all_ids, quick_pick_ids, ProfileUsage};
 use companion_core::i18n::Lang;
@@ -16,7 +14,7 @@ use companion_ipc::CommandName;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use super::{select_champion, ChampsCtx, GameImg, StateCell};
+use super::{catalog_name, select_champion, ChampsCtx, GameImg, StateCell};
 use crate::data::champion;
 use crate::i18n_ctx;
 use crate::state::AppState;
@@ -104,20 +102,13 @@ pub struct QpTile {
     pub fav: bool,
 }
 
-/// The tiles of `ids`, with the names looked up in `names` (an id the meta
+/// The tiles of `ids`, with the names of the meta in use (an id the meta
 /// does not know shows its number).
-fn tiles_of(
-    ids: &[i64],
-    names: &HashMap<i64, &str>,
-    favorites: &[i64],
-    assets: &Assets,
-) -> Vec<QpTile> {
+fn tiles_of(ids: &[i64], favorites: &[i64], assets: &Assets) -> Vec<QpTile> {
     ids.iter()
         .map(|id| QpTile {
             id: *id,
-            name: names
-                .get(id)
-                .map_or_else(|| id.to_string(), |name| (*name).to_owned()),
+            name: catalog_name(assets, *id).map_or_else(|| id.to_string(), str::to_owned),
             icon: assets.champ_icon_url(*id),
             fav: favorites.contains(id),
         })
@@ -162,24 +153,20 @@ pub(crate) fn QuickPick() -> Element {
             let stored = stored.read();
             let champs = ctx.champs.read();
             let assets = ctx.assets.read();
-            let names: HashMap<i64, &str> = champs
-                .iter()
-                .map(|champ| (champ.id, champ.name.as_str()))
-                .collect();
-            let known = |id: i64| names.contains_key(&id);
+            let known = |id: i64| catalog_name(&assets.0, id).is_some();
             let ids = quick_pick_ids(
                 &known,
                 &stored.favorites,
                 stored.last,
                 profile.read().usage.as_ref(),
             );
-            let tiles = tiles_of(&ids, &names, &stored.favorites, &assets.0);
+            let tiles = tiles_of(&ids, &stored.favorites, &assets.0);
             // The expanded grid only exists while the panel is open and has
             // tiles.
             let all_tiles = if stored.open && !ids.is_empty() {
                 let all_ids =
                     quick_pick_all_ids(&champs, &stored.favorites, Some(&ctx.ranks.read()));
-                tiles_of(&all_ids, &names, &stored.favorites, &assets.0)
+                tiles_of(&all_ids, &stored.favorites, &assets.0)
             } else {
                 Vec::new()
             };
@@ -203,8 +190,7 @@ pub(crate) fn QuickPick() -> Element {
                 toggle_state.store_set(PrefKeys::QUICK_PICK_OPEN_V1, if open { "0" } else { "1" });
             },
             on_select: move |id: i64| {
-                let champion = ctx.champs.peek().iter().find(|champ| champ.id == id).cloned();
-                if let Some(champion) = champion {
+                if let Some(champion) = ctx.champ_ref(id) {
                     select_champion(&select_state, &champion);
                 }
             },

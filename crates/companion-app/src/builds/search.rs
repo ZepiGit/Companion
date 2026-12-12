@@ -16,7 +16,7 @@ use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
 
-use super::{focus_element, icon_fallback, now_ms, BuildsCtx, QuickRequest};
+use super::{focus_element, icon_fallback, BuildsCtx, QuickRequest};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 
@@ -265,7 +265,8 @@ pub fn use_quick_pick_loader(ctx: &BuildsCtx) {
 
 async fn load_quick_pick(ctx: BuildsCtx, request: QuickRequest) {
     let mut quick = ctx.quick;
-    let now = now_ms().await;
+    // The tab's clock: the wall clock, read synchronously (a test moves it).
+    let now = (ctx.clock)();
     let Some(seq) = quick.write().request(&request.context, now) else {
         return;
     };
@@ -300,7 +301,7 @@ async fn load_quick_pick(ctx: BuildsCtx, request: QuickRequest) {
     {
         ctx.state.data.static_data.load_items().await;
     }
-    let now = now_ms().await;
+    let now = (ctx.clock)();
     // The page may have moved on while the request ran.
     let Some(current) = ctx.quick_request.peek().clone() else {
         return;

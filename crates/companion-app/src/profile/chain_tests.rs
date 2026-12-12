@@ -350,6 +350,55 @@ fn season_ranks_replace_the_snapshot_only_with_real_rows() {
 }
 
 #[test]
+fn a_fresh_load_keeps_the_stored_season_rows_until_an_answer_replaces_them() {
+    // A fresh `get_profile` answer never carries the season rows; they arrive
+    // by their own request. When that request fails or names no season, the
+    // stored snapshot must not lose the rows the previous one held.
+    let mut stored = own_profile();
+    stored["seasonRanks"] = season_rows();
+    for answer in [err("op.gg down"), ok(json!([]))] {
+        let host = FakeHost::with_storage(&[
+            (
+                "profile_own_account_v1",
+                json!({ "puuid": "own-puuid", "gameName": "Zeptarus", "tagLine": "EUW" })
+                    .to_string(),
+            ),
+            (
+                "profile_cache_v1_own-puuid",
+                snapshot_of(&stored, 1_750_000_000_000),
+            ),
+        ]);
+        let backend = details_script().answer("get_season_ranks", vec![answer]);
+        wait_immediate(load_own(&host, &backend));
+        wait_immediate(load_details(&host, &backend, shown_of(&host)));
+
+        let snapshot: Value =
+            serde_json::from_str(&host.stored("profile_cache_v1_own-puuid").unwrap()).unwrap();
+        assert_eq!(
+            snapshot["cachedAt"],
+            json!(NOW),
+            "the live answer was stored"
+        );
+        assert_eq!(
+            snapshot["seasonRanks"],
+            season_rows(),
+            "the previous season rows stay in the snapshot"
+        );
+        assert_eq!(
+            host.state
+                .borrow()
+                .displayed
+                .as_ref()
+                .unwrap()
+                .data
+                .season_ranks,
+            None,
+            "what is shown is the live answer as it came"
+        );
+    }
+}
+
+#[test]
 fn a_cached_render_does_not_rewrite_its_snapshot() {
     let host = FakeHost::with_storage(&saved_own_account());
     let backend = details_script()

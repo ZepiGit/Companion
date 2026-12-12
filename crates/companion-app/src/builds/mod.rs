@@ -27,13 +27,14 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use serde_json::Value;
 
+use crate::champs::picker::ChampSearchIcon;
 use crate::data::builds as store_builds;
 use crate::data::static_data::CatalogState;
 use crate::data::Peek;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::state::AppState;
-use companion_core::champs_model::ChampRef;
+use companion_core::champs_model::{rec_region, rec_tier, ChampRef};
 
 pub mod escape;
 pub mod import_export;
@@ -334,14 +335,8 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         let version = item_version(db.read().as_ref().map(|db| &*db.0))?;
         let prefs = request_state.prefs();
         let prefs = prefs.read();
-        let region = prefs
-            .get(PrefKeys::REC_REGION_V1)
-            .filter(|region| !region.is_empty())
-            .unwrap_or("GLOBAL");
-        let tier = prefs
-            .get(PrefKeys::REC_TIER_V1)
-            .filter(|tier| !tier.is_empty())
-            .unwrap_or("emerald");
+        let region = rec_region(prefs.get(PrefKeys::REC_REGION_V1));
+        let tier = rec_tier(prefs.get(PrefKeys::REC_TIER_V1));
         // The lane is the one the champions tab chose (`recPos`), like
         // `browseDataContext` reads it; a change there asks again.
         let lane = request_state.data.champs.rec_pos.read().clone();
@@ -349,8 +344,8 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
             Some(champion),
             mode.read().as_str(),
             &lane,
-            region,
-            tier,
+            &region,
+            &tier,
             Some(&version),
         );
         Some(QuickRequest { context, slug })
@@ -425,14 +420,6 @@ pub(crate) fn wall_clock_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
-}
-
-/// `Date.now()` of the page: the core owns no clock.
-pub(crate) async fn now_ms() -> u64 {
-    match dioxus::document::eval("return Date.now();").await {
-        Ok(Value::Number(now)) => now.as_f64().unwrap_or(0.0) as u64,
-        _ => 0,
-    }
 }
 
 /// `showDashboardToast(key, false)`: the shell's toast shows the message for
@@ -640,18 +627,7 @@ fn ChampionSearch() -> Element {
 
     rsx! {
         div { class: "champ-search",
-            svg {
-                class: "champ-search-icon",
-                view_box: "0 0 24 24",
-                "aria-hidden": "true",
-                fill: "none",
-                stroke: "currentColor",
-                stroke_width: "2",
-                stroke_linecap: "round",
-                stroke_linejoin: "round",
-                circle { cx: "11", cy: "11", r: "8" }
-                path { d: "m21 21-4.3-4.3" }
-            }
+            ChampSearchIcon {}
             input {
                 id: "build-champ",
                 "type": "text",

@@ -4,8 +4,7 @@
 //! The data origin line and the stale marker under the header stay as the old
 //! list shows them.
 
-use std::collections::BTreeMap;
-
+use companion_core::assets_url::Assets;
 use companion_core::champs_model::{
     replace_tokens, tier_meta_keys, tier_open_position, tier_role_disabled, tier_source_note,
     tier_table, TierQueue, TierRole, TierShown,
@@ -15,7 +14,7 @@ use companion_core::shell::{roving_next, Mode, RovingKey, TabId};
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
-use super::{focus_selector, select_champion, ChampsCtx, GameImg};
+use super::{catalog_name, focus_selector, select_champion, ChampsCtx, GameImg};
 use crate::i18n_ctx;
 use crate::state::AppState;
 use crate::state_card::StateCard;
@@ -64,7 +63,7 @@ pub enum TierScreen {
 /// empty search result, or the table with its source line.
 fn screen_of(
     state: &companion_core::champs_model::TierListState<companion_ipc::TierListPayload>,
-    names: &BTreeMap<i64, String>,
+    assets: &Assets,
     ctx: &ChampsCtx,
     query: &str,
     lang: Lang,
@@ -81,7 +80,7 @@ fn screen_of(
     // A finished list draws its names from the catalog in use, which a later
     // meta load leaves in place while it runs and after it failed
     // (`LolData.champs`, renderTierList).
-    let name_of = |id: i64| names.get(&id).cloned();
+    let name_of = |id: i64| catalog_name(assets, id).map(str::to_owned);
     let table = tier_table(&payload.to_rows(), query, &name_of, state.expanded());
     if table.total == 0 {
         return TierScreen::Empty;
@@ -143,21 +142,13 @@ pub(crate) fn TierLists() -> Element {
     let lang = state.lang();
     let mode = state.mode();
 
-    // The champion names by id, rebuilt only with the catalog they come from.
-    let names = use_memo(move || {
-        ctx.champs
-            .read()
-            .iter()
-            .map(|champ| (champ.id, champ.name.clone()))
-            .collect::<BTreeMap<i64, String>>()
-    });
-
     let queue = *champs.tier_queue.read();
     let role = *champs.tier_role.read();
     let search = champs.tier_search.read().clone();
     let screen = {
         let tier = champs.tier.read();
-        screen_of(&tier, &names.read(), &ctx, &search, lang)
+        let assets = ctx.assets.read();
+        screen_of(&tier, &assets.0, &ctx, &search, lang)
     };
 
     let queue_options: Vec<SegOption> = TierQueue::ALL
@@ -262,7 +253,9 @@ pub(crate) fn TierLists() -> Element {
             TierListBody {
                 screen,
                 lang,
-                on_retry: move |_| retry_champs.retry_tier_list(&retry_state),
+                // `loadTierList(true)`: the list again and the meta with it. A
+                // failed meta load starts over only once its lock is over.
+                on_retry: move |_| retry_champs.load_tier_list(&retry_state, true),
                 on_toggle: move |_| {
                     let mut tier = toggle_champs.tier;
                     tier.write().toggle_expanded();
@@ -271,8 +264,7 @@ pub(crate) fn TierLists() -> Element {
                 on_open: move |(id, position): (i64, String)| {
                     // `setRecPos(pos, false)`, `selectChampion`, `switchTab`.
                     open_pos.set(position);
-                    let champion = open_ctx.champs.peek().iter().find(|champ| champ.id == id).cloned();
-                    if let Some(champion) = champion {
+                    if let Some(champion) = open_ctx.champ_ref(id) {
                         select_champion(&open_state, &champion);
                     }
                     open_state.switch_tab(TabId::Recs);

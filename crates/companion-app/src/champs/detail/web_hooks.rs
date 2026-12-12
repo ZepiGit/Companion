@@ -11,11 +11,26 @@
 
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
-use companion_core::rec_model::{runes_view, RuneColumn, RunePageView, RunesView};
-use serde_json::{json, Value};
+use companion_core::rec_model::{runes_view, Img, RuneColumn, RunePageView, RunesView};
+use serde_json::{json, Map, Value};
 
-use super::items::img_json;
 use crate::state::AppState;
+
+/// An image of a view as a node of the web hooks' DOM builder.
+fn img_json(img: &Img) -> Value {
+    let mut attrs = Map::new();
+    if let Some(cls) = &img.cls {
+        attrs.insert("class".to_owned(), json!(cls));
+    }
+    if let Some(title) = &img.title {
+        attrs.insert("title".to_owned(), json!(title));
+    }
+    attrs.insert("alt".to_owned(), json!(img.alt()));
+    if let Some(src) = &img.src {
+        attrs.insert("src".to_owned(), json!(src));
+    }
+    json!({ "tag": "img", "attrs": attrs, "text": null, "children": [] })
+}
 
 /// A DOM node for the hook's builder: tag, attributes, text, children.
 fn node(tag: &str, attrs: Value, text: Option<String>, children: Vec<Value>) -> Value {

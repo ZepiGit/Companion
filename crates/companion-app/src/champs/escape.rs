@@ -17,26 +17,24 @@
 //! outlives the component that installed it. [`use_escape_bridge`] therefore
 //! removes it again when the component goes away.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use dioxus::html::Key;
-use dioxus::prelude::*;
+use serde_json::Value;
 
 use super::ChampsState;
+use crate::live::draft::bridges::use_bridge;
 
 /// The message the document listener sends for a press that should close the
 /// drawer.
 const ESCAPE_MESSAGE: &str = "escape";
 
-/// The document listener. It reads the drawer from the DOM, as the old handler
-/// did, so only a press that has a drawer to close reaches Rust. A second
-/// install (a remount) replaces the first listener instead of stacking; the
-/// `id` tells an install from the one a teardown was meant for. The trailing
-/// await keeps the eval channel open for the page's lifetime.
-const BRIDGE_SCRIPT: &str = r#"
-window.__companionEscape?.controller.abort();
-const controller = new AbortController();
-window.__companionEscape = { id: __BRIDGE_ID__, controller };
+/// The window slot of this bridge's install.
+const SLOT: &str = "__companionEscape";
+
+/// The document listener, registered by the generic bridge frame of
+/// `live/draft/bridges.rs` under [`SLOT`]. It reads the drawer from the DOM,
+/// as the old handler did, so only a press that has a drawer to close reaches
+/// Rust. A second install (a remount) releases the first instead of stacking.
+const BRIDGE_BODY: &str = r#"
 document.addEventListener("keydown", (event) => {
   const drawer = document.getElementById("deep-dive-drawer");
   if (!drawer || drawer.hidden) return;
@@ -60,31 +58,8 @@ document.addEventListener("keydown", (event) => {
   if (drawer.contains(event.target)) return;
   event.preventDefault();
   dioxus.send("escape");
-}, { signal: controller.signal });
-await new Promise(() => {});
+}, { signal });
 "#;
-
-/// Removes the listener of one install. A newer install that replaced it in
-/// the meantime stays: its `id` differs.
-const TEARDOWN_SCRIPT: &str = r#"
-if (window.__companionEscape?.id === __BRIDGE_ID__) {
-  window.__companionEscape.controller.abort();
-  delete window.__companionEscape;
-}
-"#;
-
-/// Hands out one id per install.
-static NEXT_BRIDGE_ID: AtomicU64 = AtomicU64::new(1);
-
-/// The listener script of the install with this id.
-fn install_script(id: u64) -> String {
-    BRIDGE_SCRIPT.replace("__BRIDGE_ID__", &id.to_string())
-}
-
-/// The script that removes the listener of the install with this id.
-fn teardown_script(id: u64) -> String {
-    TEARDOWN_SCRIPT.replace("__BRIDGE_ID__", &id.to_string())
-}
 
 /// Whether a key pressed inside the drawer closes it.
 pub(crate) fn closes_drawer(key: &Key) -> bool {
@@ -92,39 +67,26 @@ pub(crate) fn closes_drawer(key: &Key) -> bool {
 }
 
 /// Whether a bridge message asks for the drawer to close.
-fn is_escape_message(message: &str) -> bool {
-    message == ESCAPE_MESSAGE
-}
-
-/// Installs the document listener and closes the drawer on each press it
-/// reports. Runs as long as its task lives; the loop ends when the eval
-/// channel closes (a renderer without a document ends it at once).
-async fn run_bridge(champs: ChampsState, id: u64) {
-    let mut eval = dioxus::document::eval(&install_script(id));
-    while let Ok(message) = eval.recv::<String>().await {
-        if is_escape_message(&message) {
-            champs.close_drawer();
-        }
-    }
+fn is_escape_message(message: &Value) -> bool {
+    message.as_str() == Some(ESCAPE_MESSAGE)
 }
 
 /// The escape bridge for the lifetime of the calling component: installed on
-/// mount, removed again when the component is dropped, so neither a remount
-/// nor a later change of the router leaves a listener behind in the document.
+/// mount, released when the component is dropped, so neither a remount nor a
+/// later change of the router leaves a listener behind in the document.
 pub fn use_escape_bridge(champs: ChampsState) {
-    let id = use_hook(|| NEXT_BRIDGE_ID.fetch_add(1, Ordering::Relaxed));
-    use_hook(move || {
-        spawn(async move { run_bridge(champs, id).await });
-    });
-    use_drop(move || {
-        // The script runs when the eval is created; nothing waits for it.
-        let _ = dioxus::document::eval(&teardown_script(id));
+    use_bridge(SLOT, BRIDGE_BODY, move |message| {
+        if is_escape_message(message) {
+            champs.close_drawer();
+        }
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::live::draft::bridges::{install_script, teardown_script};
+    use serde_json::json;
 
     #[test]
     fn only_escape_closes_the_drawer() {
@@ -142,47 +104,22 @@ mod tests {
     #[test]
     fn the_script_and_the_receiver_agree_on_the_message() {
         assert!(
-            BRIDGE_SCRIPT.contains(&format!("dioxus.send(\"{ESCAPE_MESSAGE}\")")),
+            BRIDGE_BODY.contains(&format!("dioxus.send(\"{ESCAPE_MESSAGE}\")")),
             "the script sends the message the receiver listens for"
         );
-        assert!(is_escape_message("escape"));
-        assert!(BRIDGE_SCRIPT.contains("event.key === \"Tab\""));
-        assert!(!is_escape_message("Escape"));
-        assert!(!is_escape_message(""));
+        assert!(is_escape_message(&json!("escape")));
+        assert!(BRIDGE_BODY.contains("event.key === \"Tab\""));
+        assert!(!is_escape_message(&json!("Escape")));
+        assert!(!is_escape_message(&json!("")));
+        assert!(!is_escape_message(&json!(1)));
     }
 
     #[test]
-    fn the_teardown_names_the_install_it_belongs_to() {
-        let install = install_script(7);
-        let teardown = teardown_script(7);
-        assert!(install.contains("id: 7"), "{install}");
-        assert!(teardown.contains("?.id === 7"), "{teardown}");
-        assert!(
-            !install.contains("__BRIDGE_ID__") && !teardown.contains("__BRIDGE_ID__"),
-            "every placeholder is filled"
-        );
-        assert_ne!(
-            teardown_script(7),
-            teardown_script(8),
-            "a newer install is not removed by the teardown of an older one"
-        );
-    }
-
-    #[test]
-    fn the_teardown_removes_the_listener_the_install_registered() {
-        // The listener is registered with the controller's signal, and the
-        // install stores that controller under the global the teardown reads.
-        assert!(BRIDGE_SCRIPT.contains("{ signal: controller.signal }"));
-        assert!(
-            BRIDGE_SCRIPT.contains("window.__companionEscape = { id: __BRIDGE_ID__, controller }")
-        );
-        for step in [
-            "window.__companionEscape?.id ===",
-            "window.__companionEscape.controller.abort()",
-            "delete window.__companionEscape",
-        ] {
-            assert!(TEARDOWN_SCRIPT.contains(step), "missing {step}");
-        }
+    fn the_install_registers_its_listener_under_the_slot_the_teardown_releases() {
+        let install = install_script(SLOT, BRIDGE_BODY, 7);
+        assert!(install.contains("{ signal }"));
+        assert!(install.contains("window.__companionEscape = install"));
+        assert!(teardown_script(SLOT, 7).contains("window.__companionEscape.release()"));
     }
 
     #[test]
@@ -193,9 +130,8 @@ mod tests {
             r#"matches?.("input, textarea, select")"#,
             "drawer.hidden",
             "drawer.contains(event.target)",
-            "await new Promise(() => {})",
         ] {
-            assert!(BRIDGE_SCRIPT.contains(guard), "missing {guard}");
+            assert!(BRIDGE_BODY.contains(guard), "missing {guard}");
         }
     }
 }

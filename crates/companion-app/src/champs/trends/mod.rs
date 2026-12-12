@@ -49,7 +49,7 @@ use companion_ipc::CommandName;
 use dioxus::prelude::*;
 use serde_json::Value;
 
-use super::detail::DetailTab;
+use super::detail::{fetch_checked, DetailTab};
 use super::StateCell;
 use crate::data::static_data::CatalogState;
 use crate::remount::Remount;
@@ -58,12 +58,10 @@ use crate::state::{AppBackend, AppState};
 /// `fetch_champion_trends`: the answer must have the shape of the wire type;
 /// the page then reads the JSON the backend sent.
 pub(crate) async fn fetch_trends(backend: &impl Backend, args: Value) -> Result<Value, String> {
-    let value = backend
-        .invoke(CommandName::FetchChampionTrends, args)
-        .await?;
-    serde_json::from_value::<ChampionTrendsPayload>(value.clone())
-        .map_err(|error| error.to_string())?;
-    Ok(value)
+    fetch_checked(backend, CommandName::FetchChampionTrends, args, |value| {
+        serde_json::from_value::<ChampionTrendsPayload>(value).map(drop)
+    })
+    .await
 }
 
 /// One answer of the load `request` stands for, applied to the page as it is

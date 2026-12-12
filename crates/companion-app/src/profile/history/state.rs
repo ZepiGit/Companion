@@ -68,15 +68,6 @@ enum Slot<T> {
     Ready(Option<T>),
 }
 
-/// What a timeline panel that just mounted must do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TimelineBegin {
-    /// The game is cached or another panel already fetches it.
-    Wait,
-    /// Nobody has asked: the request with this number is the panel's to make.
-    Fetch(u64),
-}
-
 /// What a timeline panel shows. The panel owns this result: the bounded reuse
 /// cache of the session may evict the game, the panel on the page keeps what
 /// it was given.
@@ -189,9 +180,11 @@ impl<T> Default for TimelineBook<T> {
 
 impl<T> TimelineBook<T> {
     /// A panel mounted: it shows what the session already has, else waits.
-    /// `Fetch` when no request for the game is cached or in flight; a new game
-    /// makes room in the cache first, so a pending request holds its place.
-    fn begin(&mut self, game_id: i64, requests: &mut u64) -> TimelineBegin {
+    /// `Some(request)` when no request for the game is cached or in flight:
+    /// the request with this number is the panel's to make. `None` when the
+    /// game is cached or another panel already fetches it. A new game makes
+    /// room in the cache first, so a pending request holds its place.
+    fn begin(&mut self, game_id: i64, requests: &mut u64) -> Option<u64> {
         let mut fetching = false;
         let (request, view) = match self.cache.get(&game_id) {
             Some(Cached {
@@ -217,11 +210,7 @@ impl<T> TimelineBook<T> {
             }
         };
         self.shown.insert(game_id, Shown { request, view });
-        if fetching {
-            TimelineBegin::Fetch(request)
-        } else {
-            TimelineBegin::Wait
-        }
+        fetching.then_some(request)
     }
 
     /// The end of `request`: the reuse cache keeps the answer — unless it was
@@ -432,8 +421,9 @@ impl HistoryState {
         }
     }
 
-    /// A skill panel mounted (`loadTimeline`).
-    pub fn begin_timeline(&mut self, game_id: i64) -> TimelineBegin {
+    /// A skill panel mounted (`loadTimeline`): the request number to make,
+    /// if this panel is the one to ask.
+    pub fn begin_timeline(&mut self, game_id: i64) -> Option<u64> {
         self.timelines.begin(game_id, &mut self.timeline_requests)
     }
 
@@ -457,7 +447,7 @@ impl HistoryState {
     }
 
     /// `loadTimelineV5`: like [`Self::begin_timeline`] for the Riot timeline.
-    pub fn begin_timeline_v5(&mut self, game_id: i64) -> TimelineBegin {
+    pub fn begin_timeline_v5(&mut self, game_id: i64) -> Option<u64> {
         self.timelines_v5
             .begin(game_id, &mut self.timeline_requests)
     }
@@ -567,9 +557,7 @@ fn read_timeline_v5(value: Value) -> Option<V5Timeline> {
 
 /// The skill timeline of a game, asked once for every panel of the session.
 pub async fn ensure_timeline(host: &impl ProfileHost, backend: &impl Backend, game_id: i64) {
-    let TimelineBegin::Fetch(request) =
-        host.with_history(|history| history.begin_timeline(game_id))
-    else {
+    let Some(request) = host.with_history(|history| history.begin_timeline(game_id)) else {
         return;
     };
     let args = serde_json::to_value(GameIdArgs { game_id }).expect("args serialize");
@@ -583,9 +571,7 @@ pub async fn ensure_timeline(host: &impl ProfileHost, backend: &impl Backend, ga
 /// The Riot timeline of a game (the gold curve): one request per game, and a
 /// missing key or a failure leave the panel out instead of showing a fake.
 pub async fn ensure_timeline_v5(host: &impl ProfileHost, backend: &impl Backend, game_id: i64) {
-    let TimelineBegin::Fetch(request) =
-        host.with_history(|history| history.begin_timeline_v5(game_id))
-    else {
+    let Some(request) = host.with_history(|history| history.begin_timeline_v5(game_id)) else {
         return;
     };
     let args = serde_json::to_value(GameIdArgs { game_id }).expect("args serialize");

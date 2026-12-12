@@ -24,7 +24,7 @@ use super::collection_state::{
     run_fetch, run_ward, Answer, CollectionState, Fetch, FetchKey, Finished, Phase, WardImages,
 };
 use super::state::ProfileHost;
-use super::test_support::FakeHost;
+use super::test_support::{ahri_page, FakeHost};
 
 const GOLDEN: &str = include_str!("../../../companion-core/tests/golden/profile_collection.json");
 const DATA_URI: &str = "data:image/png;base64,iVBORw0KGgo=";
@@ -326,10 +326,6 @@ fn the_phases_and_requests_of_every_recorded_session_match_the_running_js() {
         checked >= 85,
         "the golden file records the sessions: {checked}"
     );
-}
-
-fn ahri_page() -> Value {
-    json!({ "skins": [{ "skinId": 103014, "championId": 103, "num": 14, "name": "Star Guardian Ahri", "rarity": "epic" }] })
 }
 
 /// Two pages of one key in a row: the first left, the second is open. Both

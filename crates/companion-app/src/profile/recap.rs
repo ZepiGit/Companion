@@ -5,14 +5,14 @@
 
 use companion_core::assets_url::Assets;
 use companion_core::i18n::Lang;
+use companion_core::profile::MatchRow;
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::replace_tokens;
 use companion_core::profile_overview::sidebar::{
-    match_rows, most_played_rows, recap_model_of_rows, MOST_PLAYED_QUEUES,
+    most_played_rows, recap_model_of_rows, MOST_PLAYED_QUEUES,
 };
 use companion_core::shell::{roving_next, RovingKey, TabId};
 use dioxus::prelude::*;
-use serde_json::Value;
 
 use crate::data::champion::SelectOptions;
 use crate::i18n_ctx;
@@ -38,11 +38,10 @@ fn percent_text(wr: Option<i64>) -> String {
 /// the match window. The tabs are a roving tablist; the card keeps its tab
 /// while the profile re-renders.
 #[component]
-pub(crate) fn MostPlayedCard(matches: Vec<Value>, window_label: String, lang: Lang) -> Element {
+pub(crate) fn MostPlayedCard(rows: Vec<MatchRow>, window_label: String, lang: Lang) -> Element {
     let assets = use_snapshot_assets();
     let mut active = use_signal(|| MOST_PLAYED_QUEUES[0].0);
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    let rows = match_rows(&matches);
     let list = most_played_rows(&rows, *active.read());
     let queue_count = MOST_PLAYED_QUEUES.len();
     rsx! {

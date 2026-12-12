@@ -20,28 +20,18 @@ use dioxus::prelude::*;
 use serde_json::{json, Value};
 
 use super::detail::MatchDetailPanel;
-use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot, TimelineBegin};
+use super::state::{HistoryBody, HistoryState, PanelLoad, PanelSlot};
 use super::{HistoryView, MatchesSection};
 use crate::builds::Shared;
 use crate::profile::state::{ProfileState, ProfileView};
-use crate::profile::test_support::{count, position};
+use crate::profile::test_support::{count, history_golden_case, position, render};
 use crate::profile::{AssetsMemo, ProfilePanel};
 use crate::state::AppState;
 use companion_core::i18n::Lang;
 
-const GOLDEN: &str = include_str!("../../../../companion-core/tests/golden/profile_history.json");
-
-/// One recorded fixture or catalog of the golden file, parsed once.
+/// One recorded fixture or catalog of the golden file.
 fn golden(id: &str) -> Value {
-    static FILE: std::sync::LazyLock<Value> =
-        std::sync::LazyLock::new(|| serde_json::from_str(GOLDEN).expect("the golden file parses"));
-    FILE["cases"]
-        .as_array()
-        .expect("cases")
-        .iter()
-        .find(|case| case["id"] == id)
-        .unwrap_or_else(|| panic!("the golden file records `{id}`"))["result"]
-        .clone()
+    history_golden_case(id)["result"].clone()
 }
 
 /// One table of the recorded catalog as typed entries.
@@ -79,12 +69,6 @@ fn assets() -> Assets {
         spells: catalog_entries(&catalog, "spells", serde_json::from_value),
         rune_trees: parse_rune_trees(catalog.get("runeTrees")),
     }
-}
-
-fn render<F: Fn() -> Element + Clone + 'static>(component: F) -> String {
-    let mut dom = VirtualDom::new_with_props(move |_| component(), ());
-    dom.rebuild_in_place();
-    dioxus_ssr::render(&dom)
 }
 
 type Seed = Rc<dyn Fn(&mut HistoryState, &mut ProfileState, &mut PrefStore)>;
@@ -479,7 +463,7 @@ fn panel_over(catalog: Assets, load: PanelLoad) -> String {
         profile.view = ProfileView::Own;
         profile.show_profile(own.clone(), false, false);
         // The timelines of the same game: the skill grid and the gold curve.
-        let TimelineBegin::Fetch(request) = history.begin_timeline(9_000_001) else {
+        let Some(request) = history.begin_timeline(9_000_001) else {
             unreachable!("a new game is fetched")
         };
         let mut timeline = golden("fixture-timeline");
@@ -494,7 +478,7 @@ fn panel_over(catalog: Assets, load: PanelLoad) -> String {
                 serde_json::from_value::<Timeline>(timeline).expect("a timeline"),
             )),
         );
-        let TimelineBegin::Fetch(request) = history.begin_timeline_v5(9_000_001) else {
+        let Some(request) = history.begin_timeline_v5(9_000_001) else {
             unreachable!("a new game is fetched")
         };
         history.finish_timeline_v5(

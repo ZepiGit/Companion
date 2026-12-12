@@ -2824,9 +2824,6 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 
 /* Match detail: an expandable accordion, same pattern as .pb-detail. */
 .match-entry { display: flex; flex-direction: column; cursor: pointer; }
-/* The whole row is the trigger, so the focus ring belongs on the entry, not on a
-   child. Otherwise a Tab press does not show what is about to expand. */
-.match-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .match-row.expandable { cursor: pointer; }
 .match-caret {
   display: inline-block;

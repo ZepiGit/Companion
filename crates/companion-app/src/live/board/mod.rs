@@ -410,19 +410,9 @@ impl LiveBoardHandle {
     /// The `live` event: the whole listener over the session and the board.
     /// An identical snapshot writes the board and the store without waking
     /// their readers; a snapshot that moves what the board paints, or a
-    /// storage write, publishes after those silent guards are gone. The
-    /// wide form exists for the match-context integration test only.
-    #[cfg(not(any(test, feature = "test-support")))]
-    pub(crate) fn live(&self, state: &AppState, payload: &Value) {
-        self.live_inner(state, payload)
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
+    /// storage write, publishes after those silent guards are gone. Public
+    /// for the match-context integration test.
     pub fn live(&self, state: &AppState, payload: &Value) {
-        self.live_inner(state, payload)
-    }
-
-    fn live_inner(&self, state: &AppState, payload: &Value) {
         let inputs = Inputs::of(state, self);
         let env = inputs.env();
         // `write_silent` is the only guard that mutates without subscribing

@@ -310,13 +310,6 @@ fn refresh_settings<H: OverlayHost>(host: &H) {
     });
 }
 
-/// Refresh both binders (the settings render and the live jungle signal).
-pub fn refresh_ui<H: OverlayHost>(host: &H, mut live: Signal<Option<Value>>) {
-    refresh_settings(host);
-    let snapshot = live.peek().clone();
-    live.set(snapshot);
-}
-
 /// `report(error)`: the failure goes to the diagnostic log.
 fn report<H: OverlayHost>(host: &H, error: &str) {
     let key = format!("{PREFIX}failed");

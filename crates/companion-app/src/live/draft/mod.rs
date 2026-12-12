@@ -406,13 +406,12 @@ impl DraftHandle {
                 }
                 Effect::SkillOrder { champion_id, data } => {
                     state.with_store(|store| {
-                        crate::data::builds::set_skill_order(store, Some(champion_id), Some(&data))
+                        crate::data::builds::set_skill_order(store, champion_id, &data)
                     });
                 }
                 Effect::MatchContext => self.publish_context(state),
             }
         }
-        self.sync_selection(state);
         for request in outcome.requests {
             self.issue(state, request);
         }
@@ -431,21 +430,6 @@ impl DraftHandle {
         state
             .overlay
             .set_facts(|facts| facts.match_context = context);
-    }
-
-    /// The champion selection's view of the champ select (`match_context`),
-    /// moved only when it changed.
-    fn sync_selection(&self, state: &AppState) {
-        let context = self
-            .session
-            .peek()
-            .context()
-            .map(|context| context.champion_id());
-        let selection = &state.data.champion;
-        if *selection.match_context.peek() != context {
-            let mut signal = selection.match_context;
-            signal.set(context);
-        }
     }
 
     fn issue(&self, state: &AppState, request: Request) {

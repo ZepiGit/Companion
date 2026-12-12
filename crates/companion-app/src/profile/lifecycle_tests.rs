@@ -18,11 +18,11 @@ use companion_core::prefs::{keys as PrefKeys, RemoteChange};
 use companion_core::profile_collection::{Category, Grouping};
 use companion_ipc::{ProfilePayload, ProfileStatsPayload};
 use dioxus::prelude::*;
-use serde_json::{json, Value};
+use serde_json::json;
 
 use super::local_time::Pinned;
 use super::state::{Aggregates, ProfileHost, ProfileView, Subtab};
-use super::test_support::{err, ok, position, wait_immediate, FakeHost, Script};
+use super::test_support::{ahri_page, err, ok, position, wait_immediate, FakeHost, Script};
 use super::{state, ProfilePanel};
 use crate::data::static_data::CatalogState;
 use crate::dom_tests::Page;
@@ -57,12 +57,6 @@ fn loaded() -> Aggregates {
         stats: Some(Box::new(stats())),
         history: Default::default(),
     }
-}
-
-fn ahri_collection() -> Value {
-    json!({ "skins": [
-        { "skinId": 103014, "championId": 103, "num": 14, "name": "Star Guardian Ahri", "rarity": "epic" }
-    ] })
 }
 
 /// The catalog the window holds: Ahri with the given Data Dragon slug.
@@ -103,14 +97,14 @@ fn panel(subtab: Subtab, aggregates: Aggregates) -> (Page, Rc<RefCell<Option<App
                     collection.write().finish(
                         page,
                         &fetch.expect("a request"),
-                        Ok(ahri_collection()),
+                        Ok(ahri_page()),
                         assets,
                     );
                     collection.write().end_page(page);
-                    let mut profile = state.profile.state;
-                    let mut tab = profile.write();
+                    let mut tab_state = state.profile.state;
+                    let mut tab = tab_state.write();
                     tab.view = ProfileView::Own;
-                    tab.show_profile(profile_value(), false, false);
+                    tab.show_profile(profile(), false, false);
                     tab.aggregates = aggregates;
                     tab.subtab = subtab;
                 }
@@ -123,10 +117,6 @@ fn panel(subtab: Subtab, aggregates: Aggregates) -> (Page, Rc<RefCell<Option<App
     let mut page = page;
     page.run_effects();
     (page, handle)
-}
-
-fn profile_value() -> ProfilePayload {
-    profile()
 }
 
 fn with_state<R>(

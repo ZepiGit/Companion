@@ -27,7 +27,7 @@ use crate::data::champion::SelectOptions;
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
 use crate::profile::state::{Aggregates, Displayed};
-use crate::profile::{now_ms, use_snapshot_assets, AssetsMemo};
+use crate::profile::{fresh_assets, now_ms, use_snapshot_assets, AssetsMemo};
 use crate::remount::Remount;
 use crate::state::AppState;
 use crate::state_card::StateCard;
@@ -204,7 +204,7 @@ fn PoolPanel(
     let state = use_context::<AppState>();
     let live = use_context::<AssetsMemo>();
     let detail = use_hook(|| {
-        let assets = Rc::clone(&live.peek().0);
+        let assets = fresh_assets(live);
         let env = PoolEnv {
             assets: &assets,
             lang: lang.code(),
