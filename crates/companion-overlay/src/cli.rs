@@ -811,6 +811,21 @@ pub(crate) fn reassert_root_visibility(title: &str, desired: bool) -> Option<boo
     Some(crate::window::is_visible(hwnd))
 }
 
+/// `<data dir>/voice`, where a user's recorded callouts live. The data dir
+/// follows `companion_backend::paths::data_dir` (the overlay crate does not
+/// depend on the backend): `COMPANION_DATA_DIR`, else
+/// `%APPDATA%\dev.miche.lolcompanion`. Read only, never created.
+#[cfg(windows)]
+fn voice_folder() -> Option<std::path::PathBuf> {
+    let base = match std::env::var_os("COMPANION_DATA_DIR") {
+        Some(root) => std::path::PathBuf::from(root),
+        None => {
+            std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("dev.miche.lolcompanion")
+        }
+    };
+    Some(base.join(crate::speech::clips::FOLDER))
+}
+
 /// Connects in the background and pushes every accepted event into the shared
 /// state, and every mirrored `Window` message onto the window of its target
 /// (overlay or loadscreen). The app reads that state each frame. The pipe is
@@ -838,15 +853,20 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .set_icon_lookup(catalog.champion_icon_lookup());
-    // The callouts speak through the system's engine. One that fails an
-    // utterance it took reports here, and the card shows it.
+    // The callouts speak through the system's engine, or through clips the
+    // user recorded into `<data dir>/voice`. One that fails an utterance it
+    // took reports here, and the card shows it.
     let errors_for = Arc::clone(&state);
-    let speaker = crate::speech::system(Arc::new(move |reason: String| {
-        errors_for
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .speech_error(Some(&reason));
-    }));
+    let clip_folder = voice_folder();
+    let speaker = crate::speech::system(
+        Arc::new(move |reason: String| {
+            errors_for
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .speech_error(Some(&reason));
+        }),
+        clip_folder.as_deref(),
+    );
     state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Eigene Aufnahmen für Jungler-Ansagen
+
+- **Aufgenommene Ansagen:** Das Overlay spielt für eine Ansage eine eigene WAV-Aufnahme ab, wenn
+  im Datenordner unter `voice\manifest.json` eine für genau diesen Text liegt; alles andere
+  spricht weiter die Windows-Stimme. Ohne Ordner ändert sich nichts. Das Manifest darf nur auf
+  `.wav`-Dateien im selben Ordner zeigen. Die App liefert keine Aufnahmen mit.
+
+Gates: fmt und clippy `-D warnings` beider Workspaces; Overlay-Tests einfädig, davon
+`callouts` 10/10; der Ordnerschutz ist per Mutation belegt.
+
 ## [Unveröffentlicht] – Jungler-Ansagen folgen dem Profil
 
 - **Sprachansagen des Jungle-Trackers:** Blendet ein Overlay-Profil das Jungler-Modul aus,

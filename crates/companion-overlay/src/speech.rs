@@ -425,6 +425,68 @@ pub mod sapi {
     }
 }
 
+/// Prerecorded callouts on this machine: a `voice` folder with a
+/// `manifest.json` that maps the exact text the page speaks to a WAV file
+/// next to it. The folder is never shipped; a user who records clips puts it
+/// into the app's data directory. An utterance without a clip, a missing
+/// folder and a broken manifest all fall back to the system voice, so the
+/// callouts never go silent because of this.
+pub mod clips {
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+
+    /// The folder under the app's data directory.
+    pub const FOLDER: &str = "voice";
+    const MANIFEST: &str = "manifest.json";
+
+    /// Text → clip path, read once when the overlay starts.
+    #[derive(Clone, Debug, Default, PartialEq)]
+    pub struct Clips {
+        by_text: HashMap<String, PathBuf>,
+    }
+
+    impl Clips {
+        /// The clips of `folder`. Entries are `{ "<key>": { "text": …,
+        /// "file": … } }`; an entry without both, or whose file is not a
+        /// plain name inside the folder, is skipped, so a manifest can never
+        /// point the player outside it.
+        pub fn read(folder: &Path) -> Self {
+            let Ok(raw) = std::fs::read_to_string(folder.join(MANIFEST)) else {
+                return Self::default();
+            };
+            Self::parse(folder, &raw)
+        }
+
+        /// [`Clips::read`] on a manifest already in memory.
+        pub fn parse(folder: &Path, manifest: &str) -> Self {
+            let Ok(serde_json::Value::Object(entries)) = serde_json::from_str(manifest) else {
+                return Self::default();
+            };
+            let by_text = entries
+                .values()
+                .filter_map(|entry| {
+                    let text = entry.get("text")?.as_str()?;
+                    let file = entry.get("file")?.as_str()?;
+                    let plain = Path::new(file)
+                        .file_name()
+                        .is_some_and(|name| name == std::ffi::OsStr::new(file));
+                    (plain && file.ends_with(".wav")).then(|| (text.to_owned(), folder.join(file)))
+                })
+                .collect();
+            Self { by_text }
+        }
+
+        /// The clip for exactly this text, if one was recorded.
+        pub fn clip(&self, text: &str) -> Option<&Path> {
+            self.by_text.get(text).map(PathBuf::as_path)
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.by_text.is_empty()
+        }
+    }
+}
+
 /// A locale name as `LCIDToLocaleName` wrote it: `written` UTF-16 units
 /// including the terminating null, 0 when the call failed.
 pub fn locale_name(buffer: &[u16], written: i32) -> Option<String> {
@@ -498,19 +560,32 @@ pub fn selftest_output(result: Result<Selftest, String>) -> (Vec<String>, i32) {
 /// The system's speaker: Windows speech synthesis, or `None` where the
 /// system has none (the engine could not be created, or the platform is not
 /// Windows). `errors` hears every utterance that fails after it was taken.
+/// A recorded clip folder in front of it ([`clips`]) speaks the texts it has
+/// a clip for and leaves the rest to the system voice.
 #[cfg(windows)]
-pub fn system(errors: ErrorSink) -> Option<Arc<dyn Speaker>> {
-    match win::SapiSpeaker::start(errors) {
+pub fn system(
+    errors: ErrorSink,
+    clip_folder: Option<&std::path::Path>,
+) -> Option<Arc<dyn Speaker>> {
+    let sapi: Option<Arc<dyn Speaker>> = match win::SapiSpeaker::start(Arc::clone(&errors)) {
         Ok(speaker) => Some(Arc::new(speaker)),
         Err(error) => {
             eprintln!("speech synthesis unavailable: {error}");
             None
         }
+    };
+    let clips = clip_folder.map(clips::Clips::read).unwrap_or_default();
+    if clips.is_empty() {
+        return sapi;
     }
+    Some(Arc::new(win::ClipSpeaker::start(clips, sapi, errors)))
 }
 
 #[cfg(not(windows))]
-pub fn system(_errors: ErrorSink) -> Option<Arc<dyn Speaker>> {
+pub fn system(
+    _errors: ErrorSink,
+    _clip_folder: Option<&std::path::Path>,
+) -> Option<Arc<dyn Speaker>> {
     None
 }
 
@@ -643,6 +718,71 @@ mod win {
                     volume,
                 }))
                 .map_err(|_| "the speech thread ended".to_owned())
+        }
+    }
+
+    /// Plays recorded clips on a thread of its own, one after the other and
+    /// never cancelled, like the SAPI queue. A text without a clip goes to
+    /// the system voice unchanged, so the order between a clip and a spoken
+    /// fallback is only kept within each engine; callouts are seconds apart,
+    /// which makes that harmless.
+    pub struct ClipSpeaker {
+        clips: super::clips::Clips,
+        fallback: Option<std::sync::Arc<dyn Speaker>>,
+        queue: mpsc::Sender<std::path::PathBuf>,
+    }
+
+    impl ClipSpeaker {
+        pub fn start(
+            clips: super::clips::Clips,
+            fallback: Option<std::sync::Arc<dyn Speaker>>,
+            errors: ErrorSink,
+        ) -> Self {
+            let (queue, clips_in) = mpsc::channel::<std::path::PathBuf>();
+            let spawned = std::thread::Builder::new()
+                .name("speech-clips".to_owned())
+                .spawn(move || {
+                    while let Ok(path) = clips_in.recv() {
+                        let wide = HSTRING::from(path.as_os_str());
+                        // SAFETY: a NUL-terminated path that outlives the
+                        // synchronous call; no module handle is needed for a
+                        // file name.
+                        let played = unsafe {
+                            windows::Win32::Media::Audio::PlaySoundW(
+                                &wide,
+                                None,
+                                windows::Win32::Media::Audio::SND_FILENAME
+                                    | windows::Win32::Media::Audio::SND_SYNC
+                                    | windows::Win32::Media::Audio::SND_NODEFAULT,
+                            )
+                        };
+                        if !played.as_bool() {
+                            errors(reason::SYNTHESIS_FAILED.to_owned());
+                        }
+                    }
+                });
+            if let Err(error) = spawned {
+                eprintln!("clip playback unavailable: {error}");
+            }
+            Self {
+                clips,
+                fallback,
+                queue,
+            }
+        }
+    }
+
+    impl Speaker for ClipSpeaker {
+        fn say(&self, text: &str, lang: &str, volume: f32) -> Result<(), String> {
+            if let Some(path) = self.clips.clip(text) {
+                if self.queue.send(path.to_path_buf()).is_ok() {
+                    return Ok(());
+                }
+            }
+            match &self.fallback {
+                Some(speaker) => speaker.say(text, lang, volume),
+                None => Err("speechSynthesis unavailable".to_owned()),
+            }
         }
     }
 

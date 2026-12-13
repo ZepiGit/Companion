@@ -435,6 +435,41 @@ fn a_store_starts_with_a_silent_speaker_and_a_ready_engine() {
 #[cfg(not(windows))]
 #[test]
 fn the_system_has_no_speaker_off_windows() {
-    let speaker = companion_overlay::speech::system(Arc::new(|_| {}));
+    let speaker = companion_overlay::speech::system(Arc::new(|_| {}), None);
     assert!(speaker.is_none());
+}
+
+#[test]
+fn recorded_clips_answer_only_their_own_text_and_stay_in_their_folder() {
+    use companion_overlay::speech::clips::Clips;
+    use std::path::Path;
+    let folder = Path::new("voice");
+    let clips = Clips::parse(
+        folder,
+        r#"{
+            "Dragon Pit": { "file": "dragon-pit.wav", "text": "Enemy jungler spotted, dragon pit." },
+            "Escape": { "file": "../outside.wav", "text": "Enemy jungler spotted, outside." },
+            "Absolute": { "file": "C:\\evil.wav", "text": "Enemy jungler spotted, absolute." },
+            "Not audio": { "file": "notes.txt", "text": "Enemy jungler spotted, notes." },
+            "No text": { "file": "baron-pit.wav" }
+        }"#,
+    );
+    assert_eq!(
+        clips.clip("Enemy jungler spotted, dragon pit."),
+        Some(folder.join("dragon-pit.wav").as_path())
+    );
+    // Another language or wording speaks through the system voice.
+    assert_eq!(
+        clips.clip("Jungla enemigo visto en el foso del dragón."),
+        None
+    );
+    for text in [
+        "Enemy jungler spotted, outside.",
+        "Enemy jungler spotted, absolute.",
+        "Enemy jungler spotted, notes.",
+    ] {
+        assert_eq!(clips.clip(text), None, "{text}");
+    }
+    assert!(Clips::parse(folder, "{broken").is_empty());
+    assert!(Clips::read(Path::new("does-not-exist")).is_empty());
 }
