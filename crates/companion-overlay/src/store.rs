@@ -989,7 +989,12 @@ impl OverlayState {
     /// sightings applies to the next. When the engine's state was reported
     /// the jungler renders (`speech.onState(renderJungle)`).
     fn consider_callout(&mut self, source: JunglerSource, now: Duration) {
-        let allowed = self.overlays_allowed();
+        // A profile that hides the jungler module silences its callouts too:
+        // the voice belongs to the module, so hiding it must not leave an
+        // announcer for a card and heatmap the player switched off.
+        let allowed = self
+            .effective_layout()
+            .permits("jungler", self.overlays_allowed());
         let lang = companion_core::i18n::ui_lang(&self.prefs);
         let wall_ms = self.wall_now_ms();
         let speaker = self.speaker.clone();

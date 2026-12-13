@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Jungler-Ansagen folgen dem Profil
+
+- **Sprachansagen des Jungle-Trackers:** Blendet ein Overlay-Profil das Jungler-Modul aus,
+  schweigen jetzt auch seine Ansagen, nicht nur Karte und Heatmap. Eine Sichtung während des
+  Ausblendens wird später nicht nachgesprochen, erst die nächste. Die Erfassung läuft weiter.
+  Entscheidung N10 aus dem Review.
+
+Gates: fmt und clippy `-D warnings` des Wurzel-Workspace; Overlay-Tests einfädig, davon
+`callouts` 9/9 inklusive JS-Golden; neuer Test per Mutation belegt.
+
 ## [Unveröffentlicht] – Korrekturen an Patch-Tab, Notizen, Overlay-Editor und Profilen
 
 Korrekturrunde zu den neuen Funktionen (Patch-Tab, Champion-Notizbuch, Overlay-Editor und

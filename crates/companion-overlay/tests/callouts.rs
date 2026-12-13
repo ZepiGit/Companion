@@ -295,6 +295,38 @@ fn a_settings_change_mid_game_applies_to_the_next_callout() {
 }
 
 #[test]
+fn a_profile_that_hides_the_jungler_silences_its_callouts() {
+    let mut shell = Shell::new();
+    shell.stored(
+        "overlayProfiles_v1",
+        json!(r#"{"defaultLayout":{"hidden":["jungler"]}}"#),
+    );
+    shell.tracker(1, json!({}));
+    assert_eq!(
+        shell.recorder.take(),
+        vec![],
+        "a hidden module says nothing"
+    );
+    // The alert counts as handled while hidden, like the master switch: it is
+    // not said late once the module returns, only the next sighting is.
+    shell.stored("overlayProfiles_v1", Value::Null);
+    shell.tracker(
+        2,
+        json!({ "sighting": snapshot(1, 0.0, json!({}))["sighting"] }),
+    );
+    assert_eq!(shell.recorder.take(), vec![]);
+    shell.tracker(3, json!({}));
+    assert_eq!(shell.recorder.take().len(), 1);
+    // Another hidden module leaves the callouts alone.
+    shell.stored(
+        "overlayProfiles_v1",
+        json!(r#"{"defaultLayout":{"hidden":["timers"]}}"#),
+    );
+    shell.tracker(4, json!({}));
+    assert_eq!(shell.recorder.take().len(), 1);
+}
+
+#[test]
 fn the_stored_tracker_config_is_not_what_silences_a_callout() {
     let mut shell = Shell::new();
     // The backend owns jungleTracker_v1; the page reads the switches of the
