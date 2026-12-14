@@ -1905,4 +1905,80 @@ mod tests {
         assert!(reused.mask.iter().all(|&m| m == 0));
         assert_eq!(reused.detect(&scene, 1.0), expected);
     }
+
+    /// Timing harness, not a correctness test: per-frame time of `detect()` and
+    /// of its three stages on synthetic crops. Run with `cargo test --release -p
+    /// companion-backend --lib bench_detect -- --ignored --nocapture`; to compare
+    /// the shipped exe's profile, set `CARGO_PROFILE_RELEASE_OPT_LEVEL`
+    /// (`s` / `3`), `CARGO_PROFILE_RELEASE_LTO=fat` and
+    /// `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`. `BENCH_ITERS` sets the frames
+    /// per case (default 300). The machine's noise is large: take the minimum
+    /// of several runs pinned to one core.
+    #[test]
+    #[ignore]
+    fn bench_detect() {
+        let faces = portrait_faces();
+        let mut rng = Lcg(0x5eed_1234);
+        for (w, h) in [(280usize, 280usize), (340, 340), (420, 420)] {
+            let n = crate::jungle_capture::derive_icon_size(w as u32);
+            let r = n as f64 / 2.0 - 1.0;
+            let mut det = Detector::new(w, h, portrait_templates(n, &faces)).unwrap();
+            let empty = noise_frame(w, h, &mut rng);
+            let mut two = noise_frame(w, h, &mut rng);
+            for (k, &(cx, cy)) in [(w / 3, h / 3), (2 * w / 3, h / 2)].iter().enumerate() {
+                paste_ring(&mut two, w, h, (cx as i64, cy as i64), r, &faces[k]);
+            }
+            let mut eight = noise_frame(w, h, &mut rng);
+            for k in 0..8usize {
+                let cx = n + (k % 4) * (w - 2 * n) / 3;
+                let cy = n + (k / 4) * (h - 2 * n);
+                paste_ring(&mut eight, w, h, (cx as i64, cy as i64), r, &faces[k % 5]);
+            }
+            let mut busy8 = eight.clone();
+            paste_red_blocks(&mut busy8, w, h, &mut rng);
+            for (label, frame) in [
+                ("no red", &empty),
+                ("2 rings", &two),
+                ("8 rings", &eight),
+                ("8 rings+red", &busy8),
+            ] {
+                let iters: usize = std::env::var("BENCH_ITERS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(300);
+                let mut sink = 0usize;
+                for _ in 0..20 {
+                    sink += det.detect(frame, 1.0).len();
+                }
+                let t = std::time::Instant::now();
+                for _ in 0..iters {
+                    sink +=
+                        std::hint::black_box(det.detect(std::hint::black_box(frame), 1.0)).len();
+                }
+                let us = t.elapsed().as_secs_f64() * 1e6 / iters as f64;
+                println!("BENCH detect {w}x{h} {label:12} {us:9.1} us/frame (sink {sink})");
+                let (mut tm, mut tr, mut ts) = (0f64, 0f64, 0f64);
+                for _ in 0..iters {
+                    let t0 = std::time::Instant::now();
+                    let any = det.build_mask(frame);
+                    let t1 = std::time::Instant::now();
+                    let centers = if any {
+                        det.annulus_centers()
+                    } else {
+                        Vec::new()
+                    };
+                    let t2 = std::time::Instant::now();
+                    if !centers.is_empty() {
+                        sink += det.score_and_assign(frame, &centers, 1.0).len();
+                    }
+                    let t3 = std::time::Instant::now();
+                    tm += (t1 - t0).as_secs_f64();
+                    tr += (t2 - t1).as_secs_f64();
+                    ts += (t3 - t2).as_secs_f64();
+                }
+                let k = 1e6 / iters as f64;
+                println!("STAGE {w}x{h} {label:12} mask {:8.1} ring {:8.1} score {:8.1} us (sink {sink})", tm * k, tr * k, ts * k);
+            }
+        }
+    }
 }

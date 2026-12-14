@@ -118,7 +118,11 @@ companion-core = { path = "../companion-core", features = ["test-support"] }
 strip = true
 lto = true
 codegen-units = 1
-opt-level = "s"   # optimize for size over CPU throughput (smaller binary)
+# Speed, not size: at "s" rustc turns loop and SLP vectorization off, and the
+# jungle tracker's detect() measured 2.0-2.3x slower than at 3 (fat LTO,
+# 1 CGU both, measured 2026-12-14 on Linux). Not yet measured on Windows; open
+# for review, revert if it does not hold: .scratch/perf-10x/REPORT.md.
+opt-level = 3
 
 # Own workspace root: this crate stays excluded from the repo workspace. The
 # original reason was a webkit2gtk-sys links conflict with the Tauri shell

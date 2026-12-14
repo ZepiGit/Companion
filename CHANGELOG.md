@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Schnelleres Release-Profil und schnellere Backend-Tests
+
+- **Exe:** Das Release-Profil der App optimiert wieder auf Geschwindigkeit (`opt-level = 3` statt
+  `"s"`). Bei `"s"` vektorisiert rustc keine Schleifen; die Erkennung des Jungle-Trackers lief
+  dadurch 2,0–2,3× langsamer (unter Linux gemessen: 280 px mit zwei Ringen 1113 → 487 µs je Bild).
+  Die Exe wird größer; unter Windows noch nicht gemessen.
+- **Tests:** Dev- und Test-Builds des Wurzel-Workspace optimieren `companion-backend`. Zwei
+  Ringsuche-Tests brauchten unoptimiert 37 s; das Backend-Testbinary läuft jetzt 3,6 statt
+  29,8 s, `cargo test --workspace` 33 statt 64 s.
+- **Messwerkzeug:** `bench_detect` (Backend) und `bench_frames` (Overlay) als `#[ignore]`-Tests.
+- **Warum:** Suche nach einem gemeldeten 10×-Potenzial; ein 10× im Programm selbst gibt es nicht.
+  Bericht und Annahmen in `.scratch/perf-10x/REPORT.md`. **Offen:** Prüfung unter Windows nach
+  `.scratch/perf-10x/issues/01-verify-release-profile-and-test-opt.md`, Rücknahme, wenn eine
+  Annahme nicht hält.
+
+Gates (Linux): `cargo fmt --all -- --check`; clippy `-D warnings` für `companion-backend` und
+`companion-overlay` (alle Ziele); `cargo test --workspace` grün bis auf den unter Linux schon
+vorher roten Test `callouts::recorded_clips_answer_only_their_own_text_and_stay_in_their_folder`
+(Windows-Pfad). Nicht gelaufen: `npm run verify`, Windows-Jobs, App-Workspace.
+
 ## [Unveröffentlicht] – Runen und schmale Ansichten
 
 - **Live und Champions:** Alle fünf Runenpfade passen über die Trennlinie. Drei oder vier Schlüsselrunen stehen mittig und überdecken sich nicht mehr.
