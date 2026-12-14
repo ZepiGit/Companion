@@ -130,7 +130,7 @@ function previewOnlyRoutes() {
           try {
             const file = resolve(uiAssetsRoot, pathname.slice("/assets/".length));
             if (!file.startsWith(uiAssetsRoot) || !existsSync(file)) return next();
-            respond(response, null, await readFile(file));
+            respond(response, file.endsWith(".svg") ? "image/svg+xml" : null, await readFile(file));
           } catch (error) {
             next(error);
           }

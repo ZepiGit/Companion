@@ -2,7 +2,9 @@ use crate::data_dragon::ChampInfo;
 use crate::host::Handle;
 use crate::local_http::local_client;
 use crate::lock_ext::{LockExt, RwLockExt};
-use crate::state::{AppState, LoadingState, QueueModeState};
+use crate::state::{
+    AppState, Lcu, LoadingRequestTicket, LoadingState, OverlayControl, QueueModeState,
+};
 use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -24,61 +26,58 @@ pub(crate) const TRACKER_LIVE_TTL: Duration = Duration::from_millis(2500);
 /// Polls the Live Client Data API, which exists only while a game is running.
 /// It is independent of the LCU, so it also covers a crashed client while the game runs.
 pub(crate) async fn poll_live_client(app: Handle) {
-    let state = app.backend().state;
     let http = local_client();
-    let mut in_game = false;
-    let mut idle_streak: u32 = 0;
-    let mut end_failures = GameEndFailures::default();
-    let mut session = LiveSession::default();
+    let mut poll = LivePoll::default();
 
     loop {
         // Every pause below ends a fixed time after this request started, not after
-        // the work on its reply; the stale-reply `continue` paths below skip the
-        // pause and repoll at once, with the HTTP request itself bounding the rate.
+        // the work on its reply. Stale replies skip the pause and repoll at once,
+        // with the HTTP request itself bounding the rate.
         // A pause after the work would stretch each gap
         // between two replies by the request, the parse and everything the reply
         // feeds, while the overlay treats live evidence as stale 1200 ms after it
         // was observed and the trackers act on it only for `TRACKER_LIVE_TTL`.
         let started = tokio::time::Instant::now();
-        let loading_ticket = crate::loadscreen_manager::request_ticket(&app);
-        let request_generation = loading_ticket.generation;
-        let request_queue_generation = state.queue_generation.load(Ordering::SeqCst);
-        let request_lcu = state.current_lcu.lock_recover().clone();
-        let native_evidence_control = state.overlay_snapshot();
-        let jungle_ticket = app.jungle_poll_ticket();
-        // Bind the relic generation BEFORE the request. A late response must not
-        // reconfigure a newer session or reset after an off/on toggle.
-        let relic_request = RelicRequest {
-            loading_generation: request_generation,
-            queue_generation: request_queue_generation,
-            ticket: app.relic_generation(),
+        let request = LiveRequest::capture(&app);
+        let reply = match http.get(LIVE_CLIENT_URL).send().await {
+            Ok(resp) if resp.status().is_success() => resp
+                .json::<Value>()
+                .await
+                .map_err(|_| LiveFailure::Malformed),
+            _ => Err(LiveFailure::Unavailable),
         };
-        match http.get(LIVE_CLIENT_URL).send().await {
-            Ok(resp) if resp.status().is_success() => {
-                let Ok(v) = resp.json::<Value>().await.map(Arc::new) else {
-                    relic_failure(&app, relic_request, LiveFailure::Unavailable);
-                    app.jungle_on_game_end();
-                    tokio::time::sleep_until(started + Duration::from_secs(1)).await;
-                    continue;
-                };
-                let same_transport = {
-                    let current = state.current_lcu.lock_recover();
-                    match (request_lcu.as_ref(), current.as_ref()) {
-                        (Some(old), Some(new)) => old == new,
-                        (None, None) => true,
-                        _ => false,
-                    }
-                };
-                if !same_transport
-                    || !live_reply_is_current(state, request_generation, request_queue_generation)
-                    || state.loading.lock_recover().connection_revision
-                        != loading_ticket.connection_revision
-                {
-                    app.jungle_on_game_end();
-                    continue;
-                }
-                idle_streak = 0;
-                end_failures.reply();
+        if let Some(delay) = poll.apply(&app, &request, reply) {
+            tokio::time::sleep_until(started + delay).await;
+        }
+    }
+}
+
+#[derive(Default)]
+struct LivePoll {
+    in_game: bool,
+    idle_streak: u32,
+    end_failures: GameEndFailures,
+    session: LiveSession,
+}
+
+impl LivePoll {
+    fn accept(&mut self, session: LiveSession) {
+        self.session = session;
+        self.idle_streak = 0;
+        self.end_failures.reply();
+    }
+
+    /// None means the request was superseded, not that the game ended.
+    fn apply(
+        &mut self,
+        app: &Handle,
+        request: &LiveRequest,
+        reply: Result<Value, LiveFailure>,
+    ) -> Option<Duration> {
+        let state = request.current_state(app)?;
+        match reply {
+            Ok(v) => {
+                let v = Arc::new(v);
                 let game_time = v["gameData"]["gameTime"].as_f64().unwrap_or(0.0);
                 // Identity and unchanged RAW events are checked even when the clock is 0.
                 // The clock still controls only the existing live content.
@@ -91,17 +90,18 @@ pub(crate) async fn poll_live_client(app: Handle) {
                     me_player.and_then(|player| champion_id(player, &map))
                 };
                 let queue = state.queue_mode.lock_recover().clone();
+                // A reply discarded during preparation must not retire a match or reset its clock.
+                let mut session = self.session;
                 if game_time.is_finite() && game_time >= 0.0 {
                     session.observe(
                         game_time,
                         v["gameData"]["gameId"].as_i64().filter(|id| *id > 0),
-                        request_queue_generation,
+                        request.queue_generation,
                     );
                 }
-                let connected = state.current_lcu.lock_recover().is_some();
-                let connected = connected || {
+                let connected = request.lcu.is_some() || {
                     let loading = state.loading.lock_recover();
-                    loading.queue_generation == request_queue_generation
+                    loading.queue_generation == request.queue_generation
                         && matches!(
                             loading.lifecycle,
                             crate::state::LoadingLifecycle::AwaitTarget
@@ -116,61 +116,23 @@ pub(crate) async fn poll_live_client(app: Handle) {
                     live_context_bound(&v, &queue, &loading, binding)
                 };
                 context["sessionKey"] = json!(session.key());
-                if !live_reply_is_current(state, request_generation, request_queue_generation) {
-                    app.jungle_on_game_end();
-                    continue;
-                }
-                let same_transport = {
-                    let current = state.current_lcu.lock_recover();
-                    match (request_lcu.as_ref(), current.as_ref()) {
-                        (Some(old), Some(new)) => old == new,
-                        (None, None) => true,
-                        _ => false,
-                    }
-                };
-                if same_transport
-                    && live_reply_is_current(state, request_generation, request_queue_generation)
-                    && crate::loadscreen_manager::request_is_current(&app, loading_ticket)
-                {
-                    let events = v["events"]["Events"]
-                        .as_array()
-                        .map(Vec::as_slice)
-                        .unwrap_or(&[]);
-                    crate::loadscreen_manager::observe_loading_start(
-                        &app,
-                        crate::loadscreen_manager::LoadingStartEvidence {
-                            ticket: loading_ticket,
-                            bound_game_id: v["gameData"]["gameId"]
-                                .as_i64()
-                                .filter(|id| *id > 0)
-                                .or(binding),
-                            events,
-                        },
-                    );
-                }
+                request.current_state(app)?;
+                let events = v["events"]["Events"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                crate::loadscreen_manager::observe_loading_start(
+                    app,
+                    crate::loadscreen_manager::LoadingStartEvidence {
+                        ticket: request.loading,
+                        bound_game_id: context["gameId"].as_i64(),
+                        events,
+                    },
+                );
+                request.current_state(app)?;
                 if game_time <= 0.0 || !game_time.is_finite() {
-                    // A missing, non-finite, or non-positive clock means no relic capture.
-                    relic_failure(&app, relic_request, LiveFailure::InvalidClock);
-                    app.jungle_on_game_end();
-                    app.native_overlay_invalidate();
-                    crate::loadscreen_manager::sync_window(&app);
-                    tokio::time::sleep_until(started + Duration::from_millis(250)).await;
-                    continue;
-                }
-                if !in_game {
-                    state.fullscreen_hint.reset();
-                    in_game = true;
-                    state
-                        .in_game
-                        .store(true, std::sync::atomic::Ordering::Relaxed);
-                    if app.league_game_is_foreground() {
-                        app.show_overlay();
-                    }
-                }
-                // Reassert the overlay in the topmost band and check fullscreen. Only when
-                // no League game window is found does the older simple overlay toggle run as a fallback.
-                if !app.reassert_and_check() {
-                    app.assert_overlay_on_top();
+                    self.accept(session);
+                    return self.failure(app, request, LiveFailure::InvalidClock);
                 }
                 let game_mode = context["gameMode"].as_str().unwrap_or("").to_string();
                 let mode = context["mode"].as_str().unwrap_or("UNKNOWN").to_string();
@@ -202,10 +164,6 @@ pub(crate) async fn poll_live_client(app: Handle) {
                             .collect()
                     })
                     .unwrap_or_default();
-                if !live_reply_is_current(state, request_generation, request_queue_generation) {
-                    app.jungle_on_game_end();
-                    continue;
-                }
                 // The active player's team (ORDER or CHAOS), taken directly from the known
                 // me_player. The overlay uses it to color death timers as team or enemy, with no
                 // fragile champion matching.
@@ -222,15 +180,6 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 } else {
                     None
                 };
-                // The existing detector still checks the strict augment queue.
-                app.augment_overlay_on_live(
-                    &game_mode,
-                    champ,
-                    me_player
-                        .and_then(|p| p["rawChampionName"].as_str())
-                        .unwrap_or(""),
-                    &context,
-                );
                 // All players, read-only, as a scoreboard equivalent: champion, team,
                 // position, level, respawn time left, and item gold (the sum of carried items,
                 // taken directly from the price fields). This feeds the death timers, the item
@@ -266,85 +215,124 @@ pub(crate) async fn poll_live_client(app: Handle) {
                 });
                 let hud = app.minimap_hud();
                 context["hud"] = json!(hud);
-                context["overlayRevision"] = json!(native_evidence_control.revision);
-                context["jungleTicket"] = json!(jungle_ticket);
-                bind_raw_map(&mut context, &v);
-                app.jungle_on_live(&v, &context);
-                if live_reply_is_current(state, request_generation, request_queue_generation) {
-                    app.observe_relics(&v, &context, relic_request.ticket);
+                request.current_state(app)?;
+                // Ab dem ersten Overlay-Aufruf ist dieser Tick nach außen sichtbar.
+                // Ein Rebind im Callback darf die angenommene Uhr nicht zurückrollen.
+                self.accept(session);
+                if !self.in_game {
+                    state.fullscreen_hint.reset();
+                    self.in_game = true;
+                    state.in_game.store(true, Ordering::Relaxed);
+                    if app.league_game_is_foreground() {
+                        request.current_state(app)?;
+                        app.show_overlay();
+                    }
+                    request.current_state(app)?;
                 }
+                if !app.reassert_and_check() {
+                    request.current_state(app)?;
+                    app.assert_overlay_on_top();
+                }
+                request.current_state(app)?;
+                app.augment_overlay_on_live(
+                    &game_mode,
+                    champ,
+                    me_player
+                        .and_then(|p| p["rawChampionName"].as_str())
+                        .unwrap_or(""),
+                    &context,
+                );
+                context["overlayRevision"] = json!(request.overlay.revision);
+                context["jungleTicket"] = json!(request.jungle_ticket);
+                bind_raw_map(&mut context, &v);
+                // Tracker callbacks can emit synchronously. Recheck after each one, never
+                // holding a state lock across a callback or publication.
+                request.current_state(app)?;
+                app.jungle_on_live(&v, &context);
+                request.current_state(app)?;
+                app.observe_relics(&v, &context, request.relic_ticket);
+                request.current_state(app)?;
                 let evidence_binding = app.native_overlay_record_live(
-                    native_evidence_control,
+                    request.overlay,
                     &context,
                     observed_at_unix_ms,
                     hud.as_ref(),
                 );
-                let _ = app.backend().events.publish_sync(
-                    EventName::Live,
-                    json!({
-                        "inGame": true,
-                        "gameTime": game_time,
-                        "gameMode": game_mode,
-                        "mode": mode,
-                        "queueId": context["queueId"],
-                        "mapId": context["mapId"],
-                        "mapNumber": live_map_number(&v),
-                        "mapTerrain": v["gameData"]["mapTerrain"].as_str().filter(|s| s.len() <= 64),
-                        "gameId": context["gameId"],
-                        "gamePatch": context["gamePatch"],
-                        "modeVariant": context["modeVariant"],
-                        "contextGeneration": context["contextGeneration"],
-                        "sessionKey": context["sessionKey"],
-                        "championId": champion_id,
-                        "role": my_position,
-                        "gold": gold,
-                        "champion": champ,
-                        "items": items,
-                        "inventory": inventory,
-                        "team": my_team,
-                        "position": my_position,
-                        "players": players,
-                        "events": events,
-                        "timerHistoryComplete": minimap_history_complete(&v, game_time),
-                        "abilities": abilities,
-                        "observedAtUnixMs": observed_at_unix_ms,
-                        "evidenceBinding": evidence_binding,
-                        "hud": hud
-                    }),
-                );
+                let payload = json!({
+                    "inGame": true,
+                    "gameTime": game_time,
+                    "gameMode": game_mode,
+                    "mode": mode,
+                    "queueId": context["queueId"],
+                    "mapId": context["mapId"],
+                    "mapNumber": live_map_number(&v),
+                    "mapTerrain": v["gameData"]["mapTerrain"].as_str().filter(|s| s.len() <= 64),
+                    "gameId": context["gameId"],
+                    "gamePatch": context["gamePatch"],
+                    "modeVariant": context["modeVariant"],
+                    "contextGeneration": context["contextGeneration"],
+                    "sessionKey": context["sessionKey"],
+                    "championId": champion_id,
+                    "role": my_position,
+                    "gold": gold,
+                    "champion": champ,
+                    "items": items,
+                    "inventory": inventory,
+                    "team": my_team,
+                    "position": my_position,
+                    "players": players,
+                    "events": events,
+                    "timerHistoryComplete": minimap_history_complete(&v, game_time),
+                    "abilities": abilities,
+                    "observedAtUnixMs": observed_at_unix_ms,
+                    "evidenceBinding": evidence_binding,
+                    "hud": hud
+                });
+                request.current_state(app)?;
+                let _ = app.backend().events.publish_sync(EventName::Live, payload);
+                Some(live_poll_backoff(self.idle_streak))
             }
-            _ => {
-                if !live_reply_is_current(state, request_generation, request_queue_generation) {
-                    app.jungle_on_game_end();
-                    continue;
-                }
-                // A transport error does not confirm the game ended. It is only unavailable.
-                relic_failure(&app, relic_request, LiveFailure::Unavailable);
-                // No game, or the endpoint is gone. Invalidate the native overlay bridge.
-                app.native_overlay_invalidate();
-                // Count the failed attempt. live_poll_backoff lengthens the pause instead of
-                // firing at the dead port every second forever.
-                idle_streak = idle_streak.saturating_add(1);
-                session.observe_boundary(false);
-                app.jungle_on_game_end();
-                // Two failed polls in a row end the game, one does not.
-                if end_failures.failed() && in_game {
-                    in_game = false;
-                    state
-                        .in_game
-                        .store(false, std::sync::atomic::Ordering::Relaxed);
-                    // A single API failure never reactivates the loading screen. Only the next real
-                    // ChampSelect or gameId session resets it.
-                    app.hide_overlay();
-                    app.augment_overlay_on_game_end();
-                    let _ = app
-                        .backend()
-                        .events
-                        .publish_sync(EventName::Live, json!({ "inGame": false }));
-                }
-            }
+            Err(failure) => self.failure(app, request, failure),
         }
-        tokio::time::sleep_until(started + live_poll_backoff(idle_streak)).await;
+    }
+
+    fn failure(
+        &mut self,
+        app: &Handle,
+        request: &LiveRequest,
+        failure: LiveFailure,
+    ) -> Option<Duration> {
+        if let Some(reset) = relic_failure_reset(app, request, failure) {
+            app.reset_relic_tracker(reset);
+        }
+        request.current_state(app)?;
+        if app.jungle_poll_ticket() == request.jungle_ticket {
+            app.jungle_on_game_end();
+        }
+        let state = request.current_state(app)?;
+        if failure == LiveFailure::Malformed {
+            return Some(Duration::from_secs(1));
+        }
+        app.native_overlay_invalidate();
+        if failure == LiveFailure::InvalidClock {
+            crate::loadscreen_manager::sync_window(app);
+            return Some(Duration::from_millis(250));
+        }
+        // Only transport and HTTP failures count towards the two-poll game end.
+        self.idle_streak = self.idle_streak.saturating_add(1);
+        self.session.observe_boundary(false);
+        if self.end_failures.failed() && self.in_game {
+            self.in_game = false;
+            state.in_game.store(false, Ordering::Relaxed);
+            app.hide_overlay();
+            app.augment_overlay_on_game_end();
+            request.current_state(app)?;
+            let _ = app
+                .backend()
+                .events
+                .publish_sync(EventName::Live, json!({ "inGame": false }));
+        }
+        Some(live_poll_backoff(self.idle_streak))
     }
 }
 
@@ -484,25 +472,50 @@ fn minimap_history_complete(data: &Value, game_time: f64) -> bool {
         })
 }
 
-fn live_reply_is_current(state: &AppState, loading_generation: u64, queue_generation: u64) -> bool {
-    state.loading.lock_recover().generation == loading_generation
-        && state.queue_generation.load(Ordering::SeqCst) == queue_generation
+struct LiveRequest {
+    loading: LoadingRequestTicket,
+    queue_generation: u64,
+    lcu: Option<Lcu>,
+    overlay: OverlayControl,
+    jungle_ticket: u64,
+    relic_ticket: u64,
 }
 
-/// Tokens captured before the HTTP request, for the relic hook.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct RelicRequest {
-    loading_generation: u64,
-    queue_generation: u64,
-    ticket: u64,
+impl LiveRequest {
+    fn capture(app: &Handle) -> Self {
+        let state = app.backend().state;
+        let loading = crate::loadscreen_manager::request_ticket(app);
+        let queue_generation = state.queue_generation.load(Ordering::SeqCst);
+        let lcu = state.current_lcu.lock_recover().clone();
+        Self {
+            loading,
+            queue_generation,
+            lcu,
+            overlay: state.overlay_snapshot(),
+            jungle_ticket: app.jungle_poll_ticket(),
+            relic_ticket: app.relic_generation(),
+        }
+    }
+
+    fn current_state<'a>(&self, app: &'a Handle) -> Option<&'a AppState> {
+        let state = app.backend().state;
+        // Live also runs without an active loading session. Its queue may lag the
+        // global queue; both must be unchanged, not necessarily equal to each other.
+        (crate::loadscreen_manager::request_ticket(app) == self.loading
+            && state.queue_generation.load(Ordering::SeqCst) == self.queue_generation
+            && *state.current_lcu.lock_recover() == self.lcu)
+            .then_some(state)
+    }
 }
 
 /// Current but invalid live evidence. None of these cases confirms the game ended. Only
 /// the gameflow does that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LiveFailure {
-    /// HTTP, transport, or JSON error.
+    /// HTTP or transport error.
     Unavailable,
+    /// A successful response whose body could not be decoded.
+    Malformed,
     /// The game clock is missing, not finite, or not positive.
     InvalidClock,
 }
@@ -511,27 +524,18 @@ enum LiveFailure {
 /// relic generation may reset the tracker. Otherwise a late reply could wipe out a newer
 /// session or a quick off/on toggle. Stale replies are discarded.
 fn relic_failure_reset(
-    state: &AppState,
-    request: RelicRequest,
-    current_ticket: u64,
+    app: &Handle,
+    request: &LiveRequest,
     failure: LiveFailure,
 ) -> Option<crate::host::RelicReset> {
-    if request.ticket != current_ticket
-        || !live_reply_is_current(state, request.loading_generation, request.queue_generation)
-    {
+    if request.relic_ticket != app.relic_generation() {
         return None;
     }
+    request.current_state(app)?;
     Some(crate::host::RelicReset::Invalidate(match failure {
-        LiveFailure::Unavailable => "live_unavailable",
+        LiveFailure::Unavailable | LiveFailure::Malformed => "live_unavailable",
         LiveFailure::InvalidClock => "invalid_live_clock",
     }))
-}
-
-fn relic_failure(app: &Handle, request: RelicRequest, failure: LiveFailure) {
-    let current = app.relic_generation();
-    if let Some(reset) = relic_failure_reset(app.backend().state, request, current, failure) {
-        app.reset_relic_tracker(reset);
-    }
 }
 
 /// mapNumber is the raw gameplay admission. The geometry key stays unchanged. Only
@@ -670,7 +674,7 @@ impl GameEndFailures {
 /// The local session counter is not a Riot gameId. It also separates two games without an
 /// LCU or ID when the game clock resets, without treating short HTTP failures as a new game.
 /// LCU generations also invalidate the old context.
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct LiveSession {
     epoch: u64,
     game_time: Option<f64>,
@@ -1883,66 +1887,193 @@ mod tests {
         assert_eq!(context["queueId"], 3270);
     }
 
-    #[test]
-    fn w2_relic_failure_resets_only_current_request() {
-        let state = AppState::default();
-        let request = RelicRequest {
-            loading_generation: 0,
-            queue_generation: 0,
-            ticket: 5,
-        };
+    #[tokio::test]
+    async fn w2_relic_failure_resets_only_current_request() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        let mut request = LiveRequest::capture(&app);
+        for failure in [LiveFailure::Unavailable, LiveFailure::Malformed] {
+            assert_eq!(
+                relic_failure_reset(&app, &request, failure),
+                Some(crate::host::RelicReset::Invalidate("live_unavailable"))
+            );
+        }
         assert_eq!(
-            relic_failure_reset(&state, request, 5, LiveFailure::Unavailable),
-            Some(crate::host::RelicReset::Invalidate("live_unavailable"))
-        );
-        assert_eq!(
-            relic_failure_reset(&state, request, 5, LiveFailure::InvalidClock),
+            relic_failure_reset(&app, &request, LiveFailure::InvalidClock),
             Some(crate::host::RelicReset::Invalidate("invalid_live_clock"))
         );
-        // A quick off/on or a new binding during the request: discard only.
+        request.relic_ticket = request.relic_ticket.wrapping_add(1);
         assert_eq!(
-            relic_failure_reset(&state, request, 6, LiveFailure::Unavailable),
+            relic_failure_reset(&app, &request, LiveFailure::Unavailable),
             None
         );
-        // A stale queue or loading token also gives no reset.
+        let request = LiveRequest::capture(&app);
         state.queue_generation.store(1, Ordering::SeqCst);
         assert_eq!(
-            relic_failure_reset(&state, request, 5, LiveFailure::Unavailable),
+            relic_failure_reset(&app, &request, LiveFailure::Unavailable),
             None
         );
         state.queue_generation.store(0, Ordering::SeqCst);
         state.loading.lock_recover().generation = 1;
         assert_eq!(
-            relic_failure_reset(&state, request, 5, LiveFailure::InvalidClock),
+            relic_failure_reset(&app, &request, LiveFailure::InvalidClock),
             None
         );
     }
 
-    #[test]
-    fn w2_relic_failure_never_reports_game_end() {
-        let state = AppState::default();
-        let request = RelicRequest {
-            loading_generation: 0,
-            queue_generation: 0,
-            ticket: 0,
-        };
-        for failure in [LiveFailure::Unavailable, LiveFailure::InvalidClock] {
+    #[tokio::test]
+    async fn w2_relic_failure_never_reports_game_end() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let request = LiveRequest::capture(&app);
+        for failure in [
+            LiveFailure::Unavailable,
+            LiveFailure::Malformed,
+            LiveFailure::InvalidClock,
+        ] {
             assert!(!matches!(
-                relic_failure_reset(&state, request, 0, failure),
+                relic_failure_reset(&app, &request, failure),
                 Some(crate::host::RelicReset::GameEnd)
             ));
         }
     }
 
-    #[test]
-    fn reply_generation_rejects_reset_during_live_request() {
-        let state = AppState::default();
-        assert!(live_reply_is_current(&state, 0, 0));
+    #[tokio::test]
+    async fn reply_generation_rejects_reset_during_live_request() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        let request = LiveRequest::capture(&app);
+        assert!(request.current_state(&app).is_some());
         state.queue_generation.store(1, Ordering::SeqCst);
-        assert!(!live_reply_is_current(&state, 0, 0));
-        assert!(live_reply_is_current(&state, 0, 1));
+        assert!(request.current_state(&app).is_none());
+        // An inactive loading session can still describe the previous queue.
+        let request = LiveRequest::capture(&app);
+        assert!(request.current_state(&app).is_some());
         state.loading.lock_recover().generation = 1;
-        assert!(!live_reply_is_current(&state, 0, 1));
+        assert!(request.current_state(&app).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_rebind_discards_late_errors_and_live_data_without_ending_the_game() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        let mut events = app.backend().events.subscribe();
+        let mut poll = LivePoll {
+            in_game: true,
+            ..Default::default()
+        };
+        state.in_game.store(true, Ordering::Relaxed);
+        assert!(!poll.end_failures.failed());
+        let request = LiveRequest::capture(&app);
+        state.loading.lock_recover().connection_revision += 1;
+        for reply in [
+            Err(LiveFailure::Unavailable),
+            Err(LiveFailure::Malformed),
+            Ok(json!({"gameData":{"gameTime":0}})),
+            Ok(json!({"gameData":{"gameTime":45}})),
+        ] {
+            assert_eq!(poll.apply(&app, &request, reply), None);
+        }
+        assert!(state.in_game.load(Ordering::Relaxed));
+        assert!(!poll.session.boundary_observed);
+        assert!(poll.session.game_time.is_none());
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_rebind_inside_loading_delivery_stops_the_live_tick() {
+        let (app, log) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        {
+            let mut loading = state.loading.lock_recover();
+            loading.active = true;
+            loading.game_id = 99;
+            loading.lifecycle = crate::state::LoadingLifecycle::Loading;
+        }
+        let rebound = app.clone();
+        app.backend()
+            .events
+            .set_sink(move |event| {
+                assert_ne!(event.name, EventName::Live);
+                if event.name == EventName::LoadingScreen {
+                    rebound
+                        .backend()
+                        .state
+                        .loading
+                        .lock_recover()
+                        .connection_revision += 1;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let mut poll = LivePoll::default();
+        let request = LiveRequest::capture(&app);
+        let reply = json!({
+            "gameData": {"gameId": 99, "gameTime": 2},
+            "events": {"Events": [{"EventName": "GameStart", "EventTime": 0}]}
+        });
+        assert_eq!(poll.apply(&app, &request, Ok(reply)), None);
+        assert!(state.game_started.load(Ordering::Acquire));
+        assert!(!state.in_game.load(Ordering::Relaxed));
+        assert!(!log
+            .lock_recover()
+            .iter()
+            .any(|call| call == "reassert_and_check"));
+    }
+
+    #[tokio::test]
+    async fn live_request_rejects_lcu_replacement_and_disconnect_before_rebind() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        let disconnected = LiveRequest::capture(&app);
+        *state.current_lcu.lock_recover() = Some(Lcu {
+            port: 1234,
+            token: "first".into(),
+        });
+        assert!(disconnected.current_state(&app).is_none());
+        let connected = LiveRequest::capture(&app);
+        *state.current_lcu.lock_recover() = Some(Lcu {
+            port: 1234,
+            token: "second".into(),
+        });
+        assert!(connected.current_state(&app).is_none());
+        *state.current_lcu.lock_recover() = None;
+        assert!(connected.current_state(&app).is_none());
+    }
+
+    #[tokio::test]
+    async fn current_bad_json_preserves_the_failure_streak_and_zero_clock_can_start_loading() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        {
+            let mut loading = state.loading.lock_recover();
+            loading.active = true;
+            loading.game_id = 99;
+            loading.lifecycle = crate::state::LoadingLifecycle::Loading;
+        }
+        let mut poll = LivePoll::default();
+        let request = LiveRequest::capture(&app);
+        assert_eq!(
+            poll.apply(&app, &request, Err(LiveFailure::Unavailable)),
+            Some(live_poll_backoff(1))
+        );
+        assert_eq!(
+            poll.apply(&app, &request, Err(LiveFailure::Malformed)),
+            Some(Duration::from_secs(1))
+        );
+        assert_eq!(poll.idle_streak, 1);
+        assert!(!state.game_started.load(Ordering::Acquire));
+        let start = json!({
+            "gameData": {"gameId": 99, "gameTime": 0},
+            "events": {"Events": [{"EventName": "GameStart", "EventTime": 0}]}
+        });
+        assert_eq!(
+            poll.apply(&app, &request, Ok(start)),
+            Some(Duration::from_millis(250))
+        );
+        assert!(state.game_started.load(Ordering::Acquire));
+        assert_eq!(state.loading.lock_recover().started_game_id, 99);
+        assert!(!state.in_game.load(Ordering::Relaxed));
+        assert!(!poll.end_failures.failed());
     }
 
     #[test]

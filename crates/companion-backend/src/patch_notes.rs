@@ -859,29 +859,7 @@ fn walk_node(
 
 /// A well-formed published instant: `YYYY-MM-DDTHH:MM:SS(.f)?Z`.
 fn valid_date(s: &str) -> bool {
-    let Some(main) = s.strip_suffix('Z') else {
-        return false;
-    };
-    let (main, fraction) = match main.split_once('.') {
-        Some((main, fraction)) => (main, Some(fraction)),
-        None => (main, None),
-    };
-    if fraction
-        .is_some_and(|f| f.is_empty() || f.len() > 6 || !f.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return false;
-    }
-    let bytes = main.as_bytes();
-    bytes.len() == 19
-        && bytes[4] == b'-'
-        && bytes[7] == b'-'
-        && bytes[10] == b'T'
-        && bytes[13] == b':'
-        && bytes[16] == b':'
-        && bytes
-            .iter()
-            .enumerate()
-            .all(|(i, b)| matches!(i, 4 | 7 | 10 | 13 | 16) || b.is_ascii_digit())
+    crate::fetch::utc_seconds(s, 6).is_some()
 }
 
 fn first_heading_text(document: &scraper::Html) -> Option<String> {
@@ -1421,6 +1399,11 @@ mod tests {
         assert!(!valid_date("2026-12-08"));
         assert!(!valid_date("2026-12-08T19:00:00+01:00"));
         assert!(!valid_date("x026-12-08T19:00:00Z"));
+        assert!(valid_date("2024-02-29T23:59:59.123456Z"));
+        assert!(!valid_date("2026-02-29T19:00:00Z"));
+        assert!(!valid_date("2026-00-01T19:00:00Z"));
+        assert!(!valid_date("2026-01-01T24:00:00Z"));
+        assert!(!valid_date("2026-01-01T12:00:00.1234567Z"));
     }
 
     #[test]

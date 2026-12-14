@@ -638,9 +638,9 @@ impl LiveBoard {
     ) {
         self.mayhem_calls += 1;
         let shown = match live.filter(|live| truthy_opt(live.get("inGame"))) {
-            None => match self.picks.clone() {
+            None => match self.picks.as_ref() {
                 Some(picks) => {
-                    mayhem::picked(&mut self.mayhem, &picks, self.observed_game, env.lang)
+                    mayhem::picked(&mut self.mayhem, picks, self.observed_game, env.lang)
                 }
                 None => Shown::Hidden,
             },

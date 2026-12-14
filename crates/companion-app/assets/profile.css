@@ -100,7 +100,8 @@
 .profile-ranks { grid-template-columns: 1fr; }
 .rank-card { min-height: 176px; gap: 8px; padding: 12px; display: flex; flex-direction: column; }
 .rank-card-main { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; }
-.rank-card.unranked .rank-card-main { grid-template-columns: minmax(0, 1fr); }
+.rank-card-copy:only-child,
+.rank-card-icon[hidden] + .rank-card-copy { grid-column: 1 / -1; }
 .rank-card-icon { width: 52px; height: 52px; object-fit: contain; filter: drop-shadow(0 6px 12px color-mix(in srgb, var(--bg) 72%, transparent)); }
 .rank-card-copy { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .rank-card-spark { margin-top: auto; padding-top: 4px; display: flex; flex-direction: column; gap: 4px; }

@@ -5,13 +5,14 @@
 use companion_core::i18n::Lang;
 use companion_core::live_board::PanelView;
 use dioxus::prelude::*;
+use std::rc::Rc;
 
 use crate::champs::detail::items::{IconRow, StatPaint, ViewImg};
 use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub(crate) fn PowerCard(panel: PanelView, lang: Lang) -> Element {
+pub(crate) fn PowerCard(panel: Rc<PanelView>, lang: Lang) -> Element {
     rsx! {
         h2 {
             span { "data-i18n": "live.powerSpikes", {i18n_ctx::tr(lang, "live.powerSpikes").as_ref()} }
@@ -20,7 +21,7 @@ pub(crate) fn PowerCard(panel: PanelView, lang: Lang) -> Element {
         }
         div { id: "live-power-spikes", class: "live-power-spikes",
             Remount { epoch: panel.renders,
-                for row in panel.power.clone() {
+                for row in &panel.power {
                     div { class: "live-power-row",
                         ViewImg { img: row.img.clone() }
                         span { "{row.name}" }
@@ -32,7 +33,7 @@ pub(crate) fn PowerCard(panel: PanelView, lang: Lang) -> Element {
         div { id: "live-variants", hidden: panel.variants_hidden,
             div { id: "live-variants-list", class: "build-variant-list",
                 Remount { epoch: panel.variants_renders,
-                    for card in panel.variants.clone() {
+                    for card in &panel.variants {
                         div { class: if card.primary { "build-variant primary" } else { "build-variant" },
                             div { class: "build-variant-head",
                                 span { class: "build-variant-name", "{card.name}" }
@@ -67,7 +68,7 @@ pub(crate) fn PowerCard(panel: PanelView, lang: Lang) -> Element {
                             span { "data-i18n": "{row.scope_key}", {i18n_ctx::tr(lang, row.scope_key).as_ref()} }
                         }
                     }
-                    for row in panel.augments.clone() {
+                    for row in &panel.augments {
                         div { class: "live-augment",
                             span {
                                 "{row.name}"

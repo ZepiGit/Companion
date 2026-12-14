@@ -199,12 +199,13 @@ body.champs-edit-mode #rec-content [data-elem] > .card-hide-btn:hover {
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 4px 6px;
+  padding: 0 var(--s-1);
   background: var(--card-hi);
   border: 1px solid var(--line-strong);
   color: var(--text);
   font-size: 11px;
   line-height: 1.25;
+  justify-content: center;
   overflow: hidden;
   pointer-events: none;
   cursor: grab;
@@ -217,7 +218,13 @@ body.champs-edit-mode #rec-content [data-elem] > .card-hide-btn:hover {
   box-shadow: 0 0 0 1px var(--accent);
 }
 .overlay-editor-panel.is-hidden { opacity: 0.45; }
-.overlay-editor-panel-name { font-weight: 600; white-space: nowrap; }
+.overlay-editor-panel-name {
+  display: block;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .overlay-editor-panel-scale { color: var(--muted); font-size: 10px; }
 .overlay-editor-lower {
   display: grid;

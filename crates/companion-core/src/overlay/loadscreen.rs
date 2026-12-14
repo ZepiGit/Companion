@@ -667,31 +667,29 @@ impl Controller {
             return None;
         }
         let players = &snapshot.players;
-        let placeable = |p: &Player| {
-            (p.on_team(1) || p.on_team(2)) && p.slot_index().is_some_and(|s| (0..=4).contains(&s))
-        };
-        if players.len() != 10 || !players.iter().all(placeable) {
+        if players.len() != 10 {
             return None;
         }
-        for team in [1, 2] {
-            let mut slots: Vec<i64> = players
-                .iter()
-                .filter(|p| p.on_team(team))
-                .filter_map(Player::slot_index)
-                .collect();
-            let count = slots.len();
-            slots.sort_unstable();
-            slots.dedup();
-            if count != 5 || slots.len() != 5 {
+        // Zehn eindeutige Plätze im 2×5-Raster belegen beide Teams vollständig.
+        let mut occupied = [[false; 5]; 2];
+        let mut own = None;
+        for (index, player) in players.iter().enumerate() {
+            let team = match player.team? {
+                1.0 => 0,
+                2.0 => 1,
+                _ => return None,
+            };
+            let slot = usize::try_from(player.slot_index()?).ok()?;
+            let taken = occupied[team].get_mut(slot)?;
+            if *taken {
+                return None;
+            }
+            *taken = true;
+            if player.is_self() && own.replace((index, player)).is_some() {
                 return None;
             }
         }
-        // The own team's client card is always at the top, even on the red side.
-        let mut selves = players.iter().enumerate().filter(|(_, p)| p.is_self());
-        let (own_index, own) = selves.next()?;
-        if selves.next().is_some() {
-            return None;
-        }
+        let (own_index, own) = own?;
         let scale = if calibration.enabled {
             (width / BASE_W).min(height / BASE_H) * calibration.scale / 100.0
         } else {

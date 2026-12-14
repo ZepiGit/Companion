@@ -238,67 +238,11 @@ pub(crate) fn fingerprint(serialized: &str) -> String {
 /// The provider returns UTC with optional fractional seconds. A full time library
 /// is not used for this narrow, validated source contract.
 pub fn generated_at(value: &str) -> Option<u64> {
-    let (date, time) = value.strip_suffix('Z')?.split_once('T')?;
-    let (clock, fraction) = time
-        .split_once('.')
-        .map_or((time, None), |(clock, fraction)| (clock, Some(fraction)));
-    if date.len() != 10
-        || clock.len() != 8
-        || fraction.is_some_and(|fraction| {
-            fraction.is_empty()
-                || fraction.len() > 9
-                || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-        })
-    {
+    let seconds = crate::fetch::utc_seconds(value, 9)?;
+    if value.get(..4)? > "2100" {
         return None;
     }
-    let date: Vec<u32> = date
-        .split('-')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    let time: Vec<u32> = clock
-        .split(':')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    if date.len() != 3 || time.len() != 3 {
-        return None;
-    }
-    let (year, month, day) = (date[0], date[1], date[2]);
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let days = [
-        31,
-        if leap { 29 } else { 28 },
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ];
-    if !(1970..=2100).contains(&year)
-        || !(1..=12).contains(&month)
-        || day == 0
-        || day > days[(month - 1) as usize]
-        || time[0] >= 24
-        || time[1] >= 60
-        || time[2] >= 60
-    {
-        return None;
-    }
-    // The year range above keeps the day count non-negative, so the shared
-    // civil-date core (also used for HTTP dates) yields the same epoch day
-    // the hand-rolled leap-year sum did.
-    let epoch_days = crate::fetch::days_from_civil(year as i32, month, day)?;
-    Some(
-        u64::try_from(epoch_days).ok()? * 86400
-            + u64::from(time[0] * 3600 + time[1] * 60 + time[2]),
-    )
+    u64::try_from(seconds).ok()
 }
 
 fn source_id(value: &Value) -> Option<i64> {
@@ -1026,5 +970,9 @@ mod tests {
         );
         assert!(generated_at("2026-02-30T10:00:00Z").is_none());
         assert!(generated_at("2026-10-10T25:00:00Z").is_none());
+        assert!(generated_at("1969-12-31T23:59:59Z").is_none());
+        assert!(generated_at("2100-12-31T23:59:59.123456789Z").is_some());
+        assert!(generated_at("2101-01-01T00:00:00Z").is_none());
+        assert!(generated_at("2026-1-001T00:00:00Z").is_none());
     }
 }

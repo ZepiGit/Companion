@@ -146,6 +146,10 @@ test("the champion page is one continuous page; the anchors scroll and only Tren
   await expect(page.locator("#champion-trends-panel")).not.toHaveAttribute("hidden");
   await expect(page.locator("#champion-trends-content .trends-state.unavailable")).toBeVisible();
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "true");
+  await page.locator("#champion-view-matchups").click();
+  await expectInViewport(page, "#sec-matchups");
+  await page.locator("#champion-view-trends").click();
+  await expect(page.locator("#champion-build-panel")).toBeHidden();
   await page.locator("#champion-view-build").click();
   await expect(page.locator("#champion-build-panel")).toBeVisible();
   await expect(page.locator("#champion-trends-panel")).toHaveAttribute("hidden");

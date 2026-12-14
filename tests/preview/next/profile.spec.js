@@ -39,6 +39,16 @@ test("the overview classifies its touchpoints with exact counts", async ({ page 
   await expect(page.locator(".most-played-row")).toHaveCount(3);
 });
 
+test("rank text keeps its space when an emblem is unavailable", async ({ page }) => {
+  await openProfile(page);
+  const icon = page.locator(".rank-card-icon").first();
+  await expect.poll(() => icon.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+  await icon.evaluate(img => img.dispatchEvent(new Event("error")));
+  await expect(icon).toBeHidden();
+  const copy = page.locator(".rank-card-copy").first();
+  expect(await copy.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test("the past ranks sit quietly in the hero, one per year", async ({ page }) => {
   await openProfile(page);
   await expect(page.locator(".profile-hero .season-stripe")).toBeVisible();

@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Runen und schmale Ansichten
+
+- **Live und Champions:** Alle fünf Runenpfade passen über die Trennlinie. Drei oder vier Schlüsselrunen stehen mittig und überdecken sich nicht mehr.
+- **Champions:** Beim Zurückwechseln von Trends scrollt die Seite erst zum gewählten Abschnitt, wenn dieser sichtbar ist.
+- **Profil und Overlay-Editor:** Rangangaben behalten auch ohne Abzeichen ihren Platz. In schmalen Vorschaukacheln zeigen Auslassungspunkte gekürzte Namen an. Die vollständigen Namen stehen in der Ebenenliste.
+
+- **Empfehlungen:** Fehlende Siege zählen nicht als 0 % Siegrate. Einfache Stiefel tauchen nach einem Upgrade nicht erneut unter den späten Käufen auf. Ungültige Kalenderdaten werden verworfen.
+- **Live und Ladebildschirm:** Nach einem Sitzungswechsel verwirft die App verspätete Live-Antworten, statt damit die neue Partie zu aktualisieren oder zu beenden. Sie kopiert weniger Kartendaten und prüft die Teamplätze ohne Sortierung.
+
 ## [Unveröffentlicht] – Partierückblick und persönlicher Patchvergleich
 
 - **Profil → Verlauf:** Der Partierückblick zeigt eigene Kennzahlen, Teamanteile und Vergleichswerte aus früheren Partien. Ohne vollständige Daten bleibt der betreffende Wert offen.

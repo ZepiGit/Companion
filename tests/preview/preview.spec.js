@@ -1,4 +1,4 @@
-import { expect, expectStableScreenshot, test } from "./live-suite.fixture.js";
+import { expect, expectStableScreenshot, overrideCommands, test } from "./live-suite.fixture.js";
 
 // The tracker layer is held at full opacity for the baselines; every other
 // nondeterministic layer is hidden by the shared helper.
@@ -144,6 +144,40 @@ test("in-game Jinx fixture renders the live tab in the tight Terminal look", asy
   await expect(page.locator("#live-runes .rune-page")).not.toHaveCount(0);
   await expect(page.locator("#draft-lane .verdict-chip")).not.toHaveCount(0);
   await expectStableScreenshot(page, "live-ingame-jinx.png", { extraCss: TRK_CSS });
+});
+
+test("five rune paths and both keystone counts stay centered inside the live board", async ({ page }) => {
+  await overrideCommands(page, {
+    get_static_meta: `(meta) => {
+      for (const [id, name, file] of [[8300, 'Inspiration', '7203_Whimsy'], [8400, 'Resolve', '7204_Resolve'], [8200, 'Sorcery', '7202_Sorcery']]) {
+        const icon = 'perk-images/Styles/' + file + '.png';
+        meta.runes[id] = { name, icon };
+        meta.runeTrees.push({ id, name, key: name, icon, slots: [] });
+      }
+      return meta;
+    }`,
+  });
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await page.goto('/?preview=ingame-jinx');
+  for (const count of [4, 3]) {
+    if (count === 3) await page.locator('#live-rune-head .loadout-keychip').nth(1).click();
+    await expect(page.locator('#live-runes .rune-slot.keystone img')).toHaveCount(count);
+    await expect(page.locator('#live-runes .rune-path-icon')).toHaveCount(10);
+    const rows = await page.locator('#live-runes .rune-paths, #live-runes .rune-slot.keystone').evaluateAll((rows) => rows.map(row => {
+      const box = row.getBoundingClientRect();
+      const icons = Array.from(row.querySelectorAll('img'), img => img.getBoundingClientRect());
+      return {
+        left: icons[0].left - box.left, right: box.right - icons.at(-1).right,
+        separate: icons.every((icon, i) => icon.width > 0 && Math.abs(icon.width - icon.height) < 1 && (!i || icon.left > icons[i - 1].right)),
+      };
+    }));
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      expect(Math.min(row.left, row.right)).toBeGreaterThanOrEqual(-0.1);
+      expect(Math.abs(row.left - row.right)).toBeLessThan(1);
+      expect(row.separate).toBe(true);
+    }
+  }
 });
 
 test("champ-select surfaces the enemy bot duo before the game starts", async ({ page }) => {

@@ -74,12 +74,12 @@ fn RuneTabs(tabs: Vec<RuneTab>, shown: usize) -> Element {
                             }
                         }
                     },
-                    if let Some(icon) = tab.icon.clone() {
+                    if let Some(icon) = tab.icon {
                         ViewImg { img: icon }
                     }
                     if tab.wr.is_some() || tab.games.is_some() {
                         div { class: "k-col",
-                            WrGames { wr: tab.wr.clone(), games: tab.games.clone() }
+                            WrGames { wr: tab.wr, games: tab.games }
                         }
                     }
                 }
@@ -113,17 +113,17 @@ fn Column(column: RuneColumn) -> Element {
                     style,
                     if !board.paths.is_empty() {
                         div { class: "rune-paths",
-                            for img in board.paths.clone() {
+                            for img in board.paths {
                                 ViewImg { img }
                             }
                         }
                     }
                     div { class: "rune-board-name", "{board.name}" }
-                    for slot in board.slots.clone() {
+                    for slot in board.slots {
                         div { class: if slot.keystone { "rune-slot keystone" } else { "rune-slot" },
                             for option in slot.options {
                                 span { class: if option.selected { "rune-option is-selected" } else { "rune-option" },
-                                    ViewImg { img: option.img.clone() }
+                                    ViewImg { img: option.img }
                                     if option.selected {
                                         span { class: "rune-selected-mark", "aria-hidden": "true", "\u{2713}" }
                                     }
@@ -163,10 +163,10 @@ fn Column(column: RuneColumn) -> Element {
                     div { class: "rune-shard-row",
                         for option in row {
                             span { class: if option.selected { "rune-shard-option is-selected" } else { "rune-shard-option" },
-                                if let Some(img) = option.img.clone() {
+                                if let Some(img) = option.img {
                                     ViewImg { img }
                                 }
-                                if let Some(dot) = option.dot.clone() {
+                                if let Some(dot) = option.dot {
                                     span { class: if option.selected { "shard-dot on" } else { "shard-dot" }, "{dot}" }
                                 }
                                 if option.selected {

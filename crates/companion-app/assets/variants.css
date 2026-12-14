@@ -78,8 +78,24 @@
 :root[data-variant="terminal"] .shard-icon,
 :root[data-variant="terminal"] .rune-path-icon {
   position: static;
-  flex: none;
   border-radius: 0;
+}
+:root[data-variant="terminal"] .rune-icon,
+:root[data-variant="terminal"] .shard-icon { flex: none; }
+:root[data-variant="terminal"] .rune-path-icon {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 1;
+}
+:root[data-variant="terminal"] #sec-runes .rune-slot.keystone:has(> :nth-child(4)) {
+  grid-auto-columns: minmax(0, max-content);
+  gap: var(--s-2);
+}
+:root[data-variant="terminal"] #sec-runes .rune-slot.keystone .rune-icon {
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
 }
 :root[data-variant="terminal"] .badge:not(.update)::before {
   border-radius: 0;

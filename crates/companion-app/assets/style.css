@@ -2479,7 +2479,7 @@ button:active, .tab:active, .pos-tab:active, .chip:active, .item-cell:active { t
 /* Profile hero (reference image 6): a splash background under a dark gradient,
    with the name, tag and level readable on top. Without a background, .plain
    gives a neutral fallback. */
-.profile-hero { position: relative; overflow: hidden; border-radius: var(--r-md); margin: -6px -4px 12px; min-height: 120px; display: flex; align-items: flex-end; }
+.profile-hero { position: relative; overflow: hidden; border-radius: var(--r-md); margin: -6px 0 var(--s-3); min-height: 120px; display: flex; align-items: flex-end; }
 .profile-hero.has-bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.15) 55%, var(--bg) 100%); pointer-events: none; }
 .profile-hero-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s ease; }
 .profile-hero.has-bg .profile-hero-bg { opacity: 1; }

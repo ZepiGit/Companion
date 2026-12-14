@@ -229,7 +229,11 @@
   padding: 10px;
 }
 :root[data-theme="terminal"][data-tight="1"] .rune-page.blitz .rune-board-name { color: var(--muted); letter-spacing: .08em; font-weight: 500; }
-:root[data-theme="terminal"][data-tight="1"] .rune-paths { border-bottom: 1px solid var(--line); }
+:root[data-theme="terminal"][data-tight="1"] .rune-paths {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--s-1);
+  margin-bottom: var(--s-1);
+}
 
 /* Rune page tabs (53.8 % · 8,200 games): hairline box, active shows corner markers, win rate in white. */
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .loadout-keychip,
@@ -591,12 +595,16 @@
 }
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board-name { text-align: center; padding: 0; }
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board { gap: 8px; }
-/* Tree icons (precision, domination and so on) are never smaller than the runes below them. */
+/* The full catalog has five paths. Let the row share its available width before the icons paint. */
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-path-icon {
   width: var(--live-rune-slot);
-  height: var(--live-rune-slot);
 }
-:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-paths { gap: 12px; padding-bottom: 8px; margin-bottom: 8px; }
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-paths {
+  align-items: center;
+  gap: var(--s-3);
+  padding-bottom: var(--s-2);
+  margin-bottom: var(--s-2);
+}
 /* Both columns equally tall. The primary tree spreads its rows over the height of the secondary stack
    (tree plus shards), so no empty space sits below precision. */
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page-grid { align-items: stretch; }
@@ -604,10 +612,11 @@
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-slot { flex: 1 1 auto; align-content: center; }
 /* Primary tree: runes and keystones one step larger (34 and 44 px), since it carries the page. */
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary { --live-rune-slot: 34px; --live-rune-keystone: 44px; }
-/* Precision icons at 120%: only the image grows (transform). The grid and positions stay put. */
-:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-option { overflow: visible; }
-:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-icon { transform: scale(1.2); transform-origin: center; }
-:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-board.primary .rune-option:has(.rune-icon.on)::before { inset: -4px; }
+/* A three-keystone tree has no fourth track to balance the row. */
+:root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-page.blitz .rune-slot.keystone:has(> :last-child:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, calc(3 * var(--live-rune-keystone) + 2 * var(--s-2)));
+}
 :root[data-theme="terminal"][data-tight="1"] .live-runes-card .rune-secondary-stack { justify-content: space-between; }
 
 /* One frame pattern for everything highlighted: grey hairline plus red corner markers (⌜ ⌟), as on the runes.

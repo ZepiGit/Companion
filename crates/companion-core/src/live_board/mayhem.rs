@@ -154,7 +154,6 @@ pub(crate) fn picked(
                 }
             }
         })
-        .filter(|label| !label.is_empty())
         .collect();
     if labels.is_empty() {
         return Shown::Keep;
@@ -224,9 +223,8 @@ pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>
                         game_id as i64,
                         context.champion_id.unwrap_or_default()
                     ))
-        })
-        && input.selection.is_open();
-    if !same || !input.enabled {
+        });
+    if !same {
         return Shown::Hidden;
     }
     let snapshot = snapshot.expect("an open offer");
@@ -246,9 +244,9 @@ pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>
     let choices = snapshot
         .get("choices")
         .and_then(Value::as_array)
-        .cloned()
+        .map(Vec::as_slice)
         .unwrap_or_default();
-    let mut first_rating: Option<Value> = None;
+    let mut first_rating = None;
     for (slot, choice) in choices.iter().enumerate() {
         let label = input
             .selection
@@ -256,7 +254,7 @@ pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>
             .and_then(|choice| input.selection.rating(choice, input.wall_now_s));
         let rating = choice.get("rating");
         if label.is_some() && first_rating.is_none() {
-            first_rating = rating.cloned();
+            first_rating = rating;
         }
         rows.push(MayhemRow::Offer {
             tier: label.unwrap_or("\u{2013}").to_owned(),
@@ -278,7 +276,7 @@ pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>
         };
         [
             text("provider"),
-            Some(t(scope_key(Some(&rating)), input.lang).into_owned()),
+            Some(t(scope_key(Some(rating)), input.lang).into_owned()),
             text("sourceVariant"),
             Some(
                 text("sourcePatch")

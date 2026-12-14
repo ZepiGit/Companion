@@ -2,6 +2,8 @@
 //! columns with the six reorderable cards and the Mayhem card, the customize
 //! controls `setupDashboard` puts on every card, and the no-game hint.
 
+use std::rc::Rc;
+
 use companion_core::i18n::Lang;
 use companion_core::live_board::{
     Dashboard, Hosts, MatchupsCard, MayhemView, NextBuyView, Note, PanelView, MAYHEM_CARD,
@@ -73,24 +75,32 @@ pub fn BoardView(
     mayhem_first: bool,
     on_action: EventHandler<CardAction>,
 ) -> Element {
+    let panel = Rc::new(panel);
+    let matchups = Rc::new(matchups);
+    let next = Rc::new((next, hosts));
     let card = |id: &String| {
         let id = static_id(id);
+        let content = match id {
+            "live-matchups" => CardContent::Matchups(matchups.clone()),
+            "live-card" => CardContent::NextBuy(next.clone()),
+            _ => CardContent::Panel(panel.clone()),
+        };
         rsx! {
             Card {
                 key: "{id}",
                 id,
-                dashboard: dashboard.clone(),
-                panel: panel.clone(),
-                matchups: matchups.clone(),
-                next: if id == "live-card" { next.clone() } else { NextBuyView::default() },
-                hosts: if id == "live-card" { hosts.clone() } else { Hosts::default() },
+                content,
+                hidden: dashboard.is_hidden(id),
+                set_up: dashboard.order_epoch > 0,
+                dragging: dashboard.dragging.as_deref() == Some(id),
+                drop_target: dashboard.drop_target.as_deref() == Some(id),
                 lang,
                 on_action,
             }
         }
     };
     let mayhem_card = rsx! {
-        mayhem::MayhemCard { hidden: dashboard.is_hidden(MAYHEM_CARD), view: mayhem.clone(), lang }
+        mayhem::MayhemCard { hidden: dashboard.is_hidden(MAYHEM_CARD), view: mayhem, lang }
     };
     rsx! {
         div { class: "live-board", id: "live-rec", hidden: dashboard.board_hidden,
@@ -117,16 +127,19 @@ pub fn BoardView(
 
 /// The hidden hosts the old page keeps for its action and source logic.
 #[component]
-fn Compat(panel: PanelView, on_action: EventHandler<CardAction>) -> Element {
+fn Compat(panel: Rc<PanelView>, on_action: EventHandler<CardAction>) -> Element {
     rsx! {
         div { class: "live-compat", hidden: true,
             span { id: "live-rec-meta", "{panel.meta}" }
             div { id: "live-source", hidden: panel.source.hidden,
                 Remount { epoch: panel.source_renders,
-                    for (id , label , on) in panel.source.buttons.clone() {
+                    for (id , label , on) in &panel.source.buttons {
                         button {
-                            class: if on { "live-src-btn on" } else { "live-src-btn" },
-                            onclick: move |_| on_action.call(CardAction::Source(id.clone())),
+                            class: if *on { "live-src-btn on" } else { "live-src-btn" },
+                            onclick: {
+                                let id = id.clone();
+                                move |_| on_action.call(CardAction::Source(id.clone()))
+                            },
                             "{label}"
                         }
                     }
@@ -140,7 +153,7 @@ fn Compat(panel: PanelView, on_action: EventHandler<CardAction>) -> Element {
             }
             div { id: "live-items",
                 Remount { epoch: panel.renders,
-                    for group in panel.items.clone() {
+                    for group in &panel.items {
                         div { class: "item-group",
                             div { class: "item-group-label", "{group.label}" }
                             div {
@@ -154,53 +167,67 @@ fn Compat(panel: PanelView, on_action: EventHandler<CardAction>) -> Element {
     }
 }
 
+// Keep unrelated ticks out of the card's props. Only a card that actually
+// renders needs to copy the owned model its child consumes.
+#[derive(Clone, PartialEq)]
+enum CardContent {
+    Panel(Rc<PanelView>),
+    Matchups(Rc<MatchupsCard>),
+    NextBuy(Rc<(NextBuyView, Hosts)>),
+}
+
 /// One reorderable card with the controls `setupDashboard` adds.
 #[component]
 fn Card(
     id: &'static str,
-    dashboard: Dashboard,
-    panel: PanelView,
-    matchups: MatchupsCard,
-    next: NextBuyView,
-    hosts: Hosts,
+    content: CardContent,
+    hidden: bool,
+    set_up: bool,
+    dragging: bool,
+    drop_target: bool,
     lang: Lang,
     on_action: EventHandler<CardAction>,
 ) -> Element {
     // The controls and the class come with the dashboard's setup.
-    let set_up = dashboard.order_epoch > 0;
     let mut class = base_class(id).to_owned();
     if set_up {
         class.push_str(" reorder-card");
     }
-    if dashboard.dragging.as_deref() == Some(id) {
+    if dragging {
         class.push_str(" dragging");
     }
-    if dashboard.drop_target.as_deref() == Some(id) {
+    if drop_target {
         class.push_str(" drop-target");
     }
-    let note = companion_core::live_board::panel::NOTE_CARDS
-        .iter()
-        .position(|(known, _)| *known == id)
-        .and_then(|slot| panel.notes[slot].clone());
+    let note = match &content {
+        CardContent::Panel(panel) => companion_core::live_board::panel::NOTE_CARDS
+            .iter()
+            .position(|(known, _)| *known == id)
+            .and_then(|slot| panel.notes[slot].as_ref())
+            .map(|note| (note.clone(), panel.renders)),
+        _ => None,
+    };
     rsx! {
         section {
             class,
             id,
             "data-reorder": id,
-            hidden: dashboard.is_hidden(id),
+            hidden,
             if set_up {
                 Controls { id, lang, on_action }
             }
-            match id {
-                "live-runes-card" => rsx! { runes::RunesCard { panel: panel.clone(), lang, on_action } },
-                "live-skills-card" => rsx! { skills::SkillsCard { panel: panel.clone(), lang } },
-                "live-matchups" => rsx! { matchups::MatchupsCardView { card: matchups.clone(), lang } },
-                "live-card" => rsx! { next_buy::NextBuyCard { view: next.clone(), hosts: hosts.clone(), lang, on_action } },
-                "live-spells-card" => rsx! { spells::SpellsCard { panel: panel.clone(), lang } },
-                _ => rsx! { power::PowerCard { panel: panel.clone(), lang } },
+            match content {
+                CardContent::Matchups(card) => rsx! { matchups::MatchupsCardView { card: (*card).clone(), lang } },
+                CardContent::NextBuy(next) => rsx! { next_buy::NextBuyCard { view: next.0.clone(), hosts: next.1.clone(), lang, on_action } },
+                CardContent::Panel(panel) => match id {
+                    "live-runes-card" => rsx! { runes::RunesCard { panel, lang, on_action } },
+                    "live-skills-card" => rsx! { skills::SkillsCard { panel, lang } },
+                    "live-spells-card" => rsx! { spells::SpellsCard { panel, lang } },
+                    _ => rsx! { power::PowerCard { panel, lang } },
+                },
             }
-            if let Some(note) = note {
-                SourceNote { note, epoch: panel.renders }
+            if let Some((note, epoch)) = note {
+                SourceNote { note, epoch }
             }
         }
     }

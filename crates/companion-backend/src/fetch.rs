@@ -141,13 +141,13 @@ impl Fetch for ReqwestFetch {
 /// wait too long for a `Duration` saturates, and every wait ends at
 /// `MAX_RETRY_AFTER`, so a larger value never retries sooner than a smaller one.
 fn parse_retry_after(header: Option<&reqwest::header::HeaderValue>) -> Option<SystemTime> {
-    let raw = header?.to_str().ok()?.trim().to_owned();
+    let raw = header?.to_str().ok()?.trim();
     let now = SystemTime::now();
     let delay = match raw.parse::<f64>() {
         Ok(seconds) if seconds.is_finite() => {
             Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX)
         }
-        _ => parse_http_date(&raw).map_or(Duration::from_secs(1), |date| {
+        _ => parse_http_date(raw).map_or(Duration::from_secs(1), |date| {
             date.duration_since(now).unwrap_or(Duration::ZERO)
         }),
     };
@@ -174,7 +174,11 @@ fn parse_http_date(value: &str) -> Option<SystemTime> {
         "Dec" => 12,
         _ => return None,
     };
-    let year: i32 = parts.next()?.parse().ok()?;
+    let year = parts.next()?;
+    if year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let year: i32 = year.parse().ok()?;
     let time = parts.next()?;
     if parts.next() != Some("GMT") || parts.next().is_some() {
         return None;
@@ -197,10 +201,10 @@ fn parse_http_date(value: &str) -> Option<SystemTime> {
 /// Days since 1970-01-01 for a civil date. Howard Hinnant's algorithm; invalid
 /// dates (31 April) come back as `None` because the day-of-month is checked
 /// against the month length.
-pub(crate) fn days_from_civil(year: i32, month: u32, day: u32) -> Option<i64> {
+fn days_from_civil(year: i32, month: u32, day: u32) -> Option<i64> {
     let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let max = lengths.get(month as usize - 1).copied()? + u32::from(month == 2 && leap);
+    let max = lengths.get(month.checked_sub(1)? as usize).copied()? + u32::from(month == 2 && leap);
     if day == 0 || day > max {
         return None;
     }
@@ -210,6 +214,46 @@ pub(crate) fn days_from_civil(year: i32, month: u32, day: u32) -> Option<i64> {
     let doy = (153 * (month as i32 + if month > 2 { -3 } else { 9 }) + 2) / 5 + day as i32 - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy as u64;
     Some(i64::from(era) * 146_097 + doe as i64 - 719_468)
+}
+
+/// UTC provider timestamps have fixed-width fields but different fractional precision.
+pub(crate) fn utc_seconds(value: &str, max_fraction: usize) -> Option<i64> {
+    let value = value.strip_suffix('Z')?;
+    let main = match value.split_once('.') {
+        Some((main, fraction)) => {
+            if fraction.is_empty()
+                || fraction.len() > max_fraction
+                || !fraction.bytes().all(|b| b.is_ascii_digit())
+            {
+                return None;
+            }
+            main
+        }
+        None => value,
+    };
+    let b = main.as_bytes();
+    if b.len() != 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return None;
+    }
+    let field = |range| {
+        let digits: &str = main.get(range)?;
+        if !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse::<u32>().ok()
+    };
+    let days = days_from_civil(field(0..4)? as i32, field(5..7)?, field(8..10)?)?;
+    let (hour, minute, second) = (field(11..13)?, field(14..16)?, field(17..19)?);
+    if hour >= 24 || minute >= 60 || second >= 60 {
+        return None;
+    }
+    Some(days * 86400 + i64::from(hour * 3600 + minute * 60 + second))
 }
 
 /// `fetchJson`'s attempt loop, for bytes. `attempts` is clamped to 1..=3 the
@@ -343,6 +387,8 @@ mod tests {
         // An impossible day of month and a missing GMT suffix are rejects.
         assert!(parse_http_date("Sun, 31 Apr 1994 08:49:37 GMT").is_none());
         assert!(parse_http_date("Sun, 06 Nov 1994 08:49:37").is_none());
+        assert!(parse_http_date("Sun, 01 Jan -2147483648 00:00:00 GMT").is_none());
+        assert!(parse_http_date("Sun, 01 Mar +999 00:00:00 GMT").is_none());
     }
 
     #[test]

@@ -328,29 +328,22 @@ fn normalize_build(
     }
     let mut late: Vec<i64> = Vec::new();
     for id in full.iter().chain(situational.iter()) {
-        if *id != 0
-            && !late.contains(id)
+        if !late.contains(id)
             && !core.contains(id)
             && !first_core.contains(id)
-            && !boots.contains(id)
+            && !BOOTS_IDS.contains(id)
         {
             late.push(*id);
         }
     }
 
-    // Win rate comes only from real wins/matchCount. wins=0 (ARENA returns 0)
-    // means "not provided", not 0 %. Nothing is invented.
-    let wins = build["stats"]["wins"].as_f64().unwrap_or(0.0);
-    let match_count = build["stats"]["matchCount"].as_i64().unwrap_or(0);
-    let win_rate = if match_count > 0
-        && wins >= 0.0
-        && wins <= match_count as f64
-        && !(queue == "ARENA" && wins == 0.0)
-    {
-        json!(wins / match_count as f64)
-    } else {
-        Value::Null
-    };
+    // Nur in Arena ist 0 ein Platzhalter für fehlende Siege.
+    let match_count = build["stats"]["matchCount"].as_i64().unwrap_or(0).max(0);
+    let win_rate = build["stats"]["wins"]
+        .as_f64()
+        .filter(|wins| match_count > 0 && (0.0..=match_count as f64).contains(wins))
+        .filter(|wins| queue != "ARENA" || *wins != 0.0)
+        .map(|wins| wins / match_count as f64);
 
     let set = |ids: Vec<i64>| json!({ "ids": ids, "pickRate": Value::Null, "winRate": Value::Null, "games": 0 });
     let patch = build["patch"].as_str().unwrap_or("");
@@ -371,7 +364,7 @@ fn normalize_build(
         "boots": boots.into_iter().map(|id| set(vec![id])).collect::<Vec<_>>(),
         "core": if core.is_empty() { Vec::new() } else { vec![set(core)] },
         "late": late,
-        "metadata": context_metadata(queue, rank, region_actual, match_count.max(0) as u64),
+        "metadata": context_metadata(queue, rank, region_actual, match_count as u64),
     });
 
     crate::recommendations::strip_restricted_outcomes(&mut out, queue);
@@ -785,6 +778,26 @@ mod tests {
         );
         assert_eq!(out["core"][0]["ids"], json!([3118, 3020, 4645]));
         assert!(out["spells"][0]["winRate"].is_null());
+    }
+
+    #[test]
+    fn missing_wins_are_not_losses_and_basic_boots_never_become_late_items() {
+        let mut data = json!({"build": {
+            "stats": {"matchCount": 3},
+            "items": [{"type": "FullBuild", "items": [1001, 3020, 2422, 4645]}]
+        }});
+        let normalize = |data: &Value| normalize_build(data, "MID", "SR", None, "GLOBAL").unwrap();
+        let out = normalize(&data);
+        assert_eq!(out["stats"], json!({"games": 3, "winRate": null}));
+        assert_eq!(out["boots"][0]["ids"], json!([3020]));
+        assert_eq!(out["late"], json!([4645]));
+        data["build"]["stats"]["wins"] = json!(0);
+        assert_eq!(normalize(&data)["stats"]["winRate"], 0.0);
+        data["build"]["stats"]["matchCount"] = json!(-1);
+        assert_eq!(
+            normalize(&data)["stats"],
+            json!({"games": 0, "winRate": null})
+        );
     }
 
     #[test]
