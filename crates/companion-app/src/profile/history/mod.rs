@@ -15,6 +15,7 @@ pub(crate) mod backfill;
 pub(crate) mod detail;
 pub(crate) mod gold_curve;
 pub(crate) mod perf;
+pub(crate) mod review;
 pub(crate) mod row;
 pub(crate) mod state;
 pub(crate) mod timeline;

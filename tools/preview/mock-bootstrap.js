@@ -202,7 +202,15 @@
           { kind: "table", rows: [["System", "Change"], ["Nexus turrets", "Targeting priority fixed"], ["Marksman items", "Two costs adjusted"]] },
           { kind: "image", alt: "Patch highlights splash art" },
           { kind: "heading", level: 3, text: `Champion changes in patch ${display}`, anchor: "patch-champions" },
-          { kind: "paragraph", text: "The sections below mirror the official champion headings; the patch tab matches them against the local catalog by slug." },
+          { kind: "heading", level: 3, text: "Jinx", anchor: "patch-jinx" },
+          { kind: "heading", level: 4, text: "W – Zap!", abilityFile: "JinxW.png" },
+          { kind: "paragraph", text: "Bonus damage against champions increased." },
+          { kind: "heading", level: 2, text: "Items", anchor: "patch-items" },
+          { kind: "heading", level: 3, text: "Infinity Edge", anchor: "patch-infinity-edge" },
+          { kind: "paragraph", text: "Combine cost reduced by 50 gold." },
+          { kind: "heading", level: 2, text: "Summoner spells", anchor: "patch-summoner-spells" },
+          { kind: "heading", level: 3, text: "Flash", anchor: "patch-flash" },
+          { kind: "paragraph", text: "Tooltip updated." },
         ],
         championChanges: [
           {
@@ -655,7 +663,11 @@
       // feed the patch tab's most-played block. Other scenarios stay empty.
       case "get_match_history":
         return scenarioName === "saved-profile"
-          ? fixtureCatalog.ownProfile.matches.map((match) => ({ ...structuredClone(match), puuid: fixtureCatalog.ownProfile.puuid }))
+          ? fixtureCatalog.ownProfile.matches.map((match, index) => ({
+              ...structuredClone(match), puuid: fixtureCatalog.ownProfile.puuid,
+              gameVersion: index < 3 ? "16.18.100.1" : "16.17.100.1",
+              opponentChampionIds: [103],
+            }))
           : [];
       // Patch notes: the typed fixture article for the requested family and
       // language; opening the official page is a no-op in the preview.

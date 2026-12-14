@@ -86,6 +86,12 @@ test("the personal top block sits above the full notes and the open buttons reac
   await expect(page.locator(".patch-notes .patch-article-title")).toContainText("26.18");
   await expect(page.locator(".patch-notes").getByText("Patch 26.18 highlights")).toBeVisible();
 
+  for (const name of ["Jinx", "W – Zap!", "Infinity Edge", "Flash"]) {
+    const heading = page.locator(".patch-notes").getByRole("heading", { name, exact: true });
+    await expect(heading.locator("img")).toHaveCount(1);
+  }
+  await expect(page.locator(".patch-notes").getByRole("heading", { name: "Items", exact: true }).locator("img")).toHaveCount(0);
+
   // Open article and open index go through open_patch_notes with the
   // trained family and target; retry reloads the notes.
   const opens = () => invokeCalls(page, "open_patch_notes");

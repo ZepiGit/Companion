@@ -22,6 +22,7 @@ use dioxus::prelude::*;
 use serde_json::Value;
 
 use super::gold_curve::GoldPanel;
+use super::review::ReviewPanel;
 use super::row::{detail_panel_id, IconImg};
 use super::state::PanelLoad;
 use super::timeline::SkillPanel;
@@ -153,6 +154,9 @@ fn DetailBody(
                             }
                         },
                     }
+                }
+                if me_part.is_some() && row.game_id.get() == Some(game_id) {
+                    ReviewPanel { key: "{game_id}", row: row.clone(), detail: detail.clone(), me, game_id, lang }
                 }
                 if let Some((participant_id, champion_id)) = panels {
                     SkillPanel { game_id, participant_id, champion_id, lang }

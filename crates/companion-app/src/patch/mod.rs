@@ -1,5 +1,5 @@
-//! The Patch tab (feature 06): above, the changes to the caller's own
-//! most-played champions; below, the full official patch article as
+//! The Patch tab: personal results and relevant changes to champions,
+//! opponents and builds above the full official patch article as
 //! typed text blocks — no HTML, no remote images, no links out of the
 //! body. The article itself comes from `get_patch_notes`, the official
 //! page opens through `open_patch_notes`; both are backend commands.
@@ -10,6 +10,7 @@
 //! the local match history of the stored own account only, filtered to
 //! rows that carry that puuid — never a foreign profile, never a sync.
 
+mod impact;
 pub mod model;
 
 #[cfg(test)]
@@ -19,7 +20,7 @@ use std::rc::Rc;
 
 use companion_core::i18n::Lang;
 use companion_core::patch::{CacheStatus, PatchBlock, PatchFamily, PatchRelease};
-use companion_core::profile::{champion_summary_from_matches, ChampionSummary};
+use companion_core::patch_impact::{derive, PatchImpact, WINDOW_ROWS};
 use companion_core::profile_history::data::HistoryRow;
 use companion_core::profile_overview::accounts::own_account;
 use companion_core::sequence::LoadSequence;
@@ -33,8 +34,10 @@ use serde_json::{json, Value};
 
 use crate::data::static_data::{CatalogState, Clock, SystemClock};
 use crate::i18n_ctx;
+use crate::image::FallbackImg;
 use crate::state::AppState;
-use model::{top_champion_hits, TopChampionHit};
+use impact::PatchPersonal;
+use model::article_icons;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct LoadKey {
@@ -42,12 +45,6 @@ struct LoadKey {
     lang: Lang,
     puuid: Option<String>,
     tick: u64,
-}
-
-enum Personal<'a> {
-    Loading,
-    Error(&'a str),
-    Ready(Vec<TopChampionHit>),
 }
 
 /// The title line's date: the article's published day, verbatim.
@@ -75,7 +72,7 @@ fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
     let lang = state.lang();
     let mut seq = use_signal(LoadSequence::default);
     let mut article = use_signal(|| CatalogState::<Rc<PatchNotesPayload>>::Loading);
-    let mut history = use_signal(|| CatalogState::<Vec<ChampionSummary>>::Loading);
+    let mut history = use_signal(|| CatalogState::<Rc<PatchImpact>>::Loading);
     let mut reload_tick = use_signal(|| 0u64);
     let key = use_memo({
         let state = state.clone();
@@ -138,6 +135,8 @@ fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
             });
             return;
         };
+        let items = catalogs.clone();
+        spawn(async move { items.load_items().await });
         let notes_backend = backend.clone();
         spawn(async move {
             let notes = notes_backend
@@ -164,18 +163,22 @@ fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
                 let result = backend
                     .invoke(
                         CommandName::GetMatchHistory,
-                        json!({ "limit": 100, "offset": 0, "queueId": null }),
+                        json!({ "limit": WINDOW_ROWS, "offset": 0, "queueId": null }),
                     )
                     .await;
                 if seq.peek().is_current(ticket) {
                     history.set(match result {
-                        Ok(Value::Array(rows)) => CatalogState::Ready(own_summaries(&rows, &puuid)),
+                        Ok(Value::Array(rows)) => {
+                            let rows =
+                                HistoryRow::from_values(&rows[..rows.len().min(WINDOW_ROWS)]);
+                            CatalogState::Ready(Rc::new(derive(&rows, &puuid, family)))
+                        }
                         _ => CatalogState::Error("patch.top.historyError".into()),
                     });
                 }
             });
         } else {
-            history.set(CatalogState::Ready(Vec::new()));
+            history.set(CatalogState::Ready(Rc::new(derive(&[], "", family))));
         }
     });
 
@@ -217,15 +220,6 @@ fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
     }
 }
 
-fn own_summaries(rows: &[Value], puuid: &str) -> Vec<ChampionSummary> {
-    let matches: Vec<_> = HistoryRow::from_values(rows)
-        .into_iter()
-        .filter(|row| row.puuid.value().map(String::as_str) == Some(puuid))
-        .map(|row| row.match_row())
-        .collect();
-    champion_summary_from_matches(Some(&matches))
-}
-
 /// Opens the official index or article through the backend command —
 /// never a URL from the page. A failed open raises the localized error
 /// card instead of vanishing silently.
@@ -255,7 +249,7 @@ fn open_patch_link(
 #[component]
 fn PatchReady(
     payload: Rc<PatchNotesPayload>,
-    history: Signal<CatalogState<Vec<ChampionSummary>>>,
+    history: Signal<CatalogState<Rc<PatchImpact>>>,
     lang: Lang,
     on_retry: EventHandler<MouseEvent>,
 ) -> Element {
@@ -321,9 +315,7 @@ fn PatchReady(
                             {t("patch.action.openArticle")}
                         }
                     }
-                    for block in &release.blocks {
-                        BlockView { block: block.clone() }
-                    }
+                    ArticleBlocks { payload: payload.clone() }
                 },
                 None => rsx! {
                     div { class: "state-card state-card--unavailable patch-unavailable",
@@ -358,89 +350,67 @@ fn PatchReady(
     }
 }
 
-// Subscribe separately: late names and history only update the personal
-// cards, without fetching or rendering the full article a second time.
+/// The full article body. Reads the catalogs itself, so a late catalog
+/// only re-renders the blocks (icons appear) and never refetches.
 #[component]
-fn PatchPersonal(
-    payload: Rc<PatchNotesPayload>,
-    history: Signal<CatalogState<Vec<ChampionSummary>>>,
-    lang: Lang,
-    on_retry: EventHandler<MouseEvent>,
-) -> Element {
+fn ArticleBlocks(payload: Rc<PatchNotesPayload>) -> Element {
     let state = use_context::<AppState>();
-    let t = |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let Some(release) = payload.release.as_ref() else {
         return rsx! {};
     };
-    let history = history.read();
-    let top = match &*history {
-        CatalogState::Loading => Personal::Loading,
-        CatalogState::Error(message) => Personal::Error(message),
-        CatalogState::Ready(rows) if rows.is_empty() => Personal::Ready(Vec::new()),
-        CatalogState::Ready(rows) => match &state.data.static_data.state.read().meta {
-            CatalogState::Loading => Personal::Loading,
-            CatalogState::Ready(meta) if !meta.champions.is_empty() => Personal::Ready(
-                top_champion_hits(rows, Some(&meta.champions), &release.champion_changes),
-            ),
-            _ => Personal::Error("patch.top.catalogError"),
-        },
-    };
+    let assets = state.data.static_data.read_assets();
+    let icons = article_icons(&release.blocks, &release.champion_changes, &assets);
     rsx! {
-        section { class: "patch-top", aria_label: t("patch.top.title"),
-            h3 { class: "patch-section-title", {t("patch.top.title")} }
-            match top {
-                Personal::Loading => rsx! { p { class: "patch-muted", role: "status", {t("patch.top.loading")} } },
-                Personal::Error(message) => rsx! {
-                    div { class: "state-card state-card--error", role: "alert",
-                        p { {t(message)} }
-                        button { class: "chip", onclick: move |event| on_retry.call(event), {t("patch.action.retry")} }
-                    }
-                },
-                Personal::Ready(top) => rsx! {
-                    if top.is_empty() {
-                        p { class: "patch-muted", {t("patch.top.empty")} }
-                    }
-                    for hit in &top {
-                        article { class: "patch-top-card", key: "{hit.champion_id}",
-                            h4 { class: "patch-champ-name",
-                                "{hit.name} "
-                                span { class: "patch-muted",
-                                    "({hit.games} "
-                                    {t("patch.top.games")}
-                                    ")"
-                                }
-                            }
-                            if hit.changes.is_empty() {
-                                p { class: "patch-muted", {t("patch.top.noChanges")} }
-                            }
-                            for change in &hit.changes {
-                                div { class: "patch-change",
-                                    h5 { class: "patch-change-title", "{change.title}" }
-                                    for block in &change.blocks {
-                                        BlockView { block: block.clone() }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-            }
+        for (block, icon) in release.blocks.iter().zip(icons) {
+            BlockView { block: block.clone(), icon }
         }
     }
 }
 
-/// The official article is rendered as text, never markup or remote images.
+/// An icon from the catalog, decorative (`alt=""`), with `FallbackImg`'s
+/// retry and hide-on-failure. Never a URL taken from the article.
+fn icon_img(url: String, class: &str) -> Element {
+    rsx! {
+        FallbackImg {
+            class: class.to_owned(),
+            title: String::new(),
+            alt: Some(String::new()),
+            primary: Some(url),
+            loading: Some("lazy".to_owned()),
+        }
+    }
+}
+
+/// The official article is rendered as text and catalog icons, never
+/// markup or remote article images. `icon` is already resolved from the
+/// catalog by exact identity.
 #[component]
-fn BlockView(block: PatchBlock) -> Element {
+fn BlockView(block: PatchBlock, icon: Option<String>) -> Element {
     match block {
-        PatchBlock::Heading { level, text, .. } => match level {
-            1 => rsx! { h1 { class: "patch-h", {text} } },
-            2 => rsx! { h2 { class: "patch-h", {text} } },
-            4 => rsx! { h4 { class: "patch-h", {text} } },
-            5 => rsx! { h5 { class: "patch-h", {text} } },
-            6 => rsx! { h6 { class: "patch-h", {text} } },
-            _ => rsx! { h3 { class: "patch-h", {text} } },
-        },
+        PatchBlock::Heading { level, text, .. } => {
+            let (class, label) = match icon {
+                Some(url) => {
+                    let kind = if level <= 3 {
+                        "patch-icon patch-icon--champion"
+                    } else {
+                        "patch-icon patch-icon--ability"
+                    };
+                    (
+                        "patch-h patch-h--icon",
+                        rsx! { {icon_img(url, kind)} span { {text} } },
+                    )
+                }
+                None => ("patch-h", rsx! { {text} }),
+            };
+            match level {
+                1 => rsx! { h1 { class, {label} } },
+                2 => rsx! { h2 { class, {label} } },
+                4 => rsx! { h4 { class, {label} } },
+                5 => rsx! { h5 { class, {label} } },
+                6 => rsx! { h6 { class, {label} } },
+                _ => rsx! { h3 { class, {label} } },
+            }
+        }
         PatchBlock::Paragraph { text } => rsx! {
             p { class: "patch-p", {text} }
         },

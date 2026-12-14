@@ -872,3 +872,45 @@ fn the_list_section_is_a_plain_component() {
     assert_eq!(count(&html, "match-entry"), 8);
     assert!(html.contains("profile-section-title"));
 }
+
+#[test]
+fn an_opened_detail_carries_the_review_with_every_line() {
+    let html = panel(detail());
+    assert_eq!(count(&html, r#"class="md-review""#), 1, "{html}");
+    // Rift or ARAM: kda, CS/min, gold/min, damage/min, vision/min, the three
+    // team shares, skill order, gold at 10 and 15 and the death times.
+    assert_eq!(count(&html, "md-review-line"), 12, "{html}");
+    for label in ["Match review", "CS/min", "Kill participation", "Vision/min"] {
+        assert!(html.contains(label), "{label}: {html}");
+    }
+}
+
+#[test]
+fn the_review_of_an_arena_game_has_no_cs_per_minute() {
+    let rows = rows_of(&golden("fixture-matches"));
+    let mut row = rows[1].clone();
+    row.queue_id = Field::Value(1700);
+    row.game_mode = Field::Value("CHERRY".to_owned());
+    let mut arena: MatchDetail =
+        serde_json::from_value(golden("fixture-detail")).expect("a detail");
+    arena.queue_id = Field::Value(1700);
+    arena.game_mode = Field::Value("CHERRY".to_owned());
+    let seed: Seed = Rc::new(move |history, profile, _| {
+        history.panels.insert(
+            9_000_001,
+            PanelSlot {
+                request: 1,
+                load: PanelLoad::Ready(Rc::new(arena.clone())),
+            },
+        );
+        profile.view = ProfileView::Own;
+        profile.show_profile(preview_own(), false, false);
+    });
+    let html = render_in_app(seed, move || {
+        let row = row.clone();
+        rsx! { MatchDetailPanel { row, game_id: 9_000_001, hidden: false, lang: Lang::En } }
+    });
+    assert_eq!(count(&html, r#"class="md-review""#), 1, "{html}");
+    assert_eq!(count(&html, "md-review-line"), 11, "{html}");
+    assert!(!html.contains("CS/min"), "{html}");
+}

@@ -317,6 +317,20 @@ pub enum PatchBlock {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         anchor: Option<String>,
+        /// The Data Dragon spell image file name (`AkshanE.png`) the
+        /// heading's own icon named, validated as `[A-Za-z0-9_]+.png`.
+        /// Evidence only, never a URL: the app builds the icon from its
+        /// own catalog and shows it only when the champion's catalog
+        /// entry lists exactly this file. Cached files written before the
+        /// field existed read as `None`.
+        #[serde(
+            default,
+            rename = "abilityFile",
+            skip_serializing_if = "Option::is_none"
+        )]
+        ability_file: Option<String>,
+        #[serde(default, rename = "itemId", skip_serializing_if = "Option::is_none")]
+        item_id: Option<i64>,
     },
     Paragraph {
         text: String,

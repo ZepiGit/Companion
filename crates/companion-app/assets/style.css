@@ -424,6 +424,22 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .patch-title { margin: 0; }
 .patch-section-title { margin: 4px 0 0; }
 .patch-muted { color: var(--muted); }
+.patch-impact { display: grid; gap: var(--s-3); overflow-wrap: anywhere; }
+.patch-impact > section { min-width: 0; }
+.patch-impact h4 { margin-bottom: var(--s-1); }
+.patch-impact .patch-muted { font-weight: 400; font-size: var(--fs-sm); }
+.patch-queue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--s-3); align-items: start; }
+.patch-comparison { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.patch-comparison caption { text-align: left; font-weight: 600; padding-block: var(--s-2) var(--s-1); }
+.patch-comparison th, .patch-comparison td { text-align: right; padding: var(--s-1); border-bottom: 1px solid var(--line); }
+.patch-comparison th:first-child { text-align: left; width: 28%; }
+.patch-comparison thead th:nth-child(2) { width: 15%; }
+.patch-comparison thead, .patch-delta { color: var(--muted); }
+.patch-comparison tbody th { font-weight: 500; }
+.patch-comparison tbody tr:nth-child(2) { background: var(--card-hi); }
+.patch-item-change { padding-block: var(--s-2); border-bottom: 1px solid var(--line); }
+.patch-impact .patch-champ-name { flex-wrap: wrap; font-size: var(--fs-lg); }
+.patch-impact .patch-change-title { font-size: var(--fs-sm); }
 .patch-top-card {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -445,6 +461,13 @@ main { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 16px; }
 .patch-table td, .patch-table th { border: 1px solid var(--line); padding: var(--s-1) var(--s-2); overflow-wrap: anywhere; }
 .patch-image-alt { color: var(--muted); font-style: italic; margin: 0 0 var(--s-2); overflow-wrap: anywhere; }
 .patch-top, .patch-notes, .patch-change { min-width: 0; }
+/* Catalog icons: champion portrait at champion headings, spell icon at ability headings. Decorative; a failed image hides itself (img-missing). */
+.patch-h--icon, .patch-champ-name { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.patch-h--icon > span { min-width: 0; }
+.patch-icon { flex: none; object-fit: cover; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--line); }
+.patch-icon--champion { width: 32px; height: 32px; }
+.patch-icon--ability { width: 24px; height: 24px; }
+.patch-icon.img-missing { display: none; }
 
 .dashboard-grid {
   display: none;

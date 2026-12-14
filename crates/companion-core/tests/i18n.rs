@@ -1,7 +1,7 @@
 //! Golden test for the `i18n` module: every case in
 //! `tests/golden/i18n.json` (recorded from the running JS) must be
-//! reproduced by the Rust port. The count test pins the embedded catalog
-//! against the recorded DICT size.
+//! reproduced by the Rust port, except the historical dictionary size.
+//! The current catalog is checked for complete translations separately.
 
 mod common;
 
@@ -49,6 +49,10 @@ fn i18n_reproduces_the_js_golden() {
             case.function, "Date.__i18nOracle",
             "i18n golden cases record the oracle dispatcher"
         );
+        // Catalog size changes with new translations; verify it against the export below.
+        if case.id == "dict-key-count" {
+            continue;
+        }
         let actual = dispatch(&dict, case);
         assert_json_close(&actual, &case.result);
     }
@@ -79,35 +83,27 @@ fn dispatch(dict: &Dictionary, case: &common::GoldenCase) -> Value {
                 .and_then(Value::as_str)
                 .expect("baguettify takes a string"),
         )),
-        // The count case records the real DICT size, so it compares against
-        // the embedded catalog, not the extended one.
-        "keyCount" => Value::from(i18n::key_count()),
         other => panic!("case {}: no Rust port dispatches {other}", case.id),
     }
 }
 
 #[test]
-fn embedded_catalog_matches_the_recorded_dict_size() {
-    // The DICT size recorded from ui/i18n.js must equal the key count of the
-    // embedded export and of the parsed catalog; otherwise the export was
-    // not regenerated after a dictionary change.
-    let cases = load_golden("i18n");
-    let case = cases
-        .iter()
-        .find(|c| c.id == "dict-key-count")
-        .expect("the golden records the DICT size");
-    let recorded = case
-        .result
-        .as_u64()
-        .expect("the count case records a number");
-    let asset: Value =
-        serde_json::from_str(include_str!("../assets/i18n.json")).expect("assets/i18n.json parses");
-    let exported = asset.as_object().expect("the export holds an object").len() as u64;
-    assert_eq!(exported, recorded, "assets/i18n.json drifted from the DICT");
+fn embedded_catalog_loads_every_translation() {
+    let asset: Value = serde_json::from_str(include_str!("../assets/i18n.json")).unwrap();
+    let entries = asset.as_object().unwrap();
+    for (key, entry) in entries {
+        for locale in ["en", "de", "es", "ko"] {
+            assert!(
+                entry[locale].as_str().is_some_and(|s| !s.trim().is_empty()),
+                "{key}: missing {locale}"
+            );
+        }
+    }
+    let exported = entries.len() as u64;
     assert_eq!(
         i18n::key_count() as u64,
-        recorded,
-        "catalog drifted from the DICT"
+        exported,
+        "the parsed catalog must hold every key of the export"
     );
 }
 

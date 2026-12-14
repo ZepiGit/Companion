@@ -141,6 +141,7 @@ struct MatchRow {
     subteam_id: Option<i64>,
     placement: Option<i64>,
     runes_json: Option<String>,
+    game_version: Option<String>,
 }
 
 /// One row of the `match_participants` table: a single player in a game.
@@ -187,6 +188,13 @@ fn parse_match_row(game: &Value, puuid: &str) -> Option<MatchRow> {
         runes_json: crate::profile_parser::parse_participant_runes(part).map(|r| r.to_string()),
         game_creation: game["gameCreation"].as_i64(),
         game_duration: game["gameDuration"].as_i64(),
+        // Only a non-empty string is a version. Whether it parses as a patch family
+        // is decided where it is read, so the raw build string stays on record.
+        game_version: game["gameVersion"]
+            .as_str()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(String::from),
         game_mode: game["gameMode"].as_str().map(String::from),
         queue_id: game["queueId"].as_i64(),
         champion_id: part["championId"].as_i64(),
@@ -330,11 +338,12 @@ pub(crate) fn upsert_game(
 
     conn.execute(
         "INSERT INTO matches (
-            game_id, puuid, game_creation, game_duration, game_mode, queue_id, champion_id, win, kills, deaths, assists, champ_level, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, total_damage_dealt, total_damage_taken, gold_earned, minions_killed, neutral_minions_killed, vision_score, role, lane, created_at, total_damage_to_champions, participant_id, subteam_id, placement, runes_json
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35)
+            game_id, puuid, game_creation, game_duration, game_mode, queue_id, champion_id, win, kills, deaths, assists, champ_level, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, total_damage_dealt, total_damage_taken, gold_earned, minions_killed, neutral_minions_killed, vision_score, role, lane, created_at, total_damage_to_champions, participant_id, subteam_id, placement, runes_json, game_version
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)
          ON CONFLICT(game_id, puuid) DO UPDATE SET
             game_creation = COALESCE(excluded.game_creation, matches.game_creation),
             game_duration = COALESCE(excluded.game_duration, matches.game_duration),
+            game_version = COALESCE(excluded.game_version, matches.game_version),
             game_mode = COALESCE(excluded.game_mode, matches.game_mode),
             queue_id = COALESCE(excluded.queue_id, matches.queue_id),
             champion_id = COALESCE(excluded.champion_id, matches.champion_id),
@@ -405,6 +414,7 @@ pub(crate) fn upsert_game(
             row.subteam_id,
             row.placement,
             row.runes_json,
+            row.game_version,
         ],
     )?;
 
@@ -650,6 +660,11 @@ fn match_json(r: &rusqlite::Row) -> rusqlite::Result<Value> {
     put(&mut m, "visionScore", r.get("vision_score")?);
     put(&mut m, "durationSec", r.get("game_duration")?);
     put(&mut m, "createdAt", r.get("game_creation")?);
+    // Rows stored before schema v12 are NULL here: the key is omitted and the
+    // game's patch stays unknown.
+    if let Some(version) = r.get::<_, Option<String>>("game_version")? {
+        m.insert("gameVersion".into(), json!(version));
+    }
     let role_raw = r.get::<_, Option<String>>("role")?;
     let lane_raw = r.get::<_, Option<String>>("lane")?;
     if let Some(role) = role_raw.as_deref() {
@@ -1015,10 +1030,40 @@ fn stored_history(
         "SELECT * FROM matches WHERE puuid = ?1
          ORDER BY game_creation DESC LIMIT ?2 OFFSET ?3"
     };
-    let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
+    // Restrict the participant lookup to this page and never expose player identities.
+    let sql = format!(
+        "SELECT page.*, (
+            SELECT json_group_array(DISTINCT foe.champion_id)
+            FROM match_participants me JOIN match_participants foe ON foe.game_id = me.game_id
+            WHERE me.game_id = page.game_id AND me.puuid = page.puuid
+              AND me.team_id IN (100, 200) AND foe.team_id IN (100, 200)
+              AND foe.team_id <> me.team_id AND foe.champion_id > 0
+        ) AS opponents FROM ({sql}) page ORDER BY page.game_creation DESC, page.game_id DESC"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+    let with_opponents = |r: &rusqlite::Row<'_>| {
+        let mut row = match_json(r)?;
+        let mode = crate::game_context::mode(
+            row["queueId"].as_i64(),
+            row["gameMode"].as_str().unwrap_or(""),
+        );
+        if matches!(mode, "RIFT" | "ARAM") {
+            let raw: String = r.get("opponents")?;
+            if raw != "[]" {
+                row["opponentChampionIds"] = serde_json::from_str(&raw).map_err(|err| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        r.as_ref().column_count() - 1,
+                        rusqlite::types::Type::Text,
+                        Box::new(err),
+                    )
+                })?;
+            }
+        }
+        Ok(row)
+    };
     let rows = match &queues {
-        Some(queues) => stmt.query_map(params![puuid, queues, limit, offset], match_json),
-        None => stmt.query_map(params![puuid, limit, offset], match_json),
+        Some(queues) => stmt.query_map(params![puuid, queues, limit, offset], with_opponents),
+        None => stmt.query_map(params![puuid, limit, offset], with_opponents),
     }
     .map_err(|e| e.to_string())?;
 
@@ -3373,5 +3418,121 @@ mod tests {
         assert_eq!(ids(Some(1700)), [4, 2, 1]);
         assert_eq!(ids(Some(420)), [3]);
         assert_eq!(ids(None), [4, 3, 2, 1]);
+    }
+
+    fn versioned(game_id: i64, version: Option<&str>) -> Value {
+        let mut game = listed_game(game_id, true);
+        if let Some(version) = version {
+            game["gameVersion"] = json!(version);
+        }
+        game
+    }
+
+    fn stored_version(conn: &Connection, game_id: i64) -> Option<String> {
+        conn.query_row(
+            "SELECT game_version FROM matches WHERE game_id = ?1",
+            params![game_id],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn the_game_version_is_stored_trimmed_and_an_empty_one_is_no_version() {
+        let conn = open();
+        write_page_transaction(
+            &conn,
+            "me",
+            &[
+                versioned(1, Some(" 16.24.735.1234 ")),
+                versioned(2, Some("  ")),
+                versioned(3, None),
+            ],
+        )
+        .unwrap();
+        assert_eq!(stored_version(&conn, 1).as_deref(), Some("16.24.735.1234"));
+        assert_eq!(stored_version(&conn, 2), None);
+        assert_eq!(stored_version(&conn, 3), None);
+        let rows = stored_history(&conn, 100, 0, None).unwrap();
+        let by_id = |id: i64| {
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["gameId"] == json!(id))
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(by_id(1)["gameVersion"], json!("16.24.735.1234"));
+        // NULL is omitted, never written as null or an empty string.
+        assert!(by_id(2).get("gameVersion").is_none());
+        assert!(by_id(3).get("gameVersion").is_none());
+    }
+
+    #[test]
+    fn a_sparser_resync_keeps_the_version_and_a_later_sight_fills_an_old_row() {
+        let conn = open();
+        write_page_transaction(&conn, "me", &[versioned(1, Some("16.23.1.1"))]).unwrap();
+        // A resync without the field does not erase it.
+        write_page_transaction(&conn, "me", &[versioned(1, None)]).unwrap();
+        assert_eq!(stored_version(&conn, 1).as_deref(), Some("16.23.1.1"));
+
+        // A row stored before v12 is NULL until the game is seen with a version.
+        write_page_transaction(&conn, "me", &[versioned(2, None)]).unwrap();
+        assert_eq!(stored_version(&conn, 2), None);
+        write_page_transaction(&conn, "me", &[versioned(2, Some("16.24.1.1"))]).unwrap();
+        assert_eq!(stored_version(&conn, 2).as_deref(), Some("16.24.1.1"));
+    }
+
+    #[test]
+    fn patch_opponents_require_opposing_known_teams_and_a_two_team_mode() {
+        let conn = open();
+        let mut games = (1..=4).map(|id| game(id, "me")).collect::<Vec<_>>();
+        games[1]["participants"][1]["teamId"] = json!(100);
+        games[2]["participants"][0]["teamId"] = Value::Null;
+        games[3]["queueId"] = json!(1700);
+        games[3]["gameMode"] = json!("CHERRY");
+        write_page_transaction(&conn, "me", &games).unwrap();
+        let window = stored_history(&conn, 100, 0, None).unwrap();
+        let rows = window.as_array().unwrap();
+        assert_eq!(rows.len(), 4);
+        for row in rows {
+            if row["gameId"] == 1 {
+                assert_eq!(row["opponentChampionIds"], json!([17]));
+            } else {
+                assert!(row.get("opponentChampionIds").is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn the_stored_history_window_yields_a_patch_impact_with_unknown_old_rows() {
+        use companion_core::patch::PatchFamily;
+        use companion_core::patch_impact::derive;
+        use companion_core::profile_history::data::HistoryRow;
+
+        let conn = open();
+        // Two games from before v12 (no version), one on the old and two on the new patch.
+        let games = [
+            versioned(1, None),
+            versioned(2, None),
+            versioned(3, Some("16.23.100.1")),
+            versioned(4, Some("16.24.100.1")),
+            versioned(5, Some("16.24.200.1")),
+        ];
+        write_page_transaction(&conn, "me", &games).unwrap();
+        let window = stored_history(&conn, 100, 0, None).unwrap();
+        let rows = HistoryRow::from_values(window.as_array().unwrap());
+        let impact = derive(&rows, "me", PatchFamily::parse_family("16.24").unwrap());
+        assert_eq!(impact.window_games, 5);
+        assert_eq!(impact.overall.unknown.games, 2);
+        assert_eq!(impact.overall.before.games, 1);
+        assert_eq!(impact.overall.on_patch.games, 2);
+        // The history answers for the last synced account; another puuid is rejected.
+        let foreign = derive(
+            &rows,
+            "someone-else",
+            PatchFamily::parse_family("16.24").unwrap(),
+        );
+        assert_eq!((foreign.window_games, foreign.foreign_rows), (0, 5));
     }
 }

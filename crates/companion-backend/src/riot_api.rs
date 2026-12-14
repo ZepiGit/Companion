@@ -231,6 +231,7 @@ fn parse_match_v5_row(match_detail: &Value) -> Value {
         "gameId": game_id,
         "gameCreation": info["gameCreation"],
         "gameDuration": v5_game_duration_secs(info),
+        "gameVersion": info["gameVersion"],
         "gameMode": info["gameMode"],
         "queueId": info["queueId"],
         "participantIdentities": identities,
@@ -675,6 +676,14 @@ mod tests {
         assert_eq!(own["stats"]["goldEarned"].as_i64(), Some(14200));
         assert_eq!(own["spell1Id"].as_i64(), Some(4));
         assert_eq!(own["timeline"]["role"].as_str(), Some("MIDDLE"));
+        // The fixture carries no gameVersion: the key stays null, never invented.
+        assert!(shaped["gameVersion"].is_null());
+        let mut versioned = detail.clone();
+        versioned["info"]["gameVersion"] = json!("16.24.735.1234");
+        assert_eq!(
+            parse_match_v5_row(&versioned)["gameVersion"].as_str(),
+            Some("16.24.735.1234")
+        );
     }
 
     #[test]

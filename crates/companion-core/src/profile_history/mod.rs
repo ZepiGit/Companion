@@ -18,6 +18,7 @@ pub mod detail;
 pub mod field;
 pub mod gold;
 pub mod perf;
+pub mod review;
 pub mod row;
 pub mod runes;
 pub mod skills;

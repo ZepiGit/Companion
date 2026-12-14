@@ -229,6 +229,12 @@ const MIGRATIONS: &[&str] = &[
     // v11: separate inhibitor toggle. Existing profiles keep timers_v1 and
     // overlayHold_v1.timers for inhibitors as well.
     INHIBITOR_SETTINGS_FROM_TIMERS_SQL,
+    // v12: the game build of each own match (`16.24.735.1234`), the base of the personal
+    // patch impact. Old rows stay NULL, unknown. They are not backfilled with a guess;
+    // a later sync that sees the game again fills the column in.
+    r#"
+    ALTER TABLE matches ADD COLUMN game_version TEXT;
+"#,
 ];
 
 #[derive(Default)]
@@ -1130,6 +1136,27 @@ mod tests {
                 .unwrap(),
             1
         );
+    }
+
+    #[test]
+    fn v12_game_version_migration_leaves_existing_matches_unknown() {
+        let mut connection = connection_after_migrations(11);
+        connection
+            .execute(
+                "INSERT INTO matches (game_id, puuid, champion_id) VALUES (1, 'me', 64)",
+                [],
+            )
+            .unwrap();
+
+        run_migrations(&mut connection).unwrap();
+        let (version, champion): (Option<String>, i64) = connection
+            .query_row(
+                "SELECT game_version, champion_id FROM matches WHERE game_id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((version, champion), (None, 64));
     }
 
     #[test]

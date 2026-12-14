@@ -232,6 +232,8 @@ fn release_matches_only_its_own_family_and_locale() {
         level: 2,
         text: "Champions".into(),
         anchor: None,
+        ability_file: None,
+        item_id: None,
     }];
     assert!(!tampered.matches(family(16, 24), PatchLocale::DeDe));
     tampered.blocks.clear();
@@ -248,6 +250,32 @@ fn cache_status_serializes_camel_case() {
         serde_json::from_str::<CacheStatus>("\"fresh\"").unwrap(),
         CacheStatus::Fresh
     );
+}
+
+#[test]
+fn headings_cached_before_the_ability_file_still_deserialize() {
+    let old: PatchBlock =
+        serde_json::from_str(r#"{"kind":"heading","level":4,"text":"E","anchor":"x"}"#).unwrap();
+    assert_eq!(
+        old,
+        PatchBlock::Heading {
+            level: 4,
+            text: "E".into(),
+            anchor: Some("x".into()),
+            ability_file: None,
+            item_id: None,
+        }
+    );
+    let new = PatchBlock::Heading {
+        level: 4,
+        text: "E".into(),
+        anchor: None,
+        ability_file: Some("AkshanE.png".into()),
+        item_id: None,
+    };
+    let value = serde_json::to_value(&new).unwrap();
+    assert_eq!(value["abilityFile"], "AkshanE.png");
+    assert_eq!(serde_json::from_value::<PatchBlock>(value).unwrap(), new);
 }
 
 #[test]

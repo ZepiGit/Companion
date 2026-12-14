@@ -171,6 +171,44 @@ fn article_fixture_parses_title_date_blocks_and_champions() {
 }
 
 #[test]
+fn ability_headings_keep_only_the_exact_spell_file_name() {
+    let release = parse_article(
+        ARTICLE_DE,
+        PatchLocale::DeDe,
+        family(16, 24),
+        "/de-de/news/game-updates/league-of-legends-patch-26-24-notes",
+    )
+    .unwrap();
+    let files: Vec<&str> = release.champion_changes[0]
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            companion_core::patch::PatchBlock::Heading { ability_file, .. } => {
+                ability_file.as_deref()
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(files, ["AkshanE.png", "AkshanR.png"]);
+
+    let hostile = ARTICLE_DE.replace(
+        "https://am-a.akamaihd.net/image?f=https://ddragon.leagueoflegends.com/cdn/16.23.1/img/spell/AkshanE.png",
+        "https://evil.example/cdn/16.23.1/img/spell/AkshanE.png",
+    );
+    let release = parse_article(
+        &hostile,
+        PatchLocale::DeDe,
+        family(16, 24),
+        "/de-de/news/game-updates/league-of-legends-patch-26-24-notes",
+    )
+    .unwrap();
+    assert!(release.champion_changes[0].blocks.iter().all(|block| !matches!(
+        block,
+        companion_core::patch::PatchBlock::Heading { ability_file: Some(f), .. } if f == "AkshanE.png"
+    )));
+}
+
+#[test]
 fn article_rejects_wrong_family_wrong_title_and_bad_structure() {
     // Source path of a different family than requested.
     assert!(parse_article(
@@ -464,6 +502,36 @@ fn parser_fails_closed_on_a_truncated_document() {
         parse_article(&cut, PatchLocale::DeDe, family(16, 24), MINI_PATH),
         Err(PatchError::UnrecognizedStructure)
     ));
+}
+
+#[test]
+fn only_catalog_item_images_supply_an_item_id() {
+    for (src, expected) in [
+        (
+            "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/3031.png",
+            Some(3031),
+        ),
+        ("https://example.org/cdn/16.24.1/img/item/3031.png", None),
+        (
+            "https://ddragon.leagueoflegends.com/cdn/16.24.1/img/item/3031.png?other",
+            None,
+        ),
+    ] {
+        let html = mini_article(&format!(
+            r#"<h2 id="patch-items">Items</h2><h3 class="change-title" id="patch-edge"><img src="{src}">Klinge</h3><p>Kosten geändert.</p>"#
+        ));
+        let release = parse_article(&html, PatchLocale::DeDe, family(16, 24), MINI_PATH).unwrap();
+        let found = release.blocks.iter().find_map(|block| match block {
+            companion_core::patch::PatchBlock::Heading {
+                level: 3, item_id, ..
+            } => Some(*item_id),
+            _ => None,
+        });
+        assert_eq!(found, Some(expected));
+        if expected.is_some() {
+            assert!(release.champion_changes.is_empty());
+        }
+    }
 }
 
 #[test]

@@ -591,6 +591,36 @@ fn champion_link_slug(href: &str) -> Option<String> {
     (valid_locale && valid_slug).then(|| slug.to_string())
 }
 
+/// The Data Dragon spell image file (`AkshanE.png`) named by an ability
+/// heading's icon `src`. Accepts only the official shapes
+/// `https://ddragon.leagueoflegends.com/cdn/{x.y.z}/img/spell/{File}.png`,
+/// optionally behind the `https://am-a.akamaihd.net/image?f=` proxy the
+/// article uses; anything else is no evidence.
+fn catalog_image_path(src: &str) -> Option<&str> {
+    let rest = src
+        .strip_prefix("https://am-a.akamaihd.net/image?f=")
+        .unwrap_or(src);
+    let rest = rest.strip_prefix("https://ddragon.leagueoflegends.com/cdn/")?;
+    let (version, rest) = rest.split_once('/')?;
+    let mut parts = version.split('.');
+    for _ in 0..3 {
+        let part = parts.next()?;
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+    }
+    parts.next().is_none().then_some(rest)
+}
+
+fn spell_image_file(src: &str) -> Option<String> {
+    let file = catalog_image_path(src)?.strip_prefix("img/spell/")?;
+    let stem = file.strip_suffix(".png")?;
+    (!stem.is_empty()
+        && stem.len() <= 48
+        && stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+    .then(|| file.to_owned())
+}
+
 fn heading_block(
     el: scraper::ElementRef<'_>,
     level: u8,
@@ -607,11 +637,43 @@ fn heading_block(
         .descendent_elements()
         .filter(|desc| desc.value().name() == "a" && visible(*desc))
         .find_map(|desc| desc.attr("href").and_then(champion_link_slug));
+    // Only an official ability heading carries spell-icon evidence; the
+    // file name is all that is kept, never the remote URL.
+    let ability_file = el
+        .attr("class")
+        .is_some_and(|class| class.split_whitespace().any(|c| c == "ability-title"))
+        .then(|| {
+            el.descendent_elements()
+                .filter(|desc| desc.value().name() == "img" && visible(*desc))
+                .find_map(|desc| desc.attr("src").and_then(spell_image_file))
+        })
+        .flatten();
+    let item_id = if level == 3 && link_slug.is_none() {
+        let mut images = el
+            .descendent_elements()
+            .filter(|desc| desc.value().name() == "img" && visible(*desc));
+        images.next().and_then(|image| {
+            if images.next().is_some() {
+                return None;
+            }
+            let digits = catalog_image_path(image.attr("src")?)?
+                .strip_prefix("img/item/")?
+                .strip_suffix(".png")?;
+            if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            digits.parse().ok()
+        })
+    } else {
+        None
+    };
     (
         PatchBlock::Heading {
             level,
             text,
             anchor: anchor.map(str::to_string),
+            ability_file,
+            item_id,
         },
         anchor.map(str::to_string),
         link_slug,
@@ -703,7 +765,16 @@ fn walk_node(
                 // A title alone is evidence only under the official champion
                 // section: item headings use the same change-title class.
                 let slug = link_slug.or(anchor_slug);
-                if (slug.is_some() || ctx.champion_section) && !block.text().is_empty() {
+                if (slug.is_some() || ctx.champion_section)
+                    && !block.text().is_empty()
+                    && !matches!(
+                        block,
+                        PatchBlock::Heading {
+                            item_id: Some(_),
+                            ..
+                        }
+                    )
+                {
                     let title = block.text().to_owned();
                     ctx.push_block(block)?;
                     ctx.current = Some(ChampionChange {

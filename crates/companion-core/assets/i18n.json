@@ -1,4 +1,112 @@
 {
+  "patch.impact.title": {
+    "en": "Your patch impact",
+    "de": "Dein Patch-Vergleich",
+    "es": "Cómo te afecta el parche",
+    "ko": "내 패치 영향"
+  },
+  "patch.impact.compare": {
+    "en": "Your results by queue",
+    "de": "Deine Ergebnisse nach Warteschlange",
+    "es": "Tus resultados por cola",
+    "ko": "대전 유형별 내 성적"
+  },
+  "patch.impact.context": {
+    "en": "Up to 100 recent local games. The comparison shows your results, not what caused them. Each metric shows its own sample size.",
+    "de": "Bis zu 100 aktuelle lokale Partien. Der Vergleich zeigt deine Ergebnisse, nicht deren Ursache. Bei jedem Wert steht die Zahl der berücksichtigten Partien.",
+    "es": "Hasta 100 partidas locales recientes. La comparación muestra tus resultados, no sus causas. Cada dato indica el tamaño de su muestra.",
+    "ko": "최근 로컬 대전 최대 100건을 기준으로 합니다. 결과의 원인을 설명하는 비교는 아닙니다. 각 수치에 집계된 게임 수가 표시됩니다."
+  },
+  "patch.impact.before": {
+    "en": "Earlier patches",
+    "de": "Frühere Patches",
+    "es": "Parches anteriores",
+    "ko": "이전 패치"
+  },
+  "patch.impact.on": {
+    "en": "Patch",
+    "de": "Patch",
+    "es": "Parche",
+    "ko": "패치"
+  },
+  "patch.impact.delta": {
+    "en": "Difference",
+    "de": "Differenz",
+    "es": "Diferencia",
+    "ko": "차이"
+  },
+  "patch.impact.points": {
+    "en": "pp",
+    "de": "Prozentpunkte",
+    "es": "p. p.",
+    "ko": "%p"
+  },
+  "patch.impact.unknown": {
+    "en": "Games without a known patch",
+    "de": "Partien ohne bekannte Patch-Version",
+    "es": "Partidas sin parche conocido",
+    "ko": "패치를 알 수 없는 게임"
+  },
+  "patch.impact.noQueue": {
+    "en": "No games with a known patch and compatible queue yet.",
+    "de": "Noch keine Partien mit bekannter Patch-Version und passender Warteschlange.",
+    "es": "Aún no hay partidas con parche conocido y cola compatible.",
+    "ko": "패치와 호환되는 대전 유형이 확인된 게임이 아직 없습니다."
+  },
+  "patch.impact.own": {
+    "en": "Changes to champions you play",
+    "de": "Änderungen an deinen gespielten Champions",
+    "es": "Cambios en los campeones que juegas",
+    "ko": "내가 플레이한 챔피언 변경 사항"
+  },
+  "patch.impact.opponents": {
+    "en": "Changes to champions you faced at least twice",
+    "de": "Änderungen an Champions, gegen die du mindestens zweimal gespielt hast",
+    "es": "Cambios en campeones a los que te enfrentaste al menos dos veces",
+    "ko": "두 번 이상 상대한 챔피언 변경 사항"
+  },
+  "patch.impact.noOpponents": {
+    "en": "No matching changes in games with known opposing teams.",
+    "de": "Keine passenden Änderungen in Partien mit bekanntem Gegnerteam.",
+    "es": "No hay cambios coincidentes en partidas con equipo rival conocido.",
+    "ko": "상대 팀이 확인된 게임에서 관련 변경 사항이 없습니다."
+  },
+  "patch.impact.builds": {
+    "en": "Affected builds and items",
+    "de": "Betroffene Builds und Items",
+    "es": "Builds y objetos afectados",
+    "ko": "영향을 받는 빌드 및 아이템"
+  },
+  "patch.impact.saved": {
+    "en": "Saved builds",
+    "de": "Gespeicherte Builds",
+    "es": "Builds guardadas",
+    "ko": "저장된 빌드"
+  },
+  "patch.impact.used": {
+    "en": "In your inventory at game end",
+    "de": "Bei Spielende im Inventar",
+    "es": "En tu inventario al final de la partida",
+    "ko": "게임 종료 시 보유"
+  },
+  "patch.impact.noBuilds": {
+    "en": "No matching changes found for saved builds or items in your history.",
+    "de": "Keine passenden Änderungen für gespeicherte Builds oder Items aus deinem Verlauf gefunden.",
+    "es": "No se encontraron cambios para tus builds guardadas ni para los objetos de tu historial.",
+    "ko": "저장된 빌드나 대전 기록의 아이템에서 관련 변경 사항을 찾지 못했습니다."
+  },
+  "patch.impact.loadingItems": {
+    "en": "Loading item names…",
+    "de": "Itemnamen werden geladen…",
+    "es": "Cargando nombres de objetos…",
+    "ko": "아이템 이름을 불러오는 중…"
+  },
+  "patch.impact.itemError": {
+    "en": "Could not load the item list. Item changes are unavailable.",
+    "de": "Die Itemliste konnte nicht geladen werden. Itemänderungen sind nicht verfügbar.",
+    "es": "No se pudo cargar la lista de objetos. Los cambios de objetos no están disponibles.",
+    "ko": "아이템 목록을 불러오지 못해 변경 사항을 표시할 수 없습니다."
+  },
   "advisor.badge": {
     "en": "Suggestion",
     "de": "Vorschlag",
@@ -3299,6 +3407,114 @@
     "es": "Notas del parche completas",
     "ko": "전체 패치 노트"
   },
+  "patch.impact.title": {
+    "en": "Your patch impact",
+    "de": "Dein Patch-Vergleich",
+    "es": "Cómo te afecta el parche",
+    "ko": "내 패치 영향"
+  },
+  "patch.impact.compare": {
+    "en": "Your results by queue",
+    "de": "Deine Ergebnisse nach Warteschlange",
+    "es": "Tus resultados por cola",
+    "ko": "대전 유형별 내 성적"
+  },
+  "patch.impact.context": {
+    "en": "Up to 100 recent local games. The comparison shows your results, not what caused them. Each metric shows its own sample size.",
+    "de": "Bis zu 100 aktuelle lokale Partien. Der Vergleich zeigt deine Ergebnisse, nicht deren Ursache. Bei jedem Wert steht die Zahl der berücksichtigten Partien.",
+    "es": "Hasta 100 partidas locales recientes. La comparación muestra tus resultados, no sus causas. Cada dato indica el tamaño de su muestra.",
+    "ko": "최근 로컬 대전 최대 100건을 기준으로 합니다. 결과의 원인을 설명하는 비교는 아닙니다. 각 수치에 집계된 게임 수가 표시됩니다."
+  },
+  "patch.impact.before": {
+    "en": "Earlier patches",
+    "de": "Frühere Patches",
+    "es": "Parches anteriores",
+    "ko": "이전 패치"
+  },
+  "patch.impact.on": {
+    "en": "Patch",
+    "de": "Patch",
+    "es": "Parche",
+    "ko": "패치"
+  },
+  "patch.impact.delta": {
+    "en": "Difference",
+    "de": "Differenz",
+    "es": "Diferencia",
+    "ko": "차이"
+  },
+  "patch.impact.points": {
+    "en": "pp",
+    "de": "Prozentpunkte",
+    "es": "p. p.",
+    "ko": "%p"
+  },
+  "patch.impact.unknown": {
+    "en": "Games without a known patch",
+    "de": "Partien ohne bekannte Patch-Version",
+    "es": "Partidas sin parche conocido",
+    "ko": "패치를 알 수 없는 게임"
+  },
+  "patch.impact.noQueue": {
+    "en": "No games with a known patch and compatible queue yet.",
+    "de": "Noch keine Partien mit bekannter Patch-Version und passender Warteschlange.",
+    "es": "Aún no hay partidas con parche conocido y cola compatible.",
+    "ko": "패치와 호환되는 대전 유형이 확인된 게임이 아직 없습니다."
+  },
+  "patch.impact.own": {
+    "en": "Changes to champions you play",
+    "de": "Änderungen an deinen gespielten Champions",
+    "es": "Cambios en los campeones que juegas",
+    "ko": "내가 플레이한 챔피언 변경 사항"
+  },
+  "patch.impact.opponents": {
+    "en": "Changes to champions you faced at least twice",
+    "de": "Änderungen an Champions, gegen die du mindestens zweimal gespielt hast",
+    "es": "Cambios en campeones a los que te enfrentaste al menos dos veces",
+    "ko": "두 번 이상 상대한 챔피언 변경 사항"
+  },
+  "patch.impact.noOpponents": {
+    "en": "No matching changes in games with known opposing teams.",
+    "de": "Keine passenden Änderungen in Partien mit bekanntem Gegnerteam.",
+    "es": "No hay cambios coincidentes en partidas con equipo rival conocido.",
+    "ko": "상대 팀이 확인된 게임에서 관련 변경 사항이 없습니다."
+  },
+  "patch.impact.builds": {
+    "en": "Affected builds and items",
+    "de": "Betroffene Builds und Items",
+    "es": "Builds y objetos afectados",
+    "ko": "영향을 받는 빌드 및 아이템"
+  },
+  "patch.impact.saved": {
+    "en": "Saved builds",
+    "de": "Gespeicherte Builds",
+    "es": "Builds guardadas",
+    "ko": "저장된 빌드"
+  },
+  "patch.impact.used": {
+    "en": "In your inventory at game end",
+    "de": "Bei Spielende im Inventar",
+    "es": "En tu inventario al final de la partida",
+    "ko": "게임 종료 시 보유"
+  },
+  "patch.impact.noBuilds": {
+    "en": "No matching changes found for saved builds or items in your history.",
+    "de": "Keine passenden Änderungen für gespeicherte Builds oder Items aus deinem Verlauf gefunden.",
+    "es": "No se encontraron cambios para tus builds guardadas ni para los objetos de tu historial.",
+    "ko": "저장된 빌드나 대전 기록의 아이템에서 관련 변경 사항을 찾지 못했습니다."
+  },
+  "patch.impact.loadingItems": {
+    "en": "Loading item names…",
+    "de": "Itemnamen werden geladen…",
+    "es": "Cargando nombres de objetos…",
+    "ko": "아이템 이름을 불러오는 중…"
+  },
+  "patch.impact.itemError": {
+    "en": "Could not load the item list. Item changes are unavailable.",
+    "de": "Die Itemliste konnte nicht geladen werden. Itemänderungen sind nicht verfügbar.",
+    "es": "No se pudo cargar la lista de objetos. Los cambios de objetos no están disponibles.",
+    "ko": "아이템 목록을 불러오지 못해 변경 사항을 표시할 수 없습니다."
+  },
   "notes.addMatchup": {
     "en": "Add matchup",
     "de": "Matchup hinzufügen",
@@ -4258,6 +4474,108 @@
     "de": "Datenpunkte",
     "es": "puntos de datos",
     "ko": "데이터 포인트"
+  },
+  "profile.review.title": {
+    "en": "Match review",
+    "de": "Spielauswertung",
+    "es": "Resumen de la partida",
+    "ko": "경기 리뷰"
+  },
+  "profile.review.baseline": {
+    "en": "Average: {avg} · Earlier games in the same queue and role: {n}",
+    "de": "Schnitt: {avg} · Frühere Spiele in derselben Queue und Rolle: {n}",
+    "es": "Media: {avg} · Partidas anteriores en la misma cola y rol: {n}",
+    "ko": "평균: {avg} · 같은 대기열과 포지션의 이전 경기: {n}회"
+  },
+  "profile.review.noBaseline": {
+    "en": "No comparison available. It requires earlier games on this account in the same queue and role with matching stats.",
+    "de": "Kein Vergleich möglich. Dafür braucht dieses Konto frühere Spiele mit denselben Werten in derselben Queue und Rolle.",
+    "es": "Sin comparación. Se necesitan partidas anteriores de esta cuenta en la misma cola y rol con las mismas estadísticas disponibles.",
+    "ko": "비교할 수 없습니다. 이 계정에서 같은 대기열과 포지션으로 플레이한 이전 경기의 해당 통계가 필요합니다."
+  },
+  "profile.review.nextGoal": {
+    "en": "Next game",
+    "de": "Ziel für die nächste Partie",
+    "es": "Objetivo para la próxima partida",
+    "ko": "다음 경기 목표"
+  },
+  "profile.review.goalCs": {
+    "en": "Track your farm and aim for your average of {avg} CS/min.",
+    "de": "Achte auf deinen Farm und peile deinen Schnitt von {avg} CS/min an.",
+    "es": "Vigila tu farmeo e intenta alcanzar tu media de {avg} CS/min.",
+    "ko": "파밍에 신경 쓰고 평균인 분당 CS {avg}개를 목표로 하세요."
+  },
+  "profile.review.goalVision": {
+    "en": "Place and clear wards to reach your average of {avg} vision score/min.",
+    "de": "Setze und entferne Wards. Ziel ist dein Schnitt von {avg} Sichtpunkten pro Minute.",
+    "es": "Coloca y elimina guardianes para alcanzar tu media de {avg} puntos de visión por minuto.",
+    "ko": "와드를 설치하고 제거해 평균인 분당 시야 점수 {avg}점을 목표로 하세요."
+  },
+  "profile.review.goalGold": {
+    "en": "Track your income and aim for your average of {avg} gold/min.",
+    "de": "Behalte dein Einkommen im Blick und peile deinen Schnitt von {avg} Gold pro Minute an.",
+    "es": "Vigila tus ingresos e intenta alcanzar tu media de {avg} de oro por minuto.",
+    "ko": "골드 수급을 확인하며 평균인 분당 {avg}골드를 목표로 하세요."
+  },
+  "profile.review.goalDamage": {
+    "en": "Look for safe trades and aim for your average of {avg} damage to champions/min.",
+    "de": "Suche sichere Schlagabtausche und peile deinen Schnitt von {avg} Schaden an Champions pro Minute an.",
+    "es": "Busca intercambios seguros e intenta alcanzar tu media de {avg} de daño a campeones por minuto.",
+    "ko": "안전하게 딜을 교환하며 평균인 분당 챔피언 피해량 {avg}을 목표로 하세요."
+  },
+  "profile.review.timelineMissing": {
+    "en": "The Riot timeline is unavailable. Gold milestones and death times may be missing.",
+    "de": "Die Riot-Zeitleiste ist nicht verfügbar. Goldstände und Todeszeiten können fehlen.",
+    "es": "La cronología de Riot no está disponible. Pueden faltar datos de oro y momentos de muerte.",
+    "ko": "라이엇 타임라인을 사용할 수 없어 시점별 골드와 사망 시각이 누락될 수 있습니다."
+  },
+  "profile.review.visionMin": {
+    "en": "Vision/min",
+    "de": "Vision/Min",
+    "es": "Visión/min",
+    "ko": "분당 시야"
+  },
+  "profile.review.kp": {
+    "en": "Kill participation",
+    "de": "Kill-Beteiligung",
+    "es": "Participación en bajas",
+    "ko": "킬 관여율"
+  },
+  "profile.review.damageShare": {
+    "en": "Team damage share",
+    "de": "Schadensanteil im Team",
+    "es": "Parte del daño del equipo",
+    "ko": "팀 내 피해 비중"
+  },
+  "profile.review.goldShare": {
+    "en": "Team gold share",
+    "de": "Goldanteil im Team",
+    "es": "Parte del oro del equipo",
+    "ko": "팀 내 골드 비중"
+  },
+  "profile.review.gold10": {
+    "en": "Gold at 10 min",
+    "de": "Gold nach 10 Min",
+    "es": "Oro a los 10 min",
+    "ko": "10분 골드"
+  },
+  "profile.review.gold15": {
+    "en": "Gold at 15 min",
+    "de": "Gold nach 15 Min",
+    "es": "Oro a los 15 min",
+    "ko": "15분 골드"
+  },
+  "profile.review.deaths": {
+    "en": "Deaths at",
+    "de": "Tode bei",
+    "es": "Muertes en",
+    "ko": "사망 시각"
+  },
+  "profile.review.noDeaths": {
+    "en": "none",
+    "de": "keine",
+    "es": "ninguna",
+    "ko": "없음"
   },
   "profile.match.noDetail": {
     "en": "No details available for this match.",

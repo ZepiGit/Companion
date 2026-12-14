@@ -142,7 +142,13 @@ die Desktop-App installiert diese Tastaturkürzel nicht.
   `www.leagueoflegends.com` (Artikel und Patch-Index lassen sich im Browser
   öffnen; geladen wird sonst nichts). Oben steht ein persönlicher Abschnitt mit
   deinen meistgespielten Champions und ihren Änderungen in diesem Patch,
-  darunter die vollständigen offiziellen Notizen. Nach einem neuen Patch zeigt
+  dazu Änderungen an Items deiner gespeicherten Builds und an häufigen Gegnern.
+  Der persönliche Vergleich nutzt bis zu 100 eigene Partien. Eine unbekannte
+  Spielversion zählt weder zum aktuellen Patch noch zum Zeitraum davor. Die Zahlen
+  zeigen deinen Verlauf, nicht die Ursache für Siege oder Niederlagen.
+  Darunter stehen die vollständigen offiziellen Notizen. Passende Champion-,
+  Fähigkeits-, Item- und Zaubersymbole kommen aus dem Spielkatalog. Bei fehlender
+  Zuordnung bleibt der Originaltext lesbar. Nach einem neuen Patch zeigt
   der Tab beim ersten Start ein einmaliges „Neu“-Badge.
 - **Champions-Notizbuch:** Private Notizen je Champion in der Champion-Ansicht —
   nur lokal auf diesem Gerät, bewusst nicht im Einstellungen-Backup und nicht
@@ -259,6 +265,10 @@ die Desktop-App installiert diese Tastaturkürzel nicht.
   zählen; mehrere Rift-Queues desselben Champions werden zusammengeführt.
   Fehlende Spielergebnisse bleiben unbekannt statt als Niederlagen zu zählen.
   Klick lädt den Champion direkt in die Empfehlung.
+- **Partierückblick:** Öffne im Profil eine Partie aus dem Verlauf. Der Rückblick
+  zeigt persönliche Werte, Anteile am Teamergebnis und, soweit vorhanden,
+  Vergleiche mit früheren eigenen Partien. Fehlende Messwerte bleiben offen.
+  Für Goldstände und Todeszeitpunkte ist die optionale Riot-Timeline nötig.
 - **Gold-Verlaufskurve** im Match-Detail (mit Riot-API-Key): eigene
   Gold-Entwicklung als SVG-Kurve mit Kill-Markern.
 - **Einstellungs-Backup**: alle Settings (Builds, Overlay-Layout,

@@ -30,6 +30,7 @@ pub mod overlay;
 pub mod overlay_cards;
 pub mod overlay_control;
 pub mod patch;
+pub mod patch_impact;
 pub mod pet;
 pub mod prefs;
 pub mod profile;

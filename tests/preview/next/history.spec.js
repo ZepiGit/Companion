@@ -365,7 +365,7 @@ for (const viewport of viewports) for (const scale of [0, 1]) {
     await expect(entry.locator(".md-player-kda").first()).toHaveText("99/99/99");
 
     const detail = entry.locator(".match-detail"), detailBox = await detail.boundingBox();
-    for (const selector of [".md-main", ".md-side", ".md-rune-board", ".md-skill-panel"]) {
+    for (const selector of [".md-main", ".md-side", ".md-rune-board", ".md-skill-panel", ".md-review"]) {
       inside(await detail.locator(selector).boundingBox(), detailBox, selector);
     }
     await separateChildren(detail, ":scope > *");

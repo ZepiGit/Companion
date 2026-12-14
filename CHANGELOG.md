@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Partierückblick und persönlicher Patchvergleich
+
+- **Profil → Verlauf:** Der Partierückblick zeigt eigene Kennzahlen, Teamanteile und Vergleichswerte aus früheren Partien. Ohne vollständige Daten bleibt der betreffende Wert offen.
+- **Patch:** Neben deinen Champions siehst du Änderungen, die deine Builds und häufige Gegner betreffen. Der Vergleich trennt Partien mit bekannter Spielversion von älteren Einträgen ohne Versionsangabe. Die offiziellen Notizen zeigen passende Symbole aus dem Spielkatalog.
+
 ## [Unveröffentlicht] – Eigene Aufnahmen für Jungler-Ansagen
 
 - **Aufgenommene Ansagen:** Das Overlay spielt für eine Ansage eine eigene WAV-Aufnahme ab, wenn

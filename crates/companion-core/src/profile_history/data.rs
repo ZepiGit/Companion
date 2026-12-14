@@ -274,6 +274,12 @@ pub struct HistoryRow {
     pub spells: Field<Vec<Option<i64>>>,
     #[serde(default, with = "object", skip_serializing_if = "Field::is_missing")]
     pub runes: Field<Value>,
+    /// The game build the match was played on (`16.24.735.1234`). Missing for
+    /// rows stored before schema v12 and for sources that do not report it.
+    #[serde(default, with = "text", skip_serializing_if = "Field::is_missing")]
+    pub game_version: Field<String>,
+    #[serde(default, with = "ids", skip_serializing_if = "Field::is_missing")]
+    pub opponent_champion_ids: Field<Vec<i64>>,
 }
 
 impl HistoryRow {
