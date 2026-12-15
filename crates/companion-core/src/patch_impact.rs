@@ -2,7 +2,7 @@
 //!
 //! Pure derivation over the bounded history window the profile already
 //! reads (`get_match_history {limit: 100, offset: 0}`); no I/O, no clock, no
-//! new command. Every game falls into exactly one bucket by the patch family
+//! new command. Each eligible game falls into one bucket by the patch family
 //! of its stored `gameVersion`:
 //!
 //! - `before`   — a family older than the patch,
@@ -258,19 +258,23 @@ pub fn derive(rows: &[HistoryRow], own_puuid: &str, patch: PatchFamily) -> Patch
         let Some(game_id) = row.game_id.get() else {
             continue;
         };
-        if game_id <= 0 || !seen.insert(game_id) {
+        let queue = row.queue_id.get();
+        let raw = row.game_mode.as_str().unwrap_or_default();
+        // Reject random picks even when queue and mode disagree.
+        if game_id <= 0
+            || crate::profile::pool_match_excluded(queue, Some(raw))
+            || crate::context::mode(queue, "") == "ARAM"
+            || raw.trim().eq_ignore_ascii_case("ARAM")
+            || !seen.insert(game_id)
+        {
             continue;
         }
         window_games += 1;
         let slot = slot_of(row, patch);
         overall.sample_mut(slot).add(row);
-        let queue = row.queue_id.get();
-        let mode = crate::context::mode(queue, row.game_mode.as_str().unwrap_or_default());
-        if let Some(id) = queue.filter(|_| mode != "UNKNOWN") {
+        if let Some(id) = queue.filter(|_| crate::context::mode(queue, raw) == "RIFT") {
             queues.entry(id).or_default().sample_mut(slot).add(row);
-            if matches!(mode, "RIFT" | "ARAM") {
-                count_once(&mut opponents, row.opponent_champion_ids.as_deref(), slot);
-            }
+            count_once(&mut opponents, row.opponent_champion_ids.as_deref(), slot);
         }
         count_once(&mut items, row.items.as_deref(), slot);
         if let Some(champion_id) = row.champion_id.get().filter(|id| *id > 0) {
@@ -514,11 +518,49 @@ mod tests {
             json!({"gameId":6,"puuid":"me","queueId":420,"gameVersion":"16.24.1","gameMode":"ARAM","opponentChampionIds":[5]}),
         ]);
         let impact = derive(&rows, "me", patch("16.24"));
-        assert_eq!(impact.window_games, 5);
-        assert_eq!(impact.items[&10].on_patch, 2);
-        assert_eq!(impact.opponents[&5].on_patch, 1);
-        assert_eq!(impact.opponents[&9].on_patch, 2);
-        assert_eq!(impact.opponents[&9].known_for_patch(), 2);
+        assert_eq!(impact.window_games, 2);
+        assert_eq!(impact.items[&10].on_patch, 1);
+        assert!(!impact.opponents.contains_key(&5));
+        assert_eq!(impact.opponents[&9].on_patch, 1);
+        assert_eq!(impact.opponents[&9].known_for_patch(), 1);
+    }
+
+    #[test]
+    fn random_modes_leave_every_patch_metric_and_evidence_bucket_unchanged() {
+        let mut games = vec![
+            json!({"gameId":1,"puuid":"me","queueId":420,"gameVersion":"16.23.1","win":false,"championId":64}),
+            json!({"gameId":2,"puuid":"me","queueId":420,"gameVersion":"16.24.1","win":true,"championId":64}),
+        ];
+        let score = |games: &[_]| derive(&HistoryRow::from_values(games), "me", patch("16.24"));
+        let baseline = score(&games);
+        assert_eq!(baseline.overall.delta.win_rate, Some(1.0));
+        for (queue, mode) in [
+            (Some(450), ""),
+            (Some(720), "CLASSIC"),
+            (Some(2400), "ARAM"),
+            (Some(3270), ""),
+            (Some(1700), ""),
+            (Some(1710), "CHERRY"),
+            (Some(1740), ""),
+            (None, " aram "),
+            (None, "KIWI"),
+            (None, "MAYHEM"),
+            (None, "CHERRY"),
+            (None, "ARAM_MAYHEM"),
+            (Some(9999), "ARENA"),
+            (Some(420), "ARAM"),
+        ] {
+            for version in [Some("16.23.1"), Some("16.24.1"), Some("16.25.1"), None] {
+                games.push(
+                    json!({"gameId":3,"puuid":"me","queueId":queue,"gameMode":mode,
+                    "championId":17,"items":[10],"opponentChampionIds":[9],"gameVersion":version,
+                    "win":false,"kills":20,"deaths":1,"assists":9}),
+                );
+                assert_eq!(score(&games), baseline, "{queue:?} {mode} {version:?}");
+                assert_eq!(score(&games[2..]).window_games, 0);
+                games.pop();
+            }
+        }
     }
 
     #[test]

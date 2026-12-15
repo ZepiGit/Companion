@@ -12,10 +12,10 @@
     "ko": "대전 유형별 내 성적"
   },
   "patch.impact.context": {
-    "en": "Up to 100 recent local games. The comparison shows your results, not what caused them. Each metric shows its own sample size.",
-    "de": "Bis zu 100 aktuelle lokale Partien. Der Vergleich zeigt deine Ergebnisse, nicht deren Ursache. Bei jedem Wert steht die Zahl der berücksichtigten Partien.",
-    "es": "Hasta 100 partidas locales recientes. La comparación muestra tus resultados, no sus causas. Cada dato indica el tamaño de su muestra.",
-    "ko": "최근 로컬 대전 최대 100건을 기준으로 합니다. 결과의 원인을 설명하는 비교는 아닙니다. 각 수치에 집계된 게임 수가 표시됩니다."
+    "en": "From your last 100 local games, excluding ARAM, ARAM: Mayhem and Arena. The comparison shows your results, not what caused them. Each metric shows its own sample size.",
+    "de": "Aus deinen letzten 100 lokalen Partien, ohne ARAM, ARAM-Mayhem und Arena. Der Vergleich zeigt deine Ergebnisse, nicht deren Ursache. Bei jedem Wert steht die Zahl der berücksichtigten Partien.",
+    "es": "De tus últimas 100 partidas locales, sin ARAM, ARAM: Caos ni Arena. La comparación muestra tus resultados, no sus causas. Cada dato indica el tamaño de su muestra.",
+    "ko": "최근 로컬 대전 100건 중 무작위 총력전, 무작위 총력전: 아수라장, 아레나는 제외합니다. 결과의 원인을 설명하는 비교는 아닙니다. 각 수치에 집계된 게임 수가 표시됩니다."
   },
   "patch.impact.before": {
     "en": "Earlier patches",
@@ -3384,10 +3384,10 @@
     "ko": "챔피언 목록을 불러오지 못했습니다."
   },
   "patch.top.empty": {
-    "en": "No local matches available for your account.",
-    "de": "Für dein Konto sind keine lokalen Spiele verfügbar.",
-    "es": "No hay partidas locales disponibles para tu cuenta.",
-    "ko": "이 계정에 로컬로 저장된 대전 기록이 없습니다."
+    "en": "No eligible local games. ARAM, ARAM: Mayhem and Arena are excluded.",
+    "de": "Keine passenden lokalen Partien. ARAM, ARAM-Mayhem und Arena zählen nicht mit.",
+    "es": "No hay partidas locales válidas. Se excluyen ARAM, ARAM: Caos y Arena.",
+    "ko": "비교할 로컬 대전이 없습니다. 무작위 총력전, 무작위 총력전: 아수라장, 아레나는 제외합니다."
   },
   "patch.top.noChanges": {
     "en": "No changes in this patch.",
@@ -3420,10 +3420,10 @@
     "ko": "대전 유형별 내 성적"
   },
   "patch.impact.context": {
-    "en": "Up to 100 recent local games. The comparison shows your results, not what caused them. Each metric shows its own sample size.",
-    "de": "Bis zu 100 aktuelle lokale Partien. Der Vergleich zeigt deine Ergebnisse, nicht deren Ursache. Bei jedem Wert steht die Zahl der berücksichtigten Partien.",
-    "es": "Hasta 100 partidas locales recientes. La comparación muestra tus resultados, no sus causas. Cada dato indica el tamaño de su muestra.",
-    "ko": "최근 로컬 대전 최대 100건을 기준으로 합니다. 결과의 원인을 설명하는 비교는 아닙니다. 각 수치에 집계된 게임 수가 표시됩니다."
+    "en": "From your last 100 local games, excluding ARAM, ARAM: Mayhem and Arena. The comparison shows your results, not what caused them. Each metric shows its own sample size.",
+    "de": "Aus deinen letzten 100 lokalen Partien, ohne ARAM, ARAM-Mayhem und Arena. Der Vergleich zeigt deine Ergebnisse, nicht deren Ursache. Bei jedem Wert steht die Zahl der berücksichtigten Partien.",
+    "es": "De tus últimas 100 partidas locales, sin ARAM, ARAM: Caos ni Arena. La comparación muestra tus resultados, no sus causas. Cada dato indica el tamaño de su muestra.",
+    "ko": "최근 로컬 대전 100건 중 무작위 총력전, 무작위 총력전: 아수라장, 아레나는 제외합니다. 결과의 원인을 설명하는 비교는 아닙니다. 각 수치에 집계된 게임 수가 표시됩니다."
   },
   "patch.impact.before": {
     "en": "Earlier patches",

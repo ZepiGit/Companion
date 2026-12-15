@@ -31,6 +31,7 @@ vorher roten Test `callouts::recorded_clips_answer_only_their_own_text_and_stay_
 
 ## [Unveröffentlicht] – Partierückblick und persönlicher Patchvergleich
 
+- **Patch Impact:** ARAM, ARAM-Mayhem und Arena zählen nicht mehr für den persönlichen Vergleich, auch nicht bei Champions, Gegnern und gekauften Items. Im Profil bleiben alle Partien sichtbar.
 - **Profil → Verlauf:** Der Partierückblick zeigt eigene Kennzahlen, Teamanteile und Vergleichswerte aus früheren Partien. Ohne vollständige Daten bleibt der betreffende Wert offen.
 - **Patch:** Neben deinen Champions siehst du Änderungen, die deine Builds und häufige Gegner betreffen. Der Vergleich trennt Partien mit bekannter Spielversion von älteren Einträgen ohne Versionsangabe. Die offiziellen Notizen zeigen passende Symbole aus dem Spielkatalog.
 
