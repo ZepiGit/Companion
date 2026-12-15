@@ -50,12 +50,16 @@ use crate::state_card::StateCard;
 
 /// Runs one chain as a task of its own over a fresh host: the chain outlives
 /// the component that started it, and only the newest fill renders.
-fn spawn_with<Fut>(app: &AppState, chain: impl FnOnce(LiveHost) -> Fut)
+fn spawn_with<Fut>(app: &AppState, chain: impl FnOnce(LiveHost) -> Fut + 'static)
 where
     Fut: Future<Output = ()> + 'static,
 {
     let host = host_of(app);
-    spawn_forever(chain(host));
+    spawn_forever(async move {
+        if host.profile_visible() {
+            chain(host).await;
+        }
+    });
 }
 
 /// Starts one fill of the list as a task of its own.
@@ -107,6 +111,9 @@ pub(crate) fn spawn_timeline_v5(app: &AppState, game_id: i64) {
 /// The `match-history` event: rebuilds the bar and the list of the own
 /// overview.
 pub(crate) fn handle_match_history(app: &AppState) {
+    if *app.active_tab.peek() != companion_core::shell::TabId::Profile {
+        return;
+    }
     let host = host_of(app);
     if let Some(build) = on_match_history(&host) {
         spawn_fill(app, build);

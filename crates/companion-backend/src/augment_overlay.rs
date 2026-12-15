@@ -18,10 +18,12 @@ use crate::augment_selection::{
 };
 use crate::augment_vision::{self as vision, CatalogName, Rect};
 use crate::host::Handle;
+use crate::jungle_tracker::ObserverSlot;
 use crate::lock_ext::{LockExt, RwLockExt};
 use companion_ipc::EventName;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -328,6 +330,8 @@ pub struct AugmentOverlay {
     starting: Mutex<Option<StartAttempt>>,
     next_attempt: AtomicU64,
     failed: Mutex<Option<(SessionKey, Instant)>>,
+    /// The capture thread exists only while a session is active.
+    observer: ObserverSlot,
 }
 
 impl Default for AugmentOverlay {
@@ -342,6 +346,7 @@ impl Default for AugmentOverlay {
             starting: Mutex::new(None),
             next_attempt: AtomicU64::new(0),
             failed: Mutex::new(None),
+            observer: ObserverSlot::default(),
         }
     }
 }
@@ -589,6 +594,9 @@ pub fn on_live(app: &Handle, game_mode: &str, champion: &str, raw_champion: &str
             .map(str::to_owned),
     };
     if let Some(active) = overlay.active().filter(|active| active.key == key) {
+        // A running session whose capture thread is gone (failed spawn) gets
+        // it back with the next tick; a live thread makes this a no-op.
+        wake_observer(app);
         schedule_tier_refresh(app, &active);
         return;
     }
@@ -674,6 +682,21 @@ fn session_variant(live: Option<&str>, flow: &Value) -> Result<Option<String>, &
     Ok(live.or(observed).map(str::to_string))
 }
 
+fn startup_is_current(app: &Handle, attempt: &StartAttempt, lcu: &crate::state::Lcu) -> bool {
+    let overlay = app.backend().augment_overlay;
+    overlay.start_is_current(
+        &overlay.starting.lock_recover(),
+        attempt,
+        app.backend().state.overlays_enabled(),
+    ) && app
+        .backend()
+        .state
+        .current_lcu
+        .lock_recover()
+        .as_ref()
+        .is_some_and(|current| current == lcu)
+}
+
 async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> Result<(), String> {
     let key = &attempt.key;
     let lcu = app
@@ -686,6 +709,9 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
     let flow = crate::lcu_client::lcu_get(&lcu, "/lol-gameflow/v1/session")
         .await
         .ok_or("Gameflow-Sitzung nicht lesbar")?;
+    if !startup_is_current(app, attempt, &lcu) {
+        return Ok(());
+    }
     let queue = &flow["gameData"]["queue"];
     let queue_id = queue["id"].as_i64().unwrap_or(0);
     if Mode::from_queue(queue_id, queue["gameMode"].as_str().unwrap_or("")) != Some(mode) {
@@ -702,18 +728,28 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
         .as_ref()
         .and_then(|payload| payload["locale"].as_str().map(str::to_string));
     let mode_name = mode.name();
-    let (patch, game_patch) = startup_patch(
-        key.game_patch.as_deref(),
-        crate::lcu_client::lcu_get(&lcu, "/lol-patch/v1/game-version"),
-        load_sources(app, champion_id, mode_name),
-    )
-    .await?;
+    let lcu_version = crate::lcu_client::lcu_get(&lcu, "/lol-patch/v1/game-version");
+    let sources = load_sources(app, champion_id, mode_name);
+    let (patch, game_patch) =
+        startup_patch_cancellable(key.game_patch.as_deref(), lcu_version, sources, || {
+            startup_is_current(app, attempt, &lcu)
+        })
+        .await?;
+    if !startup_is_current(app, attempt, &lcu) {
+        return Ok(());
+    }
     let english = crate::augment_catalog::mode_entries(mode_name, &patch, None)
         .await
         .ok_or("Modus-/Patchkatalog nicht erreichbar")?;
+    if !startup_is_current(app, attempt, &lcu) {
+        return Ok(());
+    }
     let localized = crate::augment_catalog::mode_entries(mode_name, &patch, locale.as_deref())
         .await
         .unwrap_or_else(|| english.clone());
+    if !startup_is_current(app, attempt, &lcu) {
+        return Ok(());
+    }
     let names = vision::catalog_from_mode_metadata(
         localized.iter().map(|entry| (entry.id, entry.name.clone())),
     );
@@ -782,6 +818,9 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
             ocr_language = ?active.ocr_language, "Augment-Sitzung gestartet");
     }
     publish(app, overlay.snapshot());
+    // Capture starts with the session, not at boot. The thread ends itself
+    // once the session is gone; the next session wakes it again.
+    wake_observer(app);
 
     if let Some(active) = overlay
         .active()
@@ -790,6 +829,14 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
         schedule_tier_refresh(app, &active);
     }
     Ok(())
+}
+
+/// Whether the capture thread has work: master and opt-in on and a live,
+/// not cancelled session.
+fn observer_wanted(app: &Handle, overlay: &AugmentOverlay) -> bool {
+    overlay
+        .active()
+        .is_some_and(|active| observation_allowed(app, overlay, &active))
 }
 
 fn observation_allowed(app: &Handle, overlay: &AugmentOverlay, active: &Active) -> bool {
@@ -838,11 +885,26 @@ async fn load_sources(app: &Handle, champion_id: i64, mode: &str) -> (Value, Val
     )
 }
 
+#[cfg(test)]
 async fn startup_patch(
     live_patch: Option<&str>,
-    lcu_version: impl std::future::Future<Output = Option<Value>>,
-    sources: impl std::future::Future<Output = (Value, Value)>,
+    lcu_version: impl Future<Output = Option<Value>>,
+    sources: impl Future<Output = (Value, Value)>,
 ) -> Result<(String, Option<String>), String> {
+    startup_patch_cancellable(live_patch, lcu_version, sources, || true).await
+}
+
+async fn startup_patch_cancellable<L, S, C>(
+    live_patch: Option<&str>,
+    lcu_version: L,
+    sources: S,
+    current: C,
+) -> Result<(String, Option<String>), String>
+where
+    L: Future<Output = Option<Value>>,
+    S: Future<Output = (Value, Value)>,
+    C: Fn() -> bool,
+{
     // With a known match patch, stats are not a precondition for capture. The
     // future is not polled here at all. Tiers arrive through the existing
     // generation-bound refresh after the session starts.
@@ -852,16 +914,20 @@ async fn startup_patch(
     // The read-only LCU endpoint is checked against the running game and its
     // file version. Without a live field it returns the reported game patch.
     // The fixed timeout bounds an unresponsive client.
-    if let Some(patch) = tokio::time::timeout(LCU_VERSION_TIMEOUT, lcu_version)
+    let version = tokio::time::timeout(LCU_VERSION_TIMEOUT, lcu_version)
         .await
         .ok()
-        .flatten()
-        .as_ref()
-        .and_then(selection::reported_game_patch)
-    {
+        .flatten();
+    if !current() {
+        return Err("Augment-Start abgebrochen".into());
+    }
+    if let Some(patch) = version.as_ref().and_then(selection::reported_game_patch) {
         return Ok((patch.clone(), Some(patch)));
     }
     let (champion, general) = sources.await;
+    if !current() {
+        return Err("Augment-Start abgebrochen".into());
+    }
     champion["sourcePatch"]
         .as_str()
         .or_else(|| general["sourcePatch"].as_str())
@@ -1143,20 +1209,31 @@ impl Tracker {
     }
 }
 
-pub fn spawn_observer(app: Handle) {
+/// Starts the capture thread for an active session, unless one runs.
+fn wake_observer(app: &Handle) {
+    let overlay = app.backend().augment_overlay;
+    if !overlay.observer.claim() {
+        return;
+    }
+    let worker = app.clone();
     let spawned = std::thread::Builder::new()
         .name("augment-overlay".into())
-        .spawn(move || observe_loop(app));
+        .spawn(move || observe_loop(worker));
     if let Err(error) = spawned {
+        overlay.observer.release();
         tracing::warn!("Augment-Beobachtung nicht gestartet: {error}");
     }
 }
 
 fn observe_loop(app: Handle) {
+    let overlay = app.backend().augment_overlay;
+    let mut slot_guard = overlay.observer.guard();
     capture::per_monitor_dpi_thread();
     let _winrt = match WinRt::init() {
         Ok(guard) => guard,
         Err(error) => {
+            // WinRT is unavailable for this process. Do not retry on every live tick.
+            slot_guard.disarm();
             tracing::warn!("Augment-Beobachtung ohne WinRT: {error}");
             return;
         }
@@ -1179,6 +1256,16 @@ fn observe_loop(app: Handle) {
                     &mut tracker,
                     HideReason::ObservationStopped,
                 );
+            }
+            // No session to watch: end the thread (releases WinRT and the
+            // capture state) instead of idling. The slot lock orders this
+            // check against the wake in `begin`.
+            if overlay
+                .observer
+                .release_unless(|| observer_wanted(&app, overlay))
+            {
+                slot_guard.disarm();
+                return;
             }
             std::thread::sleep(IDLE);
             continue;
@@ -1856,6 +1943,35 @@ mod tests {
         assert!(restarted
             .observe(false, start + Duration::from_secs(8))
             .is_err());
+    }
+
+    #[tokio::test]
+    async fn stop_during_startup_http_does_not_poll_follow_up_statistics_sources() {
+        use std::sync::atomic::AtomicUsize;
+        let current = Arc::new(AtomicBool::new(true));
+        let source_polls = Arc::new(AtomicUsize::new(0));
+        let first_http = {
+            let current = current.clone();
+            async move {
+                current.store(false, Ordering::Release);
+                None
+            }
+        };
+        let source = {
+            let source_polls = source_polls.clone();
+            std::future::poll_fn(move |_| {
+                source_polls.fetch_add(1, Ordering::Relaxed);
+                std::task::Poll::<(Value, Value)>::Ready((
+                    json!({"sourcePatch":"16.20"}),
+                    Value::Null,
+                ))
+            })
+        };
+        let result =
+            startup_patch_cancellable(None, first_http, source, || current.load(Ordering::Acquire))
+                .await;
+        assert_eq!(result, Err("Augment-Start abgebrochen".into()));
+        assert_eq!(source_polls.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test]
@@ -3086,6 +3202,72 @@ mod tests {
         for (queue_id, game_mode) in [(2400, "CHERRY"), (1740, "KIWI"), (450, "KIWI")] {
             assert_eq!(augment_mode(game_mode, Some(queue_id)), None);
         }
+    }
+
+    #[tokio::test]
+    async fn no_capture_thread_without_a_session_and_none_after_a_failed_start() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let overlay = app.backend().augment_overlay;
+        let context = json!({"queueId": 1700, "mapId": 30, "sessionKey": "s1"});
+        // Opt-in off: a live tick of an Arena game wakes nothing.
+        app.backend().state.set_overlay_control(true);
+        on_live(
+            &app,
+            "CHERRY",
+            "Kled",
+            "game_character_displayname_Kled",
+            &context,
+        );
+        crate::host::fake::settle().await;
+        assert_eq!(overlay.observer.claims(), 0, "opt-in off");
+        // Opt-in on, but the session cannot start (no LCU): still no thread.
+        overlay.enabled.store(true, Ordering::Release);
+        on_live(
+            &app,
+            "CHERRY",
+            "Kled",
+            "game_character_displayname_Kled",
+            &context,
+        );
+        crate::host::fake::settle().await;
+        assert!(overlay.active().is_none(), "the start failed");
+        assert_eq!(overlay.observer.claims(), 0, "a failed start wakes nothing");
+        assert!(!overlay.observer.running());
+        assert!(!observer_wanted(&app, overlay));
+        // Not a augment mode: nothing either.
+        on_live(&app, "CLASSIC", "Ahri", "", &json!({"queueId": 420}));
+        assert_eq!(overlay.observer.claims(), 0);
+    }
+
+    #[tokio::test]
+    async fn the_capture_thread_follows_the_session_stops_and_wakes_again() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let overlay = app.backend().augment_overlay;
+        app.backend().state.set_overlay_control(true);
+        overlay.enabled.store(true, Ordering::Release);
+        assert!(
+            !observer_wanted(&app, overlay),
+            "no session, nothing wanted"
+        );
+        *overlay.active.lock_recover() = Some(active(TierIndex::default()));
+        assert!(observer_wanted(&app, overlay), "positive control");
+        wake_observer(&app);
+        wake_observer(&app);
+        assert_eq!(overlay.observer.claims(), 1, "single flight");
+        // Opt-in off (the Augments switch) ends the session and the thread.
+        set_augment_overlay_enabled(&app, overlay, false);
+        assert!(!observer_wanted(&app, overlay));
+        overlay.observer.wait_idle();
+        // Quick re-activation: a new session wakes a new thread.
+        overlay.enabled.store(true, Ordering::Release);
+        *overlay.active.lock_recover() = Some(active(TierIndex::default()));
+        wake_observer(&app);
+        assert_eq!(overlay.observer.claims(), 2, "woken again");
+        // Master off ends it too.
+        app.backend().state.set_overlay_control(false);
+        assert!(!observer_wanted(&app, overlay));
+        overlay.observer.wait_idle();
+        overlay.stop();
     }
 
     fn active(tiers: TierIndex) -> Active {

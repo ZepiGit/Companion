@@ -37,6 +37,10 @@ use crate::state_card::StateCard;
 #[component]
 pub(crate) fn MatchDetailPanel(row: HistoryRow, game_id: i64, hidden: bool, lang: Lang) -> Element {
     let app = use_context::<AppState>();
+    if hidden {
+        let id = detail_panel_id(game_id);
+        return rsx! { div { id: "{id}", class: "match-detail", hidden: true } };
+    }
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let load = app
         .profile

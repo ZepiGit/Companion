@@ -9,7 +9,7 @@ pub mod draft;
 pub mod jungle_card;
 pub mod loading;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use companion_core::i18n::Lang;
@@ -26,11 +26,11 @@ pub(crate) fn use_language_changed(state: &AppState, on_change: impl Fn(&AppStat
     let state = state.clone();
     let lang = use_memo({
         let state = state.clone();
-        move || state.lang()
+        move || draft::live_tab_visible(&state).then(|| state.lang())
     });
     let last = use_hook(|| Rc::new(Cell::new(None::<Lang>)));
     use_effect(move || {
-        let lang = lang();
+        let Some(lang) = lang() else { return };
         if last
             .replace(Some(lang))
             .is_some_and(|previous| previous != lang)
@@ -40,16 +40,70 @@ pub(crate) fn use_language_changed(state: &AppState, on_change: impl Fn(&AppStat
     });
 }
 
+/// Reuse the last VNode without reading its inputs. This leaves the clock face
+/// and card nodes in the document, but drops their reactive subscriptions.
+fn use_live_paint(shown: bool, render: impl FnOnce() -> Element) -> Element {
+    let last = use_hook(|| Rc::new(RefCell::new(dioxus::core::VNode::empty())));
+    if !shown {
+        return last.borrow().clone();
+    }
+    let next = render();
+    *last.borrow_mut() = next.clone();
+    next
+}
+
 /// The content of `#tab-live`.
 #[component]
 pub fn LiveTab() -> Element {
-    rsx! {
-        loading::LoadingHost {}
-        jungle_card::JungleCardHost {}
-        DraftBoardHost {}
-        LiveBoardHost {}
-        LiveEmptyHost {}
+    let state = use_context::<AppState>();
+    let active = *state.active_tab.read() == companion_core::shell::TabId::Live;
+    let shown = active && !*state.live.document_hidden.read();
+    draft::use_recommendation_waits(&state);
+    let visited = use_hook(|| Rc::new(Cell::new(false)));
+    if shown {
+        visited.set(true);
     }
+    rsx! {
+        if active {
+            VisibilityBridge {}
+        }
+        if shown {
+            AdvisorBridge {}
+            loading::LoadingHost {}
+        }
+        if visited.get() {
+            jungle_card::JungleCardHost {}
+            DraftBoardHost {}
+            LiveBoardHost {}
+        }
+        if shown {
+            LiveEmptyHost {}
+        }
+    }
+}
+
+// Keep the resume signal even when the document itself is hidden.
+#[component]
+fn VisibilityBridge() -> Element {
+    let state = use_context::<AppState>();
+    draft::bridges::use_document_visibility(&state);
+    rsx! {}
+}
+
+#[component]
+fn AdvisorBridge() -> Element {
+    let session = use_context::<AppState>().live.session;
+    let advisor = use_memo(move || {
+        let session = session.read();
+        session.has_advisor_rows() && session.visible()
+    });
+    rsx! { if advisor() { AdvisorKeys {} } }
+}
+
+#[component]
+fn AdvisorKeys() -> Element {
+    draft::bridges::use_advisor_keys(&use_context::<AppState>());
+    rsx! {}
 }
 
 /// `#live-empty` from the board.
@@ -62,7 +116,5 @@ fn LiveEmptyHost() -> Element {
         let state = state.clone();
         Callback::new(move |action: board::CardAction| state.board.act(&state, action))
     };
-    rsx! {
-        board::LiveEmpty { hidden, lang, on_action: act }
-    }
+    rsx! { board::LiveEmpty { hidden, lang, on_action: act } }
 }

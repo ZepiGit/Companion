@@ -624,10 +624,7 @@ test("a pro row opens as an accordion and Escape closes it on the champion page"
   await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(0);
 });
 
-// The pro-builds Escape handling closes `.pb-row.open` once per key: with a
-// row open in both lists, one Escape closes the first in the document (the
-// Champs tab comes before the Builds tab), the next one the other.
-test("one Escape closes only the first open pro row of the document, the next one the other", async ({ page }) => {
+test("Escape closes only the visible pro row and preserves the other tab's selection", async ({ page }) => {
   await openPage(page);
   const champsOpen = page.locator("#rec-probuilds .pb-row.open");
   const buildsOpen = page.locator("#builds-probuilds .pb-row.open");
@@ -636,18 +633,19 @@ test("one Escape closes only the first open pro row of the document, the next on
     await page.locator("#rec-probuilds .pb-head").first().click();
     await expect(champsOpen).toHaveCount(1);
     await page.locator('.tab[data-tab="builds"]').click();
+    await expect(page.locator("#rec-probuilds")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => !!window.__companionProRowEscape)).toBe(false);
     await page.locator("#builds-probuilds .pb-head").first().click();
     await expect(buildsOpen).toHaveCount(1);
-    await expect(champsOpen).toHaveCount(1);
   };
 
   const escapeInOrder = async () => {
     await page.keyboard.press("Escape");
-    await expect(champsOpen).toHaveCount(0);
-    await page.waitForTimeout(300);
-    await expect(buildsOpen).toHaveCount(1);
-    await page.keyboard.press("Escape");
     await expect(buildsOpen).toHaveCount(0);
+    await page.locator('.tab[data-tab="recs"]').click();
+    await expect(champsOpen).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(champsOpen).toHaveCount(0);
   };
 
   // From a field of the shell.
@@ -673,13 +671,13 @@ test("a load that empties the pro list leaves no open row behind", async ({ page
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(0);
 
-  // Back in Rift the champion page waits for its pro answer (held), while the
-  // Builds tab shows its memo. A row open there is the only open row: one
-  // Escape closes it.
+  // Back in Rift only the active Builds tab asks for rows. The champion
+  // page must not start a parallel load until we return to it.
   await setHeld(page, ["fetch_probuilds"]);
   await page.locator('.tab[data-tab="builds"]').click();
   await setMode(page, "rift");
-  await expect.poll(() => heldCount(page, "fetch_probuilds", { championId: 103 })).toBeGreaterThan(0);
+  await expect.poll(() => heldCount(page, "fetch_probuilds", { championId: 103 })).toBe(1);
+  await settle(page, "fetch_probuilds", { championId: 103 });
   const buildsRow = page.locator("#builds-probuilds .pb-row").first();
   await buildsRow.locator(".pb-head").click();
   await expect(buildsRow).toHaveClass(/open/);
@@ -688,8 +686,9 @@ test("a load that empties the pro list leaves no open row behind", async ({ page
   await expect(page.locator("#builds-probuilds .pb-row.open")).toHaveCount(0);
 
   // Back on the champion page the new list has no open row.
-  await settle(page, "fetch_probuilds", { championId: 103 });
+  expect(await heldCount(page, "fetch_probuilds", { championId: 103 })).toBe(0);
   await page.locator('.tab[data-tab="recs"]').click();
+  await settle(page, "fetch_probuilds", { championId: 103 });
   await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(15);
   await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(0);
   await expect(page.locator("#rec-probuilds .pb-detail .rune-icon")).toHaveCount(0);

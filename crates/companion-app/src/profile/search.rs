@@ -62,7 +62,7 @@ const FOCUS_INPUT_SCRIPT: &str = "document.querySelector('.profile-search-input'
 pub(crate) fn SearchRow(open: bool, lang: Lang, on_escape: Option<EventHandler<()>>) -> Element {
     let state = use_context::<AppState>();
     let t = move |key: &str| i18n_ctx::tr(lang, key).into_owned();
-    let mut query = use_signal(String::new);
+    let mut query = state.profile.search_query;
     let mut note = use_signal(|| Note::Hidden);
 
     // Opening the bar puts the cursor into the input.

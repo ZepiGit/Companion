@@ -3,9 +3,8 @@
 //! The order is data ([`plan`]) and [`start`] runs exactly that plan, so what
 //! is started and in which order can be checked without launching a watcher
 //! (the backend contract tests pin the plan). Off Windows only the
-//! platform-neutral tasks are in the plan: the hold-key poller, the augment
-//! observer and the native overlay bridge read the keyboard or capture the
-//! game window through Win32.
+//! platform-neutral tasks are in the plan: the optional native overlay bridge
+//! uses Win32. Keyboard and capture workers belong to their active sessions.
 //!
 //! The foreground hook and the window hardening are not backend tasks: they
 //! live in `companion-win`, which depends on this crate, and the desktop
@@ -41,10 +40,6 @@ pub enum Task {
     Caches,
     /// Data Dragon loader, live-client poller and LCU client.
     GameWatcher,
-    /// Global key state for the overlay hold and the item-target hotkeys.
-    HoldKeyPoller,
-    /// Augment badges on the selection cards.
-    AugmentObserver,
     /// Snapshot channel to the native DX11 renderer.
     NativeOverlayBridge,
 }
@@ -59,11 +54,7 @@ pub fn plan() -> Vec<Task> {
         Task::GameWatcher,
     ];
     if cfg!(windows) {
-        plan.extend([
-            Task::HoldKeyPoller,
-            Task::AugmentObserver,
-            Task::NativeOverlayBridge,
-        ]);
+        plan.push(Task::NativeOverlayBridge);
     }
     plan
 }
@@ -82,9 +73,7 @@ pub fn start(backend: &InProcBackend) -> Result<(), String> {
 /// The native overlay bridge serves only the frozen DirectX renderer under
 /// `native-overlay/`, which nothing shipped starts, so it stays off unless
 /// explicitly opted in. Only the exact value `1` enables it; unset, empty or
-/// padded values leave the pipe server unstarted. The bridge state itself is
-/// independent of the server thread, so recording and publishing stay usable
-/// (and harmless) while no server listens.
+/// padded values leave the pipe server unstarted.
 fn native_bridge_enabled(value: Option<&str>) -> bool {
     value == Some("1")
 }
@@ -106,8 +95,7 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
         Task::Settings => load_settings(handle, backend.config_dir())?,
         Task::Caches => init_caches(handle),
         Task::GameWatcher => {
-            // The watcher fills the shared champion map from Data Dragon; the
-            // `get_draft_intel` command reads it.
+            // Register the catalog directory; the first draft, game or consumer loads it.
             let champions = handle.backend().champions.clone();
             let data_dir = backend.config_dir().to_owned();
             handle.runtime().spawn(crate::game_watcher::run(
@@ -116,21 +104,11 @@ fn launch(backend: &InProcBackend, task: Task) -> Result<(), String> {
                 data_dir,
             ));
         }
-        Task::HoldKeyPoller => {
-            // Idle until the UI registers keys through `set_monitored_keys`.
-            #[cfg(windows)]
-            crate::hold_keys::spawn_poll(handle.clone());
-        }
-        Task::AugmentObserver => {
-            // Records only during an Arena or Mayhem game with augments enabled.
-            #[cfg(windows)]
-            crate::augment_overlay::spawn_observer(handle.clone());
-        }
         Task::NativeOverlayBridge => {
             // Opt-in only (see `native_bridge_enabled`): the frozen native
             // renderer is not shipped, so no pipe server runs unless
-            // `COMPANION_NATIVE_BRIDGE=1` asks for it. Only the server thread
-            // is skipped; the bridge state keeps working either way.
+            // `COMPANION_NATIVE_BRIDGE=1` asks for it. Only the supervisor
+            // is armed here; the pipe waits for a visible consumer.
             if native_bridge_enabled(std::env::var("COMPANION_NATIVE_BRIDGE").ok().as_deref()) {
                 #[cfg(windows)]
                 tracing::info!("Native-Overlay-Bridge per COMPANION_NATIVE_BRIDGE gestartet");
@@ -249,7 +227,7 @@ fn load_settings(handle: &Handle, config_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Loads the recommendation cache and the Mayhem augment tiers from disk.
+/// Registers the cache paths. Only a consumer reads the files.
 fn init_caches(handle: &Handle) {
     if let Ok(dir) = handle.app_cache_dir() {
         let _ = std::fs::create_dir_all(&dir);

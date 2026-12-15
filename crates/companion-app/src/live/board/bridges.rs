@@ -85,8 +85,9 @@ const end = () => {
   if (!drag) return;
   try { drag.handle.releasePointerCapture(drag.pointerId); } catch (_) {}
   drag = null;
-  dioxus.send({ kind: "up" });
+  if (!signal.aborted) dioxus.send({ kind: "up" });
 };
+signal.addEventListener("abort", end, { once: true });
 window.addEventListener("pointerup", end, { signal });
 window.addEventListener("pointercancel", end, { signal });
 "##;
@@ -153,10 +154,13 @@ fn message(value: &Value) -> Option<Message> {
     }
 }
 
-/// The customize keys and the drag for the lifetime of the board.
+/// The customize keys and drag are active only while editing the visible board.
 pub(crate) fn use_customize_bridge(state: &AppState) {
     let state = state.clone();
     use_bridge(SLOT, CUSTOMIZE, move |value| {
+        if !crate::live::draft::live_tab_shown(&state) {
+            return;
+        }
         let board = &state.board;
         match message(value) {
             Some(Message::Escape { inside }) => board.escape(&state, inside),

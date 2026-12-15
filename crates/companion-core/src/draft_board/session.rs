@@ -183,6 +183,8 @@ struct LiveRec {
     seq: u64,
     rec: Option<Value>,
     syn: Option<Value>,
+    // Scope the counters once per answer, not on every live snapshot.
+    banner_rates: BTreeMap<i64, Option<f64>>,
     plan_skill: Option<(u64, Vec<String>)>,
     plan_adv: Option<(u64, MatchupAdv)>,
 }
@@ -771,6 +773,11 @@ impl DraftSession {
         self.rec.syn.as_ref()
     }
 
+    pub(super) fn live_banner_rates(&self) -> Option<&BTreeMap<i64, Option<f64>>> {
+        (self.in_game() && self.context.as_ref()?.mode() == "RIFT")
+            .then_some(&self.rec.banner_rates)
+    }
+
     /// `activeRole`: the lane of the match in Rift, the recommendation's lane
     /// for a blind pick.
     fn active_role(&self) -> Option<String> {
@@ -790,6 +797,21 @@ impl DraftSession {
             .and_then(|rec| rec.get("position"))
             .filter(|position| truthy(Some(position)))
             .map(|position| template(Some(position)))
+    }
+
+    /// A hidden view can outlive several drafts. Do not send a request whose
+    /// answer the session would already discard.
+    pub fn request_current(&self, request: &Request) -> bool {
+        let drafting = || self.phase == "ChampSelect" && !self.in_game();
+        match request {
+            Request::DraftIntel { seq, .. } => *seq == self.intel_seq && drafting(),
+            Request::Profile { seq, .. } => *seq == self.scout_seq && drafting(),
+            Request::PickSuggestions { seq, .. } => *seq == self.pick_seq && drafting(),
+            Request::Meta { seq } => *seq == self.rec.seq && self.context.is_some(),
+            Request::Recommendations { seq, key, .. }
+            | Request::Items { seq, key, .. }
+            | Request::Synergies { seq, key, .. } => *seq == self.rec.seq && *key == self.rec.key,
+        }
     }
 
     /// `liveRecSeq`: the counter of the chain the item wait belongs to.
@@ -1108,6 +1130,7 @@ impl DraftSession {
     fn clear_live_recommendations(&mut self, out: &mut Outcome) {
         self.rec.rec = None;
         self.rec.syn = None;
+        self.rec.banner_rates.clear();
         self.rec.plan_skill = None;
         self.rec.plan_adv = None;
         self.plan = None;
@@ -1322,7 +1345,14 @@ impl DraftSession {
                 if seq != self.rec.seq || Some(key) != self.current_key().as_deref() {
                     return out;
                 }
+                self.rec.banner_rates = super::banner::counter_rates(
+                    &syn,
+                    self.active_role().as_deref().unwrap_or_default(),
+                );
                 self.rec.syn = Some(syn);
+                if self.in_game() {
+                    self.refresh_banner_matchup(env);
+                }
                 out.live.push(LiveSignal::Matchups);
                 self.render_matchups(env);
             }
@@ -1895,6 +1925,10 @@ impl DraftSession {
         self.advisor = Some(AdvisorView::Rows(rows));
         self.advisor_answer = Some((answer.clone(), env.lang));
         self.epochs.advisor += 1;
+    }
+
+    pub fn has_advisor_rows(&self) -> bool {
+        matches!(&self.advisor, Some(AdvisorView::Rows(rows)) if !rows.is_empty())
     }
 
     /// The champion a click on an advisor row selects.

@@ -9,7 +9,7 @@ use crate::storage::Storage;
 use companion_ipc::EventName;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -299,7 +299,8 @@ pub struct JungleTracker {
     /// Serializes config writes (SQLite and runtime) without holding the
     /// tracker state during persistence.
     config_write: Mutex<()>,
-    spawned: AtomicBool,
+    /// The capture worker exists only while a live binding needs it.
+    observer: ObserverSlot,
 }
 impl Default for JungleTracker {
     fn default() -> Self {
@@ -313,7 +314,92 @@ impl Default for JungleTracker {
                 snapshot: Snapshot::default(),
             }),
             config_write: Mutex::new(()),
-            spawned: AtomicBool::new(false),
+            observer: ObserverSlot::default(),
+        }
+    }
+}
+
+/// Single-flight slot of an on-demand worker thread, shared by the capture
+/// observers (jungle, relic, augment badges). A worker is claimed when its
+/// feature gets work and releases the slot itself once nothing wants it.
+///
+/// The release decision runs under the slot lock, and a waker publishes the
+/// work it created (live binding, active session) before it claims: either the
+/// exiting worker still sees that work and stays, or the waker sees the freed
+/// slot and starts a new worker. A wake can therefore never be lost. Lock
+/// order is slot, then the feature's own state: nobody may claim while holding
+/// that state.
+#[derive(Default)]
+pub(crate) struct ObserverSlot {
+    running: Mutex<bool>,
+    #[cfg(test)]
+    claims: std::sync::atomic::AtomicU64,
+}
+impl ObserverSlot {
+    /// `true` when the caller must start the worker; `false` when one runs.
+    pub(crate) fn claim(&self) -> bool {
+        let mut running = self.running.lock_recover();
+        if *running {
+            return false;
+        }
+        *running = true;
+        #[cfg(test)]
+        self.claims.fetch_add(1, Ordering::Relaxed);
+        true
+    }
+    /// Frees the slot unless `wanted` still holds. `true` means the worker
+    /// must return now.
+    pub(crate) fn release_unless(&self, wanted: impl FnOnce() -> bool) -> bool {
+        let mut running = self.running.lock_recover();
+        if wanted() {
+            return false;
+        }
+        *running = false;
+        true
+    }
+    /// Frees the slot of a worker that never ran or died abnormally.
+    pub(crate) fn release(&self) {
+        *self.running.lock_recover() = false;
+    }
+    /// Frees the slot when the worker unwinds or returns early; a clean exit
+    /// through `release_unless` disarms it.
+    pub(crate) fn guard(&self) -> SlotGuard<'_> {
+        SlotGuard {
+            slot: self,
+            armed: true,
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn claims(&self) -> u64 {
+        self.claims.load(Ordering::Relaxed)
+    }
+    #[cfg(test)]
+    pub(crate) fn running(&self) -> bool {
+        *self.running.lock_recover()
+    }
+    /// Test helper: waits until the worker has released the slot itself.
+    #[cfg(test)]
+    pub(crate) fn wait_idle(&self) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while self.running() {
+            assert!(Instant::now() < deadline, "the worker did not stop in time");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+pub(crate) struct SlotGuard<'a> {
+    slot: &'a ObserverSlot,
+    armed: bool,
+}
+impl SlotGuard<'_> {
+    pub(crate) fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+impl Drop for SlotGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.slot.release();
         }
     }
 }
@@ -416,11 +502,9 @@ pub fn load_config(app: &Handle) -> Result<(), String> {
         let status = idle_status(inner.snapshot.config.enabled);
         inner.clear(status, None)
     };
-    let enabled = snapshot.config.enabled;
+    // No worker here: the capture observer starts with the first live
+    // binding (`on_live`), so an enabled but idle tracker costs no thread.
     let _ = app.backend().events.publish_sync(EVENT, snapshot);
-    if enabled {
-        spawn_observer(app.clone());
-    }
     Ok(())
 }
 pub fn get_jungle_tracker_snapshot(tracker: &JungleTracker) -> Snapshot {
@@ -453,9 +537,6 @@ pub fn set_jungle_tracker_config(app: Handle, config: Config) -> Result<Snapshot
         }
     };
     drop(write);
-    if snapshot.config.enabled {
-        spawn_observer(app.clone());
-    }
     // Saved and applied. The response carries the state anyway, so a failed
     // event must not report the command as rejected.
     if let Err(error) = app.backend().events.publish_sync(EVENT, &snapshot) {
@@ -648,6 +729,9 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
             )
         }
     };
+    // Set once a live binding is stored: the capture worker is woken after
+    // the tracker lock is released (slot lock before state lock, never back).
+    let mut bound = false;
     let snapshot = {
         let mut inner = tracker.inner.lock_recover();
         if !inner.snapshot.config.enabled
@@ -720,7 +804,7 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
                 }
                 inner.snapshot.game_time = Some(clock_time);
                 inner.apply_time_limit();
-                inner.next()
+                Some(inner.next())
             }
             Ok(mut live) => {
                 let previous = inner.live.as_ref();
@@ -760,14 +844,18 @@ pub fn on_live(app: &Handle, raw: &Arc<Value>, context: &Value) {
                 });
                 inner.live = Some(Arc::new(live));
                 let limited = inner.apply_time_limit();
-                if !changed && !limited {
-                    return;
-                }
-                inner.next()
+                // Past the minute limit capture has nothing to do either.
+                bound = current_without_lock(&inner);
+                (changed || limited).then(|| inner.next())
             }
         }
     };
-    let _ = app.backend().events.publish_sync(EVENT, snapshot);
+    if let Some(snapshot) = snapshot {
+        let _ = app.backend().events.publish_sync(EVENT, snapshot);
+    }
+    if bound {
+        wake_observer(app);
+    }
 }
 
 fn prepare_live(
@@ -1002,30 +1090,68 @@ type Assets = (std::collections::HashMap<i64, i64>, Detector);
 /// `(client, layout, minimap_scale_milli, global_scale_milli, flip)`.
 type HudGeometry = (Rect, String, u64, bool);
 
-struct PendingAssets {
-    receiver: std::sync::mpsc::Receiver<Result<Assets, String>>,
+#[derive(Clone)]
+struct AssetCancellation(Arc<std::sync::atomic::AtomicBool>);
+
+impl AssetCancellation {
+    fn new() -> Self {
+        Self(Arc::new(std::sync::atomic::AtomicBool::new(false)))
+    }
+
+    fn cancel(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Acquire)
+    }
 }
+
+struct PendingAssets {
+    task: tokio::task::JoinHandle<()>,
+    receiver: std::sync::mpsc::Receiver<Result<Assets, String>>,
+    cancellation: AssetCancellation,
+}
+
+impl Drop for PendingAssets {
+    fn drop(&mut self) {
+        self.cancellation.cancel();
+        self.task.abort();
+    }
+}
+
 fn start_assets(app: &Handle, live: &Live) -> PendingAssets {
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let roster = live.roster.clone();
     let patch = live.patch.clone();
     let dimensions = (live.minimap.width as usize, live.minimap.height as usize);
     let cache = app.app_cache_dir().map(|path| path.join("jungle-icons"));
-    app.runtime().spawn(async move {
+    let cancellation = AssetCancellation::new();
+    let task_cancellation = cancellation.clone();
+    let task = app.runtime().spawn(async move {
         let result = match cache {
-            Ok(cache) => download_assets(roster, patch, cache, dimensions).await,
+            Ok(cache) => download_assets(roster, patch, cache, dimensions, task_cancellation).await,
             Err(error) => Err(error),
         };
         let _ = sender.send(result);
     });
-    PendingAssets { receiver }
+    PendingAssets {
+        task,
+        receiver,
+        cancellation,
+    }
 }
+
 async fn download_assets(
     roster: Vec<Identity>,
     patch: Option<String>,
     cache: std::path::PathBuf,
     dimensions: (usize, usize),
+    cancellation: AssetCancellation,
 ) -> Result<Assets, String> {
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     let http = crate::http::anonymous_with(
         Duration::from_secs(8),
         Duration::from_secs(3),
@@ -1042,6 +1168,9 @@ async fn download_assets(
         .json()
         .await
         .map_err(|error| error.to_string())?;
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     let prefix = patch
         .as_deref()
         .map(|patch| patch.split('.').take(2).collect::<Vec<_>>().join("."));
@@ -1060,12 +1189,24 @@ async fn download_assets(
     })
     .ok_or("Kein passender öffentlicher Champion-Asset-Patch")?
     .clone();
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     tokio::fs::create_dir_all(&cache)
         .await
         .map_err(|error| error.to_string())?;
-    let item_prices = fetch_item_prices(&http, &cache, &version).await?;
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
+    let item_prices = fetch_item_prices(&http, &cache, &version, &cancellation).await?;
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     let mut portraits = Vec::with_capacity(roster.len());
     for identity in roster {
+        if cancellation.is_cancelled() {
+            return Err("Jungle-Assets abgebrochen".into());
+        }
         let square_url = format!(
             "https://ddragon.leagueoflegends.com/cdn/{version}/img/champion/{}.png",
             identity.name
@@ -1075,6 +1216,7 @@ async fn download_assets(
             &cache,
             &format!("dd-{version}-{}", identity.name),
             &square_url,
+            &cancellation,
         )
         .await?
         .ok_or_else(|| format!("Pflicht-Championreferenz fehlt oder ist ungültig: {square_url}"))?;
@@ -1093,14 +1235,21 @@ async fn download_assets(
         let circle_url = |filename: &str| {
             format!("https://raw.communitydragon.org/latest/game/assets/characters/{character}/hud/{filename}")
         };
-        let mut circle =
-            fetch_optional_png(&http, &cache, &version, &circle_url(&hud_name)).await?;
+        let mut circle = fetch_optional_png(
+            &http,
+            &cache,
+            &version,
+            &circle_url(&hud_name),
+            &cancellation,
+        )
+        .await?;
         if circle.is_none() && hud_name == format!("{character}_circle_0.png") {
             circle = fetch_optional_png(
                 &http,
                 &cache,
                 &version,
                 &circle_url(&format!("{character}_circle.png")),
+                &cancellation,
             )
             .await?;
         }
@@ -1108,13 +1257,20 @@ async fn download_assets(
             let directory = format!(
                 "https://raw.communitydragon.org/latest/game/assets/characters/{character}/hud/"
             );
-            if let Some(listing) = fetch_optional_bytes(&http, &directory, HUD_LISTING_MAX_BYTES)
-                .await?
-                .and_then(|listing| String::from_utf8(listing).ok())
+            if let Some(listing) =
+                fetch_optional_bytes(&http, &directory, HUD_LISTING_MAX_BYTES, &cancellation)
+                    .await?
+                    .and_then(|listing| String::from_utf8(listing).ok())
             {
                 for name in hud_listing_names(&listing) {
-                    circle =
-                        fetch_optional_png(&http, &cache, &version, &circle_url(&name)).await?;
+                    circle = fetch_optional_png(
+                        &http,
+                        &cache,
+                        &version,
+                        &circle_url(&name),
+                        &cancellation,
+                    )
+                    .await?;
                     if circle.is_some() {
                         break;
                     }
@@ -1124,14 +1280,23 @@ async fn download_assets(
         let mut variants = circle.into_iter().collect::<Vec<_>>();
         if character == "kayn" {
             for filename in ["kayn_slay_circle.png", "kayn_ass_circle.png"] {
-                if let Some(bytes) =
-                    fetch_optional_png(&http, &cache, &version, &circle_url(filename)).await?
+                if let Some(bytes) = fetch_optional_png(
+                    &http,
+                    &cache,
+                    &version,
+                    &circle_url(filename),
+                    &cancellation,
+                )
+                .await?
                 {
                     variants.push(bytes);
                 }
             }
         }
         portraits.push((identity, square, variants));
+    }
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
     }
     tokio::task::spawn_blocking(move || {
         let size = crate::jungle_capture::derive_icon_size(dimensions.0 as u32);
@@ -1190,22 +1355,35 @@ async fn fetch_item_prices(
     http: &reqwest::Client,
     cache: &std::path::Path,
     version: &str,
+    cancellation: &AssetCancellation,
 ) -> Result<std::collections::HashMap<i64, i64>, String> {
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     let url = format!("https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/item.json");
     let digest = cache_digest(version, &url);
     let path = cache.join(format!("{digest}.json"));
     if let Ok(bytes) = tokio::fs::read(&path).await {
+        if cancellation.is_cancelled() {
+            return Err("Jungle-Assets abgebrochen".into());
+        }
         if bytes.len() <= ITEM_CATALOG_MAX_BYTES {
             if let Ok(index) = parse_item_prices(&bytes, version) {
                 return Ok(index);
             }
         }
     }
-    let bytes = fetch_optional_bytes(http, &url, ITEM_CATALOG_MAX_BYTES)
+    let bytes = fetch_optional_bytes(http, &url, ITEM_CATALOG_MAX_BYTES, cancellation)
         .await?
         .ok_or("Passender Data-Dragon-Itemkatalog fehlt")?;
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     let index = parse_item_prices(&bytes, version)?;
     store_cache(cache, &path, &bytes).await?;
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     Ok(index)
 }
 fn parse_item_prices(
@@ -1270,6 +1448,7 @@ async fn fetch_optional_png(
     cache: &std::path::Path,
     version: &str,
     url: &str,
+    cancellation: &AssetCancellation,
 ) -> Result<Option<Vec<u8>>, String> {
     let digest = cache_digest(version, url);
     let path = cache.join(format!("{digest}.png"));
@@ -1280,7 +1459,7 @@ async fn fetch_optional_png(
         // Corrupt cache entry: discard it so the refetch runs.
         let _ = tokio::fs::remove_file(&path).await;
     }
-    let Some(bytes) = fetch_optional_bytes(http, url, PNG_MAX_BYTES).await? else {
+    let Some(bytes) = fetch_optional_bytes(http, url, PNG_MAX_BYTES, cancellation).await? else {
         return Ok(None);
     };
     // Undecodable means unavailable. Scoutr skips invalid extra references;
@@ -1297,7 +1476,11 @@ async fn fetch_optional_bytes(
     http: &reqwest::Client,
     url: &str,
     max_bytes: usize,
+    cancellation: &AssetCancellation,
 ) -> Result<Option<Vec<u8>>, String> {
+    if cancellation.is_cancelled() {
+        return Err("Jungle-Assets abgebrochen".into());
+    }
     let mut response = http
         .get(url)
         .send()
@@ -1316,9 +1499,12 @@ async fn fetch_optional_bytes(
     }
 }
 
-fn spawn_observer(app: Handle) {
+/// Starts the capture worker for a stored live binding, unless one runs. The
+/// worker lives only while `observer_wanted` holds and ends itself after that;
+/// the next live binding starts it again.
+fn wake_observer(app: &Handle) {
     let tracker = app.backend().jungle_tracker;
-    if tracker.spawned.swap(true, Ordering::AcqRel) {
+    if !tracker.observer.claim() {
         return;
     }
     let worker_app = app.clone();
@@ -1326,9 +1512,24 @@ fn spawn_observer(app: Handle) {
         .name("jungle-tracker".into())
         .spawn(move || observe_loop(worker_app))
     {
-        tracker.spawned.store(false, Ordering::Release);
+        tracker.observer.release();
         tracing::error!("Jungle Tracker Beobachtung: {error}");
     }
+}
+
+/// Whether capture has any work: opt-in on, master on, and a live binding of
+/// the current master revision that is neither stale nor past its minute limit.
+fn observer_wanted(app: &Handle) -> bool {
+    let control = app.backend().state.overlay_snapshot();
+    let tracker = app.backend().jungle_tracker;
+    let inner = tracker.inner.lock_recover();
+    control.enabled
+        && inner.snapshot.config.enabled
+        && inner
+            .live
+            .as_ref()
+            .is_some_and(|live| live.master_revision == control.revision)
+        && current_without_lock(&inner)
 }
 
 #[derive(Default)]
@@ -1563,6 +1764,9 @@ fn reset_pipeline(
 #[cfg(windows)]
 fn observe_loop(app: Handle) {
     use crate::augment_capture as capture;
+    let jungle = app.backend().jungle_tracker;
+    let tracker_slot = &jungle.observer;
+    let mut slot_guard = tracker_slot.guard();
     capture::per_monitor_dpi_thread();
     let mut winrt = None;
     let mut device = capture::CaptureDevice::default();
@@ -1647,6 +1851,13 @@ fn observe_loop(app: Handle) {
                         inner.snapshot.status
                     };
                 capture_status(&mut logged_status, status, inner.snapshot.reason.as_deref());
+            }
+            // Nothing to capture: the thread ends instead of polling. The slot
+            // check and `on_live`'s wake are ordered by the slot lock, so a
+            // binding stored meanwhile keeps this worker or starts a new one.
+            if tracker_slot.release_unless(|| observer_wanted(&app)) {
+                slot_guard.disarm();
+                return;
             }
             std::thread::sleep(Duration::from_millis(200));
             continue;
@@ -1932,6 +2143,21 @@ fn current_without_lock(inner: &Inner) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn cancelled_asset_download_stops_before_network_setup() {
+        let cancellation = AssetCancellation::new();
+        cancellation.cancel();
+        let result = download_assets(
+            Vec::new(),
+            None,
+            std::env::temp_dir().join("jungle-assets-cancelled-test"),
+            (256, 256),
+            cancellation,
+        )
+        .await;
+        assert!(matches!(result, Err(message) if message == "Jungle-Assets abgebrochen"));
+    }
 
     #[test]
     fn minute_limit_stops_capture_at_the_boundary_and_can_be_raised() {
@@ -2725,11 +2951,231 @@ mod tests {
             parse_rect(&serde_json::json!({"x":1e100,"y":0,"width":300,"height":300})).is_none()
         );
     }
+
+    #[test]
+    fn observer_slot_is_single_flight_and_never_loses_a_wake() {
+        let slot = ObserverSlot::default();
+        assert!(slot.claim());
+        assert!(!slot.claim(), "a running worker is not started twice");
+        assert!(
+            !slot.release_unless(|| true),
+            "work that arrived before the exit check keeps the worker"
+        );
+        assert!(slot.running());
+        assert!(slot.release_unless(|| false), "no work: the worker leaves");
+        assert!(!slot.running());
+        assert!(slot.claim(), "a later wake starts a fresh worker");
+        {
+            let _guard = slot.guard();
+        }
+        assert!(!slot.running(), "an abnormal exit frees the slot");
+        assert!(slot.claim());
+        slot.guard().disarm();
+        assert!(
+            slot.running(),
+            "a disarmed guard leaves the slot to its owner"
+        );
+        assert_eq!(slot.claims(), 3);
+    }
+
+    /// Fixture of a complete live reply that binds the tracker: own team ORDER,
+    /// five enemies with one jungler, a stored calibration for the layout.
+    fn bindable(app: &Handle) -> (Arc<Value>, Value) {
+        use serde_json::json;
+        app.backend().storage.initialize_in_memory().unwrap();
+        let layout = "11:Default:1920:1080:1000:1000:0";
+        let calibration =
+            json!({ layout: {"rect": {"x":1600,"y":760,"width":300,"height":300}} }).to_string();
+        app.backend()
+            .storage
+            .with_connection(|connection| {
+                connection
+                    .execute(
+                        "INSERT INTO app_state (key, value) VALUES (?1, ?2)",
+                        [
+                            companion_core::prefs::keys::MINIMAP_CALIBRATION_V1,
+                            calibration.as_str(),
+                        ],
+                    )
+                    .map_err(|error| error.to_string())?;
+                Ok(())
+            })
+            .unwrap();
+        let slugs = [
+            "Ahri", "Lux", "Jinx", "Zed", "Ashe", "LeeSin", "Yone", "Vi", "Nami", "Teemo",
+        ];
+        {
+            let mut map = app.backend().champions.write_recover();
+            for (index, slug) in slugs.iter().enumerate() {
+                map.insert(
+                    index as i64 + 1,
+                    crate::data_dragon::ChampInfo {
+                        name: (*slug).into(),
+                        slug: (*slug).into(),
+                        ..Default::default()
+                    },
+                );
+            }
+        }
+        let players: Vec<Value> = slugs
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                json!({
+                    "riotId": format!("P{index}#EUW"),
+                    "team": if index < 5 { "ORDER" } else { "CHAOS" },
+                    "championId": index + 1,
+                    "position": if index == 5 { "JUNGLE" } else { "MIDDLE" },
+                    "respawnTimer": 0.0,
+                    "isDead": false,
+                    "items": [],
+                    "scores": {"creepScore": 10},
+                    "level": 5,
+                })
+            })
+            .collect();
+        let raw = Arc::new(json!({
+            "activePlayer": {"riotId": "P0#EUW"},
+            "allPlayers": players,
+            "gameData": {"gameMode": "CLASSIC", "gameTime": 120.0, "mapTerrain": "Default"},
+            "events": {"Events": []},
+        }));
+        let control = app.backend().state.overlay_snapshot();
+        let context = json!({
+            "mode": "RIFT", "mapId": 11, "sessionKey": "bind-1",
+            "overlayRevision": control.revision,
+            "jungleTicket": poll_ticket(app),
+            "hud": {
+                "gameClientRectPx": {"x":0,"y":0,"width":1920,"height":1080},
+                "minimapScaleMilli": 1000, "globalScaleMilli": 1000, "flipMinimap": false,
+            },
+        });
+        (raw, context)
+    }
+
+    #[tokio::test]
+    async fn no_observer_starts_while_the_tracker_is_off_unbound_or_masked() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        app.backend().state.set_overlay_control(true);
+        let (raw, context) = bindable(&app);
+        let tracker = app.backend().jungle_tracker;
+        // Opt-in off: the poll is ignored, nothing is claimed.
+        on_live(&app, &raw, &context);
+        assert_eq!(tracker.observer.claims(), 0, "opt-in off");
+        // Loading the stored config and saving it with the opt-in on starts no
+        // thread either; only a bound live reply does.
+        tracker.inner.lock_recover().snapshot.config.enabled = true;
+        let mut other_mode = context.clone();
+        other_mode["mode"] = "ARAM".into();
+        on_live(&app, &raw, &other_mode);
+        assert_eq!(tracker.observer.claims(), 0, "unsupported mode never binds");
+        let mut no_hud = context.clone();
+        no_hud["hud"] = Value::Null;
+        no_hud["jungleTicket"] = poll_ticket(&app).into();
+        on_live(&app, &raw, &no_hud);
+        assert_eq!(
+            tracker.inner.lock_recover().snapshot.reason.as_deref(),
+            Some("Physische Clientgeometrie fehlt"),
+            "the reply was judged, not skipped by a stale ticket"
+        );
+        assert_eq!(
+            tracker.observer.claims(),
+            0,
+            "without HUD data nothing binds"
+        );
+        // Master off: no wake even for a complete reply.
+        let off = app.backend().state.set_overlay_control(false);
+        let mut masked = context.clone();
+        masked["overlayRevision"] = off.revision.into();
+        on_live(&app, &raw, &masked);
+        assert_eq!(tracker.observer.claims(), 0, "master off");
+        assert!(!tracker.observer.running());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn the_observer_follows_the_live_binding_stops_and_wakes_again() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        app.backend().state.set_overlay_control(true);
+        let (raw, context) = bindable(&app);
+        let tracker = app.backend().jungle_tracker;
+        tracker.inner.lock_recover().snapshot.config.enabled = true;
+        on_live(&app, &raw, &context);
+        assert!(
+            tracker.inner.lock_recover().live.is_some(),
+            "positive control: bound"
+        );
+        assert!(observer_wanted(&app));
+        assert_eq!(tracker.observer.claims(), 1);
+        // A second poll of the same binding reuses the worker.
+        let mut again = context.clone();
+        again["jungleTicket"] = poll_ticket(&app).into();
+        on_live(&app, &raw, &again);
+        assert_eq!(tracker.observer.claims(), 1, "single flight");
+        // Stop (master off clears the binding): the thread ends itself.
+        stop(&app);
+        assert!(!observer_wanted(&app));
+        tracker.observer.wait_idle();
+        // Fast re-activation: the next bound poll starts a new worker.
+        let mut next = context.clone();
+        next["jungleTicket"] = poll_ticket(&app).into();
+        on_live(&app, &raw, &next);
+        assert_eq!(tracker.observer.claims(), 2, "woken again");
+        stop(&app);
+        tracker.observer.wait_idle();
+    }
+
+    #[tokio::test]
+    async fn observer_demand_requires_master_opt_in_fresh_binding_and_no_minute_limit() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let control = app.backend().state.set_overlay_control(true);
+        let tracker = app.backend().jungle_tracker;
+        assert!(!observer_wanted(&app), "nothing bound");
+        {
+            let mut inner = tracker.inner.lock_recover();
+            inner.snapshot.config.enabled = true;
+            let mut reply = live();
+            reply.master_revision = control.revision;
+            inner.live = Some(Arc::new(reply));
+        }
+        assert!(observer_wanted(&app), "positive control");
+        tracker
+            .inner
+            .lock_recover()
+            .snapshot
+            .config
+            .active_until_minute = Some(5);
+        assert!(observer_wanted(&app), "200 s is inside a five minute limit");
+        tracker
+            .inner
+            .lock_recover()
+            .snapshot
+            .config
+            .active_until_minute = Some(3);
+        assert!(!observer_wanted(&app), "200 s is past a three minute limit");
+        tracker
+            .inner
+            .lock_recover()
+            .snapshot
+            .config
+            .active_until_minute = None;
+        app.backend().state.set_overlay_control(false);
+        assert!(!observer_wanted(&app), "master off");
+        app.backend().state.set_overlay_control(true);
+        assert!(
+            !observer_wanted(&app),
+            "a binding of the old master revision is not wanted"
+        );
+        tracker.inner.lock_recover().snapshot.config.enabled = false;
+        assert!(!observer_wanted(&app), "opt-in off");
+    }
 }
 
 #[cfg(not(windows))]
 fn observe_loop(app: Handle) {
     let generation = app.backend().jungle_tracker.inner.lock_recover().generation;
+    // The slot stays claimed: without capture there is nothing to retry, so
+    // later bindings must not spawn this status-only thread again.
     set_status(
         &app,
         generation,

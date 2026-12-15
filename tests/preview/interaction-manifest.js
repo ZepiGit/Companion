@@ -1,4 +1,13 @@
+// Counts span one dashboard tour, including controls that mount on different tabs.
 export const interactionManifest = Object.freeze([
+  { key: "customize-drag-handles", selector: "#live-rec .card-drag-handle", count: 6, coverage: "automated", reason: "Je ein Griff pro Karte; Spaltenwechsel per Drag in next/live.spec.js." },
+  { key: "build-favorite", selector: "#build-chips .chip-fav", count: 1, coverage: "automated", reason: "Der Stern hat einen eigenen Klick neben der Build-Auswahl (next/builds.spec.js)." },
+  { key: "quick-pick-tiles", selector: "#qp-grid .qp-tile", count: 5, coverage: "automated", reason: "Die fünf Meisterschaftskacheln wählen den Champion, unabhängig vom Stern (next/champs-left.spec.js)." },
+  { key: "tier-rows", selector: "#tier-list-container .tier-table-row[role=button]", count: 9, coverage: "automated", reason: "Neun Champions in der Rift-Tabelle des Dashboards (next/champs-left.spec.js)." },
+  { key: "rank-options", selector: "#rec-tier-list .dd-opt[role=option]", count: 8, coverage: "automated", reason: "Die Rangliste erscheint erst beim Öffnen des Kombinationsfelds (next/champs-left.spec.js)." },
+  { key: "overlay-editor-panels", selector: ".overlay-editor-panel[role=button]", count: 6, coverage: "automated", reason: "Sechs verschiebbare Panels auf der Bühne (next/overlay-editor.spec.js)." },
+  { key: "overlay-editor-scale-handles", selector: ".overlay-editor-scale-handle[role=button]", count: 6, coverage: "automated", reason: "Je ein Skalierungsgriff neben jedem Panel (next/overlay-editor.spec.js)." },
+  { key: "overlay-editor-layers", selector: "#overlay-editor-layers [role=option]", count: 6, coverage: "automated", reason: "Ebenenreihenfolge per Drag oder Tastatur (next/overlay-editor.spec.js)." },
   { key: "overlay-master", selector: "#overlay-master-toggle", count: 1, coverage: "automated", reason: "Versionierter Hauptschalter: alte Antworten und Speicherfehler in overlay-control.spec.js, Neustart und verspäteter Snapshot in next/overlay.spec.js, die Synchronisierung der nativen Flächen in crates/companion-overlay/tests/integration.rs." },
   { key: "minimap-mode", selector: "#minimap-mode", count: 1, coverage: "automated", reason: "Öffnet nur den eigenen Overlay-Move-Modus; Kalibrierung und manuelle Timer in crates/companion-overlay/tests/panel_timers.rs, der Move-Modus selbst in move_mode_shell.rs, der Hauptfenster-Eintrag in crates/companion-app/tests/overlay_ssr.rs." },
   { key: "build-chips", selector: "#build-chips .chip", count: 1, coverage: "automated", reason: "Build-Chips des aktiven Champions; Klick aktiviert und der Stern markiert (next/builds.spec.js „chips switch builds, mark the favorite and the live button follows“)." },
@@ -71,13 +80,17 @@ export const interactionManifest = Object.freeze([
   { key: "fullscreen-warning", selector: "#close-fullscreen-warning", count: 1, dynamic: true, coverage: "static", reason: "Warnhinweis erscheint nur bei aktivem Fullscreen-Konflikt (topbar.rs, #close-fullscreen-warning); die Sichtbarkeitslogik ist in win_overlay.rs getestet." },
 ]);
 
-// The main scan above runs against the initial dashboard DOM. The profile tab
-// renders only when opened, so profile-v2-contract.spec.js checks these entries
-// after navigating (overview, match detail, collection). The counts come from the
-// dashboard fixture: 8 matches, a detail for gameId 9_000_001, 6 skins, 11 catalog
-// entries and 9 champions in the preview catalog.
+// The tour visits the same dashboard fixture as profile-v2-contract.spec.js.
+// Opening one pool row adds a Builds action after the collapsed pool scan in that spec.
 export const profileInteractionManifest = Object.freeze({
+  poolDetail: Object.freeze([
+    { key: "pool-builds", selector: ".cp-builds-btn", count: 1, coverage: "automated", reason: "Sprung aus der geöffneten Jinx-Zeile zu Builds (profile-v2-contract.spec.js)." },
+  ]),
   overview: Object.freeze([
+    { key: "profile-search-fields", selector: ".profile-search-input, .profile-search-go", count: 2, coverage: "automated", reason: "Namenssuche und Absenden über den Profilkopf (next/profile.spec.js)." },
+    { key: "profile-favorite", selector: ".profile-favorite-toggle", count: 1, coverage: "automated", reason: "Favoriten-Schalter für das eigene Profil (next/profile.spec.js)." },
+    { key: "profile-recent-open", selector: ".profile-recent-open", count: 2, coverage: "static", reason: "Das Dashboard meldet für das lokale Konto und das geladene Profil zwei unterschiedliche PUUIDs." },
+    { key: "profile-recent-forget", selector: ".profile-recent-forget", count: 2, coverage: "automated", reason: "Je ein Entfernen-Knopf pro Konto im Suchbereich (next/profile.spec.js)." },
     { key: "profile-subtabs", selector: ".profile-subtab", count: 3, coverage: "automated", reason: "Uebersicht/Champion-Pool/Sammlung — der LP-Tab ist mit dem Endstand entfallen (Contract V4)." },
     { key: "most-played-queues", selector: ".profile-segment-btn", count: 2, coverage: "automated", reason: "Solo/Duo- und Flex-Tab der Meistgespielt-Karte (roving tablist)." },
     { key: "history-filter", selector: "#history-queue, .history-sync", count: 2, coverage: "automated", reason: "Queue-Auswahl + Synchronisieren der Historie (Design-Queue-Leiste)." },
@@ -100,6 +113,7 @@ export const profileInteractionManifest = Object.freeze({
     { key: "collection-previews", selector: ".col-preview", count: 6, coverage: "automated", reason: "'Splash ansehen' je besessener Skin-Karte — öffnet die Lightbox." },
   ]),
   lightbox: Object.freeze([
+    { key: "collection-lightbox-backdrop", selector: ".col-lightbox", count: 1, coverage: "automated", reason: "Ein Klick auf den Hintergrund schließt die Splash-Vorschau (next/collection.spec.js)." },
     { key: "collection-lightbox-close", selector: ".col-lb-close", count: 1, coverage: "automated", reason: "Schließen-Knopf der Splash-Vorschau (Fokusziel; ESC/Backdrop schließen ebenfalls)." },
   ]),
 });

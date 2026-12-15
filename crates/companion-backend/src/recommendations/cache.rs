@@ -31,11 +31,67 @@ pub struct RecCache {
     /// Puts a serialized snapshot on the disk. A field so tests can hold a write
     /// that is already running.
     write_snapshot: fn(&Path, &str) -> bool,
+    /// The persisted file, still unread until the first demand.
+    cold: Arc<ColdLoad>,
+}
+
+type Entries = HashMap<String, (u64, Value)>;
+
+/// The persisted cache file, read once on the first demand instead of at app
+/// start. A cache nobody asks for (no recommendation view open, nothing fetched)
+/// never touches the disk, neither to read nor to write.
+#[derive(Default)]
+struct ColdLoad {
+    /// Fast path: false once the file has been merged, so later accesses skip the
+    /// lock below.
+    armed: AtomicBool,
+    path: Mutex<Option<PathBuf>>,
+}
+
+impl ColdLoad {
+    fn arm(&self, path: PathBuf) {
+        let mut pending = self.path.lock_recover();
+        *pending = Some(path);
+        self.armed.store(true, Ordering::Release);
+    }
+
+    /// Merges the persisted entries into `map` the first time it is called after
+    /// `arm`. A caller that arrives while another one reads waits on the lock and
+    /// then sees the merged map, so nobody works on a half-loaded cache.
+    ///
+    /// Entries already in memory win: a fetch that landed before the first read
+    /// must not be replaced by an older persisted copy. Entries are kept up to
+    /// MAX_TTL_SECS; `cache_get` still applies each caller's own TTL, so a restart
+    /// does not resurrect entries that are already stale.
+    fn merge_into(&self, map: &Mutex<Entries>) {
+        if !self.armed.load(Ordering::Acquire) {
+            return;
+        }
+        let mut pending = self.path.lock_recover();
+        if let Some(path) = pending.take() {
+            let loaded = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|s| serde_json::from_str::<Entries>(&s).ok());
+            if let Some(loaded) = loaded {
+                let now = now_secs();
+                let mut map = map.lock_recover();
+                for (k, (t, v)) in loaded {
+                    if now.saturating_sub(t) < MAX_TTL_SECS {
+                        map.entry(k).or_insert((t, v));
+                    }
+                }
+            }
+        }
+        // Cleared last, while the lock is still held: a concurrent caller on the
+        // fast path must not see "loaded" before the entries are in the map.
+        self.armed.store(false, Ordering::Release);
+    }
 }
 
 impl Default for RecCache {
     fn default() -> Self {
         Self {
+            cold: Arc::default(),
             map: Arc::default(),
             path: Mutex::default(),
             last_persist: Arc::default(),
@@ -80,26 +136,19 @@ pub(crate) fn now_secs() -> u64 {
 }
 
 impl RecCache {
-    /// Call at app start. Loads the existing cache (dropping expired entries) and
-    /// remembers the path for later writes.
+    /// Call at app start. Only registers the path: the file is read on the first
+    /// cache access (expired entries dropped, see `ColdLoad::merge_into`) and the
+    /// path is used for later writes. A cache that is never used costs no I/O.
     pub fn init_persistence(&self, path: PathBuf) {
-        if let Ok(s) = std::fs::read_to_string(&path) {
-            if let Ok(loaded) = serde_json::from_str::<HashMap<String, (u64, Value)>>(&s) {
-                let now = now_secs();
-                let mut map = self.map.lock_recover();
-                // Merge into existing (possibly newer) entries instead of overwriting
-                // them. Otherwise a fetch that landed in memory before init_persistence
-                // would be lost (cold-start race). Entries are kept up to MAX_TTL_SECS;
-                // cache_get still applies each caller's own TTL, so a restart does not
-                // resurrect entries that are already stale.
-                for (k, (t, v)) in loaded {
-                    if now.saturating_sub(t) < MAX_TTL_SECS {
-                        map.entry(k).or_insert((t, v));
-                    }
-                }
-            }
-        }
+        self.cold.arm(path.clone());
         *self.path.lock_recover() = Some(path);
+    }
+
+    /// Reads the persisted file if that has not happened yet. Every read of the
+    /// map goes through here first, so a cold cache never answers "missing" for an
+    /// entry that sits on disk.
+    fn ensure_loaded(&self) {
+        self.cold.merge_into(&self.map);
     }
 
     fn persist(&self) {
@@ -136,6 +185,7 @@ impl RecCache {
             writing: Arc::clone(&self.writing),
             path,
             write_snapshot: self.write_snapshot,
+            cold: Arc::clone(&self.cold),
         };
         // On an async worker the write must not stall the runtime, so it goes to
         // the blocking pool. Without a runtime there is no worker to protect.
@@ -218,10 +268,15 @@ struct PersistJob {
     writing: Arc<AtomicBool>,
     path: PathBuf,
     write_snapshot: fn(&Path, &str) -> bool,
+    cold: Arc<ColdLoad>,
 }
 
 impl PersistJob {
     fn run(&self) {
+        // A put can reach this point before anyone read the file. Merge it first,
+        // otherwise the snapshot below would overwrite the persisted entries with
+        // only what is in memory. This also keeps the read off the caller.
+        self.cold.merge_into(&self.map);
         // Hold the map lock only while serializing, not during the disk write. The
         // I/O would otherwise block every other cache access. Drop expired entries
         // here so the file does not keep growing with dead keys.
@@ -262,6 +317,7 @@ pub(super) fn cache_get(cache: &RecCache, key: &str) -> Option<Value> {
 /// Reads the cache with the freshness each caller asks for; the TTL is capped
 /// at MAX_TTL_SECS either way.
 pub(super) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Option<Value> {
+    cache.ensure_loaded();
     cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key)
@@ -270,6 +326,7 @@ pub(super) fn cache_get_ttl(cache: &RecCache, key: &str, ttl_secs: u64) -> Optio
 }
 
 pub(super) fn cache_get_stale(cache: &RecCache, key: &str) -> Option<Value> {
+    cache.ensure_loaded();
     cache.maybe_flush();
     let map = cache.map.lock_recover();
     map.get(key).map(|(_, v)| v.clone())
@@ -323,6 +380,9 @@ fn resolved_update_is_redundant(previous: &Value, next: &Value) -> bool {
 }
 
 pub(super) fn cache_put_resolved(cache: &RecCache, key: String, value: Value) {
+    // The redundancy check compares against the persisted entry, so it has to be
+    // in the map first.
+    cache.ensure_loaded();
     let changed = {
         let mut map = cache.map.lock_recover();
         let unchanged = map
@@ -736,6 +796,93 @@ mod tests {
         let written = std::fs::read_to_string(&path).unwrap();
         assert!(written.contains("\"first\"") && written.contains("\"second\""));
         assert!(!cache.dirty.load(Ordering::Acquire));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    fn write_entries(path: &Path, entries: &[(&str, u64, Value)]) -> String {
+        let map: HashMap<String, (u64, Value)> = entries
+            .iter()
+            .map(|(key, at, value)| ((*key).to_string(), (*at, value.clone())))
+            .collect();
+        let bytes = serde_json::to_string(&map).unwrap();
+        std::fs::write(path, &bytes).unwrap();
+        bytes
+    }
+
+    /// Disabled control: registering the path and quitting without a single cache
+    /// access neither reads nor rewrites the file.
+    #[tokio::test]
+    async fn an_unused_persisted_cache_is_neither_read_nor_written() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-cold.json");
+        let old = write_entries(&path, &[("old", now_secs(), json!(1))]);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        cache.flush().await;
+        assert!(cache.map.lock_recover().is_empty(), "init must not read");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+
+        // Replaced after `init_persistence`: only a read at demand time sees it.
+        write_entries(&path, &[("new", now_secs(), json!(2))]);
+        assert_eq!(cache_get(&cache, "new"), Some(json!(2)));
+        assert_eq!(cache_get(&cache, "old"), None);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Positive control: the first demand finds the persisted entries, each caller
+    /// still applies its own TTL, and entries past the retention limit are gone.
+    #[test]
+    fn the_first_demand_loads_persisted_entries_and_drops_expired_ones() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-first-demand.json");
+        let now = now_secs();
+        write_entries(
+            &path,
+            &[
+                ("fresh", now, json!({ "a": 1 })),
+                ("stale", now - TTL_SECS - 10, json!({ "b": 2 })),
+                ("dead", now - MAX_TTL_SECS - 10, json!({ "c": 3 })),
+            ],
+        );
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        assert_eq!(cache_get(&cache, "fresh"), Some(json!({ "a": 1 })));
+        assert_eq!(cache_get(&cache, "stale"), None);
+        assert_eq!(cache_get_stale(&cache, "stale"), Some(json!({ "b": 2 })));
+        assert_eq!(cache_get_stale(&cache, "dead"), None);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A put that arrives before any read must not turn the persisted file into
+    /// "only what is in memory": the write merges the file first.
+    #[test]
+    fn a_first_put_keeps_the_persisted_entries_in_the_file() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-put-first.json");
+        write_entries(&path, &[("disk", now_secs(), json!(1))]);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+
+        cache_put(&cache, "mem".into(), json!(2));
+        let written: HashMap<String, (u64, Value)> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(written.contains_key("disk") && written.contains_key("mem"));
+        assert_eq!(cache_get(&cache, "disk"), Some(json!(1)));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// The persisted copy is older than what was fetched since: memory wins when
+    /// the file is merged.
+    #[test]
+    fn a_newer_in_memory_entry_beats_the_persisted_one() {
+        let path = std::env::temp_dir().join("lolcompanion-recache-memory-wins.json");
+        write_entries(&path, &[("k", now_secs() - 100, json!("disk"))]);
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        cache
+            .map
+            .lock_recover()
+            .insert("k".into(), (now_secs(), json!("memory")));
+
+        assert_eq!(cache_get(&cache, "k"), Some(json!("memory")));
         let _ = std::fs::remove_file(&path);
     }
 

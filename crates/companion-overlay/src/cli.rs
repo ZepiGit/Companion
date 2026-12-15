@@ -826,6 +826,95 @@ fn voice_folder() -> Option<std::path::PathBuf> {
     Some(base.join(crate::speech::clips::FOLDER))
 }
 
+#[cfg(any(windows, test))]
+#[derive(Default, Debug, PartialEq, Eq)]
+struct Consumers {
+    items: bool,
+    champions: bool,
+    speech: bool,
+}
+
+#[cfg(any(windows, test))]
+impl Consumers {
+    fn of(state: &OverlayState) -> Self {
+        use crate::gate::Panel;
+        use companion_core::prefs::keys;
+        if !state.window_visible()
+            || !state.overlays_allowed()
+            || !state
+                .live()
+                .is_some_and(|live| companion_core::overlay::next_buy::in_game(&live.value.raw))
+        {
+            return Self::default();
+        }
+        let hotkeys = state
+            .prefs()
+            .get(keys::BUILD_HOTKEYS_V1)
+            .is_some_and(|raw| {
+                let (prev, next) = companion_core::overlay_cards::hold::build_hotkeys(Some(raw));
+                !prev.is_empty() || !next.is_empty()
+            });
+        let jungler = state.panel_demand(Panel::Jungler);
+        let items = hotkeys
+            || state.panel_demand(Panel::Items)
+            || state.panel_demand(Panel::ItemDiff)
+            || state.panel_demand(Panel::Wards);
+        Self {
+            items,
+            // Champion-specific items are resolved against champion slugs.
+            champions: items || jungler || state.panel_demand(Panel::Skills),
+            speech: jungler
+                && state
+                    .prefs()
+                    .get_json::<serde_json::Value>(keys::JUNGLE_TRACKER_V1)
+                    .is_some_and(|cfg| cfg["calloutsEnabled"] != false),
+        }
+    }
+}
+
+#[cfg(windows)]
+fn sync_resources(
+    shared: &Arc<std::sync::Mutex<OverlayState>>,
+    sync: &CatalogSync,
+    previous: &mut Consumers,
+    locale_changed: bool,
+    tick: bool,
+) {
+    let mut state = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let next = Consumers::of(&state);
+    if next.speech != previous.speech {
+        let speaker = next.speech.then(|| {
+            let weak = Arc::downgrade(shared);
+            let errors = Arc::new(move |reason: String| {
+                if let Some(state) = weak.upgrade() {
+                    state
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .speech_error(Some(&reason));
+                }
+            });
+            Arc::new(crate::speech::Deferred::new(move || {
+                crate::speech::system(errors, voice_folder().as_deref())
+            })) as Arc<dyn crate::speech::Speaker>
+        });
+        state.set_speaker(speaker);
+    }
+    let changed =
+        locale_changed || next.items != previous.items || next.champions != previous.champions;
+    if changed || (tick && (next.items || next.champions)) {
+        let locale = state
+            .locale()
+            .and_then(|event| event.value.locale.as_deref());
+        spawn_catalog_load(
+            sync,
+            sync.for_consumers(locale, next.items, next.champions, changed),
+        );
+    }
+    *previous = next;
+}
+
 /// Connects in the background and pushes every accepted event into the shared
 /// state, and every mirrored `Window` message onto the window of its target
 /// (overlay or loadscreen). The app reads that state each frame. The pipe is
@@ -853,24 +942,10 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .set_icon_lookup(catalog.champion_icon_lookup());
-    // The callouts speak through the system's engine, or through clips the
-    // user recorded into `<data dir>/voice`. One that fails an utterance it
-    // took reports here, and the card shows it.
-    let errors_for = Arc::clone(&state);
-    let clip_folder = voice_folder();
-    let speaker = crate::speech::system(
-        Arc::new(move |reason: String| {
-            errors_for
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .speech_error(Some(&reason));
-        }),
-        clip_folder.as_deref(),
-    );
     state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .set_speaker(speaker);
+        .set_speaker(None);
     let (icons, icon_requests) = crate::icons::IconCache::new();
     let icons_for_pipe = icons.clone();
     std::thread::spawn(move || {
@@ -928,7 +1003,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             // stored locale and again for every `locale` event that changes it.
             tokio::spawn(icons_for_pipe.serve(icon_requests, Arc::clone(&write_host) as _));
             let catalog_sync = CatalogSync::new(catalog_for_pipe, Arc::clone(&write_host) as _);
-            spawn_catalog_load(&catalog_sync, catalog_sync.request(None));
+            let mut consumers = Consumers::default();
             let shared_for_writer = Arc::clone(&shared);
             // A conflict loser re-adopts its key from a fresh snapshot,
             // which needs the session inside the sync confirm callback.
@@ -1071,16 +1146,14 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
             let mut desired_visible = false;
             let mut applied_overlay = None;
             let mut applied_loadscreen = None;
-            let mut retry = tokio::time::interval(WINDOW_RETRY);
+            let mut settle_root = true;
+            let mut expiry = None;
             // Everything an event decides is decided here, in the order the
             // events arrive and under the store's lock: the hotkeys against
             // the table of this moment (main.js:5889), their writes into the
             // chain, and the load tickets.
             let handle_event = |event: companion_ipc::events::AppEvent| {
-                let ticket = {
-                    let mut state = shared
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut state = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                     receive_event(
                         &mut state,
                         &event,
@@ -1090,29 +1163,22 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                     if state.window_visible() || state.loadscreen_shown() {
                         state.request_event_repaint();
                     }
-                    match event.name {
-                        // ui/overlay.js:74 — the client's language decides
-                        // which item table is loaded.
-                        EventName::Locale => state
-                            .locale()
-                            .and_then(|locale| locale.value.locale.clone())
-                            .and_then(|locale| catalog_sync.request(Some(locale))),
-                        // ui/overlay.js:753-761 — a tick of a game asks again
-                        // for a table that is missing.
-                        EventName::Live => catalog_sync
-                            .on_live(state.live().is_some_and(|live| in_game(&live.value.raw))),
-                        _ => None,
-                    }
-                };
-                spawn_catalog_load(&catalog_sync, ticket);
             };
             loop {
+                let mut tick = false;
+                let mut locale_changed = false;
+                let retry = pending_window.is_some() || pending_loadscreen.is_some() || settle_root;
+                let wake = if retry {Some(tokio::time::Instant::now()+WINDOW_RETRY)} else {expiry};
                 tokio::select! {
                     // Events and the answers of the snapshot calls come from
                     // one queue, in the order the host sent them, as the page
                     // meets them.
                     item = events.next_ordered() => match item {
-                        Some(Ok(Ordered::Event(event))) => handle_event(event),
+                        Some(Ok(Ordered::Event(event))) => {
+                            tick = event.name == EventName::Live;
+                            locale_changed = event.name == EventName::Locale;
+                            handle_event(event);
+                        },
                         Some(Ok(Ordered::Response { id, outcome })) => {
                             if let Some((call, answer)) = open_calls.answered(id, outcome) {
                                 let mut state = shared
@@ -1139,6 +1205,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                                 // hidden overlay window draws the augment
                                 // plates again (ui/overlay.js:909).
                                 desired_visible = window.visible;
+                                settle_root = true;
                                 pending_window = Some(window);
                                 apply_live_window(&mut pending_window, OVERLAY_TITLE, &shared, &mut applied_overlay);
                             }
@@ -1164,7 +1231,7 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                             break;
                         }
                     },
-                    _ = retry.tick() => {
+                    _ = async { if let Some(at) = wake {tokio::time::sleep_until(at).await;} }, if wake.is_some() => {
                         apply_live_window(&mut pending_window, OVERLAY_TITLE, &shared, &mut applied_overlay);
                         apply_live_window(&mut pending_loadscreen, LOADSCREEN_TITLE, &shared, &mut applied_loadscreen);
                         // eframe shows the root window once after the first
@@ -1177,17 +1244,21 @@ fn spawn_pipe_app(host_pid: u32) -> OverlayApp {
                         // During a game an emptied window stays shown (see
                         // keep_window_shown); once the game is over the next
                         // tick hides it for real.
-                        let live = game_live(
-                            &shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
-                        );
+                        let state = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let live = game_live(&state);
+                        settle_root = !state.first_frame_seen();
+                        drop(state);
                         let shown_now = crate::window::hwnd_by_title(OVERLAY_TITLE)
                             .is_some_and(crate::window::is_visible);
-                        reassert_root_visibility(
-                            OVERLAY_TITLE,
-                            keep_window_shown(desired_visible, live, shown_now),
-                        );
+                        let keep = keep_window_shown(desired_visible, live, shown_now);
+                        reassert_root_visibility(OVERLAY_TITLE,keep);
+                        expiry = (keep && !desired_visible).then(||tokio::time::Instant::now()+LIVE_FRESH);
                     }
                 }
+                if tick && expiry.is_some() {
+                    expiry = Some(tokio::time::Instant::now()+LIVE_FRESH);
+                }
+                sync_resources(&shared,&catalog_sync,&mut consumers,locale_changed,tick);
             }
             eprintln!("{}", pipe_record("disconnected"));
         });
@@ -1289,6 +1360,44 @@ pub(crate) fn overlay_builder(title: &str) -> egui::ViewportBuilder {
 mod diagnostic_tests {
     use super::*;
     use companion_ipc::protocol::WindowRect;
+
+    #[test]
+    fn hidden_or_timer_only_sessions_need_no_catalog_or_voice() {
+        use companion_core::prefs::keys;
+        let mut state = OverlayState::new();
+        state.apply_control_snapshot(&serde_json::json!({"enabled":true,"revision":1}));
+        state.apply_storage_snapshot([
+            (keys::ITEM_PROGRESS_V1, "0"),
+            (keys::ITEMDIFF_V1, "0"),
+            (keys::SKILLS_V1, "0"),
+            (keys::TIMERS_V1, "1"),
+        ]);
+        let event = companion_ipc::events::AppEvent {
+            name: companion_ipc::events::EventName::Live,
+            payload: serde_json::value::to_raw_value(
+                &serde_json::json!({"inGame":true,"gameMode":"CLASSIC","mapId":11,"queueId":420}),
+            )
+            .unwrap(),
+        };
+        state.apply(&event, std::time::Duration::ZERO);
+        state.set_window_visible(true);
+        assert_eq!(Consumers::of(&state), Consumers::default());
+        state.prefs_mut().set_item(keys::SKILLS_V1, "1");
+        assert_eq!(
+            Consumers::of(&state),
+            Consumers {
+                champions: true,
+                ..Consumers::default()
+            }
+        );
+        state.prefs_mut().set_item(
+            keys::JUNGLE_TRACKER_V1,
+            r#"{"enabled":true,"calloutsEnabled":true}"#,
+        );
+        assert!(Consumers::of(&state).speech);
+        state.set_window_visible(false);
+        assert_eq!(Consumers::of(&state), Consumers::default());
+    }
 
     #[test]
     fn storage_conflict_retry_releases_after_bounded_failures() {

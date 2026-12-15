@@ -420,6 +420,21 @@ pub struct OverlayState {
     /// Revision issued by our one pending drop. A conflict stays pending
     /// until the winning value is known, not just until rollback.
     pending_profile_revision: Option<u64>,
+    /// Only the pipe owns subscriptions. Replays explicitly drive their controllers.
+    consumers: Option<Consumers>,
+    mode: String,
+    jungler_switch: PrefCache<bool>,
+    augment_request: Option<Duration>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Consumers {
+    jungler: bool,
+    relics: bool,
+    augments: bool,
+    route: bool,
+    wards: bool,
+    minimap: bool,
 }
 
 /// What a native drop may write, frozen when move mode began.
@@ -495,6 +510,10 @@ impl OverlayState {
             move_freeze: None,
             drag_invalidated: false,
             pending_profile_revision: None,
+            consumers: None,
+            mode: String::new(),
+            jungler_switch: PrefCache::new(),
+            augment_request: None,
         }
     }
 
@@ -576,6 +595,18 @@ impl OverlayState {
         now: Duration,
         items: Option<&ItemDb>,
     ) -> Vec<Mutation> {
+        if let Some(active) = self.consumers {
+            let needed = match event.name {
+                EventName::JungleTracker => active.jungler,
+                EventName::RelicTimers => active.relics,
+                EventName::AugmentSelection => active.augments,
+                EventName::ScoreboardGeometry => self.panel_demand(Panel::ItemDiff),
+                _ => true,
+            };
+            if !needed {
+                return Vec::new();
+            }
+        }
         self.touch();
         let raw = serde_json::from_str::<Value>(event.payload.get()).unwrap_or(Value::Null);
         let mut writes = Vec::new();
@@ -587,14 +618,21 @@ impl OverlayState {
                     self.live.as_ref().map(|live| live.value.raw.as_ref()),
                     Some(&raw),
                 );
-                self.observe_wards(&raw);
-                self.observe_minimap(&raw);
+                let session_changed = self.live.as_ref().is_some_and(|last| {
+                    last.value.raw["sessionKey"] != raw["sessionKey"]
+                        || last.value.raw["gameId"] != raw["gameId"]
+                });
                 self.accept_profiles(&raw);
+                if !self.managed() {
+                    self.observe_wards(&raw);
+                    self.observe_minimap(&raw);
+                }
                 self.live = Some(received(Parsed::<RawPayload>::parse(raw), now));
-                // Observation runs before any gate, so the session, the
-                // switches and a master change are handled while the window
-                // is hidden too (ui/overlay.js:751).
-                self.observe_jungle_route(now);
+                if self.managed() {
+                    self.sync_consumers(true, session_changed);
+                } else {
+                    self.observe_jungle_route(now);
+                }
                 // `renderAllPanels`, which a hidden window skips
                 // (ui/overlay.js:766).
                 if self.window_visible {
@@ -649,6 +687,7 @@ impl OverlayState {
                 // Keep the frozen target through the first frame after exit so
                 // an open drag resolves against the document it started from.
                 // The shell clears it after the explicit end-drag step.
+                self.sync_consumers(self.moving() && !was_moving, false);
                 // The handler re-reads the window's origin, which draws.
                 self.redraw_augments();
                 // Entering the mode renders the jungler once, which hides the
@@ -703,7 +742,11 @@ impl OverlayState {
                 .set_enabled(self.control.is_enabled(), self.control.get().is_some());
             // A master change clears the route and its generation at once;
             // switching on starts without a live tick (ui/overlay.js:923).
-            self.observe_jungle_route(self.evidence_now());
+            if self.managed() {
+                self.sync_consumers(false, false);
+            } else {
+                self.observe_jungle_route(self.evidence_now());
+            }
             // `renderAllPanels` and `applyHoldVisibility` of the handler.
             self.render_jungler(self.evidence_now());
             self.redraw_augments();
@@ -744,6 +787,9 @@ impl OverlayState {
     /// `renderJungle()`: the card and the layer, as the page does at the
     /// events that render them.
     fn render_jungler(&mut self, now: Duration) {
+        if self.consumers.is_some_and(|active| !active.jungler) {
+            return;
+        }
         let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
         Arc::make_mut(&mut self.jungler).render(&env, clocks);
@@ -752,6 +798,9 @@ impl OverlayState {
     /// `junglePanel.render()`, which `applyHoldVisibility` calls and the
     /// move-mode handler does not.
     fn render_jungler_panel(&mut self, now: Duration) {
+        if self.consumers.is_some_and(|active| !active.jungler) {
+            return;
+        }
         let env = self.jungler_env();
         let clocks = self.jungler_clocks(now);
         Arc::make_mut(&mut self.jungler).render_panel(&env, clocks);
@@ -766,6 +815,9 @@ impl OverlayState {
     /// due run, each at its own moment, and a fade that is due draws. A frame
     /// with nothing due leaves the state as it is.
     pub fn run_jungler(&mut self, now: Duration) {
+        if self.consumers.is_some_and(|active| !active.jungler) {
+            return;
+        }
         let clocks = self.jungler_clocks(now);
         let due = |at: Option<f64>| at.is_some_and(|at| at <= clocks.mono_ms + CLOCK_RESOLUTION_MS);
         if due(self.jungler.next_timer_ms()) {
@@ -815,6 +867,9 @@ impl OverlayState {
     /// The snapshot requests the tracker wants sent, oldest first.
     #[must_use = "a request that is not sent leaves the tracker without a snapshot"]
     pub fn take_jungler_requests(&mut self) -> Vec<HydrationId> {
+        if self.consumers.is_some_and(|active| !active.jungler) || !self.jungler.request_pending() {
+            return Vec::new();
+        }
         let requests: Vec<HydrationId> = Arc::make_mut(&mut self.jungler)
             .take_request()
             .into_iter()
@@ -827,6 +882,9 @@ impl OverlayState {
 
     /// The host's answer to a snapshot request; an error text is a failed call.
     pub fn commit_jungler_snapshot(&mut self, id: HydrationId, answer: Result<Value, String>) {
+        if self.consumers.is_some_and(|active| !active.jungler) {
+            return;
+        }
         self.touch();
         let now = self.evidence_now();
         let env = self.jungler_env();
@@ -844,6 +902,156 @@ impl OverlayState {
             if let (Some(ctx), Some(wake)) = (&self.repaint_context, self.jungler_retry_wake(now)) {
                 ctx.request_repaint_after(wake);
             }
+        }
+    }
+
+    /// Hold keys only affect presentation: move mode needs the last rendered
+    /// nodes, and a jungler callout or heatmap does not require the card key.
+    pub(crate) fn panel_demand(&self, panel: Panel) -> bool {
+        if !self.window_visible || !self.overlays_allowed() || self.moving() {
+            return false;
+        }
+        let Some(live) = self.live.as_ref().map(|live| live.value.raw.as_ref()) else {
+            return false;
+        };
+        if live["inGame"] != true
+            || panel
+                .profile_module_id()
+                .is_some_and(|id| self.effective_layout().is_hidden(id))
+        {
+            return false;
+        }
+        let mode = live["gameMode"].as_str();
+        let timed = matches!(mode, Some("CLASSIC" | "ARAM" | "KIWI"));
+        let observed_map = || {
+            live["gameId"].as_i64().is_some()
+                && live
+                    .as_object()
+                    .is_some_and(companion_core::overlay::timeline::context_allowed)
+        };
+        let stored = self.prefs.get(panel.switch_key());
+        match panel {
+            Panel::Jungler => {
+                self.mode == "RIFT"
+                    && mode == Some("CLASSIC")
+                    && live["mapId"] == 11
+                    && *self.jungler_switch.get(stored, || {
+                        self.prefs
+                            .get_json::<Value>(keys::JUNGLE_TRACKER_V1)
+                            .is_some_and(|config| config["enabled"] == true)
+                    })
+            }
+            Panel::Relics => {
+                live["mapId"] == 12 && observed_map() && self.relic_switch() == Some(true)
+            }
+            Panel::Live => true,
+            _ => {
+                gate::switch_on(panel, stored)
+                    && match panel {
+                        Panel::Wards => self.mode == "RIFT",
+                        Panel::Augments => matches!(self.mode.as_str(), "ARENA" | "MAYHEM"),
+                        // The route controller also verifies Smite and the unique local player.
+                        Panel::JungleRoute => live["mapNumber"] == 11 && live["mapId"] == 11,
+                        Panel::ItemDiff => timed,
+                        Panel::Timers | Panel::Minimap => {
+                            timed || (mode == Some("SWIFTPLAY") && live["mapId"] == 11)
+                        }
+                        Panel::Inhibitors => observed_map(),
+                        _ => true,
+                    }
+            }
+        }
+    }
+
+    pub(crate) fn managed(&self) -> bool {
+        self.consumers.is_some()
+    }
+
+    /// Subscribe only after the pipe has taken the ordered event stream.
+    pub fn start_consumers(&mut self) {
+        self.touch();
+        self.consumers.get_or_insert_with(Consumers::default);
+        self.sync_consumers(false, false);
+    }
+
+    fn sync_consumers(&mut self, live_tick: bool, session_changed: bool) {
+        let Some(old) = self.consumers else { return };
+        let next = Consumers {
+            jungler: self.panel_demand(Panel::Jungler),
+            relics: self.panel_demand(Panel::Relics),
+            augments: self.panel_demand(Panel::Augments),
+            route: self.panel_demand(Panel::JungleRoute),
+            wards: self.panel_demand(Panel::Wards),
+            minimap: self.panel_demand(Panel::Minimap) || (self.window_visible && self.moving()),
+        };
+        self.consumers = Some(next);
+        if old.jungler && (!next.jungler || session_changed) {
+            let moving = self.moving();
+            let now = millis(self.evidence_now());
+            Arc::make_mut(&mut self.jungler).disconnect(moving, now);
+            self.jungle_tracker = None;
+        }
+        if next.jungler && (!old.jungler || session_changed) {
+            self.connect_jungler();
+        }
+        if old.augments && (!next.augments || session_changed) {
+            self.snapshot_requests
+                .retain(|call| !matches!(call, Snapshot::Augments(_)));
+            // Keep the original receipt across a brief occlusion: an equal
+            // revision cannot extend the controller's evidence lifetime.
+            if session_changed || !self.overlays_allowed() {
+                self.augment_selection = None;
+            }
+        }
+        if next.augments && (!old.augments || session_changed) {
+            self.connect_augments();
+        }
+        if old.relics && (!next.relics || session_changed) {
+            self.snapshot_requests
+                .retain(|call| !matches!(call, Snapshot::Relics(_)));
+            self.relic_timers = None;
+            self.relic_highwater = None;
+        }
+        if next.relics && (!old.relics || session_changed) {
+            self.relic_hydration.get_or_insert(0);
+            self.refresh_relics();
+        }
+        if old.route && (!next.route || session_changed) {
+            self.route_requests.clear();
+            let clocks = self.jungler_clocks(self.evidence_now());
+            Arc::make_mut(&mut self.jungle_route).observe(
+                None,
+                RouteGates {
+                    enabled: false,
+                    master_enabled: false,
+                },
+                clocks,
+            );
+        }
+        if next.route && (live_tick || !old.route || session_changed) {
+            self.observe_jungle_route(self.evidence_now());
+        }
+        let wards = next.wards && (live_tick || !old.wards);
+        let minimap = next.minimap && (live_tick || !old.minimap);
+        if wards || minimap {
+            if let Some(raw) = self.live.as_ref().map(|live| Arc::clone(&live.value.raw)) {
+                if wards {
+                    self.observe_wards(&raw);
+                }
+                if minimap {
+                    self.observe_minimap(&raw);
+                }
+            }
+        }
+        if !self.panel_demand(Panel::ItemDiff) {
+            self.scoreboard_geometry = None;
+        }
+        if !self.bridge_bound()
+            && !next.minimap
+            && !next.relics
+            && !self.panel_demand(Panel::Inhibitors)
+        {
+            self.set_minimap_expiry(None);
         }
     }
 
@@ -871,8 +1079,15 @@ impl OverlayState {
     /// replays no `augment-selection` event.
     pub fn connect_augments(&mut self) {
         self.touch();
-        let now = self.evidence_now();
-        self.snapshot_requests.push(Snapshot::Augments(now));
+        let mut sent = self.evidence_now();
+        if self.managed() {
+            // Distinguish two activations even on the same clock tick.
+            if let Some(last) = self.augment_request {
+                sent = sent.max(last + Duration::from_nanos(1));
+            }
+            self.augment_request = Some(sent);
+        }
+        self.snapshot_requests.push(Snapshot::Augments(sent));
     }
 
     /// The snapshot calls the consumers want sent, oldest first.
@@ -891,6 +1106,17 @@ impl OverlayState {
     /// augment answer is taken with the time the call took as its transport
     /// age, and a failed one draws the plates once while nothing is known.
     pub fn commit_snapshot(&mut self, request: Snapshot, answer: Result<Value, String>) {
+        if let Some(active) = self.consumers {
+            match request {
+                Snapshot::Relics(_) if !active.relics => return,
+                Snapshot::Augments(sent)
+                    if !active.augments || Some(sent) != self.augment_request =>
+                {
+                    return
+                }
+                _ => {}
+            }
+        }
         self.touch();
         let now = self.evidence_now();
         match request {
@@ -1057,9 +1283,15 @@ impl OverlayState {
     /// The controller drops an answer of a request that is no longer the
     /// newest, whichever way it went.
     pub fn commit_jungle_route(&mut self, id: RequestId, answer: Result<Value, String>) {
+        if self.consumers.is_some_and(|active| !active.route) {
+            return;
+        }
         self.touch();
         let clocks = self.jungler_clocks(self.evidence_now());
         Arc::make_mut(&mut self.jungle_route).commit(id, answer.ok().as_ref(), clocks);
+        if self.window_visible {
+            self.request_event_repaint();
+        }
     }
 
     /// `jungleRoute.get()` at `now`.
@@ -1106,6 +1338,9 @@ impl OverlayState {
     /// in event order, whatever a frame later sees.
     fn observe_minimap(&mut self, raw: &Value) {
         self.minimap.observe(Some(raw));
+        if self.managed() && !self.moving() {
+            return;
+        }
         let calibrations = self.minimap_calibrations();
         let lang = companion_core::i18n::ui_lang(&self.prefs);
         self.minimap_tool
@@ -1148,17 +1383,16 @@ impl OverlayState {
     }
 
     fn accept_profiles(&mut self, live: &Value) {
+        let context = LiveContextRef::from_live(live);
         if let Some(freeze) = &self.move_freeze {
-            let context = LiveContextRef::from_live(live);
             self.drag_invalidated |= !context.in_game || context != freeze.context;
-            return;
-        }
-        if !self.profile_write_in_flight() {
-            let update = self
-                .profile_session
-                .accept(self.prefs.get(PROFILES_KEY), live, false);
+        } else if !self.profile_write_in_flight() {
+            let update =
+                self.profile_session
+                    .accept_context(self.prefs.get(PROFILES_KEY), &context, false);
             self.apply_profile_update(update);
         }
+        self.mode = context.mode;
     }
 
     fn apply_profile_update(&mut self, update: ProfileSessionUpdate) {
@@ -1181,6 +1415,7 @@ impl OverlayState {
             self.profile_session
                 .accept_context(self.prefs.get(PROFILES_KEY), &context, false);
         self.apply_profile_update(update);
+        self.sync_consumers(false, false);
     }
 
     /// The effective layout of the last accepted resolution: hidden visual
@@ -1345,7 +1580,34 @@ impl OverlayState {
         (&mut self.minimap_tool, &mut self.minimap)
     }
 
+    /// Whether the latest `live` payload carries a truthy `evidenceBinding`:
+    /// the backend sets it only while the opt-in native bridge is connected.
+    /// Without it a published frame is never built, so a hidden window has
+    /// nothing to wake for on the bridge's behalf.
+    pub fn bridge_bound(&self) -> bool {
+        match self
+            .live
+            .as_ref()
+            .and_then(|live| live.value.raw.get("evidenceBinding"))
+        {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(on)) => *on,
+            Some(Value::Number(number)) => number.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+            Some(Value::String(text)) => !text.is_empty(),
+            Some(_) => true,
+        }
+    }
+
     /// When the minimap view renders next without an event.
+    pub(crate) fn minimap_layers_needed(&self) -> bool {
+        self.window_visible
+            && (!self.managed()
+                || self.moving()
+                || self.panel_demand(Panel::Minimap)
+                || self.panel_demand(Panel::Inhibitors)
+                || self.panel_demand(Panel::Relics))
+    }
+
     pub fn minimap_expiry(&self) -> Option<Duration> {
         self.minimap_expiry
     }
@@ -1453,17 +1715,19 @@ impl OverlayState {
             }
             // ui/overlay.js:786 — the opt-in was confirmed in the main
             // window: observe first, then draw.
-            if changed
-                .as_ref()
-                .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
+            if !self.managed()
+                && changed
+                    .as_ref()
+                    .is_some_and(|changed| changed.key == keys::JUNGLE_ROUTE_V1)
             {
                 self.observe_jungle_route(self.evidence_now());
             }
             // ui/overlay.js:789 — the backend owns this value; its change
             // only says that the snapshot is to be asked for again.
-            if changed
-                .as_ref()
-                .is_some_and(|changed| changed.key == keys::RELIC_TRACKER_V1)
+            if !self.managed()
+                && changed
+                    .as_ref()
+                    .is_some_and(|changed| changed.key == keys::RELIC_TRACKER_V1)
             {
                 self.refresh_relics();
             }
@@ -1476,6 +1740,21 @@ impl OverlayState {
                 )
             }) {
                 self.redraw_augments();
+            }
+            if changed.as_ref().is_some_and(|changed| {
+                matches!(
+                    changed.key.as_str(),
+                    keys::MAYHEM_TIER_V1
+                        | keys::RELIC_TRACKER_V1
+                        | keys::JUNGLE_TRACKER_V1
+                        | keys::JUNGLE_ROUTE_V1
+                        | keys::TIMERS_V1
+                        | keys::INHIBITORS_V1
+                        | keys::WARDS_V1
+                        | keys::ITEMDIFF_V1
+                )
+            }) {
+                self.sync_consumers(false, false);
             }
             if resets_keys {
                 self.down_keys.clear();
@@ -1563,6 +1842,7 @@ impl OverlayState {
             let repaint = visibility_repaint(self.window_visible, visible);
             self.touch();
             self.window_visible = visible;
+            self.sync_consumers(false, false);
             if repaint {
                 if let Some(ctx) = &self.repaint_context {
                     ctx.request_repaint();
@@ -1580,6 +1860,11 @@ impl OverlayState {
         if let Some(ctx) = &self.repaint_context {
             ctx.request_repaint();
         }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn first_frame_seen(&self) -> bool {
+        self.repaint_context.is_some()
     }
 
     pub(crate) fn set_repaint_context(&mut self, ctx: &egui::Context) {

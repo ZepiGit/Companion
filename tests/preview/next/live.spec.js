@@ -52,8 +52,12 @@ test("the no-game hint opens the Champions and the Builds tab", async ({ page })
 test("customize opens, hides, restores, moves by keyboard and closes with the focus given back", async ({ page }) => {
   await openBoard(page);
   const button = page.locator("#customize-btn");
+  const editing = () => page.evaluate(() => Boolean(window.__companionCustomize));
+  expect(await editing()).toBe(false);
+  expect(await page.evaluate(() => Boolean(window.__companionPickAdvisorKeys))).toBe(false);
   await button.focus();
   await button.click();
+  await expect.poll(editing).toBe(true);
   await expect(page.locator("body")).toHaveClass(/edit-mode/);
   await expect(page.locator("#customize-drawer")).toBeVisible();
   await expect(page.locator("#customize-drawer")).toHaveClass(/open/);
@@ -87,6 +91,8 @@ test("customize opens, hides, restores, moves by keyboard and closes with the fo
   await expect(button).toBeFocused();
   await expect(button).toHaveAttribute("aria-pressed", "false");
   await expect(button).toHaveText("Customize");
+  await expect.poll(editing).toBe(false);
+  await expect(page.locator("#customize-drawer")).toHaveCount(0);
 });
 
 test("a keyboard move re-appends the cards: the focus falls back to the page like on the old board", async ({ page }) => {
@@ -136,6 +142,14 @@ test("a drag across the columns moves the very card and saves the order", async 
   const target = page.locator("#live-power-card");
   const from = await handle.boundingBox();
   const to = await target.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await expect(page.locator(".dragging")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => Boolean(window.__companionCustomize))).toBe(false);
+  await page.mouse.up();
+  await expect(page.locator(".dragging, .drop-target")).toHaveCount(0);
+  await page.locator("#customize-btn").click();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2 + 10, { steps: 2 });

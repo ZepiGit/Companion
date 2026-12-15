@@ -2,14 +2,13 @@
 //! API and does not start itself.
 use crate::augment_vision::Rect;
 use crate::host::{Handle, RelicReset};
-use crate::jungle_tracker::read_value;
+use crate::jungle_tracker::{read_value, ObserverSlot};
 use crate::lock_ext::LockExt;
 use crate::relic_vision::{self, finite, Observation, RelicGeometry, RELIC_IDS};
 use crate::state::OverlayControl;
 use companion_ipc::EventName;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -384,14 +383,15 @@ pub struct RelicTracker {
     inner: Mutex<Inner>,
     // Persist before updating the runtime. The tracker lock is not held across SQLite or the storage event.
     config_write: Mutex<()>,
-    spawned: AtomicBool,
+    /// The capture worker exists only while a live binding needs it.
+    observer: ObserverSlot,
 }
 impl Default for RelicTracker {
     fn default() -> Self {
         Self {
             inner: Mutex::new(Inner::default()),
             config_write: Mutex::new(()),
-            spawned: AtomicBool::new(false),
+            observer: ObserverSlot::default(),
         }
     }
 }
@@ -718,6 +718,8 @@ fn capture_still_valid(
 #[cfg(windows)]
 fn observe_loop(app: Handle) {
     use crate::augment_capture as capture;
+    let tracker_slot = &app.backend().relic_tracker.observer;
+    let mut slot_guard = tracker_slot.guard();
     capture::per_monitor_dpi_thread();
     let mut view: Option<View> = None;
     let mut view_generation = None;
@@ -868,6 +870,14 @@ fn observe_loop(app: Handle) {
         } else {
             view = None;
             view_generation = None;
+            // Opt-in off, master off or the binding gone: the thread ends
+            // instead of idling. The slot lock orders this check against the
+            // wake of `observe_relics`, so a binding admitted meanwhile keeps
+            // this worker or starts a new one.
+            if tracker_slot.release_unless(|| observer_wanted(&app)) {
+                slot_guard.disarm();
+                return;
+            }
         }
         std::thread::sleep(
             Duration::from_millis(POLL_INTERVAL_MS).saturating_sub(started.elapsed()),
@@ -876,6 +886,8 @@ fn observe_loop(app: Handle) {
 }
 #[cfg(not(windows))]
 fn observe_loop(app: Handle) {
+    let tracker_slot = &app.backend().relic_tracker.observer;
+    let mut slot_guard = tracker_slot.guard();
     loop {
         let active = {
             let tracker = app.backend().relic_tracker;
@@ -884,13 +896,25 @@ fn observe_loop(app: Handle) {
         };
         if let Some(ticket) = active {
             fail_worker(&app, ticket, "unsupported_platform");
+        } else if tracker_slot.release_unless(|| observer_wanted(&app)) {
+            slot_guard.disarm();
+            return;
         }
         std::thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
     }
 }
-pub(crate) fn spawn_observer(app: Handle) {
+
+/// Whether capture has any work: opt-in on and a live binding admitted.
+fn observer_wanted(app: &Handle) -> bool {
     let tracker = app.backend().relic_tracker;
-    if tracker.spawned.swap(true, Ordering::AcqRel) {
+    let inner = tracker.inner.lock_recover();
+    inner.config.enabled && inner.live.is_some()
+}
+
+/// Starts the capture worker for an admitted binding, unless one runs.
+fn wake_observer(app: &Handle) {
+    let tracker = app.backend().relic_tracker;
+    if !tracker.observer.claim() {
         return;
     }
     let worker_app = app.clone();
@@ -899,9 +923,9 @@ pub(crate) fn spawn_observer(app: Handle) {
         .spawn(move || observe_loop(worker_app))
         .is_err()
     {
-        tracker.spawned.store(false, Ordering::Release);
+        tracker.observer.release();
         let ticket = generation(tracker);
-        fail_worker(&app, ticket, "capture_error");
+        fail_worker(app, ticket, "capture_error");
     }
 }
 
@@ -956,8 +980,8 @@ pub(crate) fn observe_relics(app: &Handle, raw: &Arc<Value>, context: &Value, ti
     if app.backend().state.overlay_snapshot().enabled
         && relic_worker_bound(&get_snapshot(tracker), context)
     {
-        // relic_tracker owns the singleton guard and the repeated context and resource checks.
-        spawn_observer(app.clone());
+        // The slot owns the singleton guard; the worker ends itself when the binding is gone.
+        wake_observer(app);
     }
 }
 
@@ -1995,6 +2019,71 @@ mod tests {
             })
             .unwrap();
         assert!(read_value(&storage, CONFIG_KEY).is_err());
+    }
+
+    #[tokio::test]
+    async fn the_relic_worker_runs_only_for_an_enabled_binding_and_wakes_again() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let tracker = app.backend().relic_tracker;
+        assert!(!observer_wanted(&app), "fresh tracker: off and unbound");
+        *tracker.inner.lock_recover() = bound(Instant::now());
+        assert!(observer_wanted(&app), "positive control: enabled and bound");
+        // A bound tracker with the opt-in off wants nothing.
+        tracker.inner.lock_recover().config.enabled = false;
+        assert!(!observer_wanted(&app));
+        tracker.inner.lock_recover().config.enabled = true;
+        // Wake: a worker starts; once the binding is gone it leaves by itself.
+        wake_observer(&app);
+        assert_eq!(tracker.observer.claims(), 1);
+        tracker.inner.lock_recover().config.enabled = false;
+        tracker.observer.wait_idle();
+        // Fast re-activation starts a new worker.
+        *tracker.inner.lock_recover() = bound(Instant::now());
+        wake_observer(&app);
+        assert_eq!(tracker.observer.claims(), 2, "woken again");
+        tracker.inner.lock_recover().config.enabled = false;
+        tracker.observer.wait_idle();
+    }
+
+    #[tokio::test]
+    async fn an_unbound_or_off_reply_never_starts_a_relic_worker() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        let tracker = app.backend().relic_tracker;
+        let raw = Arc::new(raw(100.0));
+        let context = context();
+        // Master and opt-in off: the reply binds nothing, no thread.
+        observe_relics(&app, &raw, &context, generation(tracker));
+        assert_eq!(tracker.observer.claims(), 0, "opt-in and master off");
+        // Opt-in on, master off: still nothing.
+        app.backend().state.set_overlay_control(false);
+        tracker
+            .inner
+            .lock_recover()
+            .apply_config(Config { enabled: true });
+        observe_relics(&app, &raw, &context, generation(tracker));
+        assert_eq!(tracker.observer.claims(), 0, "master off");
+        // A reply of another map is rejected even with both switches on.
+        let master = app.backend().state.set_overlay_control(true);
+        let mut live = context.clone();
+        live["overlayRevision"] = json!(master.revision);
+        let mut other_map = live.clone();
+        other_map["mapNumber"] = json!(11);
+        observe_relics(&app, &raw, &other_map, generation(tracker));
+        assert_eq!(tracker.observer.claims(), 0, "wrong map binds nothing");
+        // Positive control: the same reply with the right map binds and wakes
+        // exactly one worker, which leaves once the opt-in is switched off.
+        app.backend().storage.initialize_in_memory().unwrap();
+        observe_relics(&app, &raw, &live, generation(tracker));
+        assert_eq!(
+            tracker.observer.claims(),
+            1,
+            "admitted binding wakes the worker"
+        );
+        tracker
+            .inner
+            .lock_recover()
+            .apply_config(Config { enabled: false });
+        tracker.observer.wait_idle();
     }
 
     #[test]

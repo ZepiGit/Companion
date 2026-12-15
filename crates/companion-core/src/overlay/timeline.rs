@@ -308,7 +308,7 @@ pub(crate) fn map_allowed(p: &Map<String, Value>, map: f64) -> bool {
 
 /// `inhibContextAllowed`: the Rift queues on the default terrain, or the
 /// bridge map's heal context.
-pub(crate) fn context_allowed(p: &Map<String, Value>) -> bool {
+pub fn context_allowed(p: &Map<String, Value>) -> bool {
     let mode = p.get("gameMode").and_then(Value::as_str);
     let queue = p
         .get("queueId")

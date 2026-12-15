@@ -150,6 +150,8 @@ struct Inner {
     /// that wait for one call share it, and the first of their tasks to run
     /// makes it, whichever event came first.
     manifest_made: u64,
+    // Unmanaged callers (replays) request both halves directly.
+    consumers: Option<(bool, bool)>,
 }
 
 /// The item table the shell paints from. Until the first load finishes the
@@ -494,12 +496,24 @@ impl ItemCatalog {
     /// that waits for the manifest is decided when the ticket's load runs it.
     /// `None` when neither part loads or waits.
     pub fn request(&self, locale: Option<String>, now: Duration) -> Option<LoadTicket> {
+        self.request_for(locale, now, true, true)
+    }
+
+    fn request_for(
+        &self,
+        locale: Locale,
+        now: Duration,
+        items: bool,
+        champions: bool,
+    ) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let items = inner.loads.ask_items(locale.clone(), ms(now));
-        let meta = inner
-            .loads
-            .ask_meta(locale.as_deref().unwrap_or_default(), ms(now));
-        inner.ticket_of(locale, Some(items), Some(meta))
+        let items = items.then(|| inner.loads.ask_items(locale.clone(), ms(now)));
+        let meta = champions.then(|| {
+            inner
+                .loads
+                .ask_meta(locale.as_deref().unwrap_or_default(), ms(now))
+        });
+        inner.ticket_of(locale, items, meta)
     }
 
     /// The tick-driven retry of ui/overlay.js:753-761, for a tick of a game
@@ -511,15 +525,32 @@ impl ItemCatalog {
     /// failure lock (60 seconds or the server's longer wait), without waiting
     /// for the items or starting a second champion load for the same key.
     pub fn retry(&self, now: Duration) -> Option<LoadTicket> {
+        self.retry_for(now, true, true, None)
+    }
+
+    fn retry_for(
+        &self,
+        now: Duration,
+        items: bool,
+        champions: bool,
+        requested: Option<&str>,
+    ) -> Option<LoadTicket> {
         let mut inner = self.lock();
-        let items = inner.loads.tick(ms(now));
-        let locale = inner.loads.items().requested().cloned().flatten();
+        let items = if items {
+            inner.loads.tick(ms(now))
+        } else {
+            None
+        };
+        let locale = requested
+            .map(str::to_owned)
+            .or_else(|| inner.loads.items().requested().cloned().flatten());
         let key = companion_core::meta_chain::MetaKey::new(
             inner.loads.manifest().version(),
             locale.as_deref().unwrap_or_default(),
         );
         // Reuse the meta chain's failure deadline and single-flight admission.
-        let meta = (inner.champions.is_none()
+        let meta = (champions
+            && inner.champions.is_none()
             && !inner.loads.manifest_pending()
             && matches!(
                 inner.loads.meta().ask(&key, ms(now)),
@@ -594,6 +625,11 @@ impl ItemCatalog {
             return false;
         }
         inner.manifest_made = call;
+        if inner.consumers == Some((false, false)) {
+            inner.loads.cancel_pending_manifest(call);
+            self.answered.send_replace(call);
+            return false;
+        }
         true
     }
 
@@ -616,7 +652,7 @@ impl ItemCatalog {
         let mut inner = self.lock();
         let mut failure = None;
         let mut overtaken = false;
-        let items = match ticket.items {
+        let mut items = match ticket.items {
             Some(Part::Waiting(number)) => match inner.loads.take_items(number) {
                 Some(ItemStep::Ready(ItemAsk::Begin(generation))) => Some(Part::Load(generation)),
                 Some(ItemStep::Failed(error)) => {
@@ -631,17 +667,36 @@ impl ItemCatalog {
             },
             part => part,
         };
-        let meta = match ticket.meta {
+        let mut meta = match ticket.meta {
             Some((epoch, Part::Waiting(attempt))) => {
                 let chain = inner.loads.take_meta(attempt).flatten();
                 // `if (loc !== this.requestedLocale()) return;`
-                if chain.is_none() && inner.loads.items().requested() != Some(&ticket.locale) {
+                if chain.is_none()
+                    && (inner.consumers == Some((false, false))
+                        || inner.loads.items().requested() != Some(&ticket.locale))
+                {
                     overtaken = true;
                 }
                 chain.map(|chain| (epoch, Part::Load(chain)))
             }
             part => part,
         };
+        if let Some((want_items, want_meta)) = inner.consumers {
+            if !want_items {
+                if let Some(Part::Load(generation)) = items.take() {
+                    inner.loads.items_mut().cancel_unstarted(generation);
+                    overtaken = true;
+                }
+            }
+            if !want_meta {
+                if let Some((epoch, Part::Load(chain))) = meta.take() {
+                    if inner.epoch == epoch {
+                        inner.loads.meta_mut().cancel_unstarted(chain);
+                    }
+                    overtaken = true;
+                }
+            }
+        }
         (
             LoadTicket {
                 locale: ticket.locale.clone(),
@@ -817,7 +872,51 @@ fn champion_failure_record(chain: u64, retry_after_ms: Option<u64>, error: &str)
 
 #[cfg(test)]
 mod diagnostic_tests {
-    use super::champion_failure_record;
+    use super::*;
+
+    #[test]
+    fn no_catalog_ticket_without_a_consumer_and_independent_tables_on_activation() {
+        for (items, champions) in [(false, false), (true, false), (false, true), (true, true)] {
+            let catalog = ItemCatalog::new();
+            let ticket = catalog.request_for(None, Duration::ZERO, items, champions);
+            assert_eq!(ticket.is_some(), items || champions);
+            if let Some(ticket) = ticket {
+                assert_eq!(ticket.items.is_some(), items);
+                assert_eq!(ticket.meta.is_some(), champions);
+            }
+            assert!(catalog
+                .retry_for(Duration::from_secs(90), false, false, None)
+                .is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn leaving_during_manifest_starts_no_table_calls_and_allows_immediate_resume() {
+        struct Host;
+        impl WriteHost for Host {
+            fn invoke(
+                &self,
+                command: &'static str,
+                _: Value,
+            ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>>
+            {
+                panic!("unexpected request after hide: {command}")
+            }
+        }
+        let sync = CatalogSync::new(ItemCatalog::new(), Arc::new(Host));
+        let queued = sync.for_consumers(None, true, true, true).unwrap();
+        assert!(sync.for_consumers(None, false, false, true).is_none());
+        assert_eq!(sync.load(&queued).await.unwrap(), Followed::Outdated);
+        let ticket = sync.for_consumers(None, true, true, true).unwrap();
+        assert!(ticket.waits_for_the_manifest());
+        assert!(sync.catalog.makes_manifest_call(ticket.manifest.unwrap()));
+        assert!(sync.for_consumers(None, false, false, true).is_none());
+        sync.catalog.manifest_call_answered(ticket.manifest.unwrap(), Ok(serde_json::json!({"manifestVersion":"16.18.1","manifestStale":false,"manifestRecheckAfterMs":21600000})), Duration::ZERO);
+        assert_eq!(sync.load(&ticket).await.unwrap(), Followed::Outdated);
+        let resumed = sync.for_consumers(None, true, true, true).unwrap();
+        assert!(matches!(resumed.items, Some(Part::Load(_))));
+        assert!(matches!(resumed.meta, Some((_, Part::Load(_)))));
+    }
 
     #[test]
     fn champion_failure_records_chain_bounded_retry_delay_and_quoted_error() {
@@ -877,6 +976,31 @@ impl CatalogSync {
     /// events, not of task starts, decides which answer stays.
     pub fn request(&self, locale: Option<String>) -> Option<LoadTicket> {
         self.catalog.request(locale, self.clock.now())
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn for_consumers(
+        &self,
+        locale: Option<&str>,
+        items: bool,
+        champions: bool,
+        changed: bool,
+    ) -> Option<LoadTicket> {
+        if changed {
+            self.catalog.lock().consumers = Some((items, champions));
+            if !items && !champions {
+                return None;
+            }
+            self.catalog.request_for(
+                locale.map(str::to_owned),
+                self.clock.now(),
+                items,
+                champions,
+            )
+        } else {
+            self.catalog
+                .retry_for(self.clock.now(), items, champions, locale)
+        }
     }
 
     /// Fetches what `ticket` asked for and installs each answer as it arrives,

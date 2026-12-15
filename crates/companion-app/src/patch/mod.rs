@@ -69,7 +69,6 @@ pub fn PatchTab() -> Element {
 }
 
 fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
-    let lang = state.lang();
     let mut seq = use_signal(LoadSequence::default);
     let mut article = use_signal(|| CatalogState::<Rc<PatchNotesPayload>>::Loading);
     let mut history = use_signal(|| CatalogState::<Rc<PatchImpact>>::Loading);
@@ -182,6 +181,10 @@ fn patch_view(backend: Rc<impl Backend + 'static>, state: AppState) -> Element {
         }
     });
 
+    if *state.active_tab.read() != TabId::Patch {
+        return rsx! {};
+    }
+    let lang = state.lang();
     let retry = move |_| {
         if key.peek().as_ref().is_some_and(|key| key.family.is_some())
             && matches!(

@@ -431,6 +431,19 @@ fn recorded_panel(result: &Value) -> Vec<String> {
 }
 
 #[test]
+fn leaving_profile_while_a_detail_is_pending_skips_the_local_fallback() {
+    let host = FakeHost::new();
+    let request = host.history.borrow_mut().open_panel(7).expect("new panel");
+    let backend =
+        Script::default().answer("get_match_detail", vec![Answer::Parked(Ok(Value::Null))]);
+    let mut pending = Box::pin(load_detail(&host, &backend, 7, request));
+    assert_parked(&mut pending);
+    host.visible.set(false);
+    wait_immediate(pending);
+    assert!(backend.calls_of("get_match_details").is_empty());
+}
+
+#[test]
 fn every_recorded_detail_outcome_ends_the_same_way() {
     let mut checked = 0;
     for case in history_golden()["cases"].as_array().expect("cases") {
@@ -719,6 +732,7 @@ fn the_unmount_after_an_event_still_leaves_the_page() {
     );
     let backend = Script::default().answer("get_match_history", vec![ok(rows(&[5], 420))]);
     wait_immediate(fill_history(&host, &backend, rebuilt));
+    assert!(backend.calls_of("get_match_history").is_empty());
     assert_eq!(
         shown_ids(&host),
         [Some(11), Some(12)],

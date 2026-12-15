@@ -763,6 +763,21 @@ fn a_search_hit_opens_the_foreign_profile() {
 }
 
 #[test]
+fn a_search_hit_after_leaving_profile_cannot_navigate_or_fetch() {
+    let host = FakeHost::new();
+    let backend = Script::default().answer(
+        "search_summoner",
+        vec![Answer::Parked(Ok(json!({ "puuid": "nebula" })))],
+    );
+    let search = poll_pending(Box::pin(submit_search(&host, &backend, "Nebula#EUW")));
+    host.visible.set(false);
+    assert_eq!(wait_immediate(search), SearchOutcome::Superseded);
+    assert!(backend.calls_of("get_profile_for").is_empty());
+    assert_eq!(host.tab_shown.get(), 0);
+    assert!(!host.state.borrow().search_busy);
+}
+
+#[test]
 fn a_search_answer_after_a_reload_is_dropped() {
     let host = FakeHost::new();
     let backend = Script::default()

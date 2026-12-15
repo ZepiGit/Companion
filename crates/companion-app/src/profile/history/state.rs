@@ -492,7 +492,13 @@ pub fn on_match_history(host: &impl ProfileHost) -> Option<u64> {
 /// the store has nothing. The newest fill wins; the host must still be on the
 /// page when the answer arrives.
 pub async fn fill_history(host: &impl ProfileHost, backend: &impl Backend, build: u64) {
-    let (seq, queue_id) = host.with_history(|history| (history.seq.begin(), history.queue_id));
+    let Some((seq, queue_id)) = host.with_history(|history| {
+        history
+            .is_build(build)
+            .then(|| (history.seq.begin(), history.queue_id))
+    }) else {
+        return;
+    };
     let args = serde_json::to_value(GetMatchHistoryArgs {
         limit: HISTORY_LIMIT,
         offset: 0,
@@ -535,6 +541,7 @@ pub async fn load_detail(
         Err(error) => Err(error),
         Ok(value) => match read_detail(value) {
             Some(detail) => Ok(Some(detail)),
+            None if !host.profile_visible() => return,
             None => Ok(backend
                 .invoke(CommandName::GetMatchDetails, args)
                 .await

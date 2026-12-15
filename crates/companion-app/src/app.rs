@@ -123,8 +123,7 @@ pub fn AppWithState(state: SharedState) -> Element {
     // (which hosts, rank dropdown and position tabs show).
     theme::use_body_mode(&state);
 
-    // Item DB and static meta load once the storage snapshot is in and again
-    // on every language switch.
+    // The catalog loader shares demand across the shell and active tab.
     crate::data::static_data::use_catalog_loader(&state);
 
     // The digit shortcuts listen on the document — the keydown target is
@@ -142,7 +141,7 @@ pub fn AppWithState(state: SharedState) -> Element {
     // holds the focus. Both run on every renderer.
     let pro_row_open = crate::builds::provide_pro_row_open();
     let pro_rows = [state.data.champs.detail.pro_open, pro_row_open];
-    crate::builds::escape::use_pro_row_escape_bridge(pro_rows);
+    let active_tab = state.active_tab;
 
     // Mount gate of the preview server (vite.next.config.mjs): the injected
     // stylesheet keeps the page's load event open until the mounted app
@@ -204,11 +203,12 @@ pub fn AppWithState(state: SharedState) -> Element {
             class: SHELL_ROOT_CLASS,
             "data-theme": "terminal",
             onkeydown: move |event| {
-                crate::builds::escape::close_open_row_on_escape(pro_rows, &event.key());
+                crate::builds::escape::close_open_row_on_escape(pro_rows, &event.key(), *active_tab.peek());
             },
 
             style { dangerous_inner_html: "{SHELL_CSS}{WRAPPER_CSS}" }
 
+            crate::builds::escape::ProRowEscape { rows: pro_rows }
             Titlebar {}
 
             // Skip links remain the first keyboard-focusable content.

@@ -196,6 +196,9 @@ pub(crate) async fn get_pick_suggestions(
     })?;
     let enemy_known = !enemy_ids.is_empty();
 
+    if !performance.is_empty() {
+        crate::data_dragon::ensure(backend).await;
+    }
     let mut candidates = {
         let map = backend.champions.read_recover();
         build_candidates(&performance, &enemy_ids, &map)

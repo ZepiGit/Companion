@@ -33,6 +33,13 @@ use crate::store::OverlayState;
 /// controller's frame (a manual camp that ran out leaves the start order
 /// here), the publish and the next expiry render.
 pub fn after_event(state: &mut OverlayState, now: Duration, shell: &dyn Shell) {
+    // A bound bridge still receives an empty publication when its markers
+    // disappear, independently of whether this window paints a layer.
+    if !state.minimap_layers_needed() && !state.bridge_bound() {
+        offer(state, &MinimapFrame::default(), shell);
+        state.set_minimap_expiry(None);
+        return;
+    }
     if state.minimap_calibrations().corrupt {
         if let Some(mutation) = state.prefs_mut().remove_item(CALIBRATION_KEY) {
             shell.save_pref(mutation);
@@ -62,7 +69,11 @@ pub fn on_frame(state: &mut OverlayState, now: Duration, shell: &dyn Shell) -> b
 fn next_expiry(state: &OverlayState, now: Duration) -> Option<Duration> {
     let rule = Freshness::Both(Bound::Inclusive);
     let live = gate::remaining(rule, &gate_input_for(state, Panel::Live, now));
-    let relic = gate::remaining(rule, &gate_input_for(state, Panel::Relics, now));
+    let relic = if !state.managed() || state.panel_demand(Panel::Relics) {
+        gate::remaining(rule, &gate_input_for(state, Panel::Relics, now))
+    } else {
+        None
+    };
     let left = [live, relic].into_iter().flatten().min()?;
     Some(now + whole_ms(left) + EXPIRY_MARGIN)
 }

@@ -60,7 +60,7 @@ pub fn HoldBlock(panel: &'static str, lang: Lang, bound: bool, key_only: bool) -
                         let host = mode_host.clone();
                         let mode = event.value();
                         let key = mode_key.clone();
-                        spawn(async move { runtime::change_hold(&host, card, panel, &mode, &key).await });
+                        dioxus::core::spawn_forever(async move { runtime::change_hold(&host, card, panel, &mode, &key).await });
                     },
                     for value in HOLD_MODES {
                         option { key: "{value}", value, "data-i18n": mode_label_key(value).unwrap_or_default(),
@@ -78,7 +78,7 @@ pub fn HoldBlock(panel: &'static str, lang: Lang, bound: bool, key_only: bool) -
                     let host = key_host.clone();
                     let key = event.value();
                     let mode = key_mode.clone();
-                    spawn(async move { runtime::change_hold(&host, card, panel, &mode, &key).await });
+                    dioxus::core::spawn_forever(async move { runtime::change_hold(&host, card, panel, &mode, &key).await });
                 },
                 for value in HOLD_KEYS {
                     KeyOption { key: "{value}", value, lang }

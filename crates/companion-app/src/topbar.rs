@@ -13,7 +13,7 @@ use std::rc::Rc;
 use companion_core::draft_board::banner::{MatchupChip, MatchupView};
 use companion_core::i18n::Lang;
 use companion_core::rec_model::is_alt_game_mode;
-use companion_core::shell::{Mode, TabId};
+use companion_core::shell::{banner_line, BannerLine, Mode, TabId};
 
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
@@ -25,6 +25,18 @@ pub fn Topbar() -> Element {
     let state = use_context::<AppState>();
     let lang = state.lang();
     let mode = state.mode();
+    // The visible draft applies language changes itself, including the banner.
+    let last = use_hook(|| Rc::new(Cell::new((mode, lang))));
+    {
+        let state = state.clone();
+        use_effect(use_reactive!(|(mode, lang)| {
+            let (old_mode, old_lang) = last.replace((mode, lang));
+            if mode != old_mode || (lang != old_lang && !crate::live::draft::live_tab_shown(&state))
+            {
+                state.live.refresh_banner(&state);
+            }
+        }));
+    }
     let active_tab_signal = state.active_tab;
     let active_tab: TabId = *active_tab_signal.read();
     // The banner as its last refresh drew it (`refreshBannerChampion`,
@@ -38,6 +50,13 @@ pub fn Topbar() -> Element {
             session.banner_epochs(),
         )
     };
+    // SSR runs before boot's first banner refresh. Keep later snapshots intact.
+    let mut phase = banner.phase.as_str();
+    if refreshes == 0 {
+        if let BannerLine::ModeMap(map) = banner_line("", mode) {
+            phase = map;
+        }
+    }
     // `applyBannerSecondLine` asks for the portrait once the catalog is in.
     let icon = icon_id.and_then(|id| state.data.static_data.read_assets().champ_icon_url(id));
     // Every refresh sets the portrait's source again (`setImgSrc`): an image
@@ -128,7 +147,7 @@ pub fn Topbar() -> Element {
                             }
                         }
                     }
-                    span { id: "phase", class: "banner-sub", hidden: banner.phase.is_empty(), "{banner.phase}" }
+                    span { id: "phase", class: "banner-sub", hidden: phase.is_empty(), "{phase}" }
                 }
             }
 
@@ -412,6 +431,38 @@ mod tests {
         let html = page.html();
         assert!(!badge_hidden(&html), "{html}");
         assert!(!html.contains("fullscreen-warning-modal"), "{html}");
+    }
+
+    #[test]
+    fn the_banner_follows_mode_changes_without_a_live_panel() {
+        let (mut page, state) = page();
+        page.update_in_app(|| {
+            state.switch_tab(TabId::Profile);
+            state.live.gameflow(&state, "Lobby");
+        });
+        page.run_effects();
+        page.update(|| {
+            let mut prefs = state.prefs();
+            prefs
+                .write()
+                .set_item(companion_core::prefs::keys::MODE_V1, "aram");
+        });
+        page.run_effects();
+        let html = page.html();
+        assert!(html.contains(">Howling Abyss</span>"), "{html}");
+
+        page.update_in_app(|| state.live.gameflow(&state, "GameComplete"));
+        page.run_effects();
+        assert!(page.html().contains(">Ending</span>"));
+        page.update(|| {
+            state
+                .prefs()
+                .write()
+                .set_item(companion_core::prefs::keys::UI_LANG_V1, "de");
+        });
+        page.run_effects();
+        let html = page.html();
+        assert!(html.contains(">Endet</span>"), "{html}");
     }
 
     #[test]

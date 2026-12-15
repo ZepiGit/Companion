@@ -130,6 +130,7 @@ pub(super) struct FakeHost {
     pub(super) prefs: RefCell<PrefStore>,
     pub(super) details: RefCell<Vec<Shown>>,
     pub(super) tab_shown: Cell<u32>,
+    pub(super) visible: Cell<bool>,
 }
 
 impl FakeHost {
@@ -151,6 +152,7 @@ impl FakeHost {
             prefs: RefCell::new(PrefStore::with_snapshot("main", snapshot)),
             details: RefCell::new(Vec::new()),
             tab_shown: Cell::new(0),
+            visible: Cell::new(true),
         }
     }
 
@@ -164,6 +166,10 @@ impl FakeHost {
 }
 
 impl ProfileHost for FakeHost {
+    fn profile_visible(&self) -> bool {
+        self.visible.get()
+    }
+
     fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R {
         apply(&mut self.state.borrow_mut())
     }

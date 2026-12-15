@@ -157,6 +157,15 @@ impl EventBus {
         receiver
     }
 
+    #[cfg(test)]
+    pub(crate) fn live_subscriptions(&self) -> usize {
+        self.lossless
+            .lock_recover()
+            .iter()
+            .filter(|queue| !queue.is_closed())
+            .count()
+    }
+
     /// Pushes the event onto every lossless queue and forgets the queues whose
     /// receiver is gone. Never blocks: the queues are unbounded.
     fn fan_out(&self, event: &DeliveredEvent) {

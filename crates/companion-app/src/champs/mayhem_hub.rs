@@ -292,7 +292,22 @@ fn AugmentCardView(
 #[component]
 pub fn DeepDiveDrawer() -> Element {
     let state = use_context::<AppState>();
+    if *state.active_tab.read() != companion_core::shell::TabId::Recs {
+        return rsx! {};
+    }
+    rsx! { DrawerContent {} }
+}
+
+#[component]
+fn DrawerContent() -> Element {
+    let state = use_context::<AppState>();
     let champs = state.data.champs.clone();
+    let mut drawer_state = champs.drawer;
+    use_drop(move || {
+        if !drawer_state.peek().hidden {
+            drawer_state.set(DrawerState::closed());
+        }
+    });
     let lang = state.lang();
     let drawer = champs.drawer.read().clone();
     let close_champs = champs.clone();
@@ -303,6 +318,10 @@ pub fn DeepDiveDrawer() -> Element {
         .as_ref()
         .map(|entry| deep_dive_content(entry, &fallback));
     rsx! {
+        // Escape's bridge owns the close task until the slide-out finishes.
+        if !drawer.hidden {
+            DrawerKeys {}
+        }
         aside {
             class: if drawer.open { "side-drawer open" } else { "side-drawer" },
             id: "deep-dive-drawer",
@@ -339,6 +358,12 @@ pub fn DeepDiveDrawer() -> Element {
             }
         }
     }
+}
+
+#[component]
+fn DrawerKeys() -> Element {
+    escape::use_escape_bridge(use_context::<AppState>().data.champs);
+    rsx! {}
 }
 
 /// The content of an open drawer: hero, description, top champions and the

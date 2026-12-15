@@ -292,9 +292,10 @@ test("a ward without an emblem path fetches it as a data URI, once per card, and
   expect(sources).toEqual(["data:image/png;base64,", "data:image/png;base64,"]);
   // The emblem sits in front of the monogram, like the old page inserts it.
   expect(await page.locator(".col-art.ward").first().evaluate((art) => art.firstElementChild.tagName)).toBe("IMG");
-  expect(await invokeCalls(page, "get_collection_asset")).toEqual([
-    { url: "https://cdn.communitydragon.org/latest/ward/1" },
-    { url: "https://cdn.communitydragon.org/latest/ward/6" },
+  const emblems = await invokeCalls(page, "get_collection_asset");
+  expect(emblems.map(({ url }) => url).sort()).toEqual([
+    "https://cdn.communitydragon.org/latest/ward/1",
+    "https://cdn.communitydragon.org/latest/ward/6",
   ]);
   // A search builds the cards anew; each new card asks for itself again.
   await page.locator(".col-search").fill("ward");

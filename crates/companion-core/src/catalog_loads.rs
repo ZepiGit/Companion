@@ -311,6 +311,27 @@ impl<L: Clone + PartialEq> CatalogLoads<L> {
         }
     }
 
+    /// Drop an undispatched call when its entire window loses demand. A new
+    /// request must start immediately, without a synthetic network backoff.
+    pub fn cancel_pending_manifest(&mut self, order: u64) {
+        if self.manifest_call != Some(order) {
+            return;
+        }
+        self.manifest_call = None;
+        for waiter in self.waiting.drain(..) {
+            match waiter {
+                Waiting::Items { number, .. } => {
+                    self.item_answers
+                        .insert(number, ItemStep::Ready(ItemAsk::Overtaken));
+                }
+                Waiting::Meta { attempt } => {
+                    self.meta.cancel_unstarted(attempt);
+                    self.meta_answers.insert(attempt, None);
+                }
+            }
+        }
+    }
+
     /// A manifest call starts without a request waiting for it (a caller
     /// that tells the manifest by itself): its order.
     pub fn call_manifest(&mut self) -> u64 {

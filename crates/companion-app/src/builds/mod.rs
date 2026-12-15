@@ -161,6 +161,7 @@ impl<T> PartialEq for Shared<T> {
 /// The last parse of the builds document, with the stored text it was read
 /// from.
 type ParsedBuilds = (store_builds::BuildsSource, Shared<BuildData>);
+type ProRedraw = (Option<i64>, bool, u64, Lang, u64);
 
 /// What a quick pick request needs besides its key: the champion's slug.
 #[derive(Debug, Clone, PartialEq)]
@@ -190,6 +191,8 @@ pub struct BuildsCtx {
     /// The quick pick's request for the current page, once it can be asked.
     pub quick_request: Memo<Option<QuickRequest>>,
     pub quick: Signal<QuickPick>,
+    import_text: Signal<String>,
+    item_query: Signal<String>,
     pub pro: Signal<ProLoad<ProBuildsResponse>>,
     /// The pro list shows all rows, not just the first six.
     pub pro_expanded: Signal<bool>,
@@ -197,6 +200,8 @@ pub struct BuildsCtx {
     pub pro_open: Signal<Option<usize>>,
     /// Counts the pro answers that rendered: each one is a new list.
     pub pro_gen: Signal<u64>,
+    pro_redraw: Signal<Option<ProRedraw>>,
+    champion_query: Signal<String>,
     /// The time of day, asked at every render of the pro card.
     pub clock: Clock,
 }
@@ -269,8 +274,13 @@ const EMPTY_DOCUMENT: &str =
 /// (`LolData.items`): the window's shared table, so the memo changes only
 /// when a write changed the catalogs or the rows behind them.
 pub(crate) fn use_item_db(state: &AppState) -> Memo<Option<Shared<ItemDb>>> {
-    let catalogs = state.data.static_data.clone();
-    use_memo(move || catalogs.read_item_db().map(Shared))
+    let reader = state.clone();
+    use_memo(move || {
+        if !crate::data::tab_visible(&reader) {
+            return None;
+        }
+        reader.data.static_data.read_item_db().map(Shared)
+    })
 }
 
 /// Builds the tab's state, on the wall clock.
@@ -291,6 +301,18 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         }
     });
     // Another tab hands a champion over (the champion page's "Save as build").
+    let mut champion_query = use_signal(|| {
+        scope
+            .peek()
+            .as_ref()
+            .map(|pick| pick.name.clone())
+            .unwrap_or_default()
+    });
+    use_effect(move || {
+        if let Some(pick) = scope.read().as_ref() {
+            champion_query.set(pick.name.clone());
+        }
+    });
     let request = state.data.champion.scope_request;
     use_effect(move || {
         if let Some(pick) = request.read().clone() {
@@ -298,9 +320,15 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         }
     });
 
-    let catalogs = state.data.static_data.clone();
+    let reader = state.clone();
     let db = use_item_db(state);
-    let assets = use_memo(move || Shared(catalogs.read_assets()));
+    let assets = use_memo(move || {
+        if crate::data::tab_visible(&reader) {
+            Shared(reader.data.static_data.read_assets())
+        } else {
+            Shared(Rc::default())
+        }
+    });
 
     // Every write of the store wakes the memo; the document is parsed again
     // only when the text it is read from changed. The last parse lives in a
@@ -308,6 +336,17 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
     let reader = state.clone();
     let parsed = use_hook(|| Rc::new(RefCell::new(None::<ParsedBuilds>)));
     let data = use_memo(move || {
+        if !crate::data::tab_visible(&reader) {
+            return parsed
+                .borrow()
+                .as_ref()
+                .map(|(_, data)| data.clone())
+                .unwrap_or_else(|| {
+                    Shared(Rc::new(
+                        serde_json::from_str(EMPTY_DOCUMENT).expect("the empty document"),
+                    ))
+                });
+        }
         let prefs = reader.prefs();
         let prefs = prefs.read();
         let mut parsed = parsed.borrow_mut();
@@ -363,11 +402,15 @@ pub fn use_builds_ctx_with_clock(state: &AppState, clock: Clock) -> BuildsCtx {
         mode,
         rift,
         quick_request,
+        import_text: use_signal(String::new),
+        item_query: use_signal(String::new),
         quick: use_signal(QuickPick::default),
         pro: use_signal(ProLoad::default),
         pro_expanded: use_signal(|| false),
         pro_open,
         pro_gen: use_signal(|| 0),
+        pro_redraw: use_signal(|| None),
+        champion_query,
         clock,
     }
 }
@@ -453,9 +496,17 @@ pub fn BuildsTab() -> Element {
     let state = use_context::<AppState>();
     let ctx = use_builds_ctx(&state);
     use_context_provider(|| ctx.clone());
+    if !crate::data::tab_visible(&state) {
+        return rsx! {};
+    }
+    rsx! { BuildsContent {} }
+}
+
+#[component]
+fn BuildsContent() -> Element {
+    let ctx = use_context::<BuildsCtx>();
     search::use_quick_pick_loader(&ctx);
     probuilds_card::use_pro_loader(&ctx);
-
     let lang = ctx.lang();
     let has_champ = ctx.scope.read().is_some();
     rsx! {
@@ -592,21 +643,9 @@ fn ChampionSearch() -> Element {
     let ctx = use_context::<BuildsCtx>();
     let lang = ctx.lang();
     let mut scope = ctx.scope;
-    let mut text = use_signal(|| {
-        scope
-            .peek()
-            .as_ref()
-            .map(|pick| pick.name.clone())
-            .unwrap_or_default()
-    });
+    let mut text = ctx.champion_query;
     let mut open = use_signal(|| false);
     let mut active = use_signal(|| 0usize);
-    // The field mirrors the edited champion whenever it moves.
-    use_effect(move || {
-        if let Some(pick) = scope.read().clone() {
-            text.set(pick.name);
-        }
-    });
 
     let hits = {
         let loaded = ctx.state.data.static_data.state.read();

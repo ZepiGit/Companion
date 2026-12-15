@@ -15,23 +15,33 @@ use dioxus::prelude::*;
 pub(crate) fn LoadingHost() -> Element {
     let state = use_context::<crate::state::AppState>();
     let gate = state.loading.read();
-    let switches = field_switches(&state);
+    let Some(snapshot) = gate.snapshot().filter(|_| state.overlay.is_bound()) else {
+        return rsx! { div { id: "live-loading", hidden: true } };
+    };
     let live_on = state
         .overlay
         .read(|model| model.loadscreen.live_view().live_checked);
-    let hidden = gate.snapshot().is_none() || !live_on;
-    let players = gate
-        .snapshot()
-        .map(|snap| snap.players.clone())
-        .unwrap_or_default();
+    rsx! {
+        LoadingSwitches {}
+        if live_on {
+            {loading_list(&state, snapshot)}
+        } else {
+            div { id: "live-loading", hidden: true }
+        }
+    }
+}
+
+fn loading_list(state: &crate::state::AppState, snapshot: &LoadingScreenSnapshot) -> Element {
+    let switches = field_switches(state);
+    let players = &snapshot.players;
     let own = players
         .iter()
         .find(|player| player.is_self)
         .map(|player| player.team);
     let order = if own == Some(2) { [2, 1] } else { [1, 2] };
     rsx! {
-        div { id: "live-loading", hidden,
-            if players.is_empty() && !hidden {
+        div { id: "live-loading",
+            if players.is_empty() {
                 div { "loading" }
             }
             div { class: "lv-teams",
@@ -69,6 +79,26 @@ pub(crate) fn LoadingHost() -> Element {
             }
         }
     }
+}
+
+/// Mount once per loading phase, not on every revision or overlay notification.
+/// Once started, both getters must settle the shared model's busy flag even
+/// if the user switches to Settings before the replies arrive.
+#[component]
+fn LoadingSwitches() -> Element {
+    let state = use_context::<crate::state::AppState>();
+    let host = crate::settings::overlay::use_host();
+    use_hook(move || {
+        dioxus::core::spawn_forever(async move {
+            if super::draft::live_tab_shown(&state)
+                && state.loading.peek().snapshot().is_some()
+                && state.overlay.is_bound_peek()
+            {
+                crate::settings::overlay::runtime::hydrate_live_switches(&host).await;
+            }
+        });
+    });
+    rsx! {}
 }
 
 /// `lsField_<field>`. A field is on unless its key holds the literal `"0"`.

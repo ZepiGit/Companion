@@ -231,10 +231,11 @@ test("the next live snapshot of the game replaces a preview-only target, even an
 
 test("the augment switch hands the stored value to the capture backend", async ({ page }) => {
   await openOverlay(page);
-  await expect.poll(() => callsOf(page, "set_augment_overlay_enabled")).toEqual([{ enabled: false }]);
+  await expect(page.locator("#mayhem-toggle")).toBeEnabled();
+  expect(await callsOf(page, "set_augment_overlay_enabled")).toEqual([]);
   await page.locator("#mayhem-toggle").check();
   await expect.poll(() => stored(page, "mayhemTier_v1")).toBe("1");
-  await expect.poll(() => callsOf(page, "set_augment_overlay_enabled")).toEqual([{ enabled: false }, { enabled: true }]);
+  await expect.poll(() => callsOf(page, "set_augment_overlay_enabled")).toEqual([{ enabled: true }]);
   await expect(page.locator("#overlay-card-augments-status")).toHaveText("Enabled");
   // A refusal takes the stored value back and shows the failure.
   await page.evaluate(() => window.previewRuntime.setCommandFailure("set_augment_overlay_enabled", "capture denied"));

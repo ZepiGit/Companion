@@ -239,6 +239,76 @@ pub(crate) fn live_tab_shown(state: &AppState) -> bool {
     !state.live.document_hidden() && *state.active_tab.peek() == TabId::Live
 }
 
+/// The rendering counterpart of `live_tab_shown`, subscribed only to the gates.
+pub(super) fn live_tab_visible(state: &AppState) -> bool {
+    *state.active_tab.read() == TabId::Live && !*state.live.document_hidden.read()
+}
+
+fn skill_panel_needs_order(state: &AppState) -> bool {
+    use companion_core::overlay::profiles::{resolve_stored, LiveContextRef, PROFILES_KEY};
+    use companion_core::overlay_cards::registry::read_switch;
+
+    let session = state.live.session.peek();
+    let Some(live) = session
+        .live()
+        .filter(|live| session.in_game() && companion_core::truthy(&live["abilities"]))
+    else {
+        return false;
+    };
+    if !state
+        .overlay
+        .peek(|model| model.control.control.is_enabled())
+    {
+        return false;
+    }
+    let prefs = state.prefs();
+    let prefs = prefs.peek();
+    read_switch(prefs.get(PrefKeys::SKILLS_V1), true)
+        && !prefs.get(PROFILES_KEY).is_some_and(|raw| {
+            resolve_stored(Some(raw), &LiveContextRef::from_live(live))
+                .effective
+                .is_hidden("skills")
+        })
+}
+
+fn recommendation_needed(state: &AppState) -> bool {
+    live_tab_shown(state) || skill_panel_needs_order(state)
+}
+
+fn request_needed(state: &AppState, request: &Request) -> bool {
+    live_tab_shown(state)
+        || (matches!(
+            request,
+            Request::Meta { .. } | Request::Recommendations { .. } | Request::Items { .. }
+        ) && skill_panel_needs_order(state))
+}
+
+// The native skill panel can be the only consumer, even before Live first paints.
+pub(super) fn use_recommendation_waits(state: &AppState) {
+    let state = state.clone();
+    let overlay = state.overlay.clone();
+    let master = use_memo(move || overlay.read(|model| model.control.control.is_enabled()));
+    use_effect(move || {
+        if !live_tab_visible(&state) {
+            if !state.live.session.read().in_game() || !master() {
+                return;
+            }
+            drop(state.prefs().read());
+        }
+        state.live.resume_requests(&state);
+        let waits = state.live.waits.read();
+        if waits.meta.is_empty() && waits.items.is_empty() {
+            return;
+        }
+        drop(waits);
+        if !recommendation_needed(&state) {
+            return;
+        }
+        drop(state.data.static_data.state.read());
+        state.live.check_waits(&state);
+    });
+}
+
 /// The parked item-wait future the component tests poll by hand.
 #[cfg(test)]
 type ItemWait = Pin<Box<dyn Future<Output = ()> + 'static>>;
@@ -254,9 +324,10 @@ pub struct DraftHandle {
     waits: Signal<Waits>,
     log: Rc<Cell<Option<DiagLog>>>,
     /// Whether the one-second clock runs.
-    ticking: Rc<Cell<bool>>,
+    #[cfg(not(test))]
+    clock: Rc<Cell<Option<dioxus::core::Task>>>,
     /// `document.hidden`, as the visibility bridge reports it.
-    document_hidden: Rc<Cell<bool>>,
+    pub(super) document_hidden: Signal<bool>,
     /// A clock the component tests set (`Date.now()`).
     #[cfg(test)]
     now_override: Rc<Cell<Option<f64>>>,
@@ -267,6 +338,9 @@ pub struct DraftHandle {
     /// by hand after `load_items` is ready).
     #[cfg(test)]
     item_wait: Rc<RefCell<Option<ItemWait>>>,
+    /// Requests produced by shared events while the live view has no consumer.
+    /// They are issued when the view re-enters instead of doing hidden work.
+    deferred: Rc<RefCell<Vec<Request>>>,
 }
 
 impl DraftHandle {
@@ -276,14 +350,16 @@ impl DraftHandle {
             session: Signal::new(DraftSession::new()),
             waits: Signal::new(Waits::default()),
             log: Rc::new(Cell::new(None)),
-            ticking: Rc::new(Cell::new(false)),
-            document_hidden: Rc::new(Cell::new(false)),
+            #[cfg(not(test))]
+            clock: Rc::default(),
+            document_hidden: Signal::new(false),
             #[cfg(test)]
             now_override: Rc::new(Cell::new(None)),
             #[cfg(test)]
             issued: Rc::new(RefCell::new(Vec::new())),
             #[cfg(test)]
             item_wait: Rc::new(RefCell::new(None)),
+            deferred: Rc::new(RefCell::new(Vec::new())),
         }
     }
 
@@ -300,7 +376,7 @@ impl DraftHandle {
 
     /// `document.hidden`, as the visibility bridge reported it last.
     pub(crate) fn document_hidden(&self) -> bool {
-        self.document_hidden.get()
+        *self.document_hidden.peek()
     }
 
     /// Runs one session call with the inputs of this moment and carries out
@@ -346,8 +422,15 @@ impl DraftHandle {
     /// tab active, the clock catches up at once (the `visibilitychange`
     /// listener of ui/tab-router.js).
     pub(crate) fn set_document_hidden(&self, state: &AppState, hidden: bool) {
-        self.document_hidden.set(hidden);
-        if live_tab_shown(state) {
+        if self.document_hidden() == hidden {
+            return;
+        }
+        let mut document_hidden = self.document_hidden;
+        document_hidden.set(hidden);
+        if hidden {
+            state.board.pause_view();
+            self.ensure_clock(state);
+        } else if live_tab_shown(state) {
             // The live board's skipped ticks catch up first, then the clock.
             state.board.document_shown(state);
             self.tick(state);
@@ -372,6 +455,9 @@ impl DraftHandle {
     /// The pick advisor's row `row` was activated: the champion is selected
     /// and the Champions tab opens.
     pub(crate) fn pick_suggestion(&self, state: &AppState, row: usize) {
+        if !live_tab_shown(state) {
+            return;
+        }
         let pick = self.session.peek().advisor_pick(row);
         if let Some((id, name)) = pick {
             state.data.champion.select(
@@ -412,9 +498,10 @@ impl DraftHandle {
                 Effect::MatchContext => self.publish_context(state),
             }
         }
-        for request in outcome.requests {
-            self.issue(state, request);
+        if !outcome.requests.is_empty() {
+            self.deferred.borrow_mut().extend(outcome.requests);
         }
+        self.resume_requests(state);
         self.ensure_clock(state);
     }
 
@@ -432,6 +519,26 @@ impl DraftHandle {
             .set_facts(|facts| facts.match_context = context);
     }
 
+    fn resume_requests(&self, state: &AppState) {
+        let mut pending = self.deferred.borrow_mut();
+        if pending.is_empty() {
+            return;
+        }
+        pending.retain(|request| self.session.peek().request_current(request));
+        if !pending.iter().any(|request| request_needed(state, request)) {
+            return;
+        }
+        let requests = std::mem::take(&mut *pending);
+        drop(pending);
+        for request in requests {
+            if request_needed(state, &request) {
+                self.issue(state, request);
+            } else {
+                self.deferred.borrow_mut().push(request);
+            }
+        }
+    }
+
     fn issue(&self, state: &AppState, request: Request) {
         match request {
             Request::Meta { seq } => self.ask_meta(state, seq),
@@ -439,6 +546,15 @@ impl DraftHandle {
                 let this = self.clone();
                 let state = state.clone();
                 let task = async move {
+                    if this.session.peek().recommendation_seq() != seq {
+                        return;
+                    }
+                    if !recommendation_needed(&state) {
+                        this.deferred
+                            .borrow_mut()
+                            .push(Request::Items { seq, key, rec });
+                        return;
+                    }
                     state.data.static_data.load_items().await;
                     // A newer champ select has already moved `liveRecSeq`.
                     if this.session.peek().recommendation_seq() != seq {
@@ -449,7 +565,7 @@ impl DraftHandle {
                     this.check_waits(&state);
                 };
                 #[cfg(not(test))]
-                spawn(task);
+                spawn_forever(task);
                 #[cfg(test)]
                 {
                     self.item_wait.borrow_mut().replace(Box::pin(task));
@@ -469,6 +585,13 @@ impl DraftHandle {
         let this = self.clone();
         let state = state.clone();
         spawn_forever(async move {
+            if !this.session.peek().request_current(&request) {
+                return;
+            }
+            if !request_needed(&state, &request) {
+                this.deferred.borrow_mut().push(request);
+                return;
+            }
             let result = fetch(this.backend.as_ref(), &request).await;
             this.answer(&state, &request, result);
         });
@@ -476,7 +599,9 @@ impl DraftHandle {
 
     /// The answer of one request reaches the session.
     fn answer(&self, state: &AppState, request: &Request, result: Result<Value, String>) {
-        self.call(state, |session, env| settle(session, request, result, env));
+        if self.session.peek().request_current(request) {
+            self.call(state, |session, env| settle(session, request, result, env));
+        }
     }
 
     /// `LolData.loadMeta()`: the chain joins the meta load the catalog serves
@@ -500,6 +625,9 @@ impl DraftHandle {
     /// A catalog load the chain waits for completed: the waits that are
     /// served go to the session.
     fn check_waits(&self, state: &AppState) {
+        if !recommendation_needed(state) {
+            return;
+        }
         let metas: Vec<(u64, Result<(), String>)> = {
             let catalog = state.data.static_data.state.peek();
             self.waits
@@ -543,38 +671,43 @@ impl DraftHandle {
 
     /// The one-second clock of the phase timer (`setInterval(draftTimerTick,
     /// 1000)`): it runs while the session shows a timer.
-    fn ensure_clock(&self, state: &AppState) {
-        if self.ticking.get() || !self.session.peek().timer_running() {
-            return;
-        }
-        self.ticking.set(true);
+    pub(crate) fn ensure_clock(&self, state: &AppState) {
         #[cfg(not(test))]
         {
+            if !live_tab_shown(state) || !self.session.peek().timer_running() {
+                if let Some(task) = self.clock.take() {
+                    task.cancel();
+                }
+                return;
+            }
+            if self.clock.get().is_some() {
+                return;
+            }
             let this = self.clone();
             let state = state.clone();
-            spawn_forever(async move {
-                loop {
-                    // A failed wait ends the clock rather than ticking
-                    // without pause.
-                    if !crate::image::sleep_ms(1000).await || !this.session.peek().timer_running() {
-                        break;
-                    }
-                    this.call_unit(&state, |session, env| session.tick(env));
+            self.clock.set(Some(spawn_forever(async move {
+                while crate::image::sleep_ms(1000).await
+                    && live_tab_shown(&state)
+                    && this.session.peek().timer_running()
+                {
+                    let inputs = Inputs::of(&state);
+                    let mut session = this.session;
+                    session.write().tick(&inputs.env());
                 }
-                this.ticking.set(false);
-            });
+                this.clock.set(None);
+            })));
         }
         #[cfg(test)]
-        {
-            let _ = state;
-            self.ticking.set(false);
-        }
+        let _ = state;
     }
 
     /// Advances the clock once (`draftTimerTick`): a switch to the live tab,
     /// the document showing again.
     pub(crate) fn tick(&self, state: &AppState) {
-        if !self.session.peek().timer_running() {
+        self.resume_requests(state);
+        self.check_waits(state);
+        self.ensure_clock(state);
+        if !live_tab_shown(state) || !self.session.peek().timer_running() {
             return;
         }
         self.call_unit(state, |session, env| session.tick(env));
@@ -627,89 +760,36 @@ fn open_note_editor(state: &AppState, champion_id: i64) {
     state.switch_tab(TabId::Recs);
 }
 
-/// The board inside the live tab, with the catalog waits and the language
-/// switch wired to the session.
+/// Keep the draft clock face mounted while its tab is inactive.
 #[component]
 pub fn DraftBoardHost() -> Element {
     let state = use_context::<AppState>();
-    let draft = state.live.clone();
-    // The catalog loads the live recommendation waits for.
+    let shown = live_tab_visible(&state);
+    super::use_language_changed(&state, |state| state.live.language_changed(state));
     {
         let state = state.clone();
-        let draft = draft.clone();
-        use_effect(move || {
-            let catalog = state.data.static_data.state.read();
-            let waits = draft.waits.read();
-            drop(catalog);
-            drop(waits);
-            draft.check_waits(&state);
-        });
-    }
-    crate::live::use_language_changed(&state, |state| state.live.language_changed(state));
-    // A catalog that arrives after rows were drawn names them now.
-    {
-        let state = state.clone();
-        let draft = draft.clone();
-        let version = use_memo({
-            let state = state.clone();
-            move || match &state.data.static_data.state.read().meta {
-                CatalogState::Ready(meta) => Some(meta.version.clone()),
-                _ => None,
-            }
-        });
         let last = use_hook(|| Rc::new(RefCell::new(None::<Option<String>>)));
         use_effect(move || {
-            let version = version();
-            let previous = last.replace(Some(version.clone()));
-            if previous.is_some_and(|previous| previous != version) && version.is_some() {
-                draft.catalog_changed(&state);
+            if !live_tab_visible(&state) {
+                return;
+            }
+            let version = match &state.data.static_data.state.read().meta {
+                CatalogState::Ready(meta) => Some(meta.version.clone()),
+                _ => None,
+            };
+            if last.borrow().as_ref() != Some(&version) {
+                let ready = version.is_some();
+                last.replace(Some(version));
+                if ready {
+                    state.live.catalog_changed(&state);
+                }
             }
         });
     }
-    // `LolData.load()` can finish after the recommendation already joined it.
-    // The board paints the gold row only once that table is the one in use.
-    {
-        let state = state.clone();
-        let draft = draft.clone();
-        let items = use_memo({
-            let state = state.clone();
-            move || match &state.data.static_data.state.read().items {
-                CatalogState::Ready(_) => 1u8,
-                CatalogState::Error(_) => 2,
-                CatalogState::Loading => 0,
-            }
-        });
-        let last = use_hook(|| Rc::new(Cell::new(0u8)));
-        use_effect(move || {
-            let items = items();
-            if last.replace(items) != items && items != 0 {
-                draft.check_waits(&state);
-            }
-        });
-    }
-    // A mode switch redraws the banner (`onAppModeChange`); the first run
-    // is the mount.
-    {
-        let state = state.clone();
-        let draft = draft.clone();
-        let mode = use_memo({
-            let state = state.clone();
-            move || state.mode()
-        });
-        let last = use_hook(|| Rc::new(Cell::new(None)));
-        use_effect(move || {
-            let mode = mode();
-            if last
-                .replace(Some(mode))
-                .is_some_and(|previous| previous != mode)
-            {
-                draft.refresh_banner(&state);
-            }
-        });
-    }
-    // The advisor's keys and the document's visibility.
-    bridges::use_advisor_keys(&state);
-    bridges::use_document_visibility(&state);
+    super::use_live_paint(shown, || render_draft(&state, &state.live))
+}
+
+fn render_draft(state: &AppState, draft: &DraftHandle) -> Element {
     let lang = state.lang();
     let view = draft.session.read().view(lang);
     let pick = {

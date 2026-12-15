@@ -9,6 +9,7 @@
 use crate::i18n_ctx;
 // The `mia >=` threshold of `derive_jungler_status`.
 use companion_core::overlay::jungler::MIA_DANGER_SECONDS;
+#[cfg(test)]
 use companion_core::shell::TabId;
 use dioxus::prelude::*;
 use serde_json::Value;
@@ -23,10 +24,15 @@ fn danger_class(mia_seconds: f64) -> bool {
 #[component]
 pub(crate) fn JungleCardHost() -> Element {
     let state = use_context::<crate::state::AppState>();
-    let live_tab = *state.active_tab.read() == TabId::Live;
-    let snapshot = state.jungle.read().clone();
-    let status = snapshot.as_ref().map(card_status);
-    let mia = snapshot.as_ref().map(mia_seconds).unwrap_or(0.0);
+    super::use_live_paint(super::draft::live_tab_visible(&state), || {
+        let snapshot = state.jungle.read();
+        render_card(snapshot.as_ref(), state.lang())
+    })
+}
+
+fn render_card(snapshot: Option<&Value>, lang: companion_core::i18n::Lang) -> Element {
+    let status = snapshot.map(card_status);
+    let mia = snapshot.map(mia_seconds).unwrap_or(0.0);
     let class = if danger_class(mia) {
         "ov-jungler ov-jungler--danger"
     } else {
@@ -37,25 +43,8 @@ pub(crate) fn JungleCardHost() -> Element {
         .and_then(|value| value.get("kind"))
         .and_then(Value::as_str)
         .unwrap_or("none");
-    let time_limit = is_time_limit(snapshot.as_ref());
-    let hidden = !live_tab || (!time_limit && (kind == "none" || kind == "unseen"));
-    let lang = state.lang_peek();
-    let fresh = card_body(snapshot.as_ref(), status.as_ref(), lang);
-    // `bindStatusCard` returns before touching the body while the tab is
-    // hidden. The last active class and text stay until it is visible again.
-    let mut held = use_signal(|| None::<HeldBody>);
-    if live_tab {
-        held.set(Some(HeldBody {
-            class: class.to_owned(),
-            body: fresh.clone(),
-        }));
-    }
-    let shown = held.read().clone();
-    let class = shown
-        .as_ref()
-        .map(|held| held.class.clone())
-        .unwrap_or_else(|| class.to_owned());
-    let body = shown.map(|held| held.body).unwrap_or(fresh);
+    let hidden = !is_time_limit(snapshot) && matches!(kind, "none" | "unseen");
+    let body = card_body(snapshot, status.as_ref(), lang);
     rsx! {
         section {
             class: "card full-width",
@@ -80,13 +69,6 @@ pub(crate) fn JungleCardHost() -> Element {
     }
 }
 
-/// The last body the card painted while the Live tab was active.
-#[derive(Clone, PartialEq)]
-struct HeldBody {
-    class: String,
-    body: CardBody,
-}
-
 /// The name, the MIA chip and the last-seen estimate the card shows.
 #[derive(Clone, PartialEq)]
 pub struct CardBody {
@@ -96,8 +78,7 @@ pub struct CardBody {
 }
 
 /// `buildJunglerBlock` for the main window: the champion, the described chip
-/// and the last-seen line. An inactive tab gets nothing, so the caller keeps
-/// the previous body.
+/// and the last-seen line.
 pub fn card_body(
     snapshot: Option<&Value>,
     status: Option<&Value>,

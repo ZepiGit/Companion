@@ -84,6 +84,8 @@ fn press_in_the_drawer(key: Key, code: Code, shown: bool) -> (DrawerState, Drawe
                 let in_slot = in_slot.clone();
                 move || {
                     *in_slot.borrow_mut() = Some(state.clone());
+                    let mut active = state.active_tab;
+                    active.set(companion_core::shell::TabId::Recs);
                     if shown {
                         let mut drawer = state.data.champs.drawer;
                         drawer.set(DrawerState {

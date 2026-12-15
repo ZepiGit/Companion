@@ -175,6 +175,7 @@ pub(crate) async fn fetch_tier_list(
     if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::TierList) {
         return Ok(value);
     }
+    crate::data_dragon::ensure(backend).await;
     let map = backend.champions.read_recover().clone();
     let (opgg, lola) = futures_util::join!(
         tier_candidate(cache, "opgg", queue, role, tier, reg, &map),

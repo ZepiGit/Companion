@@ -56,12 +56,8 @@ impl Shell for SessionShell {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_start_asks_the_host_in_the_order_the_page_boots() {
-    // The page loads its storage, learns the master switch, has the runtime
-    // replayed (ui/storage.js, ui/overlay-control.js, ui/loadscreen.js), then
-    // its consumers listen and ask for their snapshots: the tracker, whose
-    // script loads before overlay.js, the augment selection and the heal
-    // relics (ui/overlay.js:901, 1039). The three getters race: each write
-    // runs on its own task, so only their multiset is part of the contract.
+    // The three getters run on separate tasks. Exercise all three across
+    // eligible games, after the common startup commands.
     let (session, received) = host(HashMap::new()).await;
     let mut state = OverlayState::new();
     startup_into(&session, &mut state)
@@ -80,7 +76,32 @@ async fn the_start_asks_the_host_in_the_order_the_page_boots() {
         session: session.clone(),
         open: hydration::OpenCalls::default(),
     };
+    state.apply_control_snapshot(&json!({"enabled": true, "revision": 1}));
+    state.apply_storage_snapshot([
+        ("jungleTracker_v1", r#"{"enabled":true}"#),
+        ("mayhemTier_v1", "1"),
+        ("relicTracker_v1", r#"{"enabled":true}"#),
+    ]);
     connect_consumers(&mut state, &shell);
+    assert!(
+        shell.open.is_empty(),
+        "the loadscreen needs no game snapshots"
+    );
+    let runtime = preview_runtime();
+    for name in [
+        "ingame-jungle-route",
+        "ingame-augment-choice",
+        "overlay-w2-relic",
+    ] {
+        let live = runtime
+            .scenario(name)
+            .expect("scenario")
+            .events()
+            .iter()
+            .find(|event| event.name == EventName::Live)
+            .expect("live");
+        receive_event(&mut state, live, None, &shell);
+    }
     let open = shell.open.clone();
     for _ in 0..3 {
         let item = tokio::time::timeout(Duration::from_secs(5), events.next_ordered())

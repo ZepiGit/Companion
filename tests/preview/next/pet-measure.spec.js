@@ -76,45 +76,96 @@ test("a wheel over the pet's targets scrolls the page under them", async ({ page
   }
 });
 
-test("one mount owns one interval and one listener set", async ({ page }) => {
-  // Every page interval is counted from the outside too: a released machine
-  // leaves none of its own behind, which its own counter could not show.
-  await page.addInitScript(() => {
-    const live = new Set();
-    const start = window.setInterval;
-    const stop = window.clearInterval;
-    window.setInterval = (...args) => {
-      const id = start(...args);
-      live.add(id);
+test("disable and match release the clocks, listeners and observer; resume installs one set", async ({ page }) => {
+  await openPet(page, { wait: "pixel" });
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-appear").click();
+  const toggle = page.locator("#pet-on");
+  await toggle.uncheck();
+  await page.waitForFunction(() => !window.LoLPet);
+  // Observe resources created on this tab after enabling, not unrelated
+  // timers from boot. Count real browser handles independently of state().
+  await page.evaluate(() => {
+    const clocks = new Map(), observers = new Set(), listeners = new Set();
+    const start = window.setInterval, stop = window.clearInterval;
+    window.setInterval = (fn, ms, ...args) => {
+      const id = start(fn, ms, ...args);
+      if (ms === 120 || ms === 1000) clocks.set(id, ms);
       return id;
     };
-    window.clearInterval = (id) => {
-      live.delete(id);
-      return stop(id);
+    window.clearInterval = (id) => { clocks.delete(id); stop(id); };
+    const add = EventTarget.prototype.addEventListener, remove = EventTarget.prototype.removeEventListener;
+    EventTarget.prototype.addEventListener = function (type, fn, options) {
+      if ((this === window && type === "resize") || (this === document && type === "visibilitychange") ||
+          (this.id === "main" && type === "scroll") || this.id?.startsWith("pet-")) {
+        listeners.add(fn);
+        options?.signal?.addEventListener("abort", () => listeners.delete(fn), { once: true });
+      }
+      return add.call(this, type, fn, options);
     };
-    window.__liveIntervals = () => live.size;
+    EventTarget.prototype.removeEventListener = function (type, fn, options) {
+      listeners.delete(fn);
+      return remove.call(this, type, fn, options);
+    };
+    const { observe, disconnect } = MutationObserver.prototype;
+    MutationObserver.prototype.observe = function (target, options) {
+      if (target === document.documentElement) observers.add(this);
+      return observe.call(this, target, options);
+    };
+    MutationObserver.prototype.disconnect = function () { observers.delete(this); disconnect.call(this); };
+    window.petResources = () => ({ clocks: [...clocks.values()].sort((a, b) => a - b),
+      observers: observers.size, listeners: listeners.size });
   });
-  await openPet(page, { wait: "none" });
+  const resources = () => page.evaluate(() => window.petResources());
+  const stopped = { clocks: [], observers: 0, listeners: 0 };
+  const passes = () => page.evaluate(() => window.__companionPetPasses ?? 0);
+  const before = await passes();
+  await toggle.check();
+  await expect.poll(passes).toBeGreaterThan(before);
+  const running = await resources();
+  expect(running.clocks).toEqual([120, 1000, 1000]);
+  expect(running.observers).toBeGreaterThan(0);
+  expect(running.listeners).toBeGreaterThanOrEqual(3);
   const first = await page.evaluate(() => window.LoLPet.state());
   expect(first.intervals).toBe(1);
   expect(first.listeners).toBeGreaterThan(0);
-  // The appearance switch drops the page machine and mounts the next one: the
-  // same release/mount pair the component runs when it is unmounted. Both
-  // samples are taken on the same tab, so no other surface starts a timer
-  // between them.
-  await page.locator('.tab[data-tab="settings"]').click();
-  await page.locator("#subtab-btn-appear").click();
-  const before = await page.evaluate(() => window.__liveIntervals());
-  await page.locator("#pet-on").uncheck();
+  await page.evaluate(() => {
+    document.getElementById("pet-grass").click();
+    document.getElementById("main").dispatchEvent(new Event("scroll"));
+    window.LoLPet.setMatchActive(true);
+  });
+  expect(await resources()).toEqual(stopped);
+  const off = await page.evaluate(() => window.LoLPet.state());
+  expect(off).toMatchObject({ mode: "off", input: "none", activity: "idle", listeners: 0, intervals: 0 });
+  expect(off.food[0]).toMatchObject({ reserved: false, pos: null });
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("resize"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.getElementById("main").dispatchEvent(new Event("scroll"));
+    for (let i = 0; i < 80; i++) window.LoLPet.regrow();
+    await window.LoLPet.offer();
+    window.LoLPet.refresh();
+  });
+  await page.waitForTimeout(200);
+  expect(await passes()).toBe(off.passes);
+  expect(await resources()).toEqual(stopped);
+  expect((await page.evaluate(() => window.LoLPet.state())).food).toEqual(off.food);
+  await page.evaluate(() => { window.LoLPet.setMatchActive(false); window.LoLPet.refresh(); });
+  await expect.poll(passes).toBeGreaterThan(off.passes);
+  expect(await resources()).toEqual(running);
+  await toggle.uncheck();
   await expect.poll(() => page.evaluate(() => Boolean(window.LoLPet))).toBe(false);
   expect(await page.evaluate(() => Boolean(window.__companionPetHook))).toBe(false);
-  await expect.poll(() => page.evaluate(() => window.__liveIntervals())).toBe(before - 1);
-  await page.locator("#pet-on").check();
-  await page.waitForFunction(() => window.LoLPet && !document.getElementById("pet-touch").hidden);
+  expect(await resources()).toEqual(stopped);
+  const disabled = await passes();
+  await page.evaluate(() => window.dispatchEvent(new Event("resize")));
+  await toggle.check();
+  await expect.poll(passes).toBeGreaterThan(disabled);
+  await expect(page.locator("#pet-touch")).toBeVisible();
   const again = await page.evaluate(() => window.LoLPet.state());
   expect(again.intervals).toBe(1);
   expect(again.listeners).toBe(first.listeners);
-  expect(await page.evaluate(() => window.__liveIntervals())).toBe(before);
+  expect(await resources()).toEqual(running);
 });
 
 // A running match has to reach the page machine. `ui/main.js:5816` calls
@@ -123,12 +174,17 @@ test("one mount owns one interval and one listener set", async ({ page }) => {
 // card runs the machine's `applyMode()` with an unknown match and unhides
 // `#pet-root` above the game.
 test("a running match stays off across a settings switch", async ({ page }) => {
+  const requests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/ui/pet.js") requests.push(request.url());
+  });
   await openPet(page, { scenario: "ingame-jinx&pethour=12", wait: "none" });
   await expect.poll(() => page.evaluate(() => window.__companionMatch)).toBe(true);
   await expect(page.locator("#pet-root")).toBeHidden();
   const during = await page.evaluate(() => window.LoLPet.state());
   expect(during.op).toBe(0);
   expect(during.mode).toBe("off");
+  expect(during).toMatchObject({ listeners: 0, intervals: 0 });
   await page.locator('.tab[data-tab="settings"]').click();
   await page.locator("#subtab-btn-appear").click();
   await page.locator("#pet-e1").click();
@@ -136,10 +192,11 @@ test("a running match stays off across a settings switch", async ({ page }) => {
   const after = await page.evaluate(() => window.LoLPet.state());
   expect(after.op).toBe(0);
   expect(after.mode).toBe("off");
-  // The end of the match releases the pet: the flag is the whole state, not a
-  // latch, so the stored mode is back once the match is gone.
-  await page.evaluate(() => window.LoLPet.setMatchActive(false));
+  expect(after).toMatchObject({ listeners: 0, intervals: 0, passes: during.passes });
+  expect(requests).toEqual([]);
+  await page.evaluate(() => window.previewRuntime.emit("live", { inGame: false }));
   await expect.poll(() => page.evaluate(() => window.LoLPet.state().mode)).not.toBe("off");
+  await expect.poll(() => requests.length).toBe(1);
 });
 
 // dioxus-web appends its `dioxus.close()` after the script body, so a throw
@@ -162,6 +219,41 @@ test("a throwing measure answers and leaves the next pass possible", async ({ pa
   // hanging pass would leave this count unchanged.
   await page.evaluate(() => window.dispatchEvent(new Event("resize")));
   await expect.poll(async () => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(thrown);
+});
+
+test("a match cancels a pending retry and resumes with a fresh measurement", async ({ page }) => {
+  await openPet(page, { wait: "pixel" });
+  await expect.poll(() => page.evaluate(() => window.LoLPet.state().posed)).toBeGreaterThan(0);
+  await page.evaluate(() => {
+    const start = window.setTimeout, stop = window.clearTimeout;
+    const rects = Range.prototype.getClientRects;
+    const retries = new Set();
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms !== 250) return start(fn, ms, ...args);
+      const id = start(fn, 30000, ...args);
+      retries.add(id);
+      return id;
+    };
+    window.clearTimeout = (id) => { retries.delete(id); stop(id); };
+    window.petRetries = () => retries.size;
+    Range.prototype.getClientRects = () => { throw new Error("layout unavailable"); };
+    window.restoreLayout = () => {
+      Range.prototype.getClientRects = rects;
+      window.setTimeout = start;
+      window.clearTimeout = stop;
+    };
+    window.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(() => page.evaluate(() => window.petRetries())).toBe(1);
+  const before = await page.evaluate(() => {
+    window.LoLPet.setMatchActive(true);
+    window.restoreLayout();
+    return window.LoLPet.state().passes;
+  });
+  expect(await page.evaluate(() => window.petRetries())).toBe(0);
+  await page.evaluate(() => window.LoLPet.setMatchActive(false));
+  await expect.poll(() => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(before);
+  await expect(page.locator("#pet-touch")).toBeVisible();
 });
 
 // A running match a preview can end: the shell derives `in_game()` from the
@@ -220,11 +312,15 @@ test("the end of a match brings the pet back at once", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.__companionPetPresence), { timeout: 10000 }).toBe("off");
   const during = await page.evaluate(() => window.LoLPet.state());
   expect(during.phase).toBe("off");
+  expect(during).toMatchObject({ listeners: 0, intervals: 0 });
   expect(during.op).toBe(0);
   await page.evaluate(() => window.previewRuntime.emit("live", { inGame: false }));
   await expect.poll(() => page.evaluate(() => window.LoLPet.state().phase), { timeout: 10000 }).toBe("in");
   await expect(page.locator("#pet-touch")).toBeVisible();
-  expect((await page.evaluate(() => window.LoLPet.state())).op).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.LoLPet.state().passes)).toBeGreaterThan(during.passes);
+  const resumed = await page.evaluate(() => window.LoLPet.state());
+  expect(resumed).toMatchObject({ op: 1, intervals: 1 });
+  expect(resumed.listeners).toBeGreaterThan(0);
 });
 
 // The tuft's target hangs on the pose (`transforms`), while `state()` used to

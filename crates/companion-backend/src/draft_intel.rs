@@ -289,6 +289,7 @@ pub(crate) async fn get_draft_intel(
     ally_ids: Vec<i64>,
     enemy_ids: Vec<i64>,
 ) -> DraftIntel {
+    crate::data_dragon::ensure(backend).await;
     let map = backend.champions.read_recover();
     compute(my_champion_id, &ally_ids, &enemy_ids, &map)
 }

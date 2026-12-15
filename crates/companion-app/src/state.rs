@@ -352,6 +352,8 @@ impl AppState {
         // still keeps it still.
         if tab == TabId::Live {
             self.live.tick(self);
+        } else {
+            self.live.ensure_clock(self);
         }
     }
 

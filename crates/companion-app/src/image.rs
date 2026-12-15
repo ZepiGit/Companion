@@ -10,6 +10,10 @@
 //! browser reload the page, so a source-less image carries no `src` at all
 //! and is hidden.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use companion_core::shell::TabId;
 use dioxus::prelude::*;
 
 /// Pause before the one retry of a failed https source
@@ -205,40 +209,59 @@ pub fn FallbackImg(
     let mut stored = use_signal(|| Attempt::new(sources.clone()));
     let replaced = stored.peek().sources() != sources.as_slice();
     if replaced {
-        let next = stored.peek().restarted(sources.clone());
+        let next = stored.peek().restarted(sources);
         stored.set(next);
     }
-    let attempt = stored.read().clone();
-    let shown = attempt.shown();
-    let missing = shown == Shown::Missing;
-    let class = if missing {
+    let tab = try_consume_context::<TabId>()
+        .map(|tab| (tab, consume_context::<crate::state::AppState>().active_tab));
+    let is_visible = move || tab.is_none_or(|(tab, active)| *active.read() == tab);
+    let visible = is_visible();
+    let timer = use_hook(|| Rc::new(Cell::new(None::<dioxus::core::Task>)));
+    if !visible || replaced {
+        if let Some(task) = timer.take() {
+            task.cancel();
+        }
+    }
+    // Queue the retry with the error event, not in a child mounted a render later.
+    // Reopening a tab resumes a pending attempt with a fresh delay.
+    let schedule_retry = move || {
+        if timer.get().is_some() || !is_visible() {
+            return;
+        }
+        let attempt = stored.peek();
+        let generation = attempt.generation();
+        let index = attempt.index;
+        let running = timer.clone();
+        timer.set(Some(spawn(async move {
+            if is_visible() {
+                sleep_ms(RETRY_DELAY_MS).await;
+                if is_visible() {
+                    stored.write().retry_due(generation, index);
+                }
+            }
+            running.set(None);
+        })));
+    };
+    let shown = stored.read().shown();
+    if shown == Shown::Pending {
+        schedule_retry();
+    }
+    let class = if shown == Shown::Missing {
         format!("{class} img-missing")
     } else {
         class
     };
-    let src = match &shown {
-        Shown::Source(url) => Some(url.clone()),
+    let hidden = matches!(shown, Shown::Missing | Shown::Empty);
+    let src = match shown {
+        Shown::Source(url) if visible => Some(url),
         _ => None,
     };
-    let hidden = matches!(shown, Shown::Missing | Shown::Empty);
-    let failed = {
-        move |_| {
-            let mut next = stored.peek().clone();
-            let retry = next.failed();
-            let (index, generation) = (next.index, next.generation());
-            stored.set(next);
-            if retry {
-                spawn(async move {
-                    sleep_ms(RETRY_DELAY_MS).await;
-                    let mut current = stored.peek().clone();
-                    if current.retry_due(generation, index) {
-                        stored.set(current);
-                    }
-                });
-            }
-            if let Some(on_error) = on_error {
-                on_error.call(());
-            }
+    let failed = move |_| {
+        if stored.write().failed() {
+            schedule_retry();
+        }
+        if let Some(on_error) = on_error {
+            on_error.call(());
         }
     };
     let loaded = move |_| {
@@ -268,18 +291,37 @@ pub fn FallbackImg(
 /// means the eval failed and nothing waited: a loop ends there instead of
 /// spinning on a page that cannot answer; a one-shot wait ignores it.
 pub(crate) async fn sleep_ms(ms: u64) -> bool {
-    dioxus::document::eval(&format!(
-        "await new Promise((resolve) => setTimeout(resolve, {ms})); return 0;"
+    // Dropping a Rust task alone does not clear a webview timeout.
+    struct Cancel<F: FnOnce()>(Option<F>);
+    impl<F: FnOnce()> Drop for Cancel<F> {
+        fn drop(&mut self) {
+            if let Some(cancel) = self.0.take() {
+                cancel();
+            }
+        }
+    }
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let document = dioxus::document::document();
+    let mut guard = Cancel(Some(move || {
+        let _ = document.eval(format!("window.__companionTimeouts?.get({id})?.();"));
+    }));
+    let result = dioxus::document::eval(&format!(
+        "const timers = window.__companionTimeouts ??= new Map();
+        await new Promise(resolve => {{
+          const timer = setTimeout(resolve, {ms});
+          timers.set({id}, () => {{ clearTimeout(timer); resolve(); }});
+        }});
+        timers.delete({id}); return 0;"
     ))
     .await
-    .is_ok()
+    .is_ok();
+    guard.0 = None;
+    result
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-    use std::rc::Rc;
-
     use super::*;
     use crate::dom_tests::{wait_immediate, Page};
 
@@ -526,6 +568,38 @@ mod tests {
             "a source that comes back starts over: {again}"
         );
         assert!(!again.contains("img-missing"), "{again}");
+    }
+
+    #[test]
+    fn an_inactive_tab_has_no_remote_source_or_retry_until_reopened() {
+        let handle = Rc::new(Cell::new(None));
+        let mut page = Page::new({
+            let handle = handle.clone();
+            move || {
+                let state = use_context_provider(crate::state::AppState::new);
+                use_context_provider(|| TabId::Settings);
+                handle.set(Some(state.active_tab));
+                rsx! {FallbackImg {class:String::new(),title:String::new(),primary:"https://a/1.png".to_owned()}}
+            }
+        });
+        let mut tab = handle.get().unwrap();
+        assert!(!page.html().contains("src="));
+        page.update(|| tab.set(TabId::Settings));
+        assert!(page.html().contains("https://a/1.png"));
+        page.update(|| tab.set(TabId::Live));
+        page.fire_image("error", 0);
+        assert!(!page.html().contains("src="));
+        page.update(|| tab.set(TabId::Settings));
+        page.update(|| tab.set(TabId::Live));
+        page.run_effects();
+        assert!(!page.html().contains("src="));
+        page.update(|| tab.set(TabId::Settings));
+        assert!(
+            !page.html().contains("src="),
+            "leaving during the delay must not spend the retry while hidden"
+        );
+        page.run_effects();
+        assert!(page.html().contains("_lolc_retry=1"));
     }
 
     #[test]

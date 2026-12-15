@@ -414,6 +414,22 @@ impl MetaChain {
         self.complete_with(chain, result, version_now, now_ms)
     }
 
+    /// Release a reserved load without treating loss of demand as a network error.
+    pub fn cancel_unstarted(&mut self, chain: u64) {
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|(_, number)| *number == chain)
+        {
+            self.running = None;
+        }
+        if let Some(load) = self.loads.get_mut(&chain) {
+            load.outcome.get_or_insert(Ok(()));
+        } else if let Some(state @ Attempt::Waiting { .. }) = self.attempts.get_mut(&chain) {
+            *state = Attempt::Done(Ok(()));
+        }
+    }
+
     /// Whether the load `chain` passed the guards when it completed.
     pub fn counted(&self, chain: u64) -> bool {
         self.loads.get(&chain).is_some_and(|load| load.counted)

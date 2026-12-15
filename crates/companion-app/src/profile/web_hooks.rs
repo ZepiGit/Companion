@@ -78,6 +78,9 @@ return "installed";"#,
     use_effect({
         let state = state.clone();
         move || {
+            if !crate::data::tab_visible(&state) {
+                return;
+            }
             let tab = state.profile.state.read();
             let published = match &tab.displayed {
                 Some(displayed) => json!({

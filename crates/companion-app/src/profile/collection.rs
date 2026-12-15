@@ -28,7 +28,6 @@ use companion_core::profile_collection::{
     collation_names, lightbox_view, page_view, Category, Collator, Grouping,
 };
 use companion_core::sequence::LoadSequence;
-use dioxus::dioxus_core::spawn_forever;
 use dioxus::prelude::*;
 
 use crate::champs::name_order::{run_name_order, sorted_by_webview};
@@ -45,19 +44,20 @@ use crate::state_card::StateCard;
 /// (`setTimeout(…, 150)` of the old input handler).
 const SEARCH_DEBOUNCE_MS: u64 = 150;
 
-/// Starts one request of the page as a task of its own: the chain outlives the
-/// component that started it, and the state decides who still gets the answer.
+/// Only an open page starts a request. Once sent, the session keeps the answer.
 fn spawn_fetch(app: &AppState, page: u64, fetch: Fetch) {
     let host = host_of(app);
-    spawn_forever(async move {
-        run_fetch(&host, host.app.profile.backend.as_ref(), page, fetch).await;
+    dioxus::dioxus_core::spawn_forever(async move {
+        if host.app.profile.collection.peek().page().map(|p| p.id) == Some(page) {
+            run_fetch(&host, host.app.profile.backend.as_ref(), page, fetch).await;
+        }
     });
 }
 
 /// The emblem request of one ward card.
 fn spawn_ward(app: &AppState, request: u64, ward_id: i64) {
     let host = host_of(app);
-    spawn_forever(async move {
+    spawn(async move {
         run_ward(&host, host.app.profile.backend.as_ref(), request, ward_id).await;
     });
 }

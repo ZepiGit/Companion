@@ -385,11 +385,14 @@ test("Erststart-Onboarding erscheint einmalig und merkt sich den Abschluss", asy
 
   // The region choice is saved to storage and shown in the settings picker.
   await page.locator("#onboarding-region").selectOption("EUW");
-  await expect(page.locator("#rec-region")).toHaveValue("EUW");
+  await expect(page.locator("#rec-region")).toHaveCount(0);
 
   // Finishing sets the key, and the overlay is gone for good.
   await page.locator("#onboarding-done").click();
   await expect(overlay).toHaveCount(0);
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-app").click();
+  await expect(page.locator("#rec-region")).toHaveValue("EUW");
   const stored = await page.evaluate(() => AppStorage.getItem("onboarded_v1"));
   expect(stored).toBe("1");
 

@@ -90,6 +90,8 @@ fn panel(subtab: Subtab, aggregates: Aggregates) -> (Page, Rc<RefCell<Option<App
             use_hook({
                 let (state, aggregates) = (state.clone(), aggregates.clone());
                 move || {
+                    let mut active = state.active_tab;
+                    active.set(companion_core::shell::TabId::Profile);
                     let mut catalogs = state.data.static_data.state;
                     catalogs.write().meta = catalog("Ahri");
                     let mut collection = state.profile.collection;

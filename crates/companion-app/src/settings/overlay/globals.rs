@@ -80,7 +80,7 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
                         onchange: move |event| {
                             let host = master_host.clone();
                             let desired = event.checked();
-                            spawn(async move { runtime::change_master(&host, desired).await });
+                            dioxus::core::spawn_forever(async move { runtime::change_master(&host, desired).await });
                         },
                     }
                     span { "data-i18n": "settings.overlay.master", {text(lang, "settings.overlay.master").into_owned()} }
@@ -154,7 +154,7 @@ pub fn Globals(hidden: bool, lang: Lang, bound: bool) -> Element {
                         oninput: move |event| {
                             let host = opacity_host.clone();
                             let value = event.value();
-                            spawn(async move { runtime::change_opacity(&host, &value).await });
+                            dioxus::core::spawn_forever(async move { runtime::change_opacity(&host, &value).await });
                         },
                     }
                 }
@@ -199,7 +199,7 @@ fn ActionButton(
             disabled,
             onclick: move |_| {
                 let host = host.clone();
-                spawn(async move { runtime::change_action(&host, kind).await });
+                dioxus::core::spawn_forever(async move { runtime::change_action(&host, kind).await });
             },
             {text(lang, label_key).into_owned()}
         }
@@ -229,7 +229,7 @@ fn HotkeySelect(
                 let host = host.clone();
                 let other = other.clone();
                 let changed = event.value();
-                spawn(async move {
+                dioxus::core::spawn_forever(async move {
                     let (previous, next) = match direction {
                         Direction::Previous => (changed, other),
                         Direction::Next => (other, changed),

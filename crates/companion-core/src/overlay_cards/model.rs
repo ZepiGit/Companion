@@ -19,7 +19,9 @@ use crate::prefs::PrefStore;
 
 use super::card::{status_text, CardRecord, CardView, External};
 use super::control::{ActionKind, ControlModel};
-use super::hold::{build_hotkeys, hold_count, monitored_keys, select_value, HoldDoc, MonitorSync};
+use super::hold::{
+    build_hotkeys, hold_count, monitored_keys_for, select_value, HoldDoc, MonitorSync,
+};
 use super::illustration::{illustration, Content, Kind, Shape};
 use super::jungle::{
     CalContext, Controller, Inputs, JungleSettings, LiveContext, Proposal, SettingsView,
@@ -326,17 +328,36 @@ impl OverlayModel {
         )
     }
 
-    /// The keys the backend polls: the held keys of the panels and the two
-    /// hotkeys.
-    fn polled_keys(store: &PrefStore) -> Vec<String> {
+    /// Held keys belong to enabled cards; build hotkeys are independent.
+    pub fn polled_keys(&self, store: &PrefStore) -> Vec<String> {
         let (doc, _) = HoldDoc::read(store.get(K::OVERLAY_HOLD_V1));
-        monitored_keys(&doc, &build_hotkeys(store.get(K::BUILD_HOTKEYS_V1)))
+        monitored_keys_for(
+            &doc,
+            &build_hotkeys(store.get(K::BUILD_HOTKEYS_V1)),
+            |panel| {
+                let Some(index) = super::registry::HOLD_ROWS
+                    .iter()
+                    .find(|row| row.panel == panel)
+                    .and_then(|row| super::registry::card_index(row.card))
+                else {
+                    return false;
+                };
+                self.read(index, store).unwrap_or_else(|| {
+                    index == JUNGLER
+                        && store
+                            .get_json::<serde_json::Value>(K::JUNGLE_TRACKER_V1)
+                            .is_some_and(|cfg| cfg["enabled"] == true)
+                })
+            },
+            self.control
+                .control
+                .get()
+                .is_none_or(|snapshot| snapshot.enabled),
+        )
     }
 
-    /// `pushMonitoredKeys`: the list to hand to the backend, or `None` when it
-    /// did not change.
     pub fn push_polled_keys(&mut self, store: &PrefStore) -> Option<Vec<String>> {
-        self.monitor.update(&Self::polled_keys(store))
+        self.monitor.update(&self.polled_keys(store))
     }
 
     /// The card's paint state. The jungler's switch is owned by the tracker
@@ -772,6 +793,25 @@ mod tests {
         assert_eq!(model.control.view(false).status_error, Some(true));
         model.details_persisted(None, true, &values);
         assert_eq!(model.control.view(false).status_error, Some(false));
+    }
+
+    #[test]
+    fn disabled_master_stops_key_polling_but_enabled_master_keeps_hotkeys() {
+        let values = store(&[(K::BUILD_HOTKEYS_V1, r#"{"previous":"F5","next":""}"#)]);
+        let mut model = bound(&values);
+        model
+            .control
+            .control
+            .accept(&serde_json::json!({"enabled": false, "revision": 1}));
+        assert_eq!(model.push_polled_keys(&values), Some(Vec::new()));
+        model
+            .control
+            .control
+            .accept(&serde_json::json!({"enabled": true, "revision": 2}));
+        assert_eq!(
+            model.push_polled_keys(&values),
+            Some(vec!["Tab".to_owned(), "F5".to_owned()])
+        );
     }
 
     #[test]

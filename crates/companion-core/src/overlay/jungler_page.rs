@@ -1227,6 +1227,26 @@ impl Page {
         self.hydration.wanted = true;
     }
 
+    /// End the subscription without recycling request ids or canvas generations.
+    /// A drag still paints the card that was visible when the drag began.
+    pub fn disconnect(&mut self, moving: bool, now_ms: f64) {
+        self.hydration.wanted = false;
+        self.hydration.in_flight = None;
+        self.timers = Timers::default();
+        self.tracker = Tracker::default();
+        self.heat.hidden = true;
+        self.fade.clear(now_ms);
+        if !moving {
+            self.node.hidden = true;
+            self.node.content = None;
+        }
+    }
+
+    /// Inspect before taking a mutable copy of a shared page.
+    pub fn request_pending(&self) -> bool {
+        self.hydration.wanted
+    }
+
     /// The request the page wants sent, once.
     pub fn take_request(&mut self) -> Option<HydrationId> {
         if !self.hydration.wanted {

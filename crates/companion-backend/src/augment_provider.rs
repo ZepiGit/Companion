@@ -470,6 +470,7 @@ pub async fn champion_tiers(
     champion_id: i64,
     mode: &str,
 ) -> Result<Value, String> {
+    crate::data_dragon::ensure(backend).await;
     let champion = backend
         .champions
         .read_recover()
@@ -691,6 +692,33 @@ mod tests {
             .await
             .iter()
             .all(Result::is_ok));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(cache.lock_recover().pending.is_empty());
+    }
+    #[tokio::test]
+    async fn a_fresh_cache_entry_answers_without_a_request_or_a_driver_task() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let cache = Arc::new(Mutex::new(CacheInner::default()));
+        let fetch_once = |calls: Arc<AtomicUsize>, cache: Arc<Mutex<CacheInner>>| async move {
+            cached_fetch(cache, context("mayhem"), move || {
+                async move {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    Ok(json!({"dataVersion":"one"}))
+                }
+                .boxed()
+                .shared()
+            })
+            .await
+        };
+        // Positive control: the first demand fetches.
+        assert!(fetch_once(calls.clone(), cache.clone()).await.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        // Repeated demand within the TTL (the 60 s tier refresh of an active
+        // session) costs no request and leaves nothing pending.
+        for _ in 0..5 {
+            assert!(fetch_once(calls.clone(), cache.clone()).await.is_ok());
+        }
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert!(cache.lock_recover().pending.is_empty());
     }

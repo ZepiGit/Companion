@@ -272,6 +272,8 @@ test("Enter and Space on an advisor row select its champion once, other keys not
   await page.goto("/?preview=champ-select-prepick");
   const rows = page.locator(".pick-advisor-row");
   await expect(rows).toHaveCount(3);
+  const advisorKeys = () => page.evaluate(() => Boolean(window.__companionPickAdvisorKeys));
+  await expect.poll(advisorKeys).toBe(true);
   await page.evaluate(() => {
     window.__keys = [];
     window.addEventListener("keydown", (event) => window.__keys.push([event.key, event.defaultPrevented]));
@@ -294,6 +296,7 @@ test("Enter and Space on an advisor row select its champion once, other keys not
   await expect(page.locator("#tab-recs")).toBeVisible();
   await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
   await expect.poll(() => asked(103)).toBe(1);
+  await expect.poll(advisorKeys).toBe(false);
   await page.waitForTimeout(300);
   expect(await asked(103)).toBe(1);
 

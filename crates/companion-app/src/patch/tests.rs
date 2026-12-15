@@ -258,7 +258,10 @@ fn impact_keeps_queues_separate_and_only_shows_confirmed_personal_changes() {
         {"gameId":3,"puuid":"own","queueId":440,"gameVersion":"16.24.1","win":false},
         {"gameId":4,"puuid":"own","queueId":420,"gameVersion":null},
         {"gameId":5,"puuid":"foreign","queueId":420,"championId":99,"opponentChampionIds":[99]},
-        {"gameId":1,"puuid":"own","queueId":420,"championId":99,"opponentChampionIds":[99]}
+        {"gameId":1,"puuid":"own","queueId":420,"championId":99,"opponentChampionIds":[99]},
+        {"gameId":6,"puuid":"own","queueId":450,"championId":99},
+        {"gameId":7,"puuid":"own","queueId":2400,"championId":99},
+        {"gameId":8,"puuid":"own","queueId":1700,"championId":99}
     ])));
     page.update(|| {
         state.prefs().write().apply_remote_change(&RemoteChange {
@@ -381,9 +384,13 @@ fn cold_start_failure_is_retryable_and_failed_history_is_not_no_changes() {
 #[test]
 fn hidden_tab_discards_pending_answers_and_defers_the_changed_family() {
     let (mut page, state, replies) = mounted();
+    assert!(replies.calls.borrow().is_empty());
+    assert!(!page.html().contains("patch-tab"));
     show(&mut page, &state, TabId::Patch);
+    assert!(page.html().contains("patch-tab"));
     replies.release(&mut page, CommandName::GetDataDragonVersion, Ok(manifest()));
     show(&mut page, &state, TabId::Live);
+    assert!(!page.html().contains("patch-tab"));
     replies.release(&mut page, CommandName::GetPatchNotes, Ok(article()));
     assert!(!page.html().contains("Patch 26.24"));
     let mut catalogs = state.data.static_data.state;

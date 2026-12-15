@@ -13,6 +13,7 @@ test("grass click and keyboard share the bite; unlock requires a new touch and s
   await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
   await expect(page.locator(".pet-heart")).toHaveCount(1);
   await fixture.saveSnapshot(); await page.reload();
+  await page.waitForFunction(() => window.LoLPet && !document.getElementById("app-loading-screen"));
   await expect.poll(async () => (await state(page)).bond.firstTouch).toBe(true);
   expect((await state(page)).input).toBe("none");
   expect((await state(page)).bond.mealsAccepted).toBe(6);

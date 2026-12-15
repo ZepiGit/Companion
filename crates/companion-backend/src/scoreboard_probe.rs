@@ -273,8 +273,23 @@ pub(crate) fn on_game_end(app: &Handle) {
     publish(app);
 }
 
+/// The host reports `itemDiffEnabled: false` while no consumer of the learned
+/// placement exists (the item-difference panel is off or masked for this
+/// profile and mode). An absent field keeps the unconditional behavior.
+fn consumer_off(context: &serde_json::Value) -> bool {
+    context["itemDiffEnabled"].as_bool() == Some(false)
+}
+
 /// Live updates reuse the HUD metadata already read for this poll.
 pub(crate) fn on_live(app: &Handle, context: &serde_json::Value) {
+    if consumer_off(context) {
+        // No consumer: drop the learned placement once (the cleared state is
+        // published like a game end) and then do no storage read, patch
+        // request or publish per poll. The next poll with a consumer starts a
+        // fresh session from the stored cache.
+        on_game_end(app);
+        return;
+    }
     let session = context["sessionKey"]
         .as_str()
         .map(str::to_owned)
@@ -305,6 +320,11 @@ pub(crate) fn on_live(app: &Handle, context: &serde_json::Value) {
 fn maybe_request_patch_fallback(app: &Handle) {
     let session = {
         let mut state = app.backend().state.scoreboard.lock_recover();
+        // Without HUD metadata no cache key can form even with a patch, so
+        // nothing consumes the answer: no request until the host supplies it.
+        if state.scale.is_none() || state.client.width == 0 || state.client.height == 0 {
+            return;
+        }
         state.claim_patch_fallback(Instant::now())
     };
     let Some(session) = session else {
@@ -457,6 +477,16 @@ pub(crate) fn replay(app: &Handle) {
 
 #[cfg(windows)]
 pub(crate) fn on_key(app: &Handle, key: &str, down: bool) {
+    if app
+        .backend()
+        .state
+        .scoreboard
+        .lock_recover()
+        .session
+        .is_none()
+    {
+        return;
+    }
     refresh_preferences(app);
     // `(generation, log_line)`: a start carries its generation, a blocked
     // press that still owes its one log line carries the finished line, and
@@ -856,6 +886,118 @@ mod tests {
         assert!(payload.get("clientWidth").is_none());
         assert!(payload["globalScaleMilli"].is_null());
         assert!(payload["cacheKey"].is_null());
+    }
+
+    fn live_context(extra: serde_json::Value) -> serde_json::Value {
+        let mut context = serde_json::json!({
+            "sessionKey": "game-1", "gamePatch": "15.24.1",
+            "hud": {"gameClientRectPx": {"x":0,"y":0,"width":2560,"height":1440},
+                    "globalScaleMilli": 550}
+        });
+        if let (Some(target), Some(extra)) = (context.as_object_mut(), extra.as_object()) {
+            target.extend(extra.clone());
+        }
+        context
+    }
+
+    fn scoreboard_events(seen: &crate::host::fake::Deliveries) -> Vec<serde_json::Value> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .filter(|delivery| delivery.name == EventName::ScoreboardGeometry)
+            .map(|delivery| serde_json::from_str(&delivery.payload).unwrap())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_missing_consumer_stops_the_probe_once_and_a_returning_one_restarts_it() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        app.backend().storage.initialize_in_memory().unwrap();
+        let seen = crate::host::fake::wire_shell(&app);
+        // Positive control: without the field the session starts and publishes.
+        on_live(&app, &live_context(serde_json::json!({})));
+        crate::host::fake::settle().await;
+        assert_eq!(
+            app.backend()
+                .state
+                .scoreboard
+                .lock_recover()
+                .session
+                .as_deref(),
+            Some("game-1")
+        );
+        let started = scoreboard_events(&seen).len();
+        assert!(started >= 1, "the running consumer gets its placement");
+        // The consumer goes away: one cleared event, then silence.
+        let off = live_context(serde_json::json!({"itemDiffEnabled": false}));
+        for _ in 0..3 {
+            on_live(&app, &off);
+        }
+        crate::host::fake::settle().await;
+        let events = scoreboard_events(&seen);
+        assert_eq!(events.len(), started + 1, "one clear, no per-poll publish");
+        assert!(events.last().unwrap()["cacheKey"].is_null());
+        {
+            let state = app.backend().state.scoreboard.lock_recover();
+            assert!(state.session.is_none() && state.geometry.is_none());
+            assert!(!state.patch_request_in_flight);
+        }
+        // Quick reactivation: the next poll with a consumer starts again.
+        on_live(
+            &app,
+            &live_context(serde_json::json!({"itemDiffEnabled": true})),
+        );
+        crate::host::fake::settle().await;
+        assert_eq!(
+            app.backend()
+                .state
+                .scoreboard
+                .lock_recover()
+                .session
+                .as_deref(),
+            Some("game-1")
+        );
+        assert!(scoreboard_events(&seen).len() > started + 1);
+    }
+
+    #[tokio::test]
+    async fn the_patch_fallback_asks_the_client_only_when_a_key_could_form() {
+        let (app, _log) = crate::host::fake::handle(crate::host::fake::FakeWindow::default());
+        *app.backend().state.current_lcu.lock_recover() = Some(crate::state::Lcu {
+            port: 1,
+            token: "synthetic".into(),
+        });
+        {
+            let mut state = app.backend().state.scoreboard.lock_recover();
+            state.session = Some("game-1".into());
+        }
+        // No HUD scale or client rectangle: a patch would not complete a key.
+        maybe_request_patch_fallback(&app);
+        assert!(
+            !app.backend()
+                .state
+                .scoreboard
+                .lock_recover()
+                .patch_request_in_flight
+        );
+        // Positive control: with the HUD data the request is claimed.
+        {
+            let mut state = app.backend().state.scoreboard.lock_recover();
+            state.scale = Some(550);
+            state.client = RectPx {
+                width: 2560,
+                height: 1440,
+                ..Default::default()
+            };
+        }
+        maybe_request_patch_fallback(&app);
+        assert!(
+            app.backend()
+                .state
+                .scoreboard
+                .lock_recover()
+                .patch_request_in_flight
+        );
     }
 
     fn ready_probe() -> ProbeState {

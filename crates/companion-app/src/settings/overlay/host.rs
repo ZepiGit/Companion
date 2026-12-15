@@ -68,6 +68,12 @@ impl OverlayHost for AppHost {
         self.state.in_game_peek()
     }
 
+    fn overlay_visible(&self) -> bool {
+        *self.state.active_tab.peek() == companion_core::shell::TabId::Settings
+            && crate::settings::saved_subtab(&self.state.prefs().peek())
+                == crate::settings::SettingsSubtab::Overlay
+    }
+
     async fn sleep(&self, ms: u64) {
         crate::image::sleep_ms(ms).await;
     }

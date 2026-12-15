@@ -253,9 +253,9 @@ fn sync_loading_settings(app: &Handle) {
     } else {
         let phase = state.gameflow_phase.lock_recover().clone();
         let lcu = state.current_lcu.lock_recover().clone();
-        if matches!(phase.as_str(), "GameStart" | "InProgress") {
+        if matches!(phase.as_str(), "GameStart" | "InProgress" | "Reconnect") {
             if let Some(lcu) = lcu {
-                loadscreen_manager::start_loading(app, &lcu);
+                loadscreen_manager::observe_loading_phase(app, &lcu, &phase);
             }
         }
     }

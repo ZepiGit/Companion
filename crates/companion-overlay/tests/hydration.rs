@@ -507,6 +507,34 @@ async fn heal_numbers_counting_before_the_start_show_without_a_new_publication()
 }
 
 #[test]
+fn managed_relic_and_augment_replies_cannot_cross_a_visibility_gap() {
+    for (scenario, stream) in [
+        ("overlay-w2-relic", EventName::RelicTimers),
+        ("ingame-augment-choice", EventName::AugmentSelection),
+    ] {
+        let clock = Clock::new();
+        let shell = Calls::default();
+        let mut state = started_after(scenario, &[stream], &clock, &shell);
+        connect_consumers(&mut state, &shell);
+        let old = shell.snapshots()[0];
+        state.set_window_visible(false);
+        let payload = payload_of(scenario, stream);
+        receive_event(&mut state, &event(stream, payload.clone()), None, &shell);
+        assert!(shell.snapshots().is_empty());
+        state.set_window_visible(true);
+        let current = state.take_snapshot_requests()[0];
+        state.commit_snapshot(old, Ok(payload.clone()));
+        assert!(state.relic_timers().is_none() && state.augment_selection().is_none());
+        state.commit_snapshot(current, Ok(payload));
+        match stream {
+            EventName::RelicTimers => assert!(state.relic_timers().is_some()),
+            EventName::AugmentSelection => assert!(state.augment_selection().is_some()),
+            _ => unreachable!(),
+        }
+    }
+}
+
+#[test]
 fn a_relic_switch_change_asks_again_and_only_the_newest_answer_counts() {
     let clock = Clock::new();
     let shell = Calls::default();

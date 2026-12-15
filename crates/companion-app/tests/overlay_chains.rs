@@ -148,6 +148,8 @@ struct FakeHost {
     lang: Cell<Lang>,
     in_game: Cell<bool>,
     now: Cell<f64>,
+    visible: Cell<bool>,
+    leave_on_sleep: Cell<bool>,
     sleeps: RefCell<Vec<u64>>,
     logs: RefCell<Vec<String>>,
     checked: RefCell<Vec<(String, bool)>>,
@@ -170,6 +172,8 @@ impl FakeHost {
             lang: Cell::new(Lang::En),
             in_game: Cell::new(false),
             now: Cell::new(1_700_000_000_000.0),
+            visible: Cell::new(true),
+            leave_on_sleep: Cell::new(false),
             sleeps: RefCell::default(),
             logs: RefCell::default(),
             checked: RefCell::default(),
@@ -250,8 +254,14 @@ impl OverlayHost for FakeHost {
         self.in_game.get()
     }
 
+    fn overlay_visible(&self) -> bool {
+        self.visible.get()
+    }
     async fn sleep(&self, ms: u64) {
         self.sleeps.borrow_mut().push(ms);
+        if self.leave_on_sleep.get() {
+            self.visible.set(false);
+        }
     }
 
     fn log(&self, line: &str) {
@@ -1187,6 +1197,44 @@ fn a_tracker_patch_the_controller_refuses_sends_nothing() {
             .backend
             .calls_of("set_jungle_tracker_config")
             .is_empty());
+    });
+}
+
+#[test]
+fn hidden_settings_start_no_requests_and_stop_the_retry_until_reopened() {
+    in_runtime(|| {
+        let host = bound_host(&[]);
+        host.visible.set(false);
+        let mut tasks = Tasks::new();
+        let open = |tasks: &mut Tasks| {
+            let host = host.clone();
+            tasks.spawn(async move { runtime::hydrate(&*host).await });
+        };
+        open(&mut tasks);
+        assert!(host.backend.calls.borrow().is_empty());
+        assert!(host.sleeps.borrow().is_empty());
+        host.backend.answer(
+            "get_jungle_tracker_snapshot",
+            [
+                Answer::Now(Err("offline".into())),
+                Answer::Now(Ok(default_jungle())),
+            ],
+        );
+        host.visible.set(true);
+        host.leave_on_sleep.set(true);
+        open(&mut tasks);
+        assert_eq!(
+            host.backend.calls_of("get_jungle_tracker_snapshot").len(),
+            1
+        );
+        assert_eq!(*host.sleeps.borrow(), [5000]);
+        host.visible.set(true);
+        open(&mut tasks);
+        assert_eq!(
+            host.backend.calls_of("get_jungle_tracker_snapshot").len(),
+            2
+        );
+        assert_eq!(*host.sleeps.borrow(), [5000]);
     });
 }
 

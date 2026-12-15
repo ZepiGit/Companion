@@ -382,6 +382,177 @@ fn the_commands_carry_the_session_arguments_and_their_answers_are_checked() {
 }
 
 #[test]
+fn a_hidden_draft_issues_only_the_latest_scout_and_meta_chain_on_resume() {
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = &state.live;
+        draft.gameflow(&state, "ChampSelect");
+        draft.set_document_hidden(&state, true);
+        for (champion, puuid) in [(86, "old"), (412, "current")] {
+            draft.champ_select(
+                &state,
+                &jinx(json!([{ "championId": champion, "puuid": puuid }])),
+            );
+        }
+        assert!(issued(draft).is_empty());
+        assert!(draft.waits.peek().meta.is_empty());
+        draft.set_document_hidden(&state, false);
+        draft.tick(&state);
+        let profiles: Vec<_> = issued(draft)
+            .into_iter()
+            .filter_map(|request| match request {
+                Request::Profile { args, .. } => Some(args),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(profiles, [json!({"puuid": "current"})]);
+        assert_eq!(draft.waits.peek().meta.len(), 1);
+    });
+}
+
+#[test]
+fn hidden_live_serves_only_an_enabled_skill_panel_and_pauses_mid_chain() {
+    use companion_core::overlay::profiles::PROFILES_KEY;
+    use companion_core::prefs::keys::{SKILLS_V1, SKILL_ORDER_V1};
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = &state.live;
+        let master = |enabled, revision| {
+            state.overlay.modify(|model| {
+                assert!(model
+                    .control
+                    .accept(&json!({"enabled":enabled,"revision":revision})));
+            });
+        };
+        draft.set_document_hidden(&state, true);
+        master(false, 1);
+        let mut live = jinx(json!([]));
+        live["inGame"] = json!(true);
+        live["champion"] = json!("Jinx");
+        live["abilities"] = json!({"Q":1});
+        live["team"] = json!("ORDER");
+        live["players"] = json!([
+            {"champion":"Caitlyn", "team":"CHAOS", "position":"ADC"},
+            {"champion":"Lulu", "team":"CHAOS", "position":"SUPPORT"}
+        ]);
+        state.board.live(&state, &live);
+        assert!(draft.waits.peek().meta.is_empty());
+        state.with_store(|store| store.set_item(SKILLS_V1, "0"));
+        master(true, 2);
+        draft.tick(&state);
+        assert!(draft.waits.peek().meta.is_empty());
+        state.with_store(|store| {
+            store.remove_item(SKILLS_V1);
+            store.set_item(
+                PROFILES_KEY,
+                r#"{"version":1,"automatic":true,"byContext":{"RIFT":{"hidden":["skills"]}}}"#,
+            );
+        });
+        draft.tick(&state);
+        assert!(draft.waits.peek().meta.is_empty());
+        assert!(issued(draft).is_empty());
+        state.with_store(|store| store.remove_item(PROFILES_KEY));
+        draft.tick(&state);
+        complete_joined_meta(&state);
+        draft.check_waits(&state);
+        let generation = held_item_generation(&state);
+        master(false, 3);
+        answer_recommendation(draft, &state);
+        assert!(draft.take_item_wait().is_none());
+        master(true, 4);
+        draft.tick(&state);
+        let mut wait = draft
+            .take_item_wait()
+            .expect("only the skill panel needs the order");
+        assert!(poll_item_once(&mut wait).is_none());
+        state.data.static_data.state.with_state(|catalog| {
+            catalog.apply_items(generation, Ok(ready_boots()), SystemClock.now_ms());
+        });
+        state.data.static_data.gates().items.release(generation);
+        assert!(poll_item_once(&mut wait).is_some());
+        let orders: Value = state.prefs().peek().get_json(SKILL_ORDER_V1).unwrap();
+        assert_eq!(orders["222"]["order"][0], "Q");
+        assert!(matches!(
+            issued(draft).as_slice(),
+            [Request::Recommendations { .. }]
+        ));
+        draft.set_document_hidden(&state, false);
+        draft.catalog_changed(&state);
+        let requests = issued(draft);
+        let [Request::Recommendations { .. }, syn @ Request::Synergies { .. }] =
+            requests.as_slice()
+        else {
+            panic!("expected one live chain, got {requests:?}");
+        };
+        let opponents = || {
+            draft
+                .session
+                .peek()
+                .banner()
+                .matchup
+                .as_ref()
+                .expect("bot duo")
+                .opponents
+                .clone()
+        };
+        assert!(opponents().iter().all(|chip| chip.wr.is_none()));
+        draft.answer(
+            &state,
+            syn,
+            Ok(json!({
+                "position": "ADC",
+                "counters": [{"championId": 51, "winRate": 0.468}],
+                "matchups": [{"championId": 117, "winRate": 0.503}]
+            })),
+        );
+        let chips = opponents();
+        assert_eq!(chips[0].name, "Caitlyn");
+        let rate = chips[0]
+            .wr
+            .as_ref()
+            .expect("live counter without a Champs visit");
+        assert_eq!(rate.text, "46.8%");
+        assert_eq!(rate.class, "mu-wr bad");
+        assert_eq!(chips[1].name, "Lulu");
+        assert!(chips[1].wr.is_none(), "only counters get a badge");
+        state.board.live(&state, &live);
+        assert_eq!(opponents(), chips, "the next live tick keeps the badge");
+
+        draft.set_document_hidden(&state, true);
+        master(false, 5);
+        live["sessionKey"] = json!("next-match");
+        state.board.live(&state, &live);
+        assert_eq!(
+            issued(draft),
+            requests,
+            "no hidden request for the next match"
+        );
+        assert!(
+            opponents().iter().all(|chip| chip.wr.is_none()),
+            "no stale rates"
+        );
+    });
+}
+
+#[test]
+fn an_ended_draft_never_sends_its_deferred_advisor_request() {
+    in_runtime(|| {
+        let state = AppState::new();
+        let draft = &state.live;
+        draft.gameflow(&state, "ChampSelect");
+        state.switch_tab(companion_core::shell::TabId::Profile);
+        let mut prepick = jinx(json!([]));
+        prepick["championId"] = json!(0);
+        prepick["name"] = Value::Null;
+        draft.champ_select(&state, &prepick);
+        assert!(issued(draft).is_empty());
+        draft.gameflow(&state, "Lobby");
+        state.switch_tab(companion_core::shell::TabId::Live);
+        assert!(issued(draft).is_empty());
+    });
+}
+
+#[test]
 fn a_hidden_document_stops_the_clock_and_showing_it_catches_up_at_once() {
     in_runtime(|| {
         let state = AppState::new();
@@ -464,7 +635,11 @@ fn switching_to_the_live_tab_catches_the_clock_up_unless_the_document_is_hidden(
 fn jinx_meta() -> Value {
     json!({
         "version": "16.18.1",
-        "champions": { "222": { "slug": "jinx", "name": "Jinx" } },
+        "champions": {
+            "222": { "slug": "jinx", "name": "Jinx" },
+            "51": { "slug": "caitlyn", "name": "Caitlyn" },
+            "117": { "slug": "lulu", "name": "Lulu" }
+        },
         "runes": {},
         "spells": {},
     })

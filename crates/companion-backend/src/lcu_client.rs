@@ -7,7 +7,9 @@ use crate::state::{AppState, Lcu, QueueModeState};
 use companion_ipc::EventName;
 use serde_json::{json, Value};
 
-use crate::game_watcher::{emit_status, lcu_auth, lcu_idle_backoff, spawn_history_sync};
+use crate::game_watcher::{
+    emit_status, lcu_auth, lcu_idle_backoff, spawn_history_sync, sync_history, SyncTrigger,
+};
 
 use futures_util::{SinkExt, StreamExt};
 use std::future::Future;
@@ -51,6 +53,7 @@ fn emit_runtime_event(app: &Handle, event: EventName, mut payload: Value) {
 fn begin_queue_session(state: &AppState) -> u64 {
     let mut queue = state.queue_mode.lock_recover();
     let generation = state.queue_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    state.loading_changed.notify_waiters();
     *queue = QueueModeState {
         generation,
         ..Default::default()
@@ -226,6 +229,7 @@ pub(crate) fn replace_loading_gameflow(
         return false;
     }
     let generation = state.queue_generation.fetch_add(1, Ordering::SeqCst) + 1;
+    state.loading_changed.notify_waiters();
     *queue = queue_context_for_owner(session, generation, own.as_deref());
     queue.phase = session["phase"].as_str().unwrap_or("").to_string();
     true
@@ -330,10 +334,22 @@ pub(crate) async fn lcu_lifecycle(app: Handle, champs: ChampMap) {
     let state = app.backend().state;
     let mut idle_streak: u32 = 0;
     loop {
+        // Wakes the live poller, which has no timer of its own while idle: a game
+        // that runs without a client is found by this loop.
+        let game_running = app.league_game_pid().is_some();
+        if game_running {
+            state.live_changed.notify_one();
+        }
         let candidates = find_lockfiles();
         if candidates.is_empty() {
             emit_status(&app, "lcu", "client_offline");
-            tokio::time::sleep(lcu_idle_backoff(idle_streak)).await;
+            let delay = lcu_idle_backoff(idle_streak);
+            tokio::time::sleep(if game_running {
+                delay.min(Duration::from_secs(5))
+            } else {
+                delay
+            })
+            .await;
             idle_streak = idle_streak.saturating_add(1);
             continue;
         }
@@ -368,6 +384,8 @@ pub(crate) async fn lcu_lifecycle(app: Handle, champs: ChampMap) {
             // drops, for Loading and LiveSession::bind_lcu.
             *state.current_lcu.lock_recover() = None;
             *state.own_puuid.lock_recover() = None;
+            state.live_changed.notify_one();
+            crate::data_dragon::refresh(&app);
             clear_champ_select(&app);
             // The game process can keep loading during an LCU reconnect.
             crate::loadscreen_manager::sync_window(&app);
@@ -390,7 +408,13 @@ pub(crate) async fn lcu_lifecycle(app: Handle, champs: ChampMap) {
             tokio::time::sleep(Duration::from_secs(3)).await;
         } else {
             emit_status(&app, "lcu", "client_offline");
-            tokio::time::sleep(lcu_idle_backoff(idle_streak)).await;
+            let delay = lcu_idle_backoff(idle_streak);
+            tokio::time::sleep(if game_running {
+                delay.min(Duration::from_secs(5))
+            } else {
+                delay
+            })
+            .await;
             idle_streak = idle_streak.saturating_add(1);
         }
     }
@@ -489,6 +513,8 @@ async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<(
     // Keep the credentials for ad-hoc queries (get_profile). Report the logged-in
     // player's identity to the frontend right away, including on reconnect.
     *state.current_lcu.lock_recover() = Some(lcu.clone());
+    state.live_changed.notify_one();
+    crate::data_dragon::refresh(app);
     app.runtime().spawn(emit_summoner(app.clone(), lcu.clone()));
     // From here on a queue reply of this transport commits.
     if matches!(
@@ -540,6 +566,15 @@ async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<(
     Ok(())
 }
 
+/// Whether the end of a match asks for the chosen augments: only when the match
+/// is left (running phase to a non-running one) and its mode is Mayhem or Arena,
+/// the two modes whose end-of-game blocks carry augment picks. Every other mode
+/// makes no request at all.
+fn augment_picks_wanted(previous: &str, phase: &str, queue: &QueueModeState) -> bool {
+    let running = |p: &str| matches!(p, "InProgress" | "GameStart" | "Reconnect");
+    running(previous) && !running(phase) && matches!(current_select_mode(queue), "MAYHEM" | "ARENA")
+}
+
 fn spawn_augment_picks(app: &Handle, lcu: &Lcu) {
     let app = app.clone();
     let lcu = lcu.clone();
@@ -571,6 +606,11 @@ fn spawn_augment_picks(app: &Handle, lcu: &Lcu) {
 fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
     let state = app.backend().state;
     let previous = std::mem::replace(&mut *state.gameflow_phase.lock_recover(), phase.to_string());
+    if previous != phase {
+        // The live poller sleeps until a phase can matter; it decides itself.
+        state.live_changed.notify_one();
+        crate::data_dragon::refresh(app);
+    }
     if phase != "ChampSelect" && previous == "ChampSelect" {
         clear_champ_select(app);
     }
@@ -593,6 +633,9 @@ fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
         _ => {
             // Unknown or briefly empty phases do not prove that loading has ended.
             crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
+            // Read the mode before the session invalidation below clears it.
+            let wants_augment_picks =
+                augment_picks_wanted(&previous, phase, &state.queue_mode.lock_recover());
             let loading_bound = {
                 let loading = state.loading.lock_recover();
                 loading.active || loading.lifecycle == crate::state::LoadingLifecycle::Started
@@ -606,9 +649,7 @@ fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
             // The live API does not know the offered augments. Chosen IDs appear in
             // one of the two EOG blocks only shortly after the match ends, and the
             // endpoint is empty later. Read it as soon as the match is left.
-            if matches!(previous.as_str(), "InProgress" | "GameStart" | "Reconnect")
-                && !matches!(phase, "InProgress" | "GameStart" | "Reconnect")
-            {
+            if wants_augment_picks {
                 spawn_augment_picks(app, lcu);
             }
             if phase == "EndOfGame" && previous != phase {
@@ -854,17 +895,12 @@ async fn emit_summoner(app: Handle, lcu: Lcu) {
     // to 200 matches). Later runs only add matches played since the last run,
     // including those played outside this app. Best effort, in the background.
     // A failure has no effect; the profile view then shows the live LCU list.
-    let storage = app.backend().storage;
-    let app_state = app.backend().state;
-    let payload = match crate::match_history::sync(
-        storage,
-        &crate::game_watcher::WatcherLcu(app_state),
-    )
-    .await
-    {
-        Ok(value) => value,
-        Err(error) => json!({ "error": error }),
+    // The gate skips a sync that already runs and a reconnect of the same client
+    // right after a successful one.
+    let Some(result) = sync_history(&app, SyncTrigger::Connect).await else {
+        return;
     };
+    let payload = result.unwrap_or_else(|error| json!({ "error": error }));
     let _ = app
         .backend()
         .events
@@ -1411,6 +1447,46 @@ mod tests {
                 },
             ]
         );
+    }
+
+    fn queue(mode: &str, queue_id: Option<i64>) -> QueueModeState {
+        QueueModeState {
+            mode: mode.into(),
+            queue_id,
+            ..Default::default()
+        }
+    }
+
+    /// The post-game augment request exists only for Mayhem and Arena matches
+    /// that were just left.
+    #[test]
+    fn augment_picks_are_requested_only_after_a_mayhem_or_arena_match() {
+        let mayhem = queue("KIWI", Some(2400));
+        let arena = queue("CHERRY", Some(1700));
+        for previous in ["GameStart", "InProgress", "Reconnect"] {
+            for phase in ["WaitingForStats", "PreEndOfGame", "EndOfGame", "Lobby"] {
+                assert!(
+                    augment_picks_wanted(previous, phase, &mayhem),
+                    "{previous}>{phase}"
+                );
+                assert!(
+                    augment_picks_wanted(previous, phase, &arena),
+                    "{previous}>{phase}"
+                );
+            }
+        }
+        // Disabled controls: other modes, an unknown mode and a still running match.
+        for other in [
+            queue("CLASSIC", Some(420)),
+            queue("ARAM", Some(450)),
+            queue("PRACTICETOOL", None),
+            QueueModeState::default(),
+        ] {
+            assert!(!augment_picks_wanted("InProgress", "EndOfGame", &other));
+        }
+        assert!(!augment_picks_wanted("InProgress", "Reconnect", &mayhem));
+        assert!(!augment_picks_wanted("EndOfGame", "Lobby", &mayhem));
+        assert!(!augment_picks_wanted("ChampSelect", "Lobby", &mayhem));
     }
 
     #[test]

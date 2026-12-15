@@ -18,6 +18,24 @@ use crate::state::AppState;
 #[component]
 pub fn CustomizeDrawer() -> Element {
     let state = use_context::<AppState>();
+    let open = use_memo(move || {
+        super::draft::live_tab_visible(&state) && state.board.board.read().dashboard.drawer_open
+    });
+    rsx! { if open() { OpenDrawer {} } }
+}
+
+#[component]
+fn OpenDrawer() -> Element {
+    let state = use_context::<AppState>();
+    super::board::bridges::use_customize_bridge(&state);
+    use_drop({
+        let state = state.clone();
+        move || {
+            if state.board.board.peek().dashboard.dragging.is_some() {
+                state.board.drag_end(&state);
+            }
+        }
+    });
     let lang = state.lang();
     let dashboard = state.board.board.read().dashboard.clone();
     let close = {

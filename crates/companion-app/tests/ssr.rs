@@ -88,6 +88,18 @@ fn ssr_renders_the_shell_hulls() {
             "tab panel {tab} misses its class {class}: {html}"
         );
     }
+    for id in [
+        "rec-champ",
+        "deep-dive-drawer",
+        "build-manager",
+        "profile-body",
+        "patch-tab",
+    ] {
+        assert!(
+            !html.contains(&format!(r#"id="{id}""#)),
+            "dormant #{id} mounted"
+        );
+    }
     // The toast hull outside the app shell (ui/index.html:835).
     assert!(
         html.contains(r#"id="dashboard-toast""#),

@@ -429,12 +429,7 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
 
     let subtab = use_memo({
         let prefs = state.prefs();
-        move || {
-            prefs
-                .read()
-                .get(PrefKeys::SETTINGS_SUBTAB_V3)
-                .map(str::to_owned)
-        }
+        move || crate::settings::saved_subtab(&prefs.read())
     });
     // The stage size follows the mount, every viewport change (the
     // aspect changes its height) and the stage becoming visible: the
@@ -448,14 +443,44 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
             let _ = viewport();
             let _ = custom_w();
             let _ = custom_h();
-            let _ = host.active_tab.read();
-            let _ = subtab.read();
+            if *host.active_tab.read() != companion_core::shell::TabId::Settings
+                || *subtab.read() != crate::settings::SettingsSubtab::Overlay
+            {
+                return;
+            }
             if let Some(data) = stage_mounted.peek().clone() {
                 spawn(async move { measure_stage(data, stage_size).await });
             }
         });
     }
 
+    // Native move mode owns the profile document while it runs: app saves
+    // stay locked until it ends, so neither writer overwrites the other.
+    let overlay = state.overlay.clone();
+    let move_mode = use_memo(move || overlay.read(|model| model.control.move_on()));
+    let move_mode_active = *move_mode.read();
+    let can_write = bound && !*rejected.read() && !*saving.read() && !move_mode_active;
+    let editable = move || bound && !*saving.peek() && !*rejected.peek() && !*move_mode.peek();
+    let dirty = !same_content(&draft.read(), &seed.read().draft)
+        || *hidden.read() != seed.read().hidden
+        || *automatic.read() != seed.read().automatic;
+    {
+        let host = state.clone();
+        use_effect(move || {
+            let _ = host.active_tab.read();
+            let _ = subtab.read();
+            let _ = move_mode.read();
+            let _ = viewport.read();
+            let _ = custom_w.read();
+            let _ = custom_h.read();
+            cancel_drag();
+        });
+    }
+    let visible = crate::data::tab_visible(&state)
+        && *subtab.read() == crate::settings::SettingsSubtab::Overlay;
+    if !visible {
+        return rsx! {};
+    }
     let view = if *viewport.read() == CUSTOM_VIEWPORT {
         custom_view(&custom_w.read(), &custom_h.read())
     } else {
@@ -487,9 +512,9 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
     // accepted live snapshot (the draft session's), default layout outside
     // a game — never the browse-mode default.
     let stored_now = stored_raw(&state);
-    let live_value = state.live.session.read().live().cloned();
     let active_text = {
-        let context = match &live_value {
+        let session = state.live.session.read();
+        let context = match session.live() {
             Some(live) if state.in_game_peek() => LiveContextRef::from_live(live),
             _ => LiveContextRef {
                 in_game: false,
@@ -508,28 +533,6 @@ pub fn OverlayEditor(lang: Lang, bound: bool) -> Element {
         }
     };
 
-    // Native move mode owns the profile document while it runs: app saves
-    // stay locked until it ends, so neither writer overwrites the other.
-    let overlay = state.overlay.clone();
-    let move_mode = use_memo(move || overlay.read(|model| model.control.move_on()));
-    let move_mode_active = *move_mode.read();
-    let can_write = bound && !*rejected.read() && !*saving.read() && !move_mode_active;
-    let editable = move || bound && !*saving.peek() && !*rejected.peek() && !*move_mode.peek();
-    let dirty = !same_content(&draft.read(), &seed.read().draft)
-        || *hidden.read() != seed.read().hidden
-        || *automatic.read() != seed.read().automatic;
-    {
-        let host = state.clone();
-        use_effect(move || {
-            let _ = host.active_tab.read();
-            let _ = subtab.read();
-            let _ = move_mode.read();
-            let _ = viewport.read();
-            let _ = custom_w.read();
-            let _ = custom_h.read();
-            cancel_drag();
-        });
-    }
     // Focus moves through the mounted elements (no script bridge).
     let focus_panel_el = move |id: &'static str| {
         if let Some(mounted) = panels_mounted.peek().get(id).cloned() {

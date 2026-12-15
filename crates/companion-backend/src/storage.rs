@@ -245,6 +245,7 @@ pub struct Storage {
     init_error: Mutex<Option<String>>,
     /// Woken once initialization has settled, with a connection or an error.
     settled: tokio::sync::Notify,
+    pub(crate) overlay_prefs: crate::overlay_demand::Preferences,
 }
 
 /// Publishes one `app-storage-changed` mirror event. Both writers
@@ -333,6 +334,7 @@ impl Storage {
             .map_err(|e| e.to_string())?;
         run_migrations(&mut connection)?;
         *self.connection.lock_recover() = Some(connection);
+        self.overlay_prefs.invalidate();
         Ok(())
     }
 
@@ -375,6 +377,7 @@ impl Storage {
             )
             .map_err(|e| e.to_string())?;
         transaction.commit().map_err(|e| e.to_string())?;
+        self.overlay_prefs.invalidate();
         snapshot(connection)
     }
 
@@ -463,6 +466,7 @@ impl Storage {
         // The mirror (the bus publish) runs while the same lock is still held.
         // That keeps the event order identical to the SQLite commit order, even
         // for writes from several windows.
+        self.overlay_prefs.changed(key);
         notify()
     }
 
@@ -497,6 +501,7 @@ impl Storage {
         connection
             .execute("DELETE FROM app_state WHERE key = ?1", params![key])
             .map_err(|e| e.to_string())?;
+        self.overlay_prefs.changed(key);
         notify()
     }
 
@@ -739,6 +744,7 @@ impl Storage {
         changed.sort();
         changed.dedup();
         for key in changed {
+            self.overlay_prefs.changed(key);
             publish_change(
                 events,
                 key,

@@ -304,6 +304,7 @@ test("backup: export downloads the dated file, import merges by default and repl
   await expect(status).toHaveText("✓ 2 settings imported — restart the app to apply them");
   expect((await callsOf(page, "import_settings")).at(-1).mode).toBe("merge");
   expect((await callsOf(page, "import_settings")).at(-1).jsonStr).toBe(payload);
+  await expect(page.locator("#settings-import-file")).toHaveValue("");
 
   // Confirm at the prompt: replace.
   page.once("dialog", (dialog) => {
@@ -313,7 +314,10 @@ test("backup: export downloads the dated file, import merges by default and repl
   await page.locator("#settings-import-file").setInputFiles(importFile);
   await expect.poll(async () => (await callsOf(page, "import_settings")).length).toBe(2);
   expect((await callsOf(page, "import_settings")).at(-1).mode).toBe("replace");
-  // The file input is cleared, so the same file can be picked again.
+  // Replace clears both the onboarding flag and the saved sub-tab.
+  await page.locator("#onboarding-done").click();
+  await expect(page.locator("#subtab-btn-overlay")).toHaveAttribute("aria-selected", "true");
+  await page.locator("#subtab-btn-app").click();
   await expect(page.locator("#settings-import-file")).toHaveValue("");
 
   // A failing import reports in the danger colour.
@@ -421,11 +425,14 @@ test.describe("first-start onboarding", () => {
     await expect(page.locator("#onboarding-done")).toBeFocused();
 
     await page.locator("#onboarding-region").selectOption("EUW");
-    await expect(page.locator("#rec-region")).toHaveValue("EUW");
+    await expect(page.locator("#rec-region")).toHaveCount(0);
     await expect.poll(() => stored(page, "recRegion_v1")).toBe("EUW");
 
     await page.locator("#onboarding-done").click();
     await expectOnboardingClosed(page);
+    await page.locator('.tab[data-tab="settings"]').click();
+    await page.locator("#subtab-btn-app").click();
+    await expect(page.locator("#rec-region")).toHaveValue("EUW");
 
     await page.goto("/?preview=dashboard");
     await expect(page.locator("#app-loading-screen")).toHaveCount(0);

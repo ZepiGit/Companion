@@ -73,6 +73,7 @@ pub mod mayhem;
 pub mod mobalytics_direct;
 #[cfg(windows)]
 pub mod native_overlay_bridge;
+mod overlay_demand;
 pub mod overlay_window;
 pub mod overlay_windows;
 pub mod patch_notes;

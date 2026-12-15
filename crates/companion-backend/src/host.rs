@@ -125,9 +125,6 @@ pub trait Host: Send + Sync + 'static {
     /// is gone. [`Handle::run_on_main_thread`] gives every job its own turn, so
     /// a host without such a thread may run them on a pool.
     fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
-    /// Calls `handler` with the JSON payload of every `app-storage-changed`
-    /// event from now on.
-    fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>);
     /// The app cache directory (asset caches).
     fn app_cache_dir(&self) -> Result<PathBuf, String>;
 
@@ -230,10 +227,6 @@ impl Handle {
             .run_on_main_thread_boxed(Box::new(move || run_in_turn(job)))
     }
 
-    pub fn on_app_storage_changed(&self, handler: impl Fn(&str) + Send + Sync + 'static) {
-        self.host.on_app_storage_changed_boxed(Box::new(handler));
-    }
-
     /// The overlay window the window logic acts on: the shell's while the
     /// native windows are not handed over yet, the overlay process's once
     /// they are.
@@ -327,7 +320,7 @@ impl Handle {
         crate::overlay_window::assert_overlay_on_top(self);
     }
 
-    /// Read-only HUD metadata and the real client geometry. Runs on every live poll,
+    /// Read-only HUD metadata and the real client geometry. Shared by active consumers,
     /// so it takes the remembered game.cfg location, and the parser caches the file
     /// for five seconds. A missing value stays null on purpose.
     pub(crate) fn minimap_hud(&self) -> Option<Value> {
@@ -701,9 +694,6 @@ pub(crate) mod fake {
             note(&self.log, "run_on_main_thread");
             job();
             Ok(())
-        }
-        fn on_app_storage_changed_boxed(&self, _handler: Box<dyn Fn(&str) + Send + Sync>) {
-            note(&self.log, "on_app_storage_changed");
         }
         fn app_cache_dir(&self) -> Result<PathBuf, String> {
             Err("no cache directory in tests".into())

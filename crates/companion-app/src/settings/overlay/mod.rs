@@ -147,6 +147,23 @@ fn sanitize_stored_json(state: &AppState) {
     }
 }
 
+#[component]
+fn VisibleDetails() -> Element {
+    let host = use_host();
+    let overlay = use_context::<AppState>().overlay;
+    use_hook(move || {
+        spawn(async move {
+            speech::detect(&overlay).await;
+        });
+        // Only the retry loop belongs to this mount. The shared loadscreen
+        // model must finish its in-flight reads even when the user leaves.
+        let switches = host.clone();
+        dioxus::core::spawn_forever(async move { runtime::hydrate_switches(&switches).await });
+        spawn(async move { runtime::hydrate_trackers(&host).await });
+    });
+    rsx! {}
+}
+
 /// The Overlay section. `hidden` is the search result per settings card in
 /// registry order: the global section, the eleven cards, the fullscreen card.
 #[component]
@@ -155,6 +172,12 @@ pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
     let host = use_host();
     use_context_provider(|| Disclosures(Signal::new(vec![false; CARDS.len()])));
     let lang: Lang = state.lang();
+    let visible = crate::data::tab_visible(&state)
+        && super::saved_subtab(&state.prefs().read()) == super::SettingsSubtab::Overlay;
+    let opened = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(false)));
+    if visible {
+        opened.set(true);
+    }
     let bound = state.overlay.is_bound();
 
     // The globals the Live Suite specs read, in the web build only.
@@ -174,62 +197,55 @@ pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
         });
     }
 
-    // The preview follows the page: the item table, the carried items, the
-    // gold and the builds.
-    preview::use_preview_page(&state);
-
-    // Whether this window can speak; until the probe answers there is no
-    // speech.
-    use_hook({
-        let overlay = state.overlay.clone();
-        move || {
-            spawn(async move { speech::detect(&overlay).await });
-        }
-    });
-
-    // The binding of the cards: once the storage snapshot is in.
     use_effect({
         let state = state.clone();
         let host = host.clone();
         move || {
-            if !state.boot_ready() || state.overlay.is_bound_peek() {
-                return;
+            if state.boot_ready() && !state.overlay.is_bound_peek() {
+                sanitize_stored_json(&state);
+                runtime::bind(&host);
+                let host = host.clone();
+                spawn(async move { runtime::bootstrap(&host).await });
             }
-            sanitize_stored_json(&state);
-            runtime::bind(&host);
-            let host = host.clone();
-            spawn(async move { runtime::hydrate(&host).await });
         }
     });
-
-    // The keys the backend polls follow the stored hold rows and hotkeys. Only
-    // a change of those two values wakes the effect.
     let polled = use_memo({
         let state = state.clone();
         move || {
+            if !state.overlay.is_bound() {
+                return None;
+            }
             let prefs = state.prefs();
             let store = prefs.read();
-            (
-                store.get(K::OVERLAY_HOLD_V1).map(str::to_owned),
-                store.get(K::BUILD_HOTKEYS_V1).map(str::to_owned),
-            )
+            state.overlay.read(|model| {
+                model
+                    .control
+                    .control
+                    .get()
+                    .map(|_| model.polled_keys(&store))
+            })
         }
     });
-    use_effect({
-        let state = state.clone();
-        let host = host.clone();
-        move || {
-            let _ = polled();
-            if !state.overlay.is_bound() {
-                return;
-            }
+    use_effect(move || {
+        if polled().is_some() {
             let host = host.clone();
             spawn(async move { runtime::push_polled_keys(&host).await });
         }
     });
+    rsx! {
+        if visible { OverlayContent { hidden, lang, bound } }
+        // Keep the draft and outstanding Save across tab switches, not the stage.
+        if opened.get() { editor::OverlayEditor { lang, bound } }
+    }
+}
 
+#[component]
+fn OverlayContent(hidden: Vec<bool>, lang: Lang, bound: bool) -> Element {
+    let state = use_context::<AppState>();
+    preview::use_preview_page(&state);
     rsx! {
         div { id: "overlay-cards-host",
+            if bound { VisibleDetails {} }
             Globals { hidden: hidden_at(&hidden, 0), lang, bound }
             div { class: "settings-overlay-grid", id: "overlay-card-grid",
                 for group in [Group::Rift, Group::AramArena] {
@@ -255,9 +271,5 @@ pub fn OverlayPanel(hidden: Vec<bool>) -> Element {
                 FullscreenCard { hidden: hidden_at(&hidden, CARDS.len() + 1), lang, bound }
             }
         }
-        // The layout editor stands beside the cards host, not inside it:
-        // it is additive (the eleven disclosures above are untouched) and
-        // the host's search/snapshot markup stays byte-identical.
-        editor::OverlayEditor { lang, bound }
     }
 }

@@ -126,6 +126,22 @@ fn chip(assets: &Assets, lang: Lang, slot: &Slot, with_role: bool, wr: Option<f6
     }
 }
 
+/// Unlike the draft board, the chips use only counters, last entry per champion.
+pub(super) fn counter_rates(
+    syn: &Value,
+    role: &str,
+) -> std::collections::BTreeMap<i64, Option<f64>> {
+    crate::draft::scope_matchups(syn, role)
+        .counters
+        .iter()
+        .filter_map(|counter| {
+            let id = js_number(counter.get("championId"));
+            id.is_finite()
+                .then(|| (id as i64, counter.get("winRate").and_then(Value::as_f64)))
+        })
+        .collect()
+}
+
 /// `refreshBannerMatchup()`: the lane line and the chips.
 pub(crate) fn banner_matchup(
     session: &DraftSession,
@@ -225,35 +241,25 @@ pub(crate) fn banner_matchup(
     if spec.opponents.is_empty() {
         return (vs, None);
     }
-    // The win rates of the Champs page's counters, last entry per champion.
-    let mut rates: std::collections::BTreeMap<i64, Value> = Default::default();
-    if let Some(syn) = env.banner.browse_synergies.filter(|syn| !syn.is_null()) {
+    // A running Rift match owns its counters even while its answer is pending.
+    // The Champs page can be unloaded or showing a different champion.
+    let browse_rates;
+    let rates = if let Some(rates) = session.live_banner_rates() {
+        rates
+    } else {
         let role = if rec_pos == "AUTO" {
-            env.banner
-                .browse_position
-                .filter(|position| !position.is_empty())
-                .map(str::to_owned)
-                .or_else(|| {
-                    syn.get("position")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                })
-                .unwrap_or_default()
+            env.banner.browse_position.unwrap_or_default()
         } else {
-            rec_pos.to_owned()
+            rec_pos
         };
-        let scoped = crate::draft::scope_matchups(syn, &role);
-        for counter in &scoped.counters {
-            let id = js_number(counter.get("championId"));
-            if id.is_finite() {
-                rates.insert(
-                    id as i64,
-                    counter.get("winRate").cloned().unwrap_or(Value::Null),
-                );
-            }
-        }
-    }
-    let rate = |id: i64| rates.get(&id).and_then(Value::as_f64);
+        browse_rates = env
+            .banner
+            .browse_synergies
+            .map(|syn| counter_rates(syn, role))
+            .unwrap_or_default();
+        &browse_rates
+    };
+    let rate = |id: i64| rates.get(&id).copied().flatten();
     let own = chip(
         assets,
         lang,

@@ -240,7 +240,7 @@ impl ProfileState {
     }
 
     /// Whether the detail chains of `shown` still belong to the newest render.
-    fn is_current(&self, shown: &Shown) -> bool {
+    pub(super) fn is_current(&self, shown: &Shown) -> bool {
         self.session.is_current(shown.session) && self.render_seq.is_current(shown.render_seq)
     }
 }
@@ -249,6 +249,7 @@ impl ProfileState {
 /// the clock and two effects. The shell implements it over its signals; the
 /// tests over plain cells.
 pub trait ProfileHost {
+    fn profile_visible(&self) -> bool;
     fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R;
     /// The match history of the overview: its list, note and caches live
     /// next to the tab state, so a history answer never rebuilds the tab.
@@ -492,20 +493,21 @@ pub async fn submit_search(
     // The search does not start a session, it only watches the running one
     // (`session !== profileSession`), so a tab that never loaded (session 0)
     // is still the same session afterwards.
-    let outcome = if host.with_state(|state| state.session.current()) != session {
-        SearchOutcome::Superseded
-    } else {
-        match answer {
-            Err(error) => SearchOutcome::Failed(error),
-            Ok(value) => match serde_json::from_value::<Option<SearchHit>>(value) {
-                Ok(Some(hit)) if !hit.puuid.is_empty() => {
-                    open_foreign(host, backend, &hit.puuid).await;
-                    SearchOutcome::Opened
-                }
-                _ => SearchOutcome::NotFound,
-            },
-        }
-    };
+    let outcome =
+        if !host.profile_visible() || host.with_state(|state| state.session.current()) != session {
+            SearchOutcome::Superseded
+        } else {
+            match answer {
+                Err(error) => SearchOutcome::Failed(error),
+                Ok(value) => match serde_json::from_value::<Option<SearchHit>>(value) {
+                    Ok(Some(hit)) if !hit.puuid.is_empty() => {
+                        open_foreign(host, backend, &hit.puuid).await;
+                        SearchOutcome::Opened
+                    }
+                    _ => SearchOutcome::NotFound,
+                },
+            }
+        };
     host.with_state(|state| state.search_busy = false);
     outcome
 }

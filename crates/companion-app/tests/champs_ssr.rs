@@ -19,7 +19,7 @@ use companion_app::champs::tier_lists::{
 };
 use companion_app::champs::{ChampsTab, DrawerState};
 use companion_app::data::static_data::CatalogState;
-use companion_app::{App, AppState};
+use companion_app::AppState;
 use companion_core::assets_url::{ChampionAsset, StaticMeta};
 use companion_core::champs_model::{
     deep_dive_content, AugmentCard, AugmentEntry, HubView, MetaStart, ScopeNote, TierQueue,
@@ -41,7 +41,7 @@ fn icon_url(name: &str) -> String {
 
 #[test]
 fn ssr_renders_the_left_column_ids_of_the_old_markup() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     for id in [
         "rec-champ",
         "rec-champ-ac",
@@ -88,7 +88,7 @@ fn ssr_renders_the_left_column_ids_of_the_old_markup() {
 
 #[test]
 fn ssr_renders_the_search_as_an_aria_combobox() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     assert!(html.contains(r#"id="rec-champ""#));
     assert!(html.contains(r#"role="combobox""#));
     assert!(html.contains(r#"aria-autocomplete="list""#));
@@ -102,7 +102,7 @@ fn ssr_renders_the_search_as_an_aria_combobox() {
 
 #[test]
 fn ssr_renders_the_eight_position_tabs_with_auto_active() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     for (pos, class) in [
         ("AUTO", "pos-tab active"),
         ("TOP", "pos-tab"),
@@ -128,7 +128,7 @@ fn ssr_renders_the_eight_position_tabs_with_auto_active() {
 
 #[test]
 fn ssr_renders_the_rank_dropdown_collapsed_on_emerald() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     assert!(html.contains(r#"class="icon-dd""#));
     assert!(html.contains(r#"class="dd-btn""#));
     assert!(html.contains(r#"aria-haspopup="listbox""#));
@@ -141,7 +141,7 @@ fn ssr_renders_the_rank_dropdown_collapsed_on_emerald() {
 
 #[test]
 fn ssr_renders_the_customize_switches_hidden() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     assert!(html.contains(r#"id="champs-customize-btn""#));
     assert!(html.contains(r#"aria-expanded="false""#));
     // Other tabs render switches of their own, and the sections of the
@@ -168,7 +168,7 @@ fn ssr_renders_the_customize_switches_hidden() {
 #[test]
 fn ssr_renders_the_two_hosts_for_the_selected_mode() {
     // The default mode is Rift: the tier host shows, the hub host hides.
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     assert!(
         html.contains(r#"id="ov-mayhem-host" hidden=true"#),
         "{html}"

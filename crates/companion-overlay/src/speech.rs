@@ -35,6 +35,56 @@ impl Speaker for Silent {
     }
 }
 
+/// A renderer can spend a whole game without an announcement. Do not start
+/// SAPI or scan the recordings until a fresh sighting actually needs a voice.
+#[cfg(any(windows, test))]
+pub(crate) struct Deferred<F> {
+    start: std::sync::Mutex<Option<F>>,
+    speaker: std::sync::OnceLock<Option<Arc<dyn Speaker>>>,
+}
+
+#[cfg(any(windows, test))]
+impl<F> Deferred<F> {
+    pub(crate) fn new(start: F) -> Self {
+        Self {
+            start: std::sync::Mutex::new(Some(start)),
+            speaker: std::sync::OnceLock::new(),
+        }
+    }
+}
+
+#[cfg(any(windows, test))]
+impl<F: FnOnce() -> Option<Arc<dyn Speaker>> + Send> Speaker for Deferred<F> {
+    fn say(&self, text: &str, lang: &str, volume: f32) -> Result<(), String> {
+        let speaker = self.speaker.get_or_init(|| {
+            let start = self
+                .start
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take()?;
+            start()
+        });
+        speaker
+            .as_ref()
+            .ok_or_else(|| "speechSynthesis unavailable".to_owned())?
+            .say(text, lang, volume)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_silent_session_starts_no_engine_and_disabling_releases_the_active_one() {
+    let engine = Arc::new(Silent);
+    let start = || Some(Arc::clone(&engine) as Arc<dyn Speaker>);
+    let voice = Deferred::new(start);
+    assert_eq!(Arc::strong_count(&engine), 1);
+    voice.say("top", "en", 1.0).unwrap();
+    voice.say("bot", "en", 1.0).unwrap();
+    assert_eq!(Arc::strong_count(&engine), 2);
+    drop(voice);
+    assert_eq!(Arc::strong_count(&engine), 1);
+}
+
 /// Where a speaker reports an utterance that failed after it was taken
 /// (`utterance.onerror`), with the reason (`event.error`).
 pub type ErrorSink = Arc<dyn Fn(String) + Send + Sync>;

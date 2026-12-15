@@ -36,7 +36,6 @@ use crate::recommendations::{self, RecCache};
 use crate::relic_tracker::{self, RelicTracker};
 use crate::riot_api;
 use crate::shell_commands;
-use crate::state::AppState;
 use crate::static_data;
 use crate::storage::{parse_settings_export, redacted_snapshot, EXPORT_VERSION};
 use crate::updates;
@@ -44,7 +43,7 @@ use companion_core::settings_model::ImportMode;
 use companion_ipc::backend::Backend;
 #[cfg(any(test, feature = "test-support"))]
 use companion_ipc::protocol::WindowTarget;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(test)]
 use companion_ipc::EventName;
 use companion_ipc::{AppEvent, CommandName};
 use futures_util::Stream;
@@ -209,20 +208,6 @@ impl Host for HeadlessHost {
         Ok(())
     }
 
-    fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>) {
-        // Subscribed before the task exists: a storage write right after this
-        // call must not slip past the handler. Lossless, like the shell's
-        // listener: a burst of other events must not swallow a storage change.
-        let mut queue = self.parts.core.events.subscribe_lossless();
-        self.runtime.spawn(async move {
-            while let Some(event) = queue.recv().await {
-                if event.name == EventName::AppStorageChanged {
-                    handler(event.payload.get());
-                }
-            }
-        });
-    }
-
     fn app_cache_dir(&self) -> Result<PathBuf, String> {
         Ok(self.cache_dir.clone())
     }
@@ -261,8 +246,8 @@ pub struct InProcBackend {
     /// The one long-lived patch-notes source (feature 06): its client
     /// carries the redirect policy and the total budget, and the disk
     /// cache beside it outlives single tab visits.
-    patch_source: crate::patch_notes::ReqwestPatchSource,
-    patch_cache: crate::patch_notes::PatchCache,
+    patch_source: OnceLock<crate::patch_notes::ReqwestPatchSource>,
+    patch_cache: OnceLock<crate::patch_notes::PatchCache>,
 }
 
 impl InProcBackend {
@@ -270,21 +255,23 @@ impl InProcBackend {
     /// `state.sqlite3` and the static-data caches; `app_version` is what the
     /// update check compares the latest release with.
     pub fn new(handle: Handle, config_dir: PathBuf, app_version: impl Into<String>) -> Self {
-        // The patch cache lives under the app data dir; when that cannot
-        // be resolved the config dir's cache folder takes its place (the
-        // cache is an optimization — a fetch still validates online).
-        let patch_cache = crate::patch_notes::PatchCache::in_data_dir().unwrap_or_else(|_| {
-            crate::patch_notes::PatchCache::new(config_dir.join("cache").join("patch-notes"))
-        });
         Self {
             handle,
             config_dir,
             app_version: app_version.into(),
-            patch_source: crate::patch_notes::ReqwestPatchSource::new(
-                crate::patch_notes::DEFAULT_BUDGET,
-            ),
-            patch_cache,
+            patch_source: OnceLock::new(),
+            patch_cache: OnceLock::new(),
         }
+    }
+
+    fn patch_cache(&self) -> &crate::patch_notes::PatchCache {
+        self.patch_cache.get_or_init(|| {
+            crate::patch_notes::PatchCache::in_data_dir().unwrap_or_else(|_| {
+                crate::patch_notes::PatchCache::new(
+                    self.config_dir.join("cache").join("patch-notes"),
+                )
+            })
+        })
     }
 
     /// A backend that owns its states and has no windows (see [`HeadlessHost`]).
@@ -447,7 +434,10 @@ impl InProcBackend {
                 unit()
             }
             Call::SetMonitoredKeys(a) => {
-                set_monitored_keys(backend.state, a.keys);
+                #[cfg(windows)]
+                crate::hold_keys::set_monitored_keys(handle, a.keys);
+                #[cfg(not(windows))]
+                let _ = a;
                 unit()
             }
             Call::PublishNativeOverlayMinimap(a) => {
@@ -683,8 +673,12 @@ impl InProcBackend {
                 let family = patch_family(&a.family)?;
                 let locale = patch_locale(&a.lang)?;
                 let outcome = crate::patch_notes::get_patch_notes(
-                    &self.patch_source,
-                    &self.patch_cache,
+                    self.patch_source.get_or_init(|| {
+                        crate::patch_notes::ReqwestPatchSource::new(
+                            crate::patch_notes::DEFAULT_BUDGET,
+                        )
+                    }),
+                    self.patch_cache(),
                     family,
                     locale,
                     crate::patch_notes::now_unix(),
@@ -826,7 +820,7 @@ impl InProcBackend {
             }
         };
         if target == crate::patch_notes::PatchTarget::Article
-            && self.patch_cache.load(family, locale).is_none()
+            && self.patch_cache().load(family, locale).is_none()
         {
             return Err(
                 "kein geprüfter Artikel für diese Patch-Familie und Sprache im Cache".to_owned(),
@@ -861,16 +855,6 @@ fn http() -> &'static ReqwestFetch {
     static HTTP: OnceLock<ReqwestFetch> = OnceLock::new();
     HTTP.get_or_init(|| ReqwestFetch::new().expect("reqwest client"))
 }
-
-#[cfg(windows)]
-fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
-    crate::hold_keys::set_monitored_keys(state, keys);
-}
-
-/// The hold-key poller reads the keyboard through Win32; elsewhere nothing
-/// polls, so there is nothing to configure.
-#[cfg(not(windows))]
-fn set_monitored_keys(_state: &AppState, _keys: Vec<String>) {}
 
 /// The event bus as a stream, over a lossless subscription (see
 /// `EventBus::subscribe_lossless`): nothing a slow reader leaves unread is
@@ -919,6 +903,26 @@ mod tests {
             "0.0.0-test",
             tokio::runtime::Handle::current(),
         )
+    }
+
+    #[tokio::test]
+    async fn other_commands_and_invalid_patch_requests_leave_the_patch_client_cold() {
+        let backend = headless("patch-lazy");
+        backend
+            .invoke(CommandName::GetOverlayControl, json!({}))
+            .await
+            .unwrap();
+        assert!(backend
+            .invoke(
+                CommandName::GetPatchNotes,
+                json!({"family":"bad","lang":"de"})
+            )
+            .await
+            .is_err());
+        assert!(backend.patch_source.get().is_none());
+        assert!(backend.patch_cache.get().is_none());
+        assert!(std::ptr::eq(backend.patch_cache(), backend.patch_cache()));
+        assert!(backend.patch_source.get().is_none());
     }
 
     /// The headless host has no game window to find and, before the native

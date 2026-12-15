@@ -35,8 +35,9 @@ test("unknown preview scenarios use the disconnected fixture", async ({ page }) 
 for (const button of ["rec-act-overlay", "live-act-overlay"]) {
   test(`${button} opens the Overlay settings subtab with the mounted cards`, async ({ page }) => {
     await page.goto("/?preview=dashboard");
-    await page.locator('.tab[data-tab="live"]').click();
-    await page.evaluate(id => document.getElementById(id).click(), button);
+    const tab = button === "rec-act-overlay" ? "recs" : "live";
+    await page.locator(`.tab[data-tab="${tab}"]`).click();
+    await page.locator(`#${button}`).dispatchEvent("click");
     await expect(page.locator("#tab-settings")).toHaveClass(/active/);
     await expect(page.locator("#subtab-btn-overlay")).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#subtab-overlay")).toBeVisible();
@@ -185,6 +186,9 @@ test("champ-select surfaces the enemy bot duo before the game starts", async ({ 
   await expect(page.locator("#champ")).toHaveText("Jinx");
   // theirTeam[].assignedPosition reaches the UI. The enemy bot duo is already
   // set in the draft, not only once the game starts.
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-app").click();
+  await page.locator("#app-log-details summary").click();
   await expect(page.locator("#log")).toContainText("Gegner-Botlane: Caitlyn + Lulu");
 });
 

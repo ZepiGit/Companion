@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Bedarfsgesteuertes Laden
+
+- **App und Overlay:** Nicht benötigte Ansichten und abgeschaltete Module starten keine eigenen Hintergrundabfragen. Das Overlay startet erst bei Bedarf statt beim App-Start. Die Titelleiste folgt Sprache und Spielmodus auch außerhalb des Live-Tabs.
+- **Modulübersicht:** [Ladezeitpunkte, Auslöser und Stopps](docs/FEATURE_DEMAND.md) mit Quellstellen und Tests.
+- **Pet:** Nach dem Wiedereinschalten erscheint das Pet wieder, auch wenn die vorherige Einstellung noch gespeichert wird.
+
 ## [Unveröffentlicht] – Schnelleres Release-Profil und schnellere Backend-Tests
 
 - **Exe:** Das Release-Profil der App optimiert wieder auf Geschwindigkeit (`opt-level = 3` statt

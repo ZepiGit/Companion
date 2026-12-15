@@ -52,6 +52,7 @@ use serde_json::Value;
 use super::detail::{fetch_checked, DetailTab};
 use super::StateCell;
 use crate::data::static_data::CatalogState;
+use crate::live::draft::bridges::use_bridge;
 use crate::remount::Remount;
 use crate::state::{AppBackend, AppState};
 
@@ -81,12 +82,8 @@ pub(crate) async fn run_fetch(
 /// install (a remount) replaces the first listener instead of stacking; the
 /// trailing await keeps the eval channel open.
 const HASH_SCRIPT: &str = r#"
-window.__companionTrendsHash?.abort();
-const controller = new AbortController();
-window.__companionTrendsHash = controller;
 dioxus.send(window.location.hash);
-window.addEventListener("hashchange", () => dioxus.send(window.location.hash), { signal: controller.signal });
-await new Promise(() => {});
+window.addEventListener("hashchange", () => dioxus.send(window.location.hash), { signal });
 "#;
 
 /// Reports the width the old page's responsive canvas takes in the trends
@@ -100,13 +97,10 @@ await new Promise(() => {});
 /// The first container is watched and replaced when a new page rebuilds the
 /// content. A second install replaces the first.
 const WIDTH_SCRIPT: &str = r#"
-window.__companionTrendsWidth?.();
-let host = document.getElementById("champion-trends-content");
-while (!host) {
-  await new Promise((resolve) => requestAnimationFrame(resolve));
-  host = document.getElementById("champion-trends-content");
-}
 {
+  // The bridge can run before Dioxus inserts the host. Watch the document
+  // only until that insertion, then follow replacements inside the panel.
+  let host = null;
   const tenth = (value) => Math.round(10 * value) / 10;
   let last = 0;
   let watched = null;
@@ -121,6 +115,12 @@ while (!host) {
     }
   });
   const follow = () => {
+    if (!host) {
+      host = document.getElementById("champion-trends-content");
+      if (!host) return;
+      mutations.disconnect();
+      mutations.observe(host, { childList: true, subtree: true });
+    }
     const wrap = host.querySelector(".trend-canvas-wrap");
     if (wrap === watched) return;
     if (watched) resize.unobserve(watched);
@@ -128,11 +128,10 @@ while (!host) {
     if (wrap) resize.observe(wrap);
   };
   const mutations = new MutationObserver(follow);
-  mutations.observe(host, { childList: true, subtree: true });
-  window.__companionTrendsWidth = () => { resize.disconnect(); mutations.disconnect(); };
+  mutations.observe(document.documentElement, { childList: true, subtree: true });
+  signal.addEventListener("abort", () => { resize.disconnect(); mutations.disconnect(); });
   follow();
 }
-await new Promise(() => {});
 "#;
 
 /// The trends view's state and its load chain.
@@ -249,7 +248,11 @@ impl TrendsHandle {
             self.write_route(route);
         }
         if let Some(request) = step.fetch {
-            self.spawn_fetch(state, request);
+            if *state.active_tab.peek() == TabId::Recs
+                && *state.data.champs.detail.tab.peek() == DetailTab::Trends
+            {
+                self.spawn_fetch(state, request);
+            }
         }
     }
 
@@ -271,7 +274,8 @@ impl TrendsHandle {
     fn spawn_fetch(&self, state: &AppState, request: Request) {
         let this = self.clone();
         let state = state.clone();
-        spawn(async move {
+        // The initiating tab or retry button can unmount before the reply.
+        dioxus::core::spawn_forever(async move {
             let backend = this.backend.clone();
             run_fetch(&this.page, backend.as_ref(), request, |id| {
                 // `LolData.champIconUrl` at the moment the page is built.
@@ -363,6 +367,10 @@ impl TrendsHandle {
         );
     }
 
+    pub(crate) fn needs_names(&self) -> bool {
+        self.link.read().is_some()
+    }
+
     /// The address changed (or was read at the start): a trends link waits for
     /// the names, anything else is left alone.
     pub fn hash_changed(&self, hash: String) {
@@ -404,42 +412,15 @@ impl TrendsHandle {
     }
 }
 
-/// The content of the trends panel: it restores a trends link and paints what
-/// the page holds, in the language of the render that built it.
-#[component]
-pub(crate) fn TrendsContent() -> Element {
-    let state = use_context::<AppState>();
+/// Hash navigation can open Champs from another tab, even on a cold start.
+pub(super) fn use_route(state: &AppState) {
     let trends = state.data.champs.trends.clone();
-
-    // The address is read once and on every change.
-    {
-        let trends = trends.clone();
-        use_hook(move || {
-            spawn(async move {
-                let mut eval = dioxus::document::eval(HASH_SCRIPT);
-                while let Ok(hash) = eval.recv::<String>().await {
-                    trends.hash_changed(hash);
-                }
-            });
-        });
-    }
-
-    // The charts lay out at the width of their container, like the old
-    // responsive canvas, again whenever it changes.
-    {
-        let trends = trends.clone();
-        use_hook(move || {
-            spawn(async move {
-                let mut eval = dioxus::document::eval(WIDTH_SCRIPT);
-                let mut width = trends.width;
-                while let Ok(measured) = eval.recv::<f64>().await {
-                    if *width.peek() != Some(measured) {
-                        width.set(Some(measured));
-                    }
-                }
-            });
-        });
-    }
+    let receiver = trends.clone();
+    use_bridge("__companionTrendsHash", HASH_SCRIPT, move |message| {
+        if let Some(hash) = message.as_str() {
+            receiver.hash_changed(hash.to_owned());
+        }
+    });
 
     // A trends link waits for the names; a failed load of them ends the wait
     // like the old page's swallowed rejection.
@@ -447,15 +428,13 @@ pub(crate) fn TrendsContent() -> Element {
         let state = state.clone();
         let trends = trends.clone();
         use_effect(move || {
-            let waiting = trends.link.read().clone();
-            let settled = !matches!(
-                state.data.static_data.state.read().meta,
-                CatalogState::Loading
-            );
-            let Some(link) = waiting else {
+            let Some(link) = trends.link.read().clone() else {
                 return;
             };
-            if !settled {
+            if matches!(
+                state.data.static_data.state.read().meta,
+                CatalogState::Loading
+            ) {
                 return;
             }
             let mut pending = trends.link;
@@ -463,7 +442,27 @@ pub(crate) fn TrendsContent() -> Element {
             trends.restore(&state, link);
         });
     }
+}
 
+#[component]
+fn WidthObserver() -> Element {
+    let width = use_context::<AppState>().data.champs.trends.width;
+    use_bridge("__companionTrendsWidth", WIDTH_SCRIPT, move |message| {
+        if let Some(measured) = message.as_f64() {
+            let mut width = width;
+            if *width.peek() != Some(measured) {
+                width.set(Some(measured));
+            }
+        }
+    });
+
+    rsx! {}
+}
+
+#[component]
+pub(crate) fn TrendsContent() -> Element {
+    let state = use_context::<AppState>();
+    let trends = state.data.champs.trends.clone();
     let page = trends.page.read();
     let generation = page.generation;
     let content = page.content.clone();
@@ -475,6 +474,7 @@ pub(crate) fn TrendsContent() -> Element {
     let retry_handle = trends.clone();
     rsx! {
         div { id: "champion-trends-content",
+            WidthObserver {},
             Remount { epoch: generation,
                 cards::TrendsBody {
                     content,

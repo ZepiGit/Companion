@@ -88,7 +88,7 @@ pub fn LoadingDetails(lang: Lang, bound: bool) -> Element {
                             move |event: Event<FormData>| {
                                 let host = host.clone();
                                 let on = event.checked();
-                                spawn(async move { runtime::change_loading_field(&host, field, on).await });
+                                dioxus::core::spawn_forever(async move { runtime::change_loading_field(&host, field, on).await });
                             }
                         },
                     }
@@ -110,7 +110,7 @@ pub fn LoadingDetails(lang: Lang, bound: bool) -> Element {
                 onchange: move |event| {
                     let host = live_on.clone();
                     let desired = event.checked();
-                    spawn(async move { runtime::change_live_switch(&host, true, desired).await });
+                    dioxus::core::spawn_forever(async move { runtime::change_live_switch(&host, true, desired).await });
                 },
             }
             span { "data-i18n": "settings.loadscreenLiveDesc", {text(lang, "settings.loadscreenLiveDesc").into_owned()} }
@@ -131,7 +131,7 @@ pub fn LoadingDetails(lang: Lang, bound: bool) -> Element {
                     onchange: move |event| {
                         let host = only_on.clone();
                         let desired = event.checked();
-                        spawn(async move { runtime::change_live_switch(&host, false, desired).await });
+                        dioxus::core::spawn_forever(async move { runtime::change_live_switch(&host, false, desired).await });
                     },
                 }
                 span { "data-i18n": "settings.loadscreenLiveOnlyDesc", {text(lang, "settings.loadscreenLiveOnlyDesc").into_owned()} }
@@ -236,7 +236,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
         move |event: Event<FormData>| {
             let host = host.clone();
             let patch = serde_json::json!({ patch_key: event.checked() });
-            spawn(async move { runtime::change_jungle(&host, patch).await });
+            dioxus::core::spawn_forever(async move { runtime::change_jungle(&host, patch).await });
         }
     };
     let heatmap = host_for("heatmapEnabled");
@@ -259,7 +259,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
             state.overlay.modify(|model| model.settings.slider_change());
             let host = host.clone();
             let patch = serde_json::json!({ "lostAfterSeconds": value });
-            spawn(async move { runtime::change_jungle(&host, patch).await });
+            dioxus::core::spawn_forever(async move { runtime::change_jungle(&host, patch).await });
         }
     };
     let (switches_disabled, heatmap_on, callouts_on, lost_value, lost_text, lost_disabled) =
@@ -300,7 +300,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
             Some(minute)
         };
         let host = until_host.clone();
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             runtime::change_jungle(&host, serde_json::json!({"activeUntilMinute": minute})).await
         });
     };
@@ -384,7 +384,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
                 disabled: view.as_ref().is_none_or(|view| view.open_disabled),
                 onclick: move |_| {
                     let host = open_host.clone();
-                    spawn(async move {
+                    dioxus::core::spawn_forever(async move {
                         runtime::change_action(&host, companion_core::overlay_cards::control::ActionKind::Move).await
                     });
                 },
@@ -397,7 +397,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
                 disabled: view.as_ref().is_none_or(|view| view.detect_disabled),
                 onclick: move |_| {
                     let host = detect_host.clone();
-                    spawn(async move { runtime::detect_calibration(&host).await });
+                    dioxus::core::spawn_forever(async move { runtime::detect_calibration(&host).await });
                 },
                 {text(lang, "jungle.detect.button").into_owned()}
             }
@@ -415,7 +415,7 @@ pub fn JunglerDetails(lang: Lang, bound: bool) -> Element {
                     disabled: view.as_ref().is_some_and(|view| view.confirm_disabled),
                     onclick: move |_| {
                         let host = confirm_host.clone();
-                        spawn(async move { runtime::confirm_calibration(&host).await });
+                        dioxus::core::spawn_forever(async move { runtime::confirm_calibration(&host).await });
                     },
                     {text(lang, "jungle.detect.confirm").into_owned()}
                 }

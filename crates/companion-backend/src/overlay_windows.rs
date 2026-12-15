@@ -197,6 +197,10 @@ impl NativeWindow {
         }
     }
 
+    pub(crate) fn subscribe(&self) -> watch::Receiver<WindowState> {
+        self.state.subscribe()
+    }
+
     /// The state the window logic last left the window in.
     pub(crate) fn state(&self) -> WindowState {
         *self.state.borrow()
@@ -383,6 +387,7 @@ mod native_window {
 /// which own no real window.
 pub struct NativeWindows {
     active: AtomicBool,
+    pub(crate) live: watch::Sender<Option<crate::overlay_demand::Game>>,
     pub overlay: NativeWindow,
     pub loadscreen: NativeWindow,
 }
@@ -392,6 +397,7 @@ impl Default for NativeWindows {
         let child = Arc::new(Mutex::new(ChildWindows::default()));
         Self {
             active: AtomicBool::new(false),
+            live: watch::Sender::new(None),
             overlay: NativeWindow::new(WindowState::hidden(1920, 1080), Arc::clone(&child)),
             loadscreen: NativeWindow::new(WindowState::hidden(800, 600), child),
         }

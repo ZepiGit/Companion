@@ -11,6 +11,10 @@
 //!     foreground, the overlay is moved back to the topmost band right away. This
 //!     is the same toggle technique as the existing poll fallback in
 //!     game_watcher::poll_live_client, but event-driven instead of delayed.
+//!     The hook exists only while the native overlay is demanded: it lives and
+//!     is pumped on one dedicated thread owned by the `ForegroundHook` guard,
+//!     and dropping the guard unhooks and ends that thread. Without the guard
+//!     the per-second poll (`reassert_and_check`) is the only path.
 //!   - A hint about a possible fullscreen conflict, shown only after the reassert.
 //!     The shell notification state and the z-order can indicate a problem, but
 //!     they prove neither the presentation mode nor invisibility. For a
@@ -39,17 +43,21 @@ use companion_backend::overlay_window::{
 use companion_backend::overlay_windows::OverlayWindows;
 use companion_ipc::protocol::WindowTarget;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, MonitorFromWindow, HMONITOR, MONITORINFO,
     MONITOR_DEFAULTTONEAREST,
 };
-use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::Accessibility::{
+    SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK, WINEVENTPROC,
+};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowW, GetClassNameW, GetClientRect, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow, SetWindowLongPtrW,
-    EVENT_SYSTEM_FOREGROUND, GWL_EXSTYLE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
+    DispatchMessageW, EnumWindows, FindWindowW, GetClassNameW, GetClientRect, GetForegroundWindow,
+    GetMessageW, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
+    PeekMessageW, PostThreadMessageW, SetWindowLongPtrW, TranslateMessage, EVENT_SYSTEM_FOREGROUND,
+    GWL_EXSTYLE, MSG, PM_NOREMOVE, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_QUIT,
     WS_EX_TOOLWINDOW,
 };
 
@@ -239,6 +247,14 @@ fn overlay_above_target<T: PartialEq>(
 
 static APP_HANDLE: OnceLock<Handle> = OnceLock::new();
 
+/// Makes `app` reachable for the handle-less queries (`league_game_is_foreground`,
+/// the hook callback). First binding wins; the process has one handle. Called by
+/// `install_foreground_hook` and by every poll, so no query depends on a hook
+/// ever having been installed.
+pub fn bind_app_handle(app: &Handle) {
+    APP_HANDLE.get_or_init(|| app.clone());
+}
+
 fn hwnd_of(windows: &dyn OverlayWindows, target: WindowTarget) -> Option<HWND> {
     windows.hwnd(target).map(|hwnd| HWND(hwnd as *mut _))
 }
@@ -355,8 +371,8 @@ fn z_order_snapshot() -> Vec<isize> {
 fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
     // Window changes are batched on the UI thread, so the hardening runs right
     // AFTER the framework's style rewriter (see `reassert_hardening`). Callers are the
-    // foreground hook (already on the UI thread) and the live poll (async task).
-    // Only the queued variant is correct for both.
+    // foreground hook thread and the live poll (async task); neither owns the
+    // windows. Only the queued variant is correct for both.
     let handle = app.clone();
     let game_window_id = game_hwnd.0 as isize;
     let _ = app.run_on_main_thread(move || {
@@ -633,10 +649,15 @@ pub fn league_monitor_rect() -> Option<RectPx> {
 /// Called from the per-second poll during a match (game_watcher). The foreground
 /// hook fires only on focus CHANGES. In the normal flow the game window becomes
 /// foreground BEFORE the overlay is visible and stays there. Without this poll
-/// path, the reassert and the fullscreen check would never run.
+/// path, the reassert and the fullscreen check would never run. It is also the
+/// only path while no `ForegroundHook` exists.
 /// Returns false if no game window is found. The caller can then fall back to its
 /// existing topmost toggle.
 pub fn reassert_and_check(app: &Handle) -> bool {
+    // `league_game_is_foreground` has no handle parameter and reads this static to
+    // tell the overlay process from a foreign window. The hook used to set it at
+    // boot; without a hook the poll must bind it.
+    bind_app_handle(app);
     let Some(game_hwnd) = find_league_game_window() else {
         return false;
     };
@@ -677,30 +698,128 @@ unsafe extern "system" fn win_event_proc(
     }
 }
 
-/// Call once at app start, on the thread that runs the UI event loop. Otherwise
-/// the hook receives no callbacks. This is the event-driven complement to the
-/// timer poll in `game_watcher::poll_live_client`. It reacts at once when the LoL
-/// game window comes to the foreground, instead of waiting for the next tick. The
-/// hook is never unhooked on purpose. It lives for the whole process, and Windows
-/// removes it when the process exits.
-pub fn install_foreground_hook(app: Handle) {
-    let _ = APP_HANDLE.set(app);
-    unsafe {
-        let _ = SetWinEventHook(
-            EVENT_SYSTEM_FOREGROUND,
-            EVENT_SYSTEM_FOREGROUND,
-            None,
-            Some(win_event_proc),
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-        );
+/// Owner of the foreground hook. While it lives, one dedicated thread holds the
+/// hook and pumps its messages; dropping it unhooks and ends that thread. It is
+/// `Send`, so it may be dropped from any tokio thread: the unhook never runs on
+/// the dropping thread, it runs on the thread that installed the hook (the
+/// only one Windows allows to remove it).
+pub struct ForegroundHook {
+    thread: Option<std::thread::JoinHandle<bool>>,
+    /// Set only while the hook is installed. A failed install leaves `None`, so
+    /// `stop` never posts `WM_QUIT` to a thread id that may already be reused.
+    thread_id: Option<u32>,
+}
+
+impl ForegroundHook {
+    /// Posts `WM_QUIT` and waits for the hook thread. Returns whether the hook was
+    /// removed again on the thread that installed it. A second call does nothing.
+    fn stop(&mut self) -> bool {
+        let Some(thread) = self.thread.take() else {
+            return false;
+        };
+        if let Some(thread_id) = self.thread_id.take() {
+            // The queue exists (created before the install was reported), so a quit
+            // posted at any time is kept until the pump reads it.
+            unsafe {
+                let _ = PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
+            }
+        }
+        // Bounded: the pump only dispatches `win_event_proc`, which queues work
+        // and never waits for the dropping thread.
+        thread.join().unwrap_or(false)
     }
+}
+
+impl Drop for ForegroundHook {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Body of the hook thread. Installs, pumps and unhooks on this one thread:
+/// `WINEVENT_OUTOFCONTEXT` callbacks arrive only through the message loop of the
+/// installing thread, and `UnhookWinEvent` fails on any other thread.
+fn hook_thread(
+    event_min: u32,
+    event_max: u32,
+    event_proc: WINEVENTPROC,
+    flags: u32,
+    ready: std::sync::mpsc::Sender<Option<u32>>,
+) -> bool {
+    let mut msg = MSG::default();
+    unsafe {
+        // Creates the message queue before `ready`, so a `WM_QUIT` posted right
+        // after the install report is not lost.
+        let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE);
+        let hook = SetWinEventHook(event_min, event_max, None, event_proc, 0, 0, flags);
+        if hook.0.is_null() {
+            let _ = ready.send(None);
+            return false;
+        }
+        let _ = ready.send(Some(GetCurrentThreadId()));
+        // 0 is WM_QUIT, -1 an error: either way the pump ends and the hook goes.
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        UnhookWinEvent(hook).as_bool()
+    }
+}
+
+fn spawn_hook(
+    event_min: u32,
+    event_max: u32,
+    event_proc: WINEVENTPROC,
+    flags: u32,
+) -> ForegroundHook {
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let thread = std::thread::Builder::new()
+        .name("foreground-hook".into())
+        .spawn(move || hook_thread(event_min, event_max, event_proc, flags, ready_tx))
+        .ok();
+    // A failed install or spawn is not an error for the caller: the per-second
+    // poll (`reassert_and_check`) covers the same job, just later.
+    let thread_id = thread.as_ref().and_then(|_| ready_rx.recv().ok().flatten());
+    ForegroundHook { thread, thread_id }
+}
+
+fn spawn_foreground_hook(event_proc: WINEVENTPROC, flags: u32) -> ForegroundHook {
+    spawn_hook(
+        EVENT_SYSTEM_FOREGROUND,
+        EVENT_SYSTEM_FOREGROUND,
+        event_proc,
+        flags,
+    )
+}
+
+/// Installs the foreground hook for as long as the returned guard lives. Call it
+/// only while the native overlay is demanded and drop the guard when it is not;
+/// without a guard no hook, no thread and no message pump exist. This is the
+/// event-driven complement to the timer poll in `game_watcher::poll_live_client`.
+/// It reacts at once when the LoL game window comes to the foreground, instead
+/// of waiting for the next tick, and the poll stays the fallback either way.
+/// Callable from any thread. The callback runs on the hook's own thread and only
+/// queues work through `run_on_main_thread`. Two live guards install two hooks,
+/// so keep one.
+pub fn install_foreground_hook(app: Handle) -> ForegroundHook {
+    bind_app_handle(&app);
+    spawn_foreground_hook(
+        Some(win_event_proc),
+        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, ShowWindow, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE,
+        WS_EX_NOACTIVATE, WS_POPUP,
+    };
+
+    const TEST_EVENT_OBJECT_SHOW: u32 = 0x8002;
 
     fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RectPx {
         RectPx {
@@ -804,6 +923,115 @@ mod tests {
     fn overlay_above_target_false_when_overlay_later_in_z_order() {
         let order = vec![10i64, 20, 30, 40];
         assert_eq!(overlay_above_target(&order, &30, &10), Some(false));
+    }
+
+    // Keep separate counters: NotifyWinEvent reaches every hook in the process.
+    static HOOK_EVENTS: AtomicUsize = AtomicUsize::new(0);
+    static HOOK_EVENTS_OTHER_THREAD: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "system" fn count_events(
+        _hook: HWINEVENTHOOK,
+        _event: u32,
+        _hwnd: HWND,
+        _id_object: i32,
+        _id_child: i32,
+        _thread: u32,
+        _time: u32,
+    ) {
+        HOOK_EVENTS.fetch_add(1, Ordering::SeqCst);
+    }
+
+    unsafe extern "system" fn count_events_other_thread(
+        _hook: HWINEVENTHOOK,
+        _event: u32,
+        _hwnd: HWND,
+        _id_object: i32,
+        _id_child: i32,
+        _thread: u32,
+        _time: u32,
+    ) {
+        HOOK_EVENTS_OTHER_THREAD.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Create and show a window so USER32 emits a real object-show event.
+    fn notify_foreground() {
+        unsafe {
+            let hwnd = CreateWindowExW(
+                WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0),
+                w!("STATIC"),
+                w!("Companion hook test"),
+                WS_POPUP,
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("test window");
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let _ = DestroyWindow(hwnd);
+        }
+    }
+
+    fn spawn_test_hook(callback: WINEVENTPROC) -> ForegroundHook {
+        spawn_hook(
+            TEST_EVENT_OBJECT_SHOW,
+            TEST_EVENT_OBJECT_SHOW,
+            callback,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    }
+
+    fn wait_for(counter: &AtomicUsize, at_least: usize) -> bool {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while std::time::Instant::now() < deadline {
+            if counter.load(Ordering::SeqCst) >= at_least {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
+    }
+
+    #[test]
+    fn foreground_hook_delivers_only_while_the_guard_lives() {
+        let mut hook = spawn_test_hook(Some(count_events));
+
+        assert!(hook.thread_id.is_some(), "hook not installed");
+        notify_foreground();
+        assert!(wait_for(&HOOK_EVENTS, 1), "event never reached the hook");
+
+        assert!(hook.stop(), "unhook failed on the installing thread");
+        assert!(hook.thread.is_none() && hook.thread_id.is_none());
+        let seen = HOOK_EVENTS.load(Ordering::SeqCst);
+        notify_foreground();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(HOOK_EVENTS.load(Ordering::SeqCst), seen);
+
+        assert!(!hook.stop());
+    }
+
+    #[test]
+    fn foreground_hook_dropped_on_another_thread_unhooks_on_its_own_thread() {
+        let hook = spawn_test_hook(Some(count_events_other_thread));
+        assert!(hook.thread_id.is_some(), "hook not installed");
+        notify_foreground();
+        assert!(wait_for(&HOOK_EVENTS_OTHER_THREAD, 1));
+        // UnhookWinEvent must still run on the installing thread.
+        let unhooked = std::thread::spawn(move || {
+            let mut hook = hook;
+            hook.stop()
+        })
+        .join()
+        .unwrap();
+        assert!(unhooked);
+        let seen = HOOK_EVENTS_OTHER_THREAD.load(Ordering::SeqCst);
+        notify_foreground();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert_eq!(HOOK_EVENTS_OTHER_THREAD.load(Ordering::SeqCst), seen);
     }
 
     #[test]

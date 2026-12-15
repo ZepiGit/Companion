@@ -12,7 +12,7 @@ mod ssr_render;
 
 use companion_app::champs::detail::{context_of, item_db, with_inputs, DetailColumn};
 use companion_app::data::static_data::CatalogState;
-use companion_app::{App, AppState};
+use companion_app::AppState;
 use companion_core::assets_url::{parse_item_db, StaticMeta};
 use companion_core::i18n::{t, Lang};
 use companion_core::prefs::keys as PrefKeys;
@@ -27,7 +27,7 @@ const VERSION: &str = "16.18.1";
 /// The ids the old `ui/index.html` gave the right column, in document order
 /// and with the duplicates the page had, frozen when the old page was deleted.
 /// The column must still carry every one exactly once.
-const OLD_IDS: [&str; 39] = [
+const OLD_IDS: [&str; 38] = [
     "rec-champion-head",
     "rec-champion-icon",
     "rec-champion-name",
@@ -66,7 +66,6 @@ const OLD_IDS: [&str; 39] = [
     "rec-col-ctr",
     "rec-counters",
     "champion-trends-panel",
-    "champion-trends-content",
 ];
 
 /// The opening tag of the element with `id`.
@@ -365,7 +364,7 @@ fn seeded_with(
 
 #[test]
 fn ssr_renders_every_id_of_the_old_right_column_once() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     let ids = old_ids();
     for id in ids {
         assert_eq!(
@@ -378,7 +377,7 @@ fn ssr_renders_every_id_of_the_old_right_column_once() {
 
 #[test]
 fn ssr_renders_the_empty_column_like_the_old_start() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     assert!(is_hidden(&html, "rec-champion-head"));
     assert!(is_hidden(&html, "rec-content"));
     assert!(!is_hidden(&html, "rec-empty"));
@@ -415,6 +414,7 @@ fn ssr_renders_the_empty_column_like_the_old_start() {
         Some("champion-view-trends")
     );
     assert!(is_hidden(&html, "champion-trends-panel"));
+    assert!(!html.contains(r#"id="champion-trends-content""#));
     // The matchups wait for data; the list toggle waits for a long list.
     assert!(is_hidden(&html, "sec-matchups"));
     let toggle = tag(&html, "rec-probuilds-toggle");
@@ -662,7 +662,7 @@ fn ssr_notebook_mounts_at_the_head_outside_the_recommendation_branches() {
     assert!(failed.contains("champion-notes"), "{failed}");
 
     // Without a champion in view there is no notebook at all.
-    let empty = render(|| rsx! { App {} });
+    let empty = ssr_render::render_tab(companion_core::shell::TabId::Recs);
     assert!(
         !empty.contains(r#"id="champion-notes""#),
         "no champion, no notebook: {empty}"

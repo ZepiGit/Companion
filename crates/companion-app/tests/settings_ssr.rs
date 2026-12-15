@@ -100,7 +100,7 @@ fn cards(html: &str) -> Vec<&str> {
 
 #[test]
 fn the_settings_tab_renders_search_subtabs_and_three_panels() {
-    let html = render(|| rsx! { App {} });
+    let html = ssr_render::render_tab(companion_core::shell::TabId::Settings);
     let tab = html
         .split("id=\"tab-settings\"")
         .nth(1)

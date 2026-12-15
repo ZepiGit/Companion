@@ -16,6 +16,13 @@ use serde_json::Value;
 
 use crate::state::AppBackend;
 
+/// Outside a router panel the component itself is the visible host.
+pub(crate) fn tab_visible(state: &crate::state::AppState) -> bool {
+    use dioxus::prelude::*;
+    try_consume_context::<companion_core::shell::TabId>()
+        .is_none_or(|tab| tab == *state.active_tab.read())
+}
+
 /// The data layer's Dioxus handle: installed once by the shell and read by
 /// the tab surfaces.
 #[derive(Clone)]

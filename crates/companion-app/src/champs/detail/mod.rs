@@ -57,7 +57,6 @@ use super::trends::TrendsContent;
 use super::StateCell;
 use crate::data::static_data::{CatalogState, StaticDataState};
 use crate::i18n_ctx;
-use crate::live::use_language_changed;
 use crate::remount::Remount;
 use crate::state::{log_info, AppBackend, AppState};
 
@@ -83,6 +82,9 @@ pub(crate) struct Waits {
     pub(crate) meta: Option<(u64, u64)>,
     /// The load that waits for the item table.
     pub(crate) items: Option<u64>,
+    pending_items: Option<u64>,
+    pending_meta: Option<u64>,
+    pub(super) region_changed: bool,
 }
 
 /// The right column's state and its load chain.
@@ -265,6 +267,7 @@ impl DetailHandle {
     pub(crate) fn load(&self, state: &AppState, champion: i64) {
         let now = context_of(state, Some(champion));
         let seq = self.page.with_state(|page| page.begin(champion, now));
+        self.waits.with_state(|waits| *waits = Waits::default());
         self.ask_meta(state, seq);
     }
 
@@ -384,7 +387,7 @@ impl DetailHandle {
     fn spawn_rec(&self, state: &AppState, req: RecRequest) {
         let this = self.clone();
         let state = state.clone();
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             let backend = this.backend.clone();
             let champion = this.page.peek().champion;
             let seq = req.seq;
@@ -396,7 +399,16 @@ impl DetailHandle {
                 || state.lang_peek(),
             )
             .await;
+            let active = *state.active_tab.peek() == companion_core::shell::TabId::Recs;
             match after {
+                AfterRec::WaitItems if !active => {
+                    this.waits
+                        .with_state(|waits| waits.pending_items = Some(seq));
+                }
+                AfterRec::Restarted(next) if !active => {
+                    this.waits
+                        .with_state(|waits| waits.pending_meta = Some(next));
+                }
                 AfterRec::WaitItems => this.ask_items(&state, seq),
                 AfterRec::Restarted(next) => this.ask_meta(&state, next),
                 AfterRec::Failed => this.log_failure(),
@@ -408,7 +420,7 @@ impl DetailHandle {
     fn spawn_pro(&self, state: &AppState, req: ProRequest) {
         let this = self.clone();
         let state = state.clone();
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             let backend = this.backend.clone();
             let champion = this.page.peek().champion;
             let (shown, failure) = run_pro(
@@ -440,7 +452,7 @@ impl DetailHandle {
     fn ask_items(&self, state: &AppState, seq: u64) {
         let this = self.clone();
         let state = state.clone();
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             state.data.static_data.load_items().await;
             // A newer load owns the wait now; this answer is dropped.
             if !this.page.peek().is_current(seq) {
@@ -448,7 +460,6 @@ impl DetailHandle {
             }
             let mut waits = this.waits;
             waits.write().items = Some(seq);
-            this.check_items(&state);
         });
     }
 
@@ -505,7 +516,7 @@ impl DetailHandle {
     fn spawn_syn(&self, state: &AppState, req: SynRequest) {
         let this = self.clone();
         let state = state.clone();
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             let (seq, key, args) = (req.seq, req.key, req.args);
             let result = fetch_synergies(this.backend.as_ref(), args).await;
             let champion = this.page.peek().champion;
@@ -556,7 +567,17 @@ impl DetailHandle {
 #[component]
 pub fn DetailColumn() -> Element {
     let state = use_context::<AppState>();
+    use_detail(&state);
+    if !crate::data::tab_visible(&state) {
+        return rsx! {};
+    }
+    rsx! { DetailContent {} }
+}
+
+pub(super) fn use_detail(state: &AppState) {
     let detail = state.data.champs.detail.clone();
+    super::trends::use_route(state);
+    use_context_provider(notes::Drafts::new);
 
     // A champion pick (search, quick pick, tier row) and the start restore
     // load the champion; a pick also shows the build view.
@@ -565,6 +586,9 @@ pub fn DetailColumn() -> Element {
         let detail = detail.clone();
         let previous = use_hook(|| Rc::new(RefCell::new(0_u64)));
         use_effect(move || {
+            if *state.active_tab.read() != companion_core::shell::TabId::Recs {
+                return;
+            }
             let (count, show_build) = *state.data.champion.picks.read();
             if count == *previous.borrow() {
                 return;
@@ -582,12 +606,28 @@ pub fn DetailColumn() -> Element {
         let state = state.clone();
         let detail = detail.clone();
         use_effect(move || {
-            let _catalog = state.data.static_data.state.read();
-            let _waits = detail.waits.read();
-            drop(_catalog);
-            drop(_waits);
-            detail.check_meta(&state);
-            detail.check_items(&state);
+            if !crate::data::tab_visible(&state) {
+                return;
+            }
+            let waits = *detail.waits.read();
+            if waits.region_changed {
+                // The reload clears both the resolved AUTO lane and the old waits.
+                detail
+                    .waits
+                    .with_state(|waits| waits.region_changed = false);
+                state.data.champs.trends.sync(&state);
+                detail.reload(&state);
+            } else if let Some(seq) = waits.pending_meta {
+                detail.waits.with_state(|waits| waits.pending_meta = None);
+                detail.ask_meta(&state, seq);
+            } else if let Some(seq) = waits.pending_items {
+                detail.waits.with_state(|waits| waits.pending_items = None);
+                detail.ask_items(&state, seq);
+            } else if waits.meta.is_some() || waits.items.is_some() {
+                drop(state.data.static_data.state.read());
+                detail.check_meta(&state);
+                detail.check_items(&state);
+            }
         });
     }
 
@@ -595,12 +635,17 @@ pub fn DetailColumn() -> Element {
     // the mount.
     {
         let detail = detail.clone();
-        use_language_changed(&state, move |state| detail.language_changed(state));
+        super::use_visible_language(state, move |state| detail.language_changed(state));
     }
 
     #[cfg(any(target_arch = "wasm32", test))]
-    web_hooks::use_web_hooks(&state);
+    web_hooks::use_web_hooks(state);
+}
 
+#[component]
+pub(super) fn DetailContent() -> Element {
+    let state = use_context::<AppState>();
+    let detail = state.data.champs.detail.clone();
     let lang = state.lang();
     let page = detail.page.read();
     let head = page.head.clone();
@@ -682,6 +727,7 @@ pub fn DetailColumn() -> Element {
                 }
                 comparison::SourceComparison { lang }
                 div { id: "champion-build-panel", hidden: trends,
+                    if !trends {
                     div { class: "loadout-split champion-loadout",
                         div { class: "champion-loadout-right",
                             variants::VariantsSection { lang }
@@ -696,6 +742,7 @@ pub fn DetailColumn() -> Element {
                     }
                     probuilds::ProBuildsSection { lang }
                     matchups::MatchupsSection { lang }
+                    }
                 }
                 section {
                     id: "champion-trends-panel",
@@ -704,7 +751,9 @@ pub fn DetailColumn() -> Element {
                     "aria-labelledby": "champion-view-trends",
                     "aria-busy": "{busy}",
                     hidden: !trends,
-                    TrendsContent {}
+                    if trends && !content_hidden {
+                        TrendsContent {}
+                    }
                 }
             }
         }
@@ -812,7 +861,7 @@ fn DetailTabs(
                 "type": "button",
                 id: "{id}",
                 "aria-current": if active { Some("page") } else { None },
-                "aria-controls": "{controls}",
+                "aria-controls": if tab == DetailTab::Trends && view != DetailTab::Trends { None } else { Some(controls) },
                 "aria-expanded": if view == DetailTab::Trends { Some(if active { "true" } else { "false" }) } else { None },
                 "data-champion-view": match view { DetailTab::Build => "build", DetailTab::Runes => "runes", DetailTab::Matchups => "matchups", DetailTab::Trends => "trends" },
                 "data-i18n": "{key}",

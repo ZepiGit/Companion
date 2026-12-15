@@ -20,9 +20,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 /// Poll interval while a match runs with keys monitored. Fast enough that
 /// holding a key feels smooth.
 const POLL_FAST_MS: u64 = 30;
-/// Idle poll interval, used when no match runs or no key is monitored. Kept
-/// slow so the loop does not load the CPU.
-const POLL_IDLE_MS: u64 = 250;
 
 /// Maps a supported key name to its Windows virtual-key code. Pure, so it can be
 /// tested without Win32. Unknown names return None and the caller ignores them.
@@ -58,6 +55,11 @@ pub(crate) fn key_name_to_vk(name: &str) -> Option<u16> {
     None
 }
 
+// All supported virtual keys fit in bits 0..=123 (F12).
+pub(crate) fn mask(name: &str) -> u128 {
+    key_name_to_vk(name).map_or(0, |vk| 1u128 << vk)
+}
+
 /// Derives edge events from the previous (`prev`) and current (`now`) pressed
 /// state of each key. `names`, `prev` and `now` are index-aligned. An edge is
 /// emitted only when a key's state changes. Returns `(name, down)` pairs in key
@@ -75,16 +77,6 @@ fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, bool
     out
 }
 
-/// Returns the poll interval in ms. Fast only while a match runs and at least
-/// one key is monitored.
-fn poll_interval_ms(in_game: bool, has_keys: bool) -> u64 {
-    if in_game && has_keys {
-        POLL_FAST_MS
-    } else {
-        POLL_IDLE_MS
-    }
-}
-
 /// Whether the key with virtual-key code `vk` is down right now. GetAsyncKeyState
 /// reports that in the high bit (0x8000). This is a plain input-state read: no
 /// hook, no injection.
@@ -97,7 +89,8 @@ fn key_is_down(vk: u16) -> bool {
 /// the companion item-target hotkeys. An empty list stops polling. Reconfiguring
 /// resets the previous state to all keys up, so a key that is already held
 /// produces a clean down edge.
-pub(crate) fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
+pub(crate) fn set_monitored_keys(app: &Handle, keys: Vec<String>) {
+    let state = app.backend().state;
     let mut mapped: Vec<(String, u16)> = Vec::new();
     for name in keys {
         if let Some(vk) = key_name_to_vk(&name) {
@@ -106,36 +99,42 @@ pub(crate) fn set_monitored_keys(state: &AppState, keys: Vec<String>) {
             }
         }
     }
-    let mut h = state.hold.lock_recover();
-    h.down = vec![false; mapped.len()];
-    h.keys = mapped;
-}
-
-fn has_keys(state: &AppState) -> bool {
-    !state.hold.lock_recover().keys.is_empty()
+    let released = {
+        let mut h = state.hold.lock_recover();
+        let released = h
+            .keys
+            .iter()
+            .zip(&h.down)
+            .filter(|(_, down)| **down)
+            .map(|((name, _), _)| (name.clone(), false))
+            .collect();
+        h.down = vec![false; mapped.len()];
+        h.keys = mapped;
+        released
+    };
+    emit(app, released);
+    state.keys_changed.notify_one();
 }
 
 /// The pressed state of every monitored key for one pass. Outside a match no
 /// key is read at all: every key counts as up. A key still held when the game
 /// ended so gets its release edge once, and the next match starts from all
 /// keys up, so a key already held then produces a clean down edge.
-fn sample_keys(in_game: bool, keys: &[(String, u16)], is_down: impl Fn(u16) -> bool) -> Vec<bool> {
-    if in_game {
-        keys.iter().map(|(_, vk)| is_down(*vk)).collect()
-    } else {
-        vec![false; keys.len()]
-    }
+fn sample_keys(active: u128, keys: &[(String, u16)], is_down: impl Fn(u16) -> bool) -> Vec<bool> {
+    keys.iter()
+        .map(|(_, vk)| active & (1u128 << vk) != 0 && is_down(*vk))
+        .collect()
 }
 
 /// One poll pass: read every monitored key (only while a match runs), derive
 /// edges against the previous state, and store the new state. The lock is
 /// held only for this pass. GetAsyncKeyState is cheap.
-fn poll_once(state: &AppState, in_game: bool) -> Vec<(String, bool)> {
+fn poll_once(state: &AppState, active: u128) -> Vec<(String, bool)> {
     let mut h = state.hold.lock_recover();
     if h.keys.is_empty() {
         return Vec::new();
     }
-    let now = sample_keys(in_game, &h.keys, key_is_down);
+    let now = sample_keys(active, &h.keys, key_is_down);
     // Unchanged state is the common case at a 30 ms tick. Return before copying
     // any names.
     if h.down == now {
@@ -147,28 +146,76 @@ fn poll_once(state: &AppState, in_game: bool) -> Vec<(String, bool)> {
     edges
 }
 
-/// Starts the poll loop once at app start, on its own OS thread so the 30 ms
-/// sleeps do not block the async runtime. Emits `global-key` with
-/// `{ "key": <name>, "down": <bool> }` to all windows, on edges only. The thread
-/// runs for the life of the process, but reads the keys only while a match
-/// runs (the live poll's `in_game`); outside one it only sleeps.
-pub(crate) fn spawn_poll(app: Handle) {
-    std::thread::spawn(move || loop {
-        // Fetch the state on every pass. The Handle lives for the whole
-        // process, but the state handle is not held across the sleep, so no
-        // lock is held either.
-        let state = app.backend().state;
-        let in_game = crate::game_watcher::in_game(state);
-        for (key, down) in poll_once(state, in_game) {
-            crate::scoreboard_probe::on_key(&app, &key, down);
-            let _ = app.backend().events.publish_sync(
-                EventName::GlobalKey,
-                serde_json::json!({ "key": key, "down": down }),
-            );
+fn emit(app: &Handle, edges: Vec<(String, bool)>) {
+    for (key, down) in edges {
+        crate::scoreboard_probe::on_key(app, &key, down);
+        let _ = app.backend().events.publish_sync(
+            EventName::GlobalKey,
+            serde_json::json!({ "key": key, "down": down }),
+        );
+    }
+}
+
+fn sampling(app: &Handle) -> u128 {
+    let backend = app.backend();
+    if !crate::game_watcher::in_game(backend.state)
+        || !backend.native_windows.overlay.state().visible
+    {
+        return 0;
+    }
+    let game = *backend.native_windows.live.borrow();
+    let Some(game) = game else {
+        return 0;
+    };
+    let mask = app.game_demand(game).key_mask;
+    backend
+        .state
+        .hold
+        .lock_recover()
+        .keys
+        .iter()
+        .fold(0, |active, (_, vk)| active | (mask & (1u128 << vk)))
+}
+
+/// Only a connected renderer consumes key edges. Without a visible game
+/// or bindings, wait for a change instead of arming a timer.
+pub async fn monitor(app: &Handle) {
+    use futures_util::future::select;
+    let backend = app.backend();
+    let state = backend.state;
+    let mut window = backend.native_windows.overlay.subscribe();
+    let mut game = backend.native_windows.live.subscribe();
+    struct Reset<'a>(&'a Handle);
+    impl Drop for Reset<'_> {
+        fn drop(&mut self) {
+            emit(self.0, poll_once(self.0.backend().state, 0));
         }
-        let ms = poll_interval_ms(in_game, has_keys(state));
-        std::thread::sleep(Duration::from_millis(ms));
-    });
+    }
+    let _reset = Reset(app);
+    loop {
+        let mut control = std::pin::pin!(state.overlay_changed.notified());
+        control.as_mut().enable();
+        let mut prefs = std::pin::pin!(backend.storage.overlay_prefs.changed.notified());
+        prefs.as_mut().enable();
+        let changed = std::pin::pin!(async {
+            let keys = std::pin::pin!(state.keys_changed.notified());
+            let visible = std::pin::pin!(window.changed());
+            let session = std::pin::pin!(game.changed());
+            let _ = select(
+                select(keys, session),
+                select(prefs, select(control, visible)),
+            )
+            .await;
+        });
+        let active = sampling(app);
+        emit(app, poll_once(state, active));
+        if active != 0 {
+            let tick = std::pin::pin!(tokio::time::sleep(Duration::from_millis(POLL_FAST_MS)));
+            let _ = select(changed, tick).await;
+        } else {
+            changed.await;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -252,9 +299,19 @@ mod tests {
     #[test]
     fn keys_are_read_only_in_game() {
         let keys = vec![("Tab".to_string(), 0x09), ("A".to_string(), 0x41)];
-        assert_eq!(sample_keys(true, &keys, |vk| vk == 0x09), vec![true, false]);
+        assert_eq!(
+            sample_keys(u128::MAX, &keys, |vk| vk == 0x09),
+            vec![true, false]
+        );
+        assert_eq!(
+            sample_keys(mask("A"), &keys, |vk| {
+                assert_eq!(vk, 0x41);
+                true
+            }),
+            vec![false, true]
+        );
         // Outside a match the key state is not read, and every key counts as up.
-        let out = sample_keys(false, &keys, |_| panic!("no key read outside a match"));
+        let out = sample_keys(0, &keys, |_| panic!("no key read outside a match"));
         assert_eq!(out, vec![false, false]);
     }
 
@@ -262,20 +319,57 @@ mod tests {
     fn leaving_the_game_releases_a_held_key_once() {
         let names = vec!["Tab".to_string()];
         let keys = vec![("Tab".to_string(), 0x09)];
-        let held = sample_keys(true, &keys, |_| true);
-        let after = sample_keys(false, &keys, |_| true);
+        let held = sample_keys(u128::MAX, &keys, |_| true);
+        let after = sample_keys(0, &keys, |_| true);
         assert_eq!(
             key_edges(&names, &held, &after),
             vec![("Tab".to_string(), false)]
         );
-        assert!(key_edges(&names, &after, &sample_keys(false, &keys, |_| true)).is_empty());
+        assert!(key_edges(&names, &after, &sample_keys(0, &keys, |_| true)).is_empty());
     }
 
-    #[test]
-    fn poll_interval_fast_only_in_game_with_keys() {
-        assert_eq!(poll_interval_ms(true, true), POLL_FAST_MS);
-        assert_eq!(poll_interval_ms(true, false), POLL_IDLE_MS);
-        assert_eq!(poll_interval_ms(false, true), POLL_IDLE_MS);
-        assert_eq!(poll_interval_ms(false, false), POLL_IDLE_MS);
+    #[tokio::test]
+    async fn sampling_requires_visible_game_master_and_keys() {
+        use crate::overlay_windows::OverlayWindows;
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        let overlay = &app.backend().native_windows.overlay;
+        set_monitored_keys(&app, vec!["Tab".into()]);
+        app.backend().storage.initialize_in_memory().unwrap();
+        app.backend().native_windows.activate_with(None, None);
+        app.backend()
+            .native_windows
+            .live
+            .send_replace(Some(crate::overlay_demand::Game {
+                mode: "RIFT",
+                role: None,
+                map: Some(11),
+                timed: true,
+                observed_map: true,
+                classic_rift: true,
+                manual_camps: true,
+                smite: false,
+            }));
+        overlay.show();
+        assert_eq!(sampling(&app), 0);
+        state
+            .in_game
+            .store(true, std::sync::atomic::Ordering::Release);
+        assert_eq!(sampling(&app), mask("Tab"));
+        overlay.hide();
+        assert_eq!(sampling(&app), 0);
+        overlay.show();
+        state.set_overlay_control(false);
+        assert_eq!(sampling(&app), 0);
+        state.set_overlay_control(true);
+        assert_eq!(sampling(&app), mask("Tab"));
+        let mut events = app.backend().events.subscribe_lossless();
+        state.hold.lock_recover().down[0] = true;
+        set_monitored_keys(&app, vec![]);
+        assert_eq!(sampling(&app), 0);
+        let event = events.try_recv().unwrap();
+        assert_eq!(event.name, EventName::GlobalKey);
+        let payload: serde_json::Value = serde_json::from_str(event.payload.get()).unwrap();
+        assert_eq!(payload, serde_json::json!({"key":"Tab","down":false}));
     }
 }

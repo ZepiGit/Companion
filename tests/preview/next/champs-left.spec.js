@@ -663,11 +663,13 @@ test("Escape closes the drawer while the focus rests on the page, but not from a
   await cards.nth(1).click();
   await expect(drawer).toBeVisible();
   await expect(page.locator("#close-deep-dive")).toBeFocused();
+  await expect.poll(() => page.evaluate(() => !!window.__companionEscape)).toBe(true);
   // Nothing holds the focus: the keydown target is <body>, outside the shell.
   await page.evaluate(() => document.activeElement?.blur());
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
+  await expect.poll(() => page.evaluate(() => !!window.__companionEscape)).toBe(false);
   await expect(cards.nth(1)).toBeFocused();
   // The same drawer opens again for the field case.
   await cards.nth(1).click();

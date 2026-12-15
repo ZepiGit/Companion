@@ -159,9 +159,18 @@ pub(crate) fn use_pro_loader(ctx: &BuildsCtx) {
         use_effect(move || {
             let champion = ctx.scope.read().as_ref().map(|pick| pick.id);
             let rift = *ctx.rift.read();
-            let _ = *ctx.state.data.builds_redraws.read();
-            let _ = *lang.read();
-            let _ = *items_loaded.read();
+            let redraw = (
+                champion,
+                rift,
+                *ctx.state.data.builds_redraws.read(),
+                *lang.read(),
+                *items_loaded.read(),
+            );
+            let mut last = ctx.pro_redraw;
+            if *last.peek() == Some(redraw) && matches!(ctx.pro.peek().view(), ProView::Ready(_)) {
+                return;
+            }
+            last.set(Some(redraw));
             let mut pro = ctx.pro;
             let seq = pro.write().sync(champion, rift);
             // Whatever this run draws — the memoized answer, the loading card

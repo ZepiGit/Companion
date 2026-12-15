@@ -94,7 +94,7 @@ impl Popular {
 pub fn ItemSearch() -> Element {
     let ctx = use_context::<BuildsCtx>();
     let lang = ctx.lang();
-    let mut query = use_signal(String::new);
+    let mut query = ctx.item_query;
     // The quick pick does not depend on the search text: a keystroke reuses
     // it instead of reading the recommendation again.
     let popular = use_memo({
@@ -115,6 +115,7 @@ pub fn ItemSearch() -> Element {
     let highlighted: Vec<i64> = popular.iter().map(|item| item.id).collect();
     let hits = db
         .as_ref()
+        .filter(|_| ctx.scope.read().is_some())
         .map(|db| {
             db.0.search_items(&query.read(), DEFAULT_SEARCH_LIMIT, &item_ctx)
                 .into_iter()
@@ -254,6 +255,13 @@ pub fn ItemSearch() -> Element {
 /// the builds (which is when the old page re-checked the cache age); the
 /// cache itself decides whether a request is needed.
 pub fn use_quick_pick_loader(ctx: &BuildsCtx) {
+    let mut quick = ctx.quick;
+    use_drop(move || {
+        // Eine abgebrochene Anfrage darf beim Wiederöffnen nicht als laufend gelten.
+        if quick.peek().status() == companion_core::builds_model::QuickPickStatus::Loading {
+            quick.set(Default::default());
+        }
+    });
     let ctx = ctx.clone();
     use_effect(move || {
         let Some(request) = ctx.quick_request.read().clone() else {

@@ -9,7 +9,6 @@ use companion_core::builds_model::{
 };
 use companion_core::i18n::Lang;
 use companion_core::prefs::keys as PrefKeys;
-use dioxus::core::spawn_forever;
 use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::Value;
@@ -367,7 +366,7 @@ fn BuildRow(
                     StepDirection::Down => position + 1,
                 };
                 key_ctx.dispatch(BuildAction::Step { champion, position, direction });
-                spawn_forever(async move {
+                spawn(async move {
                     let _ = dioxus::document::eval(&format!(
                         "requestAnimationFrame(() => document.querySelector('#build-list li[data-index=\"{target}\"] input[type=checkbox]')?.focus());"
                     ))

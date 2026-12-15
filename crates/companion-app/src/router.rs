@@ -289,6 +289,7 @@ pub(crate) fn TabPanels() -> Element {
 
 #[component]
 fn TabPanel(tab: TabId, active: bool) -> Element {
+    use_context_provider(|| tab);
     let name = tab.as_str();
     // The old UI hides inactive panels through the CSS .tab-panel rule and
     // marks the active one with the .active class; #tab-live carries the

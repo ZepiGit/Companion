@@ -186,8 +186,25 @@ pub fn hotkey_change(previous: &str, next: &str, changed: Direction) -> HotkeyCh
 /// `LolData.distinctMonitoredKeys`: the distinct hold keys of the panels in
 /// hold mode, then the two hotkeys. The backend polls exactly these.
 pub fn monitored_keys(doc: &HoldDoc, hotkeys: &(String, String)) -> Vec<String> {
+    monitored_keys_for(doc, hotkeys, |_| true, true)
+}
+
+/// The keys needed by the currently usable overlay modules. A disabled master
+/// has no consumer at all; disabled/profile-hidden panels do not keep their
+/// private hold key alive, while build hotkeys remain available for the
+/// enabled overlay. The callback keeps profile resolution at the app boundary.
+pub fn monitored_keys_for(
+    doc: &HoldDoc,
+    hotkeys: &(String, String),
+    panel_enabled: impl Fn(&str) -> bool,
+    master_enabled: bool,
+) -> Vec<String> {
+    if !master_enabled {
+        return Vec::new();
+    }
     let panel_ids: Vec<String> = OVERLAY_PANELS
         .iter()
+        .filter(|panel| panel_enabled(panel.id))
         .map(|panel| panel.id.to_owned())
         .collect();
     let mut keys = distinct_hold_keys(doc.parsed.as_object(), &panel_ids);
@@ -227,5 +244,35 @@ impl MonitorSync {
         if self.signature.as_deref() == Some(signature(keys).as_str()) {
             self.signature = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod monitored_key_tests {
+    use super::*;
+
+    #[test]
+    fn disabled_master_has_no_key_consumer() {
+        let (doc, _) = HoldDoc::read(Some(r#"{"panel":{"mode":"hold","key":"C"}}"#));
+        assert!(
+            monitored_keys_for(&doc, &("F5".to_owned(), "F6".to_owned()), |_| true, false,)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn enabled_modules_keep_only_their_hold_keys_and_hotkeys() {
+        let (doc, _) = HoldDoc::read(Some(
+            r#"{"panel":{"mode":"hold","key":"C"},"skills":{"mode":"hold","key":"V"}}"#,
+        ));
+        assert_eq!(
+            monitored_keys_for(
+                &doc,
+                &("F5".to_owned(), "".to_owned()),
+                |panel| panel == "panel",
+                true,
+            ),
+            ["C", "F5"]
+        );
     }
 }

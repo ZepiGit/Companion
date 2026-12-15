@@ -381,6 +381,25 @@ fn envelope(champion: i64, name: &str, tier: Option<&str>) -> Value {
 }
 
 #[test]
+fn champion_tiers_wait_for_the_visible_tab_and_resume_with_the_current_match() {
+    use companion_core::shell::TabId;
+    with_state(&[], |state| {
+        state.board.now_override.set(Some(1_000_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        state.switch_tab(TabId::Profile);
+        state.apply_event(event(EventName::Live, &mayhem(222, 43)));
+        state.board.now_override.set(Some(1_061_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(222, 43)));
+        assert_eq!(state.board.augment_asks.borrow().len(), 1);
+        state.switch_tab(TabId::Live);
+        state.apply_event(event(EventName::Live, &mayhem(222, 43)));
+        let asks = state.board.augment_asks.borrow();
+        assert_eq!(asks.len(), 2);
+        assert_eq!(asks[1]["championId"], 222);
+    });
+}
+
+#[test]
 fn an_unknown_variant_still_asks_for_the_champion_basis() {
     with_state(&[], |state| {
         state.board.now_override.set(Some(1_000_000.0));

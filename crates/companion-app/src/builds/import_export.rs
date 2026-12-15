@@ -14,7 +14,7 @@ use crate::i18n_ctx;
 pub fn ImportBox() -> Element {
     let ctx = use_context::<BuildsCtx>();
     let lang = ctx.lang();
-    let mut text = use_signal(String::new);
+    let mut text = ctx.import_text;
     let import_ctx = ctx.clone();
     rsx! {
         details { class: "import-box",

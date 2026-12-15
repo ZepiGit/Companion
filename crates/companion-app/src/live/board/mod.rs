@@ -38,7 +38,7 @@ use dioxus::core::spawn_forever;
 use crate::settings::log::DiagLog;
 use crate::state::{AppBackend, AppState};
 
-mod bridges;
+pub(super) mod bridges;
 mod cards;
 #[cfg(test)]
 mod lifecycle_tests;
@@ -149,8 +149,8 @@ pub struct LiveBoardHandle {
     log: Rc<Cell<Option<DiagLog>>>,
     /// The order and the edit mode the document has.
     applied: Rc<RefCell<(u64, bool)>>,
-    /// Counts the selection timers: only the newest one fires.
-    selection_timer: Rc<Cell<u64>>,
+    #[cfg(not(test))]
+    selection_timer: Rc<Cell<Option<dioxus::core::Task>>>,
     /// `liveAugmentSeq`: a late champion-tier answer of an older context is
     /// dropped.
     augment_seq: Rc<Cell<u64>>,
@@ -163,9 +163,19 @@ pub struct LiveBoardHandle {
     /// The champion-tier fetches the component tests record instead of sending.
     #[cfg(test)]
     pub augment_asks: Rc<RefCell<Vec<Value>>>,
-    /// A clock the component tests set.
+    /// The clock component tests set.
     #[cfg(test)]
     pub now_override: Rc<Cell<Option<f64>>>,
+    /// Invalidates requests and timers when the live view is hidden or left.
+    view_generation: Rc<Cell<u64>>,
+    /// The newest augment-selection event received without a live consumer.
+    pending_selection: Rc<RefCell<Option<(Value, f64)>>>,
+    /// The newest augment-picks event received without a live consumer.
+    pending_picks: Rc<RefCell<Option<Value>>>,
+    /// Whether a selection snapshot has already been requested/accepted for
+    /// this visible view epoch.
+    selection_seen: Rc<Cell<bool>>,
+    save_handoff: Rc<Cell<bool>>,
 }
 
 /// The key the champion-tier fetch is asked for and checked against.
@@ -246,7 +256,8 @@ impl LiveBoardHandle {
             ops: Signal::new(Vec::new()),
             log: Rc::new(Cell::new(None)),
             applied: Rc::new(RefCell::new((0, false))),
-            selection_timer: Rc::new(Cell::new(0)),
+            #[cfg(not(test))]
+            selection_timer: Rc::default(),
             augment_seq: Rc::new(Cell::new(0)),
             augment_key: Rc::new(RefCell::new(String::new())),
             augment_retry_at: Rc::new(Cell::new(f64::INFINITY)),
@@ -254,6 +265,11 @@ impl LiveBoardHandle {
             augment_asks: Rc::new(RefCell::new(Vec::new())),
             #[cfg(test)]
             now_override: Rc::new(Cell::new(None)),
+            view_generation: Rc::new(Cell::new(0)),
+            pending_selection: Rc::new(RefCell::new(None)),
+            pending_picks: Rc::new(RefCell::new(None)),
+            selection_seen: Rc::new(Cell::new(false)),
+            save_handoff: Rc::default(),
         }
     }
 
@@ -451,11 +467,6 @@ impl LiveBoardHandle {
             let _ = session.write();
         }
         self.carry_out(state, event.board);
-        // A painted change asks at once. An identical snapshot asks only
-        // once its retry deadline has passed, so it does not wake a reader.
-        if session_changed || self.now_ms() >= self.augment_retry_at.get() {
-            self.ask_champion_tiers(state);
-        }
         if event.switched {
             // The board caught the tab up already; the tab and the draft
             // clock follow.
@@ -466,6 +477,14 @@ impl LiveBoardHandle {
             state.live.tick(state);
         }
         state.live.carry_out(state, event.draft);
+        if super::draft::live_tab_shown(state) {
+            if event.switched {
+                self.resume_augments(state);
+            } else if session_changed || self.now_ms() >= self.augment_retry_at.get() {
+                self.ask_champion_tiers(state);
+                self.load_selection(state);
+            }
+        }
     }
 
     /// What the session asked the board for inside one of its calls, and the
@@ -479,10 +498,7 @@ impl LiveBoardHandle {
                 out
             });
         }
-        let visible = {
-            let lang = state.lang_peek();
-            state.live.session.peek().view(lang).visible
-        };
+        let visible = state.live.session.peek().visible();
         if visible && !self.board.peek().empty_hidden {
             let mut board = self.board;
             board.write().sync_draft(true);
@@ -491,9 +507,14 @@ impl LiveBoardHandle {
 
     /// `augment-selection`: a snapshot of the backend's selection state.
     pub(crate) fn selection(&self, state: &AppState, payload: &Value, transport_age_ms: f64) {
-        let payload = payload.clone();
-        self.call(state, move |board, store, session, env| {
-            board.selection_snapshot(store, session, env, &payload, transport_age_ms)
+        if !super::draft::live_tab_shown(state) {
+            *self.pending_selection.borrow_mut() =
+                Some((payload.clone(), self.now_ms() - transport_age_ms));
+            return;
+        }
+        self.selection_seen.set(true);
+        self.call(state, |board, store, session, env| {
+            board.selection_snapshot(store, session, env, payload, transport_age_ms)
         });
         self.arm_selection_timer(state);
     }
@@ -501,29 +522,29 @@ impl LiveBoardHandle {
     /// The selection's own timer: the evidence of the cards on screen runs
     /// out at its deadline.
     fn arm_selection_timer(&self, state: &AppState) {
-        let Some(due) = self.board.peek().selection_due() else {
-            return;
-        };
-        let generation = self.selection_timer.get() + 1;
-        self.selection_timer.set(generation);
-        let delay = (due - self.now_ms()).max(0.0) as u64;
         #[cfg(not(test))]
         {
+            if let Some(task) = self.selection_timer.take() {
+                task.cancel();
+            }
+            let Some(due) = self.board.peek().selection_due() else {
+                return;
+            };
+            let delay = (due - self.now_ms()).ceil().max(0.0) as u64;
             let this = self.clone();
             let state = state.clone();
-            spawn_forever(async move {
-                crate::image::sleep_ms(delay).await;
-                if this.selection_timer.get() == generation {
+            self.selection_timer.set(Some(spawn_forever(async move {
+                let elapsed = crate::image::sleep_ms(delay).await;
+                this.selection_timer.set(None);
+                if elapsed && super::draft::live_tab_shown(&state) {
                     this.call(&state, |board, store, session, env| {
                         board.selection_expired(store, session, env)
                     });
                 }
-            });
+            })));
         }
         #[cfg(test)]
-        {
-            let _ = (state, delay);
-        }
+        let _ = state;
     }
 
     /// The answer of one `fetch_champion_augment_tiers`. A newer context has
@@ -620,6 +641,12 @@ impl LiveBoardHandle {
             let this = self.clone();
             let state = state.clone();
             spawn_forever(async move {
+                if !super::draft::live_tab_shown(&state) || this.augment_seq.get() != seq {
+                    if this.augment_seq.get() == seq {
+                        this.augment_key.borrow_mut().clear();
+                    }
+                    return;
+                }
                 let answer = this
                     .backend
                     .invoke(CommandName::FetchChampionAugmentTiers, args)
@@ -634,11 +661,29 @@ impl LiveBoardHandle {
 
     /// The snapshot the selection asks for when it subscribes.
     pub(crate) fn load_selection(&self, state: &AppState) {
+        if !super::draft::live_tab_shown(state)
+            || self.selection_seen.get()
+            || !state
+                .live
+                .session
+                .peek()
+                .context()
+                .is_some_and(|context| matches!(context.mode(), "ARENA" | "MAYHEM"))
+            || state.prefs().peek().get(PrefKeys::MAYHEM_TIER_V1) != Some("1")
+        {
+            return;
+        }
+        self.selection_seen.set(true);
         #[cfg(not(test))]
         {
             let this = self.clone();
+            let generation = this.view_generation.get();
             let state = state.clone();
             spawn_forever(async move {
+                if generation != this.view_generation.get() || !super::draft::live_tab_shown(&state)
+                {
+                    return;
+                }
                 let started = this.now_ms();
                 let answer = this
                     .backend
@@ -647,9 +692,11 @@ impl LiveBoardHandle {
                         serde_json::json!({}),
                     )
                     .await;
-                if let Ok(snapshot) = answer {
-                    let age = this.now_ms() - started;
-                    this.selection(&state, &snapshot, age);
+                if generation == this.view_generation.get() && super::draft::live_tab_shown(&state)
+                {
+                    if let Ok(snapshot) = answer {
+                        this.selection(&state, &snapshot, this.now_ms() - started);
+                    }
                 }
             });
         }
@@ -666,6 +713,10 @@ impl LiveBoardHandle {
         };
         if let Err(error) = serde_json::from_value::<AugmentPicksPayload>(value.clone()) {
             crate::state::log_info(&format!("augment-picks: {error}"));
+            return;
+        }
+        if !super::draft::live_tab_shown(state) {
+            *self.pending_picks.borrow_mut() = Some(value);
             return;
         }
         self.call(state, move |board, store, session, env| {
@@ -697,21 +748,53 @@ impl LiveBoardHandle {
         board.write().locale_changed();
     }
 
+    pub(crate) fn pause_view(&self) {
+        #[cfg(not(test))]
+        if let Some(task) = self.selection_timer.take() {
+            task.cancel();
+        }
+        self.view_generation
+            .set(self.view_generation.get().wrapping_add(1));
+        self.selection_seen.set(false);
+    }
+
     /// A tab switch (`switchTab`): the live tab catches up, another tab ends
     /// the edit mode.
     pub(crate) fn tab_switched(&self, state: &AppState, tab: TabId) {
         if tab == TabId::Live {
             self.document_shown(state);
         } else {
+            self.pause_view();
             self.call(state, |board, store, _, _| board.live_tab_left(store));
         }
     }
 
     /// The document shows again with the live tab active.
     pub(crate) fn document_shown(&self, state: &AppState) {
+        if !super::draft::live_tab_shown(state) {
+            return;
+        }
         self.call(state, |board, store, session, env| {
             board.live_tab_shown(store, session, env)
         });
+        self.resume_augments(state);
+    }
+
+    fn resume_augments(&self, state: &AppState) {
+        let pending = self.pending_selection.borrow_mut().take();
+        if let Some((payload, sent)) = pending {
+            self.selection(state, &payload, self.now_ms() - sent);
+        } else {
+            self.arm_selection_timer(state);
+        }
+        self.ask_champion_tiers(state);
+        self.load_selection(state);
+        let pending = self.pending_picks.borrow_mut().take();
+        if let Some(payload) = pending {
+            self.call(state, move |board, store, session, env| {
+                board.augment_picks(store, session, env, &payload)
+            });
+        }
     }
 
     /// `onI18nApply`.
@@ -745,7 +828,11 @@ impl LiveBoardHandle {
             CardAction::Skip => self.call(state, |board, store, session, env| {
                 board.next_skip(store, session, env)
             }),
-            CardAction::Save => crate::champs::detail::actions::save_live_as_build(state),
+            CardAction::Save => {
+                crate::champs::detail::actions::save_live_as_build(state);
+                self.save_handoff
+                    .set(*state.active_tab.peek() == TabId::Builds);
+            }
             CardAction::Overlay => {
                 state.store_set(PrefKeys::SETTINGS_SUBTAB_V3, "overlay");
                 state.switch_tab(TabId::Settings);
@@ -866,24 +953,28 @@ fn ops_script(ops: &[DomOp]) -> String {
 pub fn LiveBoardHost() -> Element {
     let state = use_context::<AppState>();
     let handle = state.board.clone();
-    // The item table the gold logic reads.
-    let db = crate::builds::use_item_db(&state);
+    let shown = super::draft::live_tab_visible(&state);
     {
-        let handle = handle.clone();
         let state = state.clone();
-        use_effect(move || {
-            let db = db.read().clone();
-            handle.set_item_db(db.map(|shared| shared.0.clone()));
-            // The gold row reads the table installed above. A table that
-            // arrives after the live snapshot still has to price it.
-            handle.refresh_gold(&state);
+        let db = use_memo({
+            let state = state.clone();
+            move || {
+                super::draft::live_tab_visible(&state).then(|| {
+                    state
+                        .data
+                        .static_data
+                        .read_item_db()
+                        .map(crate::builds::Shared)
+                })
+            }
         });
-    }
-    // The selection's snapshot when it subscribes.
-    {
-        let state = state.clone();
-        let handle = handle.clone();
-        use_hook(move || handle.load_selection(&state));
+        use_effect(move || {
+            if let Some(db) = db() {
+                state.board.set_item_db(db.map(|shared| shared.0));
+                state.board.refresh_gold(&state);
+                state.board.load_selection(&state);
+            }
+        });
     }
     // The document work after the render that shows its state.
     {
@@ -901,20 +992,7 @@ pub fn LiveBoardHost() -> Element {
             });
         });
     }
-    bridges::use_customize_bridge(&state);
     crate::live::use_language_changed(&state, |state| state.board.language_changed(state));
-    let lang = state.lang();
-    let (dashboard, panel, matchups, next, mayhem, hosts) = {
-        let board = handle.board.read();
-        (
-            board.dashboard.clone(),
-            board.panel.clone(),
-            board.matchups.clone(),
-            board.next.clone(),
-            board.mayhem.clone(),
-            board.hosts.clone(),
-        )
-    };
     // The columns keep the order of the moment they mounted; later orders
     // move the card nodes themselves.
     let mounted = use_hook({
@@ -929,20 +1007,44 @@ pub fn LiveBoardHost() -> Element {
             )
         }
     });
-    let act = LiveBoardHandle::act_callback(state.clone());
-    rsx! {
-        BoardView {
-            dashboard,
-            panel,
-            matchups,
-            next,
-            mayhem,
-            hosts,
-            lang,
-            left: mounted.0.clone(),
-            right: mounted.1.clone(),
-            mayhem_first: mounted.2,
-            on_action: act,
+    // Saving a build also updates the next target before switching tabs.
+    let handoff = handle.save_handoff.replace(false);
+    super::use_live_paint(shown || handoff, || {
+        let lang = if shown {
+            state.lang()
+        } else {
+            state.lang_peek()
+        };
+        let (dashboard, panel, matchups, next, mayhem, hosts) = {
+            let board = if shown {
+                handle.board.read()
+            } else {
+                handle.board.peek()
+            };
+            (
+                board.dashboard.clone(),
+                board.panel.clone(),
+                board.matchups.clone(),
+                board.next.clone(),
+                board.mayhem.clone(),
+                board.hosts.clone(),
+            )
+        };
+        let act = LiveBoardHandle::act_callback(state.clone());
+        rsx! {
+            BoardView {
+                dashboard,
+                panel,
+                matchups,
+                next,
+                mayhem,
+                hosts,
+                lang,
+                left: mounted.0.clone(),
+                right: mounted.1.clone(),
+                mayhem_first: mounted.2,
+                on_action: act,
+            }
         }
-    }
+    })
 }

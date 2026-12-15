@@ -1,20 +1,34 @@
 //! Data Dragon: static Riot data from the official CDN. No API key needed.
-//! On startup it loads the champion list of the latest patch and provides
-//! championId -> ChampInfo (name, tags, info values). It retries when the
-//! network is unavailable. Champion names follow the UI language (uiLang_v1
-//! from storage, silent fallback to de_DE), so ko and es users do not see
-//! German names in an otherwise localized UI.
+//! It loads the champion list of the latest patch and provides
+//! championId -> ChampInfo (name, tags, info values). Champion names follow
+//! the UI language (uiLang_v1 from storage, silent fallback to de_DE), so ko
+//! and es users do not see German names in an otherwise localized UI.
+//!
+//! The load is demand-driven. The boot only [`register`]s the data folder and
+//! touches no network, so an offline start does no external work. A draft or
+//! game ([`is_demand_phase`], or a running game without client) asks through
+//! [`refresh`]; a command that needs the names right now awaits [`ensure`].
+//! One attempt runs at a time, a filled map ends every further request, and
+//! a failed background load retries only while the draft or game that asked
+//! still stands.
 
 use crate::backend::Backend;
 use crate::fetch::{Fetch, ReqwestFetch};
-use crate::lock_ext::RwLockExt;
+use crate::host::Handle;
+use crate::lock_ext::{LockExt, RwLockExt};
 use crate::storage::Storage;
 use companion_ipc::events::EventName;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::Pin;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::Duration;
+
+/// Pause between two failed background attempts.
+const RETRY_PAUSE: Duration = Duration::from_secs(15);
 
 /// Data Dragon fields per champion that the UI and the draft heuristic need.
 /// `tags` are Riot's class labels (e.g. ["Fighter","Tank"]). The `info_*` values
@@ -33,51 +47,139 @@ pub struct ChampInfo {
 
 pub type ChampMap = Arc<RwLock<HashMap<i64, ChampInfo>>>;
 
-/// Publishes one failed load attempt and waits out the retry pause. Both
-/// failure paths in the loader (client build and champion fetch) report and
-/// retry identically, so they share this one exit.
-async fn load_failed(backend: &Backend<'_>, error: &(dyn std::fmt::Display + Sync)) {
-    let _ = backend.events.publish(
-        EventName::Status,
-        serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({error}), Retry in 15s") }),
-    );
-    tokio::time::sleep(Duration::from_secs(15)).await;
+/// The champion map of one Data Dragon locale.
+type LoadFuture = Pin<Box<dyn Future<Output = anyhow::Result<HashMap<i64, ChampInfo>>> + Send>>;
+
+/// Whether a gameflow phase needs the champion names: the draft and the
+/// running game. Lobby, queue and the end-of-game phases do not.
+pub(crate) fn is_demand_phase(phase: &str) -> bool {
+    matches!(
+        phase,
+        "ChampSelect" | "GameStart" | "InProgress" | "Reconnect"
+    )
 }
 
-/// `data_dir` is the folder of the static catalogs (`cache/static/<patch>/`),
-/// where champion.json is kept per patch and locale.
-pub(crate) async fn load(backend: &Backend<'_>, data_dir: &Path) {
-    loop {
-        // No expect() here: the task must never panic. A panic during client
-        // build (in practice only TLS backend init) would kill the loader without
-        // emitting any status event. The error takes the same 15 s retry path as
-        // a fetch error.
-        let http = match ReqwestFetch::new() {
-            Ok(http) => http,
-            Err(e) => {
-                load_failed(backend, &e).await;
-                continue;
-            }
-        };
-        // Read the locale on every attempt. The loader starts in parallel with the
-        // frontend boot that initializes storage, so the first attempt often falls
-        // back silently and only a later retry sees uiLang_v1. After the first
-        // success the names are fixed, and a language change applies on next start.
-        let locale = ddragon_locale(&ui_locale(backend.storage));
-        match fetch_champions(&http, data_dir, locale).await {
-            Ok(champs) => {
-                let count = champs.len();
-                *backend.champions.write_recover() = champs;
+#[derive(Default)]
+pub(crate) struct Demand {
+    data_dir: OnceLock<PathBuf>,
+    gate: tokio::sync::Mutex<Option<tokio::time::Instant>>,
+    background: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+pub(crate) fn register(app: &Handle, data_dir: PathBuf) {
+    let _ = app.backend().state.champion_load.data_dir.set(data_dir);
+}
+
+/// The LCU can disappear while the game stays open. Each source releases
+/// demand independently, so a disconnect alone cannot retire a live load.
+pub(crate) fn refresh(app: &Handle) {
+    let state = app.backend().state;
+    let demand = &state.champion_load;
+    let Some(dir) = demand.data_dir.get() else {
+        return;
+    };
+    let connected = state.current_lcu.lock_recover().is_some();
+    if state.in_game.load(Ordering::Acquire)
+        || (connected && is_demand_phase(&state.gameflow_phase.lock_recover()))
+    {
+        if !is_filled(app.backend().champions) {
+            demand.request_with(app, production_loader(dir.clone()), RETRY_PAUSE);
+        }
+    } else {
+        demand.stop();
+    }
+}
+
+fn is_filled(champions: &ChampMap) -> bool {
+    !champions.read_recover().is_empty()
+}
+
+/// A foreground command owns its own attempt, never the retry loop.
+pub(crate) async fn ensure(backend: &Backend<'_>) {
+    let demand = &backend.state.champion_load;
+    if !is_filled(backend.champions) {
+        if let Some(dir) = demand.data_dir.get() {
+            let _ = demand
+                .attempt(backend, &production_loader(dir.clone()), true)
+                .await;
+        }
+    }
+}
+
+/// The production load: Data Dragon over HTTP into `dir`, the folder of the
+/// static catalogs, where champion.json is kept per patch and locale.
+fn production_loader(dir: PathBuf) -> impl Fn(&'static str) -> LoadFuture + Send + Sync + 'static {
+    move |locale| {
+        let dir = dir.clone();
+        Box::pin(async move {
+            // No expect(): a panic during client build (TLS init) would kill the
+            // loader silently. The error takes the same retry path as a fetch error.
+            let http = ReqwestFetch::new()?;
+            fetch_champions(&http, &dir, locale).await
+        })
+    }
+}
+
+impl Demand {
+    fn stop(&self) {
+        if let Some(task) = self.background.lock_recover().take() {
+            task.abort();
+        }
+    }
+
+    fn request_with<L>(&self, app: &Handle, load: L, pause: Duration)
+    where
+        L: Fn(&'static str) -> LoadFuture + Send + Sync + 'static,
+    {
+        let mut task = self.background.lock_recover();
+        if task.as_ref().is_some_and(|task| !task.is_finished())
+            || is_filled(app.backend().champions)
+        {
+            return;
+        }
+        let app = app.clone();
+        *task = Some(app.runtime().spawn(async move {
+            let backend = app.backend();
+            while let Err(error) = backend.state.champion_load.attempt(&backend, &load, false).await {
                 let _ = backend.events.publish(
                     EventName::Status,
-                    serde_json::json!({ "source": "ddragon", "state": format!("{count} Champions geladen") }),
+                    serde_json::json!({ "source": "ddragon", "state": format!("Laden fehlgeschlagen ({error}), Retry in 15s") }),
                 );
-                return;
+                tokio::time::sleep(pause).await;
             }
-            Err(e) => {
-                load_failed(backend, &e).await;
-            }
+        }));
+    }
+
+    /// One load under the gate. A map another attempt filled meanwhile ends it
+    /// without a request. The locale is read per attempt, so a retry sees
+    /// uiLang_v1 once storage is up; after the first success the names are
+    /// fixed and a language change applies on next start.
+    async fn attempt<L>(
+        &self,
+        backend: &Backend<'_>,
+        load: &L,
+        foreground: bool,
+    ) -> anyhow::Result<()>
+    where
+        L: Fn(&'static str) -> LoadFuture,
+    {
+        let mut failure = self.gate.lock().await;
+        if is_filled(backend.champions)
+            || (foreground && failure.is_some_and(|at| at.elapsed() < RETRY_PAUSE))
+        {
+            return Ok(());
         }
+        let champs = load(ddragon_locale(&ui_locale(backend.storage)))
+            .await
+            .inspect_err(|_| *failure = Some(tokio::time::Instant::now()))?;
+        *failure = None;
+        let count = champs.len();
+        *backend.champions.write_recover() = champs;
+        let _ = backend.events.publish(
+            EventName::Status,
+            serde_json::json!({ "source": "ddragon", "state": format!("{count} Champions geladen") }),
+        );
+        Ok(())
     }
 }
 
@@ -241,6 +343,97 @@ mod tests {
         let err = parse_champion_data(&serde_json::json!({ "data": {} })).unwrap_err();
         assert!(err.to_string().contains("leere Champion-Liste"), "{err}");
         assert!(parse_champion_data(&serde_json::json!({})).is_err());
+    }
+
+    /// A loader that fails `failures` times, then serves one champion. `calls`
+    /// counts every attempt that reached the network seam.
+    fn counting_loader(
+        calls: &Arc<std::sync::atomic::AtomicUsize>,
+        failures: usize,
+    ) -> impl Fn(&'static str) -> LoadFuture + Send + Sync + 'static {
+        let calls = Arc::clone(calls);
+        move |_locale| {
+            let attempt = calls.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async move {
+                anyhow::ensure!(attempt >= failures, "offline");
+                Ok(HashMap::from([(
+                    266,
+                    parse_champ("Aatrox", &serde_json::json!({})),
+                )]))
+            })
+        }
+    }
+
+    #[test]
+    fn only_draft_and_game_phases_ask_for_champions() {
+        for phase in ["ChampSelect", "GameStart", "InProgress", "Reconnect"] {
+            assert!(is_demand_phase(phase), "{phase}");
+        }
+        for phase in [
+            "",
+            "None",
+            "Lobby",
+            "Matchmaking",
+            "ReadyCheck",
+            "EndOfGame",
+        ] {
+            assert!(!is_demand_phase(phase), "{phase}");
+        }
+    }
+
+    #[tokio::test]
+    async fn champion_load_is_single_flight_and_leaving_the_game_cancels_the_retry_timer() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let backend = app.backend();
+        let demand = &backend.state.champion_load;
+        let mut events = backend.events.subscribe_lossless();
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        ensure(&backend).await;
+        register(&app, PathBuf::from("unused"));
+        refresh(&app);
+        assert!(demand.background.lock_recover().is_none());
+        assert!(events.try_recv().is_err());
+        backend.state.in_game.store(true, Ordering::Release);
+        for _ in 0..2 {
+            demand.request_with(&app, counting_loader(&calls, 1), RETRY_PAUSE);
+        }
+        assert!(events
+            .recv()
+            .await
+            .unwrap()
+            .payload
+            .get()
+            .contains("offline"));
+        demand
+            .attempt(&backend, &counting_loader(&calls, 1), true)
+            .await
+            .unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        refresh(&app);
+        let abort = demand
+            .background
+            .lock_recover()
+            .as_ref()
+            .unwrap()
+            .abort_handle();
+        assert!(!abort.is_finished());
+        backend.state.in_game.store(false, Ordering::Release);
+        refresh(&app);
+        tokio::task::yield_now().await;
+        assert!(abort.is_finished());
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        demand.request_with(&app, counting_loader(&calls, 1), RETRY_PAUSE);
+        assert!(events
+            .recv()
+            .await
+            .unwrap()
+            .payload
+            .get()
+            .contains("1 Champions geladen"));
+        assert_eq!(backend.champions.read_recover().len(), 1);
+        ensure(&backend).await;
+        demand.request_with(&app, counting_loader(&calls, 1), RETRY_PAUSE);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]

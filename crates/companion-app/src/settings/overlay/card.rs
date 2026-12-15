@@ -65,7 +65,7 @@ pub fn OverlayCard(index: usize, hidden: bool, lang: Lang, bound: bool) -> Eleme
     let toggle = move |event: Event<FormData>| {
         let desired = event.checked();
         let host = toggle_host.clone();
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             if def.external {
                 runtime::change_jungle(&host, serde_json::json!({ "enabled": desired })).await;
             } else {
@@ -263,7 +263,9 @@ fn ItemsDetails(lang: Lang, bound: bool) -> Element {
         move |event: Event<FormData>| {
             if event.checked() {
                 let host = host.clone();
-                spawn(async move { runtime::change_item_mode(&host, value).await });
+                dioxus::core::spawn_forever(async move {
+                    runtime::change_item_mode(&host, value).await
+                });
             }
         }
     };
@@ -305,7 +307,7 @@ fn TimersDetails(lang: Lang, bound: bool) -> Element {
             disabled,
             onclick: move |_| {
                 let host = host.clone();
-                spawn(async move { runtime::change_action(&host, TIMER_ENTRY).await });
+                dioxus::core::spawn_forever(async move { runtime::change_action(&host, TIMER_ENTRY).await });
             },
             {text(lang, "minimap.open").into_owned()}
         }
@@ -357,7 +359,7 @@ fn AramHealDetails(lang: Lang, bound: bool) -> Element {
             disabled: open_disabled,
             onclick: move |_| {
                 let host = host.clone();
-                spawn(async move { runtime::open_calibration(&host).await });
+                dioxus::core::spawn_forever(async move { runtime::open_calibration(&host).await });
             },
             {text(lang, "relic.calibrate").into_owned()}
         }

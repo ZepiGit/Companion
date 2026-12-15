@@ -36,8 +36,8 @@ use serde_json::json;
 
 use crate::builds::Shared;
 use crate::data::static_data::StaticDataState;
-use crate::live::use_language_changed;
 use crate::state::{AppBackend, AppState};
+use companion_core::i18n::Lang;
 use quick_pick::ProfileState;
 
 /// The state cell a load chain mutates: the signal in production, a `RefCell`
@@ -199,11 +199,18 @@ impl ChampsState {
         self.detail.reload(state);
     }
 
-    /// The region select's handler, in the order of the rank's.
+    /// Settings stores the region immediately; the champion page applies the
+    /// latest selection when it is back on screen.
     pub fn choose_region(&self, state: &AppState, region: &str) {
         state.store_set(PrefKeys::REC_REGION_V1, region);
-        self.trends.sync(state);
-        self.detail.reload(state);
+        if *state.active_tab.peek() == TabId::Recs {
+            self.trends.sync(state);
+            self.detail.reload(state);
+        } else if self.detail.page.peek().champion.is_some() {
+            self.detail
+                .waits
+                .with_state(|waits| waits.region_changed = true);
+        }
     }
 
     /// `loadTierList`: the selection comes from the queue and role rows and
@@ -654,8 +661,18 @@ pub fn ChampsTab() -> Element {
     let state = use_context::<AppState>();
     let champs = state.data.champs.clone();
 
+    let visible = crate::data::tab_visible(&state);
+    detail::use_detail(&state);
+
     let catalogs = state.data.static_data.clone();
-    let assets = use_memo(move || Shared(catalogs.read_assets()));
+    let reader = state.clone();
+    let assets = use_memo(move || {
+        if crate::data::tab_visible(&reader) {
+            Shared(catalogs.read_assets())
+        } else {
+            Shared(Rc::default())
+        }
+    });
     // The champions of the meta in use, rebuilt only when the catalogs move.
     let champ_list = use_memo(move || {
         assets
@@ -682,7 +699,11 @@ pub fn ChampsTab() -> Element {
     // new catalog and asks again.
     {
         let champs = champs.clone();
+        let state = state.clone();
         use_effect(move || {
+            if !crate::data::tab_visible(&state) {
+                return;
+            }
             let names: Vec<String> = champ_list
                 .read()
                 .iter()
@@ -711,6 +732,9 @@ pub fn ChampsTab() -> Element {
         let state = state.clone();
         let previous = use_hook(|| Rc::new(RefCell::new(Mode::Rift)));
         use_effect(move || {
+            if !crate::data::tab_visible(&state) {
+                return;
+            }
             let mode = state.mode();
             if *previous.borrow() == mode {
                 return;
@@ -740,9 +764,10 @@ pub fn ChampsTab() -> Element {
     {
         let champs = champs.clone();
         let state = state.clone();
-        let previous = use_hook(|| Rc::new(RefCell::new(None::<(Mode, String, bool)>)));
+        let previous = use_hook(|| Rc::new(RefCell::new(None::<(Mode, String)>)));
         use_effect(move || {
-            if !state.boot_ready() {
+            if !state.boot_ready() || *state.active_tab.read() != TabId::Recs {
+                previous.borrow_mut().take();
                 return;
             }
             let mode = state.mode();
@@ -751,16 +776,14 @@ pub fn ChampsTab() -> Element {
                 let prefs = prefs.read();
                 rec_region(prefs.get(PrefKeys::REC_REGION_V1))
             };
-            let on_recs = *state.active_tab.read() == TabId::Recs;
-            let (previous_mode, previous_region, was_on_recs) = previous
-                .borrow_mut()
-                .replace((mode, region.clone(), on_recs))
-                .unwrap_or((Mode::Rift, region.clone(), false));
-            let activated = on_recs && !was_on_recs;
-            if mode != previous_mode || activated {
-                champs.show_overview(&state, mode);
-            } else if region != previous_region {
-                champs.load_tier_list(&state, false);
+            let old = previous.borrow_mut().replace((mode, region.clone()));
+            match old {
+                Some((old_mode, old_region)) if old_mode == mode => {
+                    if old_region != region && mode != Mode::Mayhem {
+                        champs.load_tier_list(&state, false);
+                    }
+                }
+                _ => champs.show_overview(&state, mode),
             }
         });
     }
@@ -772,8 +795,10 @@ pub fn ChampsTab() -> Element {
         let champs = champs.clone();
         let state = state.clone();
         use_effect(move || {
-            let meta = state.data.static_data.state.read();
-            settle_meta_half(&champs.tier, &meta);
+            if crate::data::tab_visible(&state) {
+                let meta = state.data.static_data.state.read();
+                settle_meta_half(&champs.tier, &meta);
+            }
         });
     }
 
@@ -781,7 +806,7 @@ pub fn ChampsTab() -> Element {
     // the tier list statement of `onI18nApply`. The first run is the mount.
     {
         let champs = champs.clone();
-        use_language_changed(&state, move |_| {
+        use_visible_language(&state, move |_| {
             champs
                 .tier
                 .with_state(TierListState::redraw_after_language_switch);
@@ -801,15 +826,15 @@ pub fn ChampsTab() -> Element {
         // The event count of the last refresh; `None` until the first one.
         let mut refreshed_at = use_signal(|| None::<u64>);
         use_effect(move || {
-            if !state.boot_ready() {
+            if !state.boot_ready() || *state.active_tab.read() != TabId::Recs {
+                return;
+            }
+            if !alternate() {
                 return;
             }
             let events = *champs.mayhem_events.read();
-            let alternate = alternate();
-            match *refreshed_at.peek() {
-                None if !alternate => return,
-                Some(count) if count == events => return,
-                _ => {}
+            if *refreshed_at.peek() == Some(events) {
+                return;
             }
             refreshed_at.set(Some(events));
             champs.refresh_mayhem();
@@ -822,7 +847,7 @@ pub fn ChampsTab() -> Element {
         let state = state.clone();
         let started = use_hook(|| Rc::new(RefCell::new(false)));
         use_effect(move || {
-            if !state.boot_ready() || *started.borrow() {
+            if !state.boot_ready() || *state.active_tab.read() != TabId::Recs || *started.borrow() {
                 return;
             }
             *started.borrow_mut() = true;
@@ -830,11 +855,9 @@ pub fn ChampsTab() -> Element {
         });
     }
 
-    // Escape outside the drawer: the document listener of the escape bridge,
-    // on every renderer (see `escape`). Installed once per mount, removed when
-    // the tab surface goes away.
-    escape::use_escape_bridge(champs.clone());
-
+    if !visible {
+        return rsx! {};
+    }
     let overview_label = crate::i18n_ctx::tr(state.lang(), "champions.view.overview").into_owned();
     rsx! {
         section { class: "champs-split",
@@ -851,9 +874,23 @@ pub fn ChampsTab() -> Element {
                 }
             }
             // The right column: champion head, detail tabs, champion page.
-            detail::DetailColumn {}
+            detail::DetailContent {}
         }
     }
+}
+
+fn use_visible_language(state: &AppState, redraw: impl Fn(&AppState) + 'static) {
+    let state = state.clone();
+    let last = use_hook(|| Rc::new(std::cell::Cell::new(None::<Lang>)));
+    use_effect(move || {
+        if !crate::data::tab_visible(&state) {
+            return;
+        }
+        let lang = state.lang();
+        if last.replace(Some(lang)).is_some_and(|old| old != lang) {
+            redraw(&state);
+        }
+    });
 }
 
 /// The selection `ChampionSelection::select` makes for a champion picked from

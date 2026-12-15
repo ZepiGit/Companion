@@ -70,9 +70,21 @@ pub fn boot() -> Result<(Arc<InProcBackend>, PathBuf), String> {
     // Before any task runs. The watcher polls reassert_and_check immediately,
     // and that reads this handle.
     let _ = PROCESS_HANDLE.set(backend.handle().clone());
+    companion_win::win_overlay::bind_app_handle(backend.handle());
+    let native =
+        overlay_child::overlay_process_wanted(std::env::var("COMPANION_OVERLAY").ok().as_deref());
+    if native {
+        // Preserve window requests before the renderer owns any HWNDs.
+        backend
+            .handle()
+            .backend()
+            .native_windows
+            .activate_with(None, None);
+    }
     companion_backend::startup::start(&backend)?;
-    companion_win::win_overlay::install_foreground_hook(backend.handle().clone());
-    overlay::start(Arc::clone(&backend));
+    if native {
+        overlay::start(Arc::clone(&backend));
+    }
     // autoStart_v1 is applied only when the user flips #auto-start. A stored
     // value, including one the old app wrote, must not touch the Run key here.
     Ok((backend, webview_data))
@@ -157,17 +169,6 @@ impl Host for DesktopHost {
     fn run_on_main_thread_boxed(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
         self.runtime.spawn_blocking(job);
         Ok(())
-    }
-
-    fn on_app_storage_changed_boxed(&self, handler: Box<dyn Fn(&str) + Send + Sync>) {
-        let mut queue = self.parts.core.events.subscribe_lossless();
-        self.runtime.spawn(async move {
-            while let Some(event) = queue.recv().await {
-                if event.name == companion_ipc::EventName::AppStorageChanged {
-                    handler(event.payload.get());
-                }
-            }
-        });
     }
 
     fn app_cache_dir(&self) -> Result<PathBuf, String> {
@@ -652,17 +653,21 @@ mod overlay {
     }
 
     async fn supervise(handle: Handle) {
-        if !super::overlay_child::overlay_process_wanted(
-            std::env::var("COMPANION_OVERLAY").ok().as_deref(),
-        ) {
-            tracing::info!("overlay process disabled by COMPANION_OVERLAY environment");
-            return;
-        }
         let mut deaths = 0_u32;
         let mut quick_deaths = 0_u32;
         while !STOPPING.load(Ordering::Acquire) {
+            handle.wait_renderer_change(false).await;
             let started = std::time::Instant::now();
-            if let Err(error) = run_child(&handle).await {
+            let hook = companion_win::win_overlay::install_foreground_hook(handle.clone());
+            let mut retired = false;
+            let outcome = run_child(&handle, &mut retired).await;
+            drop(hook);
+            if retired {
+                deaths = 0;
+                quick_deaths = 0;
+                continue;
+            }
+            if let Err(error) = outcome {
                 tracing::warn!(error = %error, "overlay child failed");
             }
             let Some(pause) = super::overlay_child::respawn_pause(
@@ -678,11 +683,17 @@ mod overlay {
                 }
                 return;
             };
-            tokio::time::sleep(pause).await;
+            tokio::select! {
+                () = handle.wait_renderer_change(true) => {
+                    deaths = 0;
+                    quick_deaths = 0;
+                }
+                () = tokio::time::sleep(pause) => {}
+            }
         }
     }
 
-    async fn run_child(handle: &Handle) -> std::io::Result<()> {
+    async fn run_child(handle: &Handle, retired: &mut bool) -> std::io::Result<()> {
         use tokio::io::AsyncBufReadExt;
 
         let child_registration = ChildRegistration(handle);
@@ -742,7 +753,6 @@ mod overlay {
         };
         let lifecycle = async {
             let outcome = async {
-                let _ = handle.activate_native_windows();
                 let served = async {
                     let mut server = companion_ipc::pipe::listen()?;
                     let pipe = server.accept(pid).await?;
@@ -768,12 +778,18 @@ mod overlay {
                     }
                     let events = events_of(handle);
                     let windows = handle.backend().native_windows.messages();
-                    session
-                        .serve_with_windows(dispatch, events, windows)
-                        .await
-                        .map_err(|error| std::io::Error::other(format!("{error:?}")))
+                    tokio::select! {
+                        result = session.serve_with_windows(dispatch, events, windows) =>
+                            result.map_err(|error| std::io::Error::other(format!("{error:?}"))),
+                        () = companion_backend::hold_keys::monitor(handle) => Ok(()),
+                    }
                 };
                 tokio::select! {
+                    biased;
+                    () = handle.wait_renderer_change(true) => {
+                        *retired = true;
+                        Ok(())
+                    }
                     result = served => result,
                     status = child.wait() => status.map(|_| ()),
                 }
@@ -786,7 +802,11 @@ mod overlay {
             forget_job();
             let status = child.wait().await;
             let lived_ms = started.elapsed().as_millis();
-            tracing::warn!(?status, lived_ms, "overlay child exited");
+            if *retired {
+                tracing::info!(lived_ms, "overlay child stopped: no consumer");
+            } else {
+                tracing::warn!(?status, lived_ms, "overlay child exited");
+            }
             outcome.and(status.map(|_| ()))
         };
         // An inherited pipe handle must not hold up the next child attempt.
@@ -866,28 +886,41 @@ mod overlay {
         handle: &Handle,
     ) -> std::pin::Pin<Box<dyn futures_util::Stream<Item = AppEvent> + Send>> {
         let queue = handle.backend().events.subscribe_lossless();
-        Box::pin(futures_util::stream::unfold(
-            queue,
-            |mut queue| async move {
-                loop {
-                    let event = queue.recv().await?;
-                    if allowed(event.name)
-                        && (event.name != EventName::AppStorageChanged
-                            || storage_change_allowed(event.payload.get()))
-                    {
-                        // The payload already is a raw JSON value; it crosses
-                        // untouched.
-                        return Some((
-                            AppEvent {
-                                name: event.name,
-                                payload: event.payload.clone(),
-                            },
-                            queue,
-                        ));
+        use futures_util::StreamExt;
+        // Only the new child needs the move-mode edge sent before its handshake.
+        let initial = handle
+            .backend()
+            .state
+            .overlay_interactive()
+            .then(|| AppEvent {
+                name: EventName::MoveMode,
+                payload: serde_json::value::to_raw_value(&serde_json::json!({"on":true}))
+                    .expect("move mode serializes"),
+            });
+        Box::pin(
+            futures_util::stream::iter(initial).chain(futures_util::stream::unfold(
+                queue,
+                |mut queue| async move {
+                    loop {
+                        let event = queue.recv().await?;
+                        if allowed(event.name)
+                            && (event.name != EventName::AppStorageChanged
+                                || storage_change_allowed(event.payload.get()))
+                        {
+                            // The payload already is a raw JSON value; it crosses
+                            // untouched.
+                            return Some((
+                                AppEvent {
+                                    name: event.name,
+                                    payload: event.payload.clone(),
+                                },
+                                queue,
+                            ));
+                        }
                     }
-                }
-            },
-        ))
+                },
+            )),
+        )
     }
 
     fn allowed(name: EventName) -> bool {

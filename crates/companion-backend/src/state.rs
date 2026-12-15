@@ -278,7 +278,10 @@ pub struct AppState {
     pub(crate) loadscreen_late_attach_candidate: AtomicBool,
     /// `None` means not read yet. It does not mean uncalibrated.
     pub(crate) loading_calibration_enabled: Mutex<Option<bool>>,
-    pub(crate) loading_storage_listener_installed: AtomicBool,
+    pub(crate) loading_changed: tokio::sync::Notify,
+    pub(crate) champion_load: crate::data_dragon::Demand,
+    pub(crate) history_gate: crate::game_watcher::HistoryGate,
+    pub(crate) live_changed: tokio::sync::Notify,
 
     /// Mirror of the last gameflow phase ("" = unknown). Informational only, for the
     /// loading screen watchdog, which detects phase changes that arrive without a
@@ -305,6 +308,9 @@ pub struct AppState {
     // Read only by the Windows hold-key poller.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) hold: Mutex<HoldState>,
+    #[cfg(windows)]
+    pub(crate) keys_changed: tokio::sync::Notify,
+    pub(crate) overlay_changed: tokio::sync::Notify,
     pub(crate) scoreboard: Mutex<crate::scoreboard_probe::ProbeState>,
 
     /// The overlay move mode is active (the frontend sent `set_overlay_move_mode(true)`).
@@ -342,13 +348,19 @@ impl Default for AppState {
             loadscreen_bootstrap_seen: AtomicBool::new(false),
             loadscreen_late_attach_candidate: AtomicBool::new(false),
             loading_calibration_enabled: Mutex::new(None),
-            loading_storage_listener_installed: AtomicBool::new(false),
+            loading_changed: tokio::sync::Notify::new(),
+            champion_load: Default::default(),
+            history_gate: Default::default(),
+            live_changed: tokio::sync::Notify::new(),
             gameflow_phase: Mutex::new(String::new()),
             champ_select_seq: AtomicU64::new(0),
             own_puuid: Mutex::new(None),
             fullscreen_hint: OnceLatch::default(),
             loadscreen_generation: AtomicU64::new(0),
             hold: Mutex::new(HoldState::default()),
+            #[cfg(windows)]
+            keys_changed: tokio::sync::Notify::new(),
+            overlay_changed: tokio::sync::Notify::new(),
             scoreboard: Mutex::new(crate::scoreboard_probe::ProbeState::default()),
             overlay_move_mode: AtomicBool::new(false),
             overlay_preview: AtomicBool::new(false),
@@ -370,6 +382,7 @@ impl AppState {
         if control.enabled != enabled {
             control.enabled = enabled;
             control.revision += 1;
+            self.overlay_changed.notify_waiters();
         }
         if !enabled {
             self.overlay_move_mode.store(false, Ordering::Release);
@@ -384,7 +397,9 @@ impl AppState {
     fn set_gated_flag(&self, flag: &AtomicBool, want: bool) -> bool {
         let control = self.overlay_control.lock_recover();
         let effective = want && control.enabled;
-        flag.store(effective, Ordering::Release);
+        if flag.swap(effective, Ordering::AcqRel) != effective {
+            self.overlay_changed.notify_waiters();
+        }
         effective
     }
 

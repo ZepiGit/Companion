@@ -35,6 +35,14 @@ use self::search::SearchBar;
 const LEGACY_SUBTAB_V2: &str = "settingsSubtab_v2";
 const LEGACY_SUBTAB_V1: &str = "settingsSubtab_v1";
 
+pub(crate) fn saved_subtab(store: &companion_core::prefs::PrefStore) -> SettingsSubtab {
+    resolve_saved_subtab(
+        store.get(PrefKeys::SETTINGS_SUBTAB_V3),
+        store.get(LEGACY_SUBTAB_V2),
+        store.get(LEGACY_SUBTAB_V1),
+    )
+}
+
 /// A settings text: the supplemental table first (the desktop switches have
 /// no dictionary key), then the shared dictionary.
 pub fn text(lang: Lang, key: &'static str) -> Cow<'static, str> {
@@ -191,14 +199,7 @@ pub fn SettingsTab() -> Element {
     let lang = state.lang();
     let prefs = state.prefs();
 
-    let active = {
-        let store = prefs.read();
-        resolve_saved_subtab(
-            store.get(PrefKeys::SETTINGS_SUBTAB_V3),
-            store.get(LEGACY_SUBTAB_V2),
-            store.get(LEGACY_SUBTAB_V1),
-        )
-    };
+    let active = saved_subtab(&prefs.read());
 
     // The saved choice (and the migration of an older one) is written once
     // the snapshot is in, like selectSubtab does on start. Only the boot flag
@@ -214,11 +215,7 @@ pub fn SettingsTab() -> Element {
             let (resolved, stored) = {
                 let store = prefs.peek();
                 (
-                    resolve_saved_subtab(
-                        store.get(PrefKeys::SETTINGS_SUBTAB_V3),
-                        store.get(LEGACY_SUBTAB_V2),
-                        store.get(LEGACY_SUBTAB_V1),
-                    ),
+                    saved_subtab(&store),
                     store.get(PrefKeys::SETTINGS_SUBTAB_V3).map(str::to_owned),
                 )
             };
@@ -231,11 +228,12 @@ pub fn SettingsTab() -> Element {
     #[cfg(target_arch = "wasm32")]
     hook::use_storage_hook(&state);
 
+    let visible = crate::data::tab_visible(&state);
     let query = signals.query.read().clone();
     // An empty query hides no card and reads no card text: the texts, and the
     // subscriptions their build takes (overlay facts, log, status lines),
     // are taken only while a search runs.
-    let texts = if js_trim(&query).is_empty() {
+    let texts = if !visible || js_trim(&query).is_empty() {
         Vec::new()
     } else {
         let ctx = CardCtx {
@@ -300,10 +298,10 @@ pub fn SettingsTab() -> Element {
             overlay::OverlayPanel { hidden: flags_for(SettingsSubtab::Overlay) }
         }
         SubtabPanel { tab: SettingsSubtab::Appear, active: active == SettingsSubtab::Appear,
-            appearance::AppearancePanel { hidden: flags_for(SettingsSubtab::Appear) }
+            if visible && active == SettingsSubtab::Appear { appearance::AppearancePanel { hidden: flags_for(SettingsSubtab::Appear) } }
         }
         SubtabPanel { tab: SettingsSubtab::App, active: active == SettingsSubtab::App,
-            app::AppPanel { hidden: flags_for(SettingsSubtab::App) }
+            if visible && active == SettingsSubtab::App { app::AppPanel { hidden: flags_for(SettingsSubtab::App) } }
         }
     }
 }

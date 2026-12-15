@@ -729,6 +729,11 @@ impl<L: Clone + PartialEq> ItemLoads<L> {
         };
     }
 
+    /// A request withdrawn before dispatch has no failure backoff.
+    pub fn cancel_unstarted(&mut self, generation: u64) {
+        self.finish(generation);
+    }
+
     /// Ends the load `generation` (`_itemLoads.delete(key)`) and hands it
     /// back, `None` when it is not on its way.
     fn finish(&mut self, generation: u64) -> Option<InFlight<L>> {

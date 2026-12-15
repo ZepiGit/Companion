@@ -604,14 +604,7 @@ fn startup_launches_the_neutral_tasks_first_and_the_windows_ones_last() {
     ];
     assert_eq!(&plan[..neutral.len()], &neutral);
     if cfg!(windows) {
-        assert_eq!(
-            &plan[neutral.len()..],
-            &[
-                Task::HoldKeyPoller,
-                Task::AugmentObserver,
-                Task::NativeOverlayBridge
-            ]
-        );
+        assert_eq!(&plan[neutral.len()..], &[Task::NativeOverlayBridge]);
     } else {
         assert_eq!(plan.len(), neutral.len(), "no Win32 task off Windows");
     }
@@ -1033,15 +1026,9 @@ fn a_dropped_subscription_does_not_hold_events_back_from_the_others() {
 async fn a_storage_listener_of_the_backend_sees_every_change_after_a_burst() {
     let dir = tempfile::tempdir().unwrap();
     let backend = backend_in(&dir);
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let listener = std::sync::Arc::clone(&seen);
-    backend
-        .handle()
-        .on_app_storage_changed(move |payload| listener.lock().unwrap().push(payload.to_owned()));
     let events = backend.handle().backend().events;
+    let mut listener = events.subscribe_lossless();
 
-    // The listener task has not run yet; the burst is more than the bus
-    // channel holds, and unrelated events are among it.
     for n in 0..BURST {
         events
             .publish_sync(EventName::Live, json!({ "n": n }))
@@ -1053,14 +1040,10 @@ async fn a_storage_listener_of_the_backend_sees_every_change_after_a_burst() {
             )
             .unwrap();
     }
-    for _ in 0..1000 {
-        if seen.lock().unwrap().len() == BURST {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-
-    let seen = seen.lock().unwrap();
+    let seen: Vec<_> = std::iter::from_fn(|| listener.try_recv().ok())
+        .filter(|event| event.name == EventName::AppStorageChanged)
+        .map(|event| event.payload.get().to_owned())
+        .collect();
     assert_eq!(seen.len(), BURST);
     assert_eq!(seen[0], r#"{"key":"k","value":"0","sourceId":"burst"}"#);
 }

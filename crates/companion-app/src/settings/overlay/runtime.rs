@@ -223,6 +223,11 @@ pub trait OverlayHost {
     fn now_ms(&self) -> f64;
     fn lang(&self) -> Lang;
     fn in_game(&self) -> bool;
+    /// Whether settings overlay details currently have a visible consumer.
+    /// Global binding remains alive when false, but polling stops.
+    fn overlay_visible(&self) -> bool {
+        true
+    }
     /// A pause, for the retry of the tracker snapshot.
     fn sleep(&self, ms: u64) -> impl Future<Output = ()>;
     /// A line of the diagnostic log.
@@ -329,19 +334,34 @@ pub fn bind<H: OverlayHost>(host: &H) {
     bound.set(true);
 }
 
-/// The answers the cards wait for at the binding: the master state, the heal
-/// relic snapshot, the tracker snapshot, the loading-screen switches and the
-/// hand-over of the augment switch. All start together; each applies its
-/// reply by its own rule.
+/// Bootstrap only the master and the capture handover, shared by every tab.
+pub(crate) async fn bootstrap<H: OverlayHost>(host: &H) {
+    let enabled = host.with_store(|store| read_switch(store.get(K::MAYHEM_TIER_V1), false));
+    if enabled {
+        futures_util::join!(hydrate_control(host), sync_augments(host));
+    } else {
+        hydrate_control(host).await;
+    }
+}
+
+/// Settings details have a consumer only while the Overlay section is visible.
 pub async fn hydrate<H: OverlayHost>(host: &H) {
-    futures_util::join!(
-        hydrate_control(host),
-        hydrate_relic(host),
-        hydrate_jungle(host),
-        hydrate_live_switches(host),
-        hydrate_window_switch(host),
-        sync_augments(host),
-    );
+    if !host.overlay_visible() {
+        return;
+    }
+    futures_util::join!(hydrate_switches(host), hydrate_trackers(host));
+}
+
+pub(super) async fn hydrate_switches<H: OverlayHost>(host: &H) {
+    if host.overlay_visible() {
+        futures_util::join!(hydrate_live_switches(host), hydrate_window_switch(host));
+    }
+}
+
+pub(super) async fn hydrate_trackers<H: OverlayHost>(host: &H) {
+    if host.overlay_visible() {
+        futures_util::join!(hydrate_relic(host), hydrate_jungle(host));
+    }
 }
 
 async fn hydrate_control<H: OverlayHost>(host: &H) {
@@ -356,6 +376,9 @@ async fn hydrate_control<H: OverlayHost>(host: &H) {
 }
 
 async fn hydrate_relic<H: OverlayHost>(host: &H) {
+    if host.overlay().peek(|model| model.relic.enabled().is_some()) {
+        return;
+    }
     match host
         .backend()
         .invoke(CommandName::GetRelicTimersSnapshot, json_args())
@@ -376,7 +399,10 @@ const JUNGLE_RETRY_MS: u64 = 5000;
 /// The tracker snapshot. The controller never gives up while no state is
 /// known: it asks again every five seconds.
 async fn hydrate_jungle<H: OverlayHost>(host: &H) {
-    loop {
+    while host.overlay().peek(|model| model.jungle.get().is_none()) {
+        if !host.overlay_visible() {
+            return;
+        }
         let reply = host
             .backend()
             .invoke(CommandName::GetJungleTrackerSnapshot, json_args())
@@ -390,17 +416,24 @@ async fn hydrate_jungle<H: OverlayHost>(host: &H) {
             model.jungle_emitted(store, ctx);
             model.jungle.get().is_some()
         });
-        if known {
+        if known || !host.overlay_visible() {
             return;
         }
         host.sleep(JUNGLE_RETRY_MS).await;
     }
 }
 
-async fn hydrate_live_switches<H: OverlayHost>(host: &H) {
-    if !with_model(host, |model, _, _| model.loadscreen.begin_live_hydration()) {
+pub(crate) async fn hydrate_live_switches<H: OverlayHost>(host: &H) {
+    if !host
+        .overlay()
+        .model
+        .borrow_mut()
+        .loadscreen
+        .begin_live_hydration()
+    {
         return;
     }
+    host.overlay().notify();
     let backend = host.backend();
     let (live, only) = futures_util::join!(
         backend.invoke(CommandName::GetLoadscreenLiveEnabled, json_args()),
@@ -424,9 +457,13 @@ async fn hydrate_live_switches<H: OverlayHost>(host: &H) {
 }
 
 async fn hydrate_window_switch<H: OverlayHost>(host: &H) {
-    let Some(number) = with_model(host, |model, _, _| {
-        model.loadscreen.begin_enabled_hydration()
-    }) else {
+    let Some(number) = host
+        .overlay()
+        .model
+        .borrow_mut()
+        .loadscreen
+        .begin_enabled_hydration()
+    else {
         return;
     };
     let reply = host
@@ -473,7 +510,8 @@ pub async fn sync_augments<H: OverlayHost>(host: &H) {
 /// `pushMonitoredKeys`: the polled keys go to the backend when they changed.
 /// A failure forgets the list again and shows on the hotkey line.
 pub async fn push_polled_keys<H: OverlayHost>(host: &H) {
-    let keys = with_model(host, |model, store, _| {
+    let keys = host.with_store(|store| {
+        let mut model = host.overlay().model.borrow_mut();
         if !model.is_bound() {
             return None;
         }

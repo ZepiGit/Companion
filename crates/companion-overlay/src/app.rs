@@ -494,6 +494,9 @@ impl OverlayApp {
     /// clock (the inhibitor evidence ages).
     fn timeline_key(&self, now: Duration, view_height: f64) -> TimelineKey {
         let open = |panel: Panel| {
+            if self.state.managed() && !self.state.panel_demand(panel) {
+                return false;
+            }
             let mut input = self.gate_input(panel, now);
             input.moving = false;
             gate::visible(panel, &input)
@@ -507,6 +510,9 @@ impl OverlayApp {
     }
 
     fn build_timeline(&self, key: TimelineKey) -> Timeline {
+        if !key.timers_open && !key.inhibitors_open {
+            return Timeline { axis: None };
+        }
         timeline::build(&TimelineInput {
             live: self.state.live().map(|live| live.value.raw.as_ref()),
             timers_open: key.timers_open,
@@ -526,22 +532,51 @@ impl OverlayApp {
     pub fn repaint_after(&self, now: Duration) -> Duration {
         // Hidden windows keep snapshot retries, bridge-expiry publishes and pipe/event
         // notifications: they serve the host, not pixels. Speech follows tracker events;
-        // pulse, fade, visual expiry and idle ticks do not wake a hidden window.
+        // pulse, fade, visual expiry and idle ticks do not wake a hidden window. The
+        // expiry render serves the bridge only, so it needs a bridge binding.
         if !self.state.window_visible() {
             return [
                 self.state.jungler_retry_wake(now),
-                self.state.minimap_expiry().map(|at| at.saturating_sub(now)),
+                self.state
+                    .minimap_expiry()
+                    .filter(|_| self.state.bridge_bound())
+                    .map(|at| at.saturating_sub(now)),
             ]
             .into_iter()
             .flatten()
             .min()
             .unwrap_or(Duration::MAX);
         }
-        let due = Panel::ALL
+        // Catalog completion has no event of its own. Only its consumers
+        // need an idle pass; other surfaces have their own wake deadlines.
+        let idle = if !self.state.managed()
+            || self.state.moving()
+            || [
+                Panel::Items,
+                Panel::Skills,
+                Panel::ItemDiff,
+                Panel::Wards,
+                Panel::Jungler,
+            ]
             .into_iter()
-            .filter_map(|panel| gate::next_expiry(panel, &self.gate_input(panel, now)))
-            .map(|left| whole_ms(left) + EXPIRY_MARGIN)
-            .fold(IDLE_REPAINT, Duration::min);
+            .any(|panel| self.state.panel_demand(panel))
+        {
+            IDLE_REPAINT
+        } else {
+            Duration::MAX
+        };
+        let due = [
+            Panel::Augments,
+            Panel::JungleRoute,
+            Panel::Inhibitors,
+            Panel::Minimap,
+            Panel::Relics,
+        ]
+        .into_iter()
+        .filter(|&panel| !self.state.managed() || self.state.panel_demand(panel))
+        .filter_map(|panel| gate::next_expiry(panel, &self.gate_input(panel, now)))
+        .map(|left| whole_ms(left) + EXPIRY_MARGIN)
+        .fold(idle, Duration::min);
         // The minimap view renders when its evidence runs out, whether a
         // layer shows or not (its frame goes to the bridge as well).
         let due = match self.state.minimap_expiry() {
@@ -565,6 +600,16 @@ impl OverlayApp {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             state.set_loadscreen_view(width, height);
+        }
+    }
+
+    fn show_loadscreen(&mut self, ui: &egui::Ui, language: &str) {
+        if let Some(window) = &mut self.loadscreen {
+            if let Some((width, height)) =
+                window.show(ui.ctx(), &mut self.state, &self.theme, language)
+            {
+                self.report_loadscreen_view(width, height);
+            }
         }
     }
 
@@ -690,26 +735,28 @@ impl OverlayApp {
                 self.copied = Some(state.revision());
             }
         }
-        let view = crate::minimap::layer_view(&self.state, now, origin);
         let tool = crate::minimap::tool_view(&self.state, origin);
         let ctx = Self::panel_ctx(&self.theme, language);
-        panels::minimap_layer::paint(ui, &view, &ctx);
-        if !view.markers.is_empty() {
-            self.painted.insert("minimap-timers");
-        }
-        if view
-            .inhibitors
-            .as_ref()
-            .is_some_and(|layer| !layer.spans.is_empty())
-        {
-            self.painted.insert("inhibitor-timers");
-        }
-        if view
-            .heals
-            .as_ref()
-            .is_some_and(|layer| !layer.spans.is_empty())
-        {
-            self.painted.insert("aram-heal-timers");
+        if self.state.minimap_layers_needed() {
+            let view = crate::minimap::layer_view(&self.state, now, origin);
+            panels::minimap_layer::paint(ui, &view, &ctx);
+            if !view.markers.is_empty() {
+                self.painted.insert("minimap-timers");
+            }
+            if view
+                .inhibitors
+                .as_ref()
+                .is_some_and(|layer| !layer.spans.is_empty())
+            {
+                self.painted.insert("inhibitor-timers");
+            }
+            if view
+                .heals
+                .as_ref()
+                .is_some_and(|layer| !layer.spans.is_empty())
+            {
+                self.painted.insert("aram-heal-timers");
+            }
         }
         // The probability layer is a click-through layer of its own above the
         // observed ones and under the route's path (z-index 15, ui/jungle-tracker.css).
@@ -1005,36 +1052,27 @@ pub fn apply_event(
     items: Option<&ItemDb>,
     shell: &dyn Shell,
 ) {
+    let before = state.revision();
     for mutation in state.apply_with(event, now, items) {
         shell.save_pref(mutation);
     }
-    // The controller asked for a route while it handled the event (a tick,
-    // the opt-in or the master switch), and the call leaves at once.
+    drain_requests(state, shell);
+    if state.revision() != before {
+        crate::bridge_frame::after_event(state, now, shell);
+    }
+}
+
+/// Attach after taking the ordered event stream. A consumer that becomes
+/// eligible later asks for the current host state on that transition.
+pub fn connect_consumers(state: &mut OverlayState, shell: &dyn Shell) {
+    state.start_consumers();
+    drain_requests(state, shell);
+}
+
+fn drain_requests(state: &mut OverlayState, shell: &dyn Shell) {
     for request in state.take_route_requests() {
         shell.fetch_jungle_route(request);
     }
-    drain_snapshot_requests(state, shell);
-    // Every event the page answers with a render reaches the minimap view:
-    // its frame, its bridge publish and its read of the calibrations.
-    crate::bridge_frame::after_event(state, now, shell);
-}
-
-/// The consumers that hydrate start listening and ask the host for the
-/// snapshot it holds, in the order the page connects them: the tracker
-/// (jungle-tracker.js loads before overlay.js), the augment selection
-/// (ui/overlay.js:901), the heal relics (ui/overlay.js:1039). Call it once
-/// the event stream is taken, so every event after the call is applied first.
-pub fn connect_consumers(state: &mut OverlayState, shell: &dyn Shell) {
-    state.connect_jungler();
-    state.connect_augments();
-    state.connect_relics();
-    drain_snapshot_requests(state, shell);
-}
-
-/// Sends the snapshot requests the store has queued to the host, in the
-/// order the consumers connect: the tracker first, then the snapshot
-/// consumers (relics, augments).
-fn drain_snapshot_requests(state: &mut OverlayState, shell: &dyn Shell) {
     // The tracker asked the host for its snapshot, or for it again.
     for id in state.take_jungler_requests() {
         shell.fetch_jungler_snapshot(id);
@@ -1054,8 +1092,9 @@ pub(crate) fn commit_snapshot(
     answer: Result<serde_json::Value, String>,
     shell: &dyn Shell,
 ) {
+    let before = state.revision();
     state.commit_snapshot(request, answer);
-    if matches!(request, Snapshot::Relics(_)) {
+    if matches!(request, Snapshot::Relics(_)) && state.revision() != before {
         let now = state.evidence_now();
         crate::bridge_frame::after_event(state, now, shell);
     }
@@ -1069,9 +1108,13 @@ pub fn commit_call(
     answer: Result<serde_json::Value, String>,
     shell: &dyn Shell,
 ) {
+    let before = state.revision();
     match call {
         crate::hydration::Call::Jungler(id) => state.commit_jungler_snapshot(id, answer),
         crate::hydration::Call::Snapshot(request) => commit_snapshot(state, request, answer, shell),
+    }
+    if state.window_visible() && state.revision() != before {
+        state.request_event_repaint();
     }
 }
 
@@ -1269,11 +1312,14 @@ impl eframe::App for OverlayApp {
             state.set_window_origin(origin);
             let now = state.evidence_now();
             state.run_jungler(now);
-            // A retry of the tracker's snapshot request goes out at its time.
-            if let Some(shell) = &host {
-                for id in state.take_jungler_requests() {
-                    shell.fetch_jungler_snapshot(id);
+            if state.managed() && (!state.window_visible() || !state.overlays_allowed()) {
+                if let Some(shell) = &host {
+                    crate::bridge_frame::on_frame(state, now, shell.as_ref());
                 }
+            }
+            // A show notification reaches the store outside the event stream.
+            if let Some(shell) = &host {
+                drain_requests(state, shell.as_ref());
             }
         };
         match &self.shared {
@@ -1312,10 +1358,16 @@ impl eframe::App for OverlayApp {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 state.clear_move_freeze();
+                if let Some(shell) = &host {
+                    drain_requests(&mut state, shell.as_ref());
+                }
                 self.state = state.clone();
                 self.copied = Some(state.revision());
             } else {
                 self.state.clear_move_freeze();
+                if let Some(shell) = &host {
+                    drain_requests(&mut self.state, shell.as_ref());
+                }
             }
         }
         let egui_theme = ui.ctx().theme();
@@ -1327,14 +1379,22 @@ impl eframe::App for OverlayApp {
         // receipts were stamped on the store's clock.
         let now = self.state.evidence_now();
         let language = self.state.language();
+        if self.state.managed() && (!self.state.window_visible() || !self.state.overlays_allowed())
+        {
+            self.boxes.clear();
+            if !moving {
+                self.frozen = None;
+            }
+            self.show_loadscreen(ui, &language);
+            let after = self.repaint_after(now);
+            if after != Duration::MAX {
+                ui.ctx().request_repaint_after(after);
+            }
+            return;
+        }
         // The models depend on the store and the catalogue only: a frame that
         // sees both unchanged keeps the ones it has.
-        let inputs = ModelInputs {
-            revision: self.state.revision(),
-            item_table: self.catalog.get(),
-            champions: self.catalog.champions(),
-            versions: self.catalog.asset_versions(),
-        };
+        let inputs = ModelInputs::new(&self.state, &self.catalog, now);
         let panel_models = match self.panel_models.take() {
             Some(models) if models.inputs.same(&inputs) => models,
             _ => PanelModels::build(&self.state, inputs, self.state.language_lang()),
@@ -1345,9 +1405,11 @@ impl eframe::App for OverlayApp {
         let view = ui.max_rect();
         let view_size = (view.width() as f64, view.height() as f64);
         self.last_view = view_size;
-        // The window is looked at every frame, whether or not plates are due.
-        self.augment_window
-            .observe(&self.state, ui.ctx(), view_size);
+        let augments = !self.state.managed() || self.state.panel_demand(Panel::Augments);
+        if augments {
+            self.augment_window
+                .observe(&self.state, ui.ctx(), view_size);
+        }
         let timeline_key = self.timeline_key(now, view_size.1);
         let timeline = match self.timeline_memo.take() {
             Some((key, timeline)) if key == timeline_key => timeline,
@@ -1355,7 +1417,11 @@ impl eframe::App for OverlayApp {
         };
         // The route of this frame: its list takes a slot among the panels,
         // its path goes over the minimap.
-        let route = jungle_route::view(&self.state, now, origin);
+        let route = if !self.state.managed() || self.state.panel_demand(Panel::JungleRoute) {
+            jungle_route::view(&self.state, now, origin)
+        } else {
+            None
+        };
         // The state already carries both inputs (`uiAnim_v1` and the system's
         // reduced-motion answer); asking `window` again here ignored the test
         // seam and turned a runner with animations switched off into a red
@@ -1415,8 +1481,8 @@ impl eframe::App for OverlayApp {
                 self.jungler_pulse.pulse(content, animates, now_ms)
             });
         let live_models = Models {
-            next_buy: Some(&panel_models.next_buy),
-            skills: Some(&panel_models.skills),
+            next_buy: panel_models.next_buy.as_ref(),
+            skills: panel_models.skills.as_ref(),
             wards: panel_models.wards.as_ref(),
             timeline: Some(&timeline),
             route: route.as_ref(),
@@ -1571,7 +1637,7 @@ impl eframe::App for OverlayApp {
         let ctx = Self::panel_ctx(&self.theme, &language);
         // The augment plates sit over the game's cards, at the coordinates the
         // controller's snapshot gives them.
-        if gate::visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
+        if augments && gate::visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
             let plates =
                 augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
             augment_badges::paint(ui, &plates, &ctx);
@@ -1597,13 +1663,7 @@ impl eframe::App for OverlayApp {
                 self.painted.insert("loadscreen");
             }
         }
-        if let Some(window) = &mut self.loadscreen {
-            if let Some((width, height)) =
-                window.show(ui.ctx(), &mut self.state, &self.theme, &language)
-            {
-                self.report_loadscreen_view(width, height);
-            }
-        }
+        self.show_loadscreen(ui, &language);
 
         // A card that pulses asks for a frame every `PULSE_FRAME` (30 Hz), and
         // only while it shows and something moves.
@@ -1822,12 +1882,51 @@ impl Models<'_> {
 /// and the catalogue's tables, which the host replaces whole.
 struct ModelInputs {
     revision: u64,
+    items: bool,
+    skills: bool,
+    item_diff: bool,
+    wards: bool,
     item_table: Option<Arc<ItemDb>>,
     champions: Option<Arc<ChampionTable>>,
     versions: AssetVersions,
 }
 
 impl ModelInputs {
+    fn new(state: &OverlayState, catalog: &ItemCatalog, now: Duration) -> Self {
+        let items = state.panel_demand(Panel::Items);
+        let skills = state.panel_demand(Panel::Skills);
+        let wards = state.panel_demand(Panel::Wards);
+        let item_diff = state.panel_demand(Panel::ItemDiff)
+            && state.scoreboard_geometry().is_some()
+            && gate::visible(
+                Panel::ItemDiff,
+                &gate_input_for(state, Panel::ItemDiff, now),
+            );
+        let portraits = wards || item_diff;
+        Self {
+            revision: state.revision(),
+            items,
+            skills,
+            item_diff,
+            wards,
+            item_table: if items || portraits {
+                catalog.get()
+            } else {
+                None
+            },
+            champions: if skills || portraits {
+                catalog.champions()
+            } else {
+                None
+            },
+            versions: if portraits {
+                catalog.asset_versions()
+            } else {
+                AssetVersions::default()
+            },
+        }
+    }
+
     fn same(&self, other: &ModelInputs) -> bool {
         fn same_table<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
             match (a, b) {
@@ -1846,9 +1945,9 @@ impl ModelInputs {
 /// The models of the movable plates, built from one [`ModelInputs`].
 struct PanelModels {
     inputs: ModelInputs,
-    next_buy: NextBuyModel,
+    next_buy: Option<NextBuyModel>,
     item_diff: Option<ItemDiffView>,
-    skills: SkillsModel,
+    skills: Option<SkillsModel>,
     /// `None` while the counter is hidden: outside a game or without a roster.
     wards: Option<WardsModel>,
 }
@@ -1862,17 +1961,29 @@ impl PanelModels {
         let items = inputs.item_table.as_deref();
         let champions = inputs.champions.as_deref();
         Self {
-            next_buy: NextBuyModel::build(live, items, state.prefs()),
-            item_diff: ItemDiffView::build(live, items, champions, &inputs.versions, state.prefs()),
-            skills: SkillsModel::build(live, champions, state.prefs()),
-            wards: WardsModel::build(
-                state.wards(),
-                live,
-                lang,
-                items,
-                champions,
-                &inputs.versions,
-            ),
+            next_buy: inputs
+                .items
+                .then(|| NextBuyModel::build(live, items, state.prefs())),
+            item_diff: if inputs.item_diff {
+                ItemDiffView::build(live, items, champions, &inputs.versions, state.prefs())
+            } else {
+                None
+            },
+            skills: inputs
+                .skills
+                .then(|| SkillsModel::build(live, champions, state.prefs())),
+            wards: if inputs.wards {
+                WardsModel::build(
+                    state.wards(),
+                    live,
+                    lang,
+                    items,
+                    champions,
+                    &inputs.versions,
+                )
+            } else {
+                None
+            },
             inputs,
         }
     }
@@ -1993,6 +2104,16 @@ mod repaint_tests {
     fn hidden_bridge_expiry_keeps_its_host_publish_deadline() {
         let mut state = OverlayState::new();
         state.set_window_visible(false);
+        state.apply(
+            &AppEvent {
+                name: EventName::Live,
+                payload: serde_json::value::to_raw_value(
+                    &serde_json::json!({ "inGame": false, "evidenceBinding": { "gameId": 1 } }),
+                )
+                .expect("live fixture JSON"),
+            },
+            Duration::ZERO,
+        );
         state.set_minimap_expiry(Some(Duration::from_millis(1201)));
         let mut app = OverlayApp::new(state, false);
         assert_eq!(

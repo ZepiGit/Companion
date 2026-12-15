@@ -157,6 +157,8 @@ pub(crate) struct ProfileHandle {
     /// Bumped by every switch to the profile tab; the panel reloads the own
     /// profile on it (unless a foreign one is open).
     pub activation: Signal<u64>,
+    deferred: Signal<Option<Shown>>,
+    search_query: Signal<String>,
     backend: Rc<AppBackend>,
 }
 
@@ -170,6 +172,8 @@ impl ProfileHandle {
             lightbox: Signal::new(None),
             name_ranks: Signal::new(NameRanks::default()),
             activation: Signal::new(0),
+            deferred: Signal::new(None),
+            search_query: Signal::new(String::new()),
             backend,
         }
     }
@@ -205,6 +209,10 @@ pub(crate) fn host_of(app: &AppState) -> LiveHost {
 }
 
 impl ProfileHost for LiveHost {
+    fn profile_visible(&self) -> bool {
+        *self.app.active_tab.peek() == TabId::Profile
+    }
+
     fn with_state<R>(&self, apply: impl FnOnce(&mut ProfileState) -> R) -> R {
         let mut signal = self.app.profile.state;
         let mut guard = signal.write();
@@ -242,12 +250,24 @@ impl ProfileHost for LiveHost {
     }
 
     fn start_details(&self, shown: Shown) {
+        if !self.profile_visible() {
+            if shown.foreign {
+                let mut deferred = self.app.profile.deferred;
+                deferred.set(Some(shown));
+            }
+            return;
+        }
         let host = self.clone();
         // The chains outlive the components that start them: a profile
         // render replaces the body, which drops the scope of the click
         // handler and would cancel its tasks mid-flight.
         spawn_forever(async move {
-            load_details(&host, host.app.profile.backend.as_ref(), shown).await;
+            if host.profile_visible() && host.app.profile.state.peek().is_current(&shown) {
+                load_details(&host, host.app.profile.backend.as_ref(), shown).await;
+            } else if shown.foreign && host.app.profile.state.peek().is_current(&shown) {
+                let mut deferred = host.app.profile.deferred;
+                deferred.set(Some(shown));
+            }
         });
     }
 
@@ -260,7 +280,9 @@ impl ProfileHost for LiveHost {
 pub(crate) fn spawn_load_own(app: &AppState) {
     let host = host_of(app);
     spawn_forever(async move {
-        load_own(&host, host.app.profile.backend.as_ref()).await;
+        if host.profile_visible() {
+            load_own(&host, host.app.profile.backend.as_ref()).await;
+        }
     });
 }
 
@@ -289,7 +311,7 @@ pub(crate) fn spawn_search(
 
 /// The `summoner` event.
 pub(crate) fn handle_summoner(app: &AppState, payload: &SummonerPayload) {
-    if on_summoner(&host_of(app), payload) {
+    if on_summoner(&host_of(app), payload) && *app.active_tab.peek() == TabId::Profile {
         spawn_load_own(app);
     }
 }
@@ -303,24 +325,25 @@ pub(crate) fn handle_disconnect(app: &AppState) {
 #[component]
 pub(crate) fn ProfilePanel() -> Element {
     let state = use_context::<AppState>();
-    let lang = state.lang();
-    let assets: AssetsMemo = use_memo({
-        let catalogs = state.data.static_data.clone();
-        move || Shared(catalogs.read_assets())
-    });
-    use_context_provider(|| assets);
-    local_time::provide_local_zone();
+    let visible = crate::data::tab_visible(&state);
 
     // Every switch to the tab reloads the own profile; a foreign profile
     // (from a search) stays until the back row or the rail entry is used.
     use_effect({
         let state = state.clone();
         move || {
-            if *state.profile.activation.read() == 0 {
+            if *state.profile.activation.read() == 0 || *state.active_tab.peek() != TabId::Profile {
                 return;
             }
             // peek: the effect subscribes to the activation counter only.
+            let mut deferred = state.profile.deferred;
+            let pending = deferred.write().take();
             if state.profile.state.peek().view == ProfileView::Foreign {
+                if let Some(shown) =
+                    pending.filter(|shown| state.profile.state.peek().is_current(shown))
+                {
+                    host_of(&state).start_details(shown);
+                }
                 return;
             }
             spawn_load_own(&state);
@@ -339,6 +362,9 @@ pub(crate) fn ProfilePanel() -> Element {
     use_effect({
         let (state, shown_language) = (state.clone(), shown_language.clone());
         move || {
+            if !crate::data::tab_visible(&state) {
+                return;
+            }
             let lang = state.lang();
             let previous = shown_language.replace(Some(lang));
             if previous.is_some_and(|previous| previous != lang) {
@@ -346,6 +372,23 @@ pub(crate) fn ProfilePanel() -> Element {
             }
         }
     });
+
+    if !visible {
+        return rsx! {};
+    }
+    rsx! { ProfileBody {} }
+}
+
+#[component]
+fn ProfileBody() -> Element {
+    let state = use_context::<AppState>();
+    let lang = state.lang();
+    let assets: AssetsMemo = use_memo({
+        let catalogs = state.data.static_data.clone();
+        move || Shared(catalogs.read_assets())
+    });
+    use_context_provider(|| assets);
+    local_time::provide_local_zone();
 
     // Only the fields the panel draws: cloning the whole tab state would
     // copy the own profile and the chip along, although the body below

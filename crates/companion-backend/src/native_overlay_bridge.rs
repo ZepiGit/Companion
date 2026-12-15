@@ -1,12 +1,8 @@
 //! A narrow, outbound-only snapshot channel to our own DX11 renderer. It has no
 //! attach or injection command and adds no game or memory access.
 //!
-//! The pipe server ([`start`]) is opt-in: `startup` launches it only when
-//! `COMPANION_NATIVE_BRIDGE=1`, because the renderer under `native-overlay/`
-//! is frozen and nothing shipped starts it. The bridge state works either
-//! way — `record_live`, `publish_native_overlay_minimap` and `invalidate`
-//! only touch the bounded in-memory snapshot, so they stay harmless while
-//! no server is listening.
+//! Only an opted-in, visible timer or augment consumer needs a pipe.
+//! No frame clock runs until a reader connects.
 use crate::augment_selection::Snapshot;
 use crate::host::Handle;
 use crate::lock_ext::LockExt;
@@ -14,7 +10,7 @@ use crate::state::{AppState, OverlayControl};
 use companion_ipc::pipe::{client_pid, create_with_user_acl, current_user_sid};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
@@ -130,6 +126,7 @@ struct MinimapState {
 }
 pub struct NativeOverlayBridge {
     epoch: String,
+    connected: AtomicBool,
     minimap: Mutex<MinimapState>,
 }
 impl Default for NativeOverlayBridge {
@@ -138,12 +135,17 @@ impl Default for NativeOverlayBridge {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |t| t.as_nanos());
         Self {
+            connected: AtomicBool::new(false),
             epoch: format!("{}-{nanos}", std::process::id()),
             minimap: Mutex::new(MinimapState::default()),
         }
     }
 }
 impl NativeOverlayBridge {
+    fn disconnect(&self) {
+        self.connected.store(false, Ordering::Release);
+        self.invalidate();
+    }
     pub fn invalidate(&self) {
         *self.minimap.lock_recover() = MinimapState::default();
     }
@@ -240,6 +242,14 @@ pub(crate) fn record_live(
     observed: Option<u64>,
     hud: Option<&serde_json::Value>,
 ) -> Option<EvidenceBinding> {
+    if !app
+        .backend()
+        .native_overlay
+        .connected
+        .load(Ordering::Acquire)
+    {
+        return None;
+    }
     let binding = (|| {
         Some(EvidenceBinding {
             game_id: context["gameId"].as_i64()?,
@@ -381,6 +391,12 @@ fn selection_for_peer(
     }
     (true, selection)
 }
+fn wanted(app: &Handle) -> bool {
+    let windows = app.backend().native_windows;
+    let game = *windows.live.borrow();
+    windows.overlay.state().visible && game.is_some_and(|game| app.game_demand(game).bridge)
+}
+
 pub fn start(app: Handle) {
     app.runtime().spawn(async move {
         let bridge = app.backend().native_overlay;
@@ -389,65 +405,88 @@ pub fn start(app: Handle) {
             Err(_) => return,
         };
         let name = format!(r"\\.\pipe\LoLCompanion.NativeOverlay.{sid}");
-        let mut pipe = match create_server(&name, &sid) {
-            Ok(pipe) => pipe,
-            Err(_) => return,
-        };
-        let mut sequence = 0_u64;
+        let mut sequence = 0;
         loop {
-            if pipe.connect().await.is_err() {
-                let _ = pipe.disconnect();
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                continue;
-            }
-            let peer = client_pid(&pipe);
-            let mut interval = tokio::time::interval(TICK);
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            loop {
-                interval.tick().await;
-                let mut peer_matched = false;
-                let (control, mut selection) = coherent_snapshot(app.backend().state, || {
-                    let (matched, selection) = selection_for_peer(
-                        peer,
-                        || app.league_game_pid(),
-                        || app.backend().augment_overlay.snapshot_typed(),
-                    );
-                    peer_matched = matched;
-                    selection
-                });
-                let state = app.backend().state;
-                let rect = active_rect(&app, state);
-                let minimap = {
-                    let current = state.overlay_control.lock_recover();
-                    if *current != control {
-                        continue;
-                    }
-                    if peer_matched && game_client_matches(peer, app.league_game_pid()) {
-                        bridge.frame(control, rect.as_ref(), unix_ms())
-                    } else {
-                        selection = idle_selection();
-                        None
-                    }
-                };
-                sequence = sequence.saturating_add(1);
-                let bytes = match snapshot_frame(
-                    &bridge.epoch,
-                    sequence,
-                    unix_ms(),
-                    control,
-                    &selection,
-                    minimap,
-                ) {
-                    Ok(bytes) => bytes,
-                    Err(_) => continue,
-                };
-                if write_frame(&mut pipe, &bytes, WRITE_TIMEOUT).await.is_err() {
-                    break;
+            app.wait_demand_change(false, || wanted(&app)).await;
+            let stopped = std::pin::pin!(app.wait_demand_change(true, || wanted(&app)));
+            let serve = std::pin::pin!(serve(&app, &name, &sid, &mut sequence));
+            // Cancel pending connections, retries and writes with the session.
+            // Only a server failure ends the service.
+            match futures_util::future::select(stopped, serve).await {
+                futures_util::future::Either::Left(_) => bridge.disconnect(),
+                futures_util::future::Either::Right(_) => {
+                    bridge.disconnect();
+                    return;
                 }
             }
-            let _ = pipe.disconnect();
         }
     });
+}
+
+async fn serve(app: &Handle, name: &str, sid: &str, sequence: &mut u64) {
+    let mut pipe = match create_server(name, sid) {
+        Ok(pipe) => pipe,
+        Err(_) => return,
+    };
+    loop {
+        if pipe.connect().await.is_err() {
+            let _ = pipe.disconnect();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            continue;
+        }
+        let peer = client_pid(&pipe);
+        let bridge = app.backend().native_overlay;
+        bridge.connected.store(
+            game_client_matches(peer, app.league_game_pid()),
+            Ordering::Release,
+        );
+        let mut interval = tokio::time::interval(TICK);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let mut peer_matched = false;
+            let (control, mut selection) = coherent_snapshot(app.backend().state, || {
+                let (matched, selection) = selection_for_peer(
+                    peer,
+                    || app.league_game_pid(),
+                    || app.backend().augment_overlay.snapshot_typed(),
+                );
+                peer_matched = matched;
+                selection
+            });
+            let state = app.backend().state;
+            let rect = active_rect(app, state);
+            let minimap = {
+                let current = state.overlay_control.lock_recover();
+                if *current != control {
+                    continue;
+                }
+                if peer_matched && game_client_matches(peer, app.league_game_pid()) {
+                    bridge.frame(control, rect.as_ref(), unix_ms())
+                } else {
+                    selection = idle_selection();
+                    None
+                }
+            };
+            *sequence = sequence.saturating_add(1);
+            let bytes = match snapshot_frame(
+                &bridge.epoch,
+                *sequence,
+                unix_ms(),
+                control,
+                &selection,
+                minimap,
+            ) {
+                Ok(bytes) => bytes,
+                Err(_) => continue,
+            };
+            if write_frame(&mut pipe, &bytes, WRITE_TIMEOUT).await.is_err() {
+                break;
+            }
+        }
+        bridge.disconnect();
+        let _ = pipe.disconnect();
+    }
 }
 
 #[cfg(test)]
@@ -482,6 +521,50 @@ mod tests {
         };
         (binding, frame)
     }
+    #[tokio::test]
+    async fn bridge_needs_a_visible_consumer_and_a_reader_to_bind_frames() {
+        use crate::overlay_windows::OverlayWindows;
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let b = app.backend();
+        b.storage.initialize_in_memory().unwrap();
+        b.native_windows.activate_with(None, None);
+        b.native_windows
+            .live
+            .send_replace(Some(crate::overlay_demand::Game {
+                mode: "RIFT",
+                role: None,
+                map: Some(11),
+                smite: false,
+                timed: true,
+                observed_map: true,
+                classic_rift: true,
+                manual_camps: true,
+            }));
+        assert!(!wanted(&app));
+        b.native_windows.overlay.show();
+        assert!(wanted(&app));
+        let context = json!({"gameId":42,"sessionKey":"live:2"});
+        let hud = json!({"gameClientRectPx":{"x":0,"y":0,"width":1920,"height":1080}});
+        let bind = || {
+            record_live(
+                &app,
+                b.state.overlay_snapshot(),
+                &context,
+                Some(unix_ms()),
+                Some(&hud),
+            )
+        };
+        assert!(bind().is_none());
+        b.native_overlay.connected.store(true, Ordering::Release);
+        assert!(bind().is_some());
+        b.native_overlay.disconnect();
+        assert!(bind().is_none());
+        b.storage
+            .set_owned(b.events, companion_core::prefs::keys::TIMERS_V1, "0")
+            .unwrap();
+        assert!(!wanted(&app));
+    }
+
     #[test]
     fn typed_original_snapshot_preserves_ages_and_off_control() {
         let snapshot = SelectionState::default().snapshot(500);

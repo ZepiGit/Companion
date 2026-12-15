@@ -49,9 +49,9 @@ async function openBuilds(page, { cold = false } = {}) {
   }, cold);
   await page.goto("/?preview=disconnected");
   await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-  if (!cold) await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   await page.locator('.tab[data-tab="builds"]').click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  if (!cold) await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
 }
 
 async function chooseChampion(page, name) {
@@ -138,9 +138,11 @@ test("late Diana and Olaf replies cannot overwrite Jinx quick picks or the brows
       gameTime: 360, gold: 900, items: [], inventory: [], players: [], events: [], abilities: {},
     })
   );
-  // A request the live game may cause for Diana answers late as well.
-  const dianaAsked = await page.evaluate(() => window.contextRepair.pending.some((entry) => !entry.released && entry.args.championId === 131));
-  if (dianaAsked) await release(page, 131, [3089]);
+  // The game opens Live. Its Diana answer must leave the browsed Jinx build intact.
+  await expect(page.locator("#tab-live")).toHaveClass(/active/);
+  await expect(page.locator("#build-champ-pill-name")).toHaveCount(0);
+  await release(page, 131, [3089]);
+  await page.locator('.tab[data-tab="builds"]').click();
   await expect(page.locator("#build-champ-pill-name")).toHaveText("Jinx");
   await expectQuickPicks(page, [3031]);
   await expect(page.locator('.mode-btn[data-mode="rift"]')).toHaveAttribute("aria-pressed", "true");
@@ -151,14 +153,6 @@ test("mode changes invalidate quick picks immediately and reject reversed ARAM a
   await chooseChampion(page, "Jinx");
   await release(page, 222, [3031]);
   await expectQuickPicks(page, [3031]);
-  const arenaItem = await page.evaluate(() =>
-    Number(
-      Object.entries(LolData.items).find(
-        ([id, item]) => !item.consumable && Number(id) !== 3031 && LolData.itemAllowed(Number(id), { championId: 222, mode: "ARENA", assetVersion: item.assetVersion }, "shop")
-      )?.[0]
-    )
-  );
-  expect(arenaItem, "fixture must contain an actual legal Arena shop item").toBeTruthy();
   await selectMode(page, "aram");
   await pending(page, 222, "ARAM");
   await expectQuickPicks(page, []);
@@ -168,6 +162,10 @@ test("mode changes invalidate quick picks immediately and reject reversed ARAM a
   await selectMode(page, "arena");
   await pending(page, 222, "ARENA");
   await expectQuickPicks(page, []);
+  // Use the Arena shop itself, not the unmounted champion page's debug catalog.
+  const shop = page.locator('#search-results .item-cell:not(.comp) img:not([src$="/3031.png"])').first();
+  await expect(shop).toHaveAttribute("src", /\/\d+\.png/);
+  const arenaItem = Number(/\/(\d+)\.png/.exec(await shop.getAttribute("src"))[1]);
   await release(page, 222, [arenaItem], "ARENA");
   await expectQuickPicks(page, [arenaItem]);
   await release(page, 222, [3071], "MAYHEM");

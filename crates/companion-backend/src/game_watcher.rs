@@ -782,9 +782,12 @@ pub(crate) fn spawn_history_sync(app: &Handle) {
     app.runtime().spawn(async move {
         for delay in [5u64, 15, 30] {
             tokio::time::sleep(Duration::from_secs(delay)).await;
-            let storage = app.backend().storage;
-            let app_state = app.backend().state;
-            match crate::match_history::sync(storage, &WatcherLcu(app_state)).await {
+            // A sync that is already running covers this attempt; the next delay
+            // looks again, so a game that lands late is still picked up.
+            let Some(result) = sync_history(&app, SyncTrigger::EndOfGame).await else {
+                continue;
+            };
+            match result {
                 Ok(res) => {
                     let synced = res["synced"].as_i64().unwrap_or(0);
                     if synced > 0 {
@@ -805,6 +808,65 @@ pub(crate) fn spawn_history_sync(app: &Handle) {
             }
         }
     });
+}
+
+/// What asks for a match-history sync. Both stay: the connect sync is the
+/// account discovery (the first start fills the DB, later runs catch up on
+/// games played outside the app), the end-of-game sync picks up the game just
+/// played.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SyncTrigger {
+    Connect,
+    EndOfGame,
+}
+
+/// A reconnect of the same account needs no second catch-up. Do not retain
+/// credentials or let a concurrent sync suppress a new account's first load.
+#[derive(Default)]
+pub(crate) struct HistoryGate(tokio::sync::Mutex<Option<((u16, String), Instant)>>);
+
+impl HistoryGate {
+    async fn run(
+        &self,
+        trigger: SyncTrigger,
+        client: Option<(u16, String)>,
+        work: impl Future<Output = Result<Value, String>>,
+    ) -> Option<Result<Value, String>> {
+        let mut last = match trigger {
+            SyncTrigger::Connect => self.0.lock().await,
+            SyncTrigger::EndOfGame => self.0.try_lock().ok()?,
+        };
+        if trigger == SyncTrigger::Connect
+            && last.as_ref().is_some_and(|(previous, at)| {
+                Some(previous) == client.as_ref() && at.elapsed() < Duration::from_secs(60)
+            })
+        {
+            return None;
+        }
+        let result = work.await;
+        if result.is_ok() {
+            *last = client.map(|key| (key, Instant::now()));
+        }
+        Some(result)
+    }
+}
+
+pub(crate) async fn sync_history(
+    app: &Handle,
+    trigger: SyncTrigger,
+) -> Option<Result<Value, String>> {
+    let backend = app.backend();
+    let state = backend.state;
+    let port = state.current_lcu.lock_recover().as_ref()?.port;
+    let account = state.own_puuid.lock_recover().clone().map(|id| (port, id));
+    state
+        .history_gate
+        .run(
+            trigger,
+            account,
+            crate::match_history::sync(backend.storage, &WatcherLcu(state)),
+        )
+        .await
 }
 
 /// Wait before the next live client poll while no game is running. It grows with the
@@ -1850,13 +1912,13 @@ pub(crate) async fn get_collection_asset(url: String) -> Result<String, String> 
     Ok(format!("data:{mime};base64,{b64}"))
 }
 
-/// Starts the watcher: loads Data Dragon metadata, polls the live client and keeps the
-/// LCU connection alive for its whole life. Runs until the process exits.
-/// `data_dir` is the folder of the static catalogs the champion list is kept in.
+/// Starts the watcher: polls the live client and keeps the LCU connection alive
+/// for its whole life. Runs until the process exits. The Data Dragon champion
+/// list is not loaded here: `data_dir`, the folder of the static catalogs it is
+/// kept in, is only registered, and the first draft or game phase loads it
+/// (`data_dragon::refresh`), so an offline boot makes no external request.
 pub(crate) async fn run(app: Handle, champs: ChampMap, data_dir: std::path::PathBuf) {
-    let loader = app.clone();
-    app.runtime()
-        .spawn(async move { crate::data_dragon::load(&loader.backend(), &data_dir).await });
+    crate::data_dragon::register(&app, data_dir);
     app.runtime().spawn(poll_live_client(app.clone()));
     lcu_lifecycle(app, champs).await;
 }
@@ -1907,6 +1969,125 @@ mod tests {
         assert!(cached_meta(&empty, start, Value::is_array, async { None })
             .await
             .is_none());
+    }
+
+    async fn gated(
+        gate: &HistoryGate,
+        trigger: SyncTrigger,
+        client: Option<(u16, String)>,
+        runs: &std::sync::atomic::AtomicUsize,
+        result: Result<Value, String>,
+    ) -> Option<Result<Value, String>> {
+        gate.run(trigger, client, async {
+            runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            result
+        })
+        .await
+    }
+
+    /// Connect syncs of the same client inside the gap are covered by the first;
+    /// another client (restart, other account) and the end of a game always run.
+    #[tokio::test]
+    async fn a_reconnect_does_not_repeat_the_history_sync_but_a_new_client_and_a_game_end_do() {
+        let gate = HistoryGate::default();
+        let runs = std::sync::atomic::AtomicUsize::new(0);
+        let count = || runs.load(std::sync::atomic::Ordering::SeqCst);
+        let ok = || Ok(json!({ "synced": 0 }));
+
+        let first = gated(
+            &gate,
+            SyncTrigger::Connect,
+            Some((1, "a".into())),
+            &runs,
+            ok(),
+        )
+        .await;
+        assert!(first.is_some_and(|r| r.is_ok()));
+        assert_eq!(count(), 1);
+        // Disabled: same client reconnects within the gap, no request.
+        assert!(gated(
+            &gate,
+            SyncTrigger::Connect,
+            Some((1, "a".into())),
+            &runs,
+            ok()
+        )
+        .await
+        .is_none());
+        assert_eq!(count(), 1);
+        // Positive controls: another account, and the end of a game.
+        assert!(gated(
+            &gate,
+            SyncTrigger::Connect,
+            Some((1, "b".into())),
+            &runs,
+            ok()
+        )
+        .await
+        .is_some());
+        assert!(gated(
+            &gate,
+            SyncTrigger::EndOfGame,
+            Some((1, "b".into())),
+            &runs,
+            ok()
+        )
+        .await
+        .is_some());
+        assert_eq!(count(), 3);
+    }
+
+    /// A failed sync arms no gap, so the next connect retries; a sync in flight
+    /// makes every other trigger skip instead of paging the LCU twice.
+    #[tokio::test]
+    async fn a_failed_history_sync_is_retried_and_a_running_one_is_not_doubled() {
+        let gate = HistoryGate::default();
+        let runs = std::sync::atomic::AtomicUsize::new(0);
+        let failed = gated(
+            &gate,
+            SyncTrigger::Connect,
+            Some((1, "a".into())),
+            &runs,
+            Err("disconnected".into()),
+        )
+        .await;
+        assert!(failed.is_some_and(|r| r.is_err()));
+        let retried = gated(
+            &gate,
+            SyncTrigger::Connect,
+            Some((1, "a".into())),
+            &runs,
+            Ok(json!({ "synced": 1 })),
+        )
+        .await;
+        assert!(retried.is_some_and(|r| r.is_ok()));
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+        let (release, wait) = tokio::sync::oneshot::channel::<()>();
+        let inner = gate.run(SyncTrigger::EndOfGame, None, async {
+            let _ = wait.await;
+            Ok(json!({ "synced": 0 }))
+        });
+        let overlapping = async {
+            // The first future runs until it awaits the channel, then this one
+            // finds the flag set and skips without polling its work.
+            let skipped = gate
+                .run(SyncTrigger::EndOfGame, None, async {
+                    Err("a skipped sync must not run".to_string())
+                })
+                .await;
+            let _ = release.send(());
+            skipped
+        };
+        let (done, skipped) = futures_util::future::join(inner, overlapping).await;
+        assert!(done.is_some_and(|r| r.is_ok()));
+        assert!(skipped.is_none());
+        // The permit is released: the next sync runs.
+        assert!(
+            gated(&gate, SyncTrigger::EndOfGame, None, &runs, Ok(json!({})))
+                .await
+                .is_some()
+        );
     }
 
     #[tokio::test]

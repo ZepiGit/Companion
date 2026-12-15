@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { DICTIONARY, VIEWPORTS, axeScan, bootedApp, expect, invokeCalls as calls, setMode, test } from "../live-suite.fixture.js";
+import { DICTIONARY, VIEWPORTS, axeScan, bootedApp, expect, invokeCalls as calls, setMode, stored, test } from "../live-suite.fixture.js";
 
 // The trends view of the champion page in the Dioxus app: win, pick and ban
 // rate by patch and the win rate by game length as SVG charts, the summary
@@ -94,14 +94,22 @@ async function chooseRank(page, label) {
   await expect(page.locator("#rec-tier .dd-btn .dd-btn-label")).toHaveText(label);
 }
 
-// The region select of the settings, in the order of the rank's handler; the
-// champs tab is shown again afterwards.
+const widthBridge = (page) => page.evaluate(() => Boolean(window.__companionTrendsWidth));
+
 async function chooseRegion(page, value) {
+  await expect.poll(() => widthBridge(page)).toBe(true);
   await page.locator('.tab[data-tab="settings"]').click();
   await page.locator("#subtab-btn-app").click();
+  await expect.poll(() => widthBridge(page)).toBe(false);
+  await expect(content(page)).toHaveCount(0);
   await page.locator("#rec-region").selectOption(value);
+  await expect.poll(() => stored(page, "recRegion_v1")).toBe(value);
+  expect(await heldCount(page, "fetch_champion_trends")).toBe(1);
+  expect((await calls(page, "fetch_recommendations")).filter((args) => args.region === value)).toEqual([]);
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await expect(page.locator("#champion-trends-panel")).toBeVisible();
+  await expect.poll(() => widthBridge(page)).toBe(true);
 }
 
 const content = (page) => page.locator("#champion-trends-content");
@@ -308,18 +316,30 @@ test("a new rank asks for the lane AUTO resolved to at once, even while the reco
   await expect.poll(async () => (await held(page, "fetch_recommendations")).findIndex((args) => args.tier === "diamond")).toBeGreaterThan(-1);
   await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
   expect((await held(page, "fetch_champion_trends"))[1]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "diamond", region: "GLOBAL" });
-  // The panel sits in #rec-content, which the reload hides as the old page does;
-  // the view itself loads.
-  await expect(content(page).locator(".trends-state.loading")).toHaveCount(1);
+  // The selected panel still loads, but the recommendation hides its content.
+  await expect(page.locator("#champion-trends-panel")).toHaveAttribute("aria-busy", "true");
+  await expect(content(page)).toHaveCount(0);
+  await expect.poll(() => widthBridge(page)).toBe(false);
 
   const reload = (await held(page, "fetch_recommendations")).findIndex((args) => args.tier === "diamond");
   await answer(page, "fetch_recommendations", reload, { err: "provider down" });
-  await expect(page.locator("#rec-empty .state-card--error")).toBeVisible();
-  await page.waitForTimeout(300);
+  const error = page.locator("#rec-empty .state-card--error");
+  await expect(error).toBeVisible();
   expect(await heldCount(page, "fetch_champion_trends")).toBe(2);
   await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "diamond", { patch: "16.19" }) });
-  await expect(content(page).locator(".trends-context")).toContainText("16.19");
+  await expect(page.locator("#champion-trends-panel")).toHaveAttribute("aria-busy", "false");
+  await expect(content(page)).toHaveCount(0);
+  expect(await widthBridge(page)).toBe(false);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=diamond");
+
+  const beforeRetry = await heldCount(page, "fetch_recommendations");
+  await error.locator("button").click();
+  await expect.poll(() => heldCount(page, "fetch_recommendations")).toBeGreaterThan(beforeRetry);
+  await releaseAll(page, "fetch_recommendations");
+  await expect(content(page).locator(".trends-context")).toBeVisible();
+  await expect(content(page).locator(".trends-context")).toContainText("16.19");
+  await expect.poll(() => widthBridge(page)).toBe(true);
+  expect(await heldCount(page, "fetch_champion_trends")).toBe(2);
 });
 
 test("an alternate mode asks for its own series", async ({ page }) => {
@@ -365,7 +385,10 @@ for (const late of ["ok", "err"]) {
     expect((await held(page, "fetch_champion_trends"))[1]).toMatchObject({ position: "MID", region: "KR" });
 
     await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "emerald", { region: "KR", patch: "16.22" }) });
+    await expect(content(page).locator(".trends-context")).toBeVisible();
     await expect(content(page).locator(".trends-context")).toContainText("KR");
+    await expect(content(page).locator(".trends-context")).toContainText("16.22");
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=KR&tier=emerald");
     const shown = await content(page).innerHTML();
     // The older answer comes from another mode, too: it would also fail the identity check.
     await answer(page, "fetch_champion_trends", 0, late === "ok" ? { ok: contract("TOP") } : { err: "provider down" });
@@ -380,6 +403,12 @@ for (const late of ["ok", "err"]) {
     await expect(content(page).locator("svg.trend-chart")).toHaveCount(0);
     await expect(content(page).locator(".trends-state.error")).toHaveCount(0);
     await expect(page.locator("#champion-trends-panel")).toBeHidden();
+    await expect.poll(() => widthBridge(page)).toBe(false);
+    await expect(content(page)).toHaveCount(0);
+    await openTrends(page);
+    await expect(content(page).locator(".trends-state.loading")).toBeVisible();
+    await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "emerald", { patch: "16.21" }) });
+    await expect(content(page).locator(".trends-context")).toContainText("16.21");
   });
 }
 

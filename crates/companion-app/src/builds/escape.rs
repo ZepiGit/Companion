@@ -19,9 +19,10 @@
 //! default nor stops the event, so every other Escape handler still runs.
 //!
 //! The listener lives in the document, outside anything Dioxus owns, so it
-//! outlives the component that installed it. [`use_pro_row_escape_bridge`]
+//! outlives the component that installed it. [`ProRowEscape`]
 //! therefore removes it again when the component goes away.
 
+use companion_core::shell::TabId;
 use dioxus::html::Key;
 use dioxus::prelude::*;
 use serde_json::Value;
@@ -54,41 +55,55 @@ fn is_escape_message(message: &str) -> bool {
     message == ESCAPE_MESSAGE
 }
 
-/// The open-row signals of the pro lists, in the document order of their
-/// lists (the Champs tab before the Builds tab). Escape closes the first open
-/// row of that order, like `document.querySelector(".pb-row.open")`, whether
-/// its tab shows or not.
+/// The Champs and Builds accordions keep their own selection across navigation.
 pub(crate) type ProRows = [Signal<Option<usize>>; 2];
 
 /// Closes the open pro row on an Escape typed inside the shell. The shell calls
 /// this from the keydown handler of its root; it acts only while a row is open
 /// and never stops the event.
-pub(crate) fn close_open_row_on_escape(rows: ProRows, key: &Key) {
+pub(crate) fn close_open_row_on_escape(rows: ProRows, key: &Key, tab: TabId) {
     if *key == Key::Escape {
-        close_open_row(rows);
+        if let Some(mut open) = active_row(rows, tab).filter(|open| open.peek().is_some()) {
+            open.set(None);
+        }
     }
 }
 
-fn close_open_row(rows: ProRows) {
-    if let Some(mut open) = rows.into_iter().find(|open| open.peek().is_some()) {
-        open.set(None);
+fn active_row([champs, builds]: ProRows, tab: TabId) -> Option<Signal<Option<usize>>> {
+    match tab {
+        TabId::Recs => Some(champs),
+        TabId::Builds => Some(builds),
+        _ => None,
     }
 }
 
 /// Acts on one message of the document listener.
-fn handle_message(rows: ProRows, message: &Value) {
+fn handle_message(rows: ProRows, message: &Value, tab: TabId) {
     if message.as_str().is_some_and(is_escape_message) {
-        close_open_row(rows);
+        close_open_row_on_escape(rows, &Key::Escape, tab);
     }
 }
 
 /// The Escape bridge for the lifetime of the calling component: installed on
 /// mount, released when the component is dropped, so neither a remount nor a
 /// later change of the router leaves a listener behind in the document.
-pub(crate) fn use_pro_row_escape_bridge(rows: ProRows) {
+#[component]
+pub(crate) fn ProRowEscape(rows: ProRows) -> Element {
+    let state = use_context::<crate::state::AppState>();
+    let tab = *state.active_tab.read();
+    if active_row(rows, tab).is_some_and(|open| open.read().is_some()) {
+        return rsx! { OpenRowKeys { rows } };
+    }
+    rsx! {}
+}
+
+#[component]
+fn OpenRowKeys(rows: ProRows) -> Element {
+    let active = use_context::<crate::state::AppState>().active_tab;
     use_bridge(SLOT, BRIDGE_BODY, move |message| {
-        handle_message(rows, message);
+        handle_message(rows, message, *active.peek());
     });
+    rsx! {}
 }
 
 #[cfg(test)]
@@ -102,25 +117,28 @@ mod tests {
     fn escape_closes_an_open_row_and_other_keys_do_not() {
         in_runtime(|| {
             let (champs, open) = (Signal::new(None), Signal::new(Some(2)));
-            close_open_row_on_escape([champs, open], &Key::Enter);
-            close_open_row_on_escape([champs, open], &Key::Character("e".to_owned()));
+            close_open_row_on_escape([champs, open], &Key::Enter, TabId::Builds);
+            close_open_row_on_escape(
+                [champs, open],
+                &Key::Character("e".to_owned()),
+                TabId::Builds,
+            );
             assert_eq!(*open.peek(), Some(2), "only Escape closes the row");
-            close_open_row_on_escape([champs, open], &Key::Escape);
+            close_open_row_on_escape([champs, open], &Key::Escape, TabId::Builds);
             assert_eq!(*open.peek(), None);
         });
     }
 
     #[test]
-    fn escape_closes_the_first_open_row_in_document_order() {
+    fn escape_only_closes_the_visible_accordion() {
         in_runtime(|| {
             let (champs, builds) = (Signal::new(Some(1)), Signal::new(Some(3)));
-            close_open_row_on_escape([champs, builds], &Key::Escape);
-            assert_eq!(
-                (*champs.peek(), *builds.peek()),
-                (None, Some(3)),
-                "the Champs list comes first in the document"
-            );
-            close_open_row_on_escape([champs, builds], &Key::Escape);
+            let rows = [champs, builds];
+            close_open_row_on_escape(rows, &Key::Escape, TabId::Live);
+            assert_eq!((*champs.peek(), *builds.peek()), (Some(1), Some(3)));
+            close_open_row_on_escape(rows, &Key::Escape, TabId::Builds);
+            assert_eq!((*champs.peek(), *builds.peek()), (Some(1), None));
+            close_open_row_on_escape(rows, &Key::Escape, TabId::Recs);
             assert_eq!((*champs.peek(), *builds.peek()), (None, None));
         });
     }
@@ -129,14 +147,16 @@ mod tests {
     fn the_message_of_the_document_listener_closes_the_open_row() {
         in_runtime(|| {
             let (open, other) = (Signal::new(Some(4)), Signal::new(None));
-            handle_message([open, other], &json!("Escape"));
-            handle_message([open, other], &json!(""));
-            handle_message([open, other], &json!({"key": "Escape"}));
+            let send = |message: Value| handle_message([open, other], &message, TabId::Recs);
+            send(json!("Escape"));
+            send(json!(""));
+            send(json!({"key": "Escape"}));
+            handle_message([open, other], &json!(ESCAPE_MESSAGE), TabId::Builds);
             assert_eq!(*open.peek(), Some(4), "a foreign message asks for nothing");
-            handle_message([open, other], &json!(ESCAPE_MESSAGE));
+            send(json!(ESCAPE_MESSAGE));
             assert_eq!(*open.peek(), None);
             // Without an open row the message changes nothing.
-            handle_message([open, other], &json!(ESCAPE_MESSAGE));
+            send(json!(ESCAPE_MESSAGE));
             assert_eq!((*open.peek(), *other.peek()), (None, None));
         });
     }

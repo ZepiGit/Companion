@@ -392,8 +392,7 @@ fn apply_catalog(page: &mut Page, answer: &Answer, assets: Rc<Assets>) {
 }
 
 /// The request of the open page: `get_collection` with the account and
-/// whether the catalog is wanted. The chain outlives the component that
-/// started it.
+/// whether the catalog is wanted.
 pub(crate) async fn run_fetch(
     host: &impl ProfileHost,
     backend: &impl Backend,

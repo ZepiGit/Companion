@@ -220,7 +220,7 @@ pub fn BackupCard(hidden: bool) -> Element {
                     "data-i18n": "settings.backup.export",
                     onclick: move |_| {
                         let state = export_state.clone();
-                        spawn(async move {
+                        dioxus::core::spawn_forever(async move {
                             let backend = state.backend();
                             export(&*backend, &PageSurface { state, signals }).await;
                         });
@@ -264,7 +264,7 @@ pub fn BackupCard(hidden: bool) -> Element {
                         r#"const input = document.getElementById("settings-import-file"); if (input) input.value = "";"#,
                     );
                     let state = import_state.clone();
-                    spawn(async move {
+                    dioxus::core::spawn_forever(async move {
                         let backend = state.backend();
                         import(&*backend, &PageSurface { state, signals }, &DomFile(file)).await;
                     });

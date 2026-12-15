@@ -4,7 +4,20 @@
 
 #![allow(dead_code)]
 
+use companion_app::{AppState, AppWithState, SharedState};
+use companion_core::shell::TabId;
 use dioxus::prelude::*;
+
+pub fn render_tab(tab: TabId) -> String {
+    render_without_style(move || {
+        let state = use_hook(|| {
+            let mut state = AppState::new();
+            state.active_tab.set(tab);
+            state
+        });
+        rsx! { AppWithState { state: SharedState(state) } }
+    })
+}
 
 /// Renders the app (or a bare component) the way the renderers mount it: a
 /// rebuilt `VirtualDom` passed to dioxus-ssr.

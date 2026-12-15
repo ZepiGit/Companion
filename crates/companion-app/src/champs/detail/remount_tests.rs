@@ -220,6 +220,37 @@ pub(super) fn seeded_page() -> (Page, Seeded) {
 }
 
 #[test]
+fn a_dormant_champion_page_releases_its_images_and_restores_the_loaded_champion() {
+    use companion_core::shell::TabId;
+    let slot = Rc::new(RefCell::new(None));
+    let mut page = Page::new({
+        let slot = slot.clone();
+        move || {
+            let state = use_hook(AppState::new);
+            use_context_provider(|| state.clone());
+            use_context_provider(|| TabId::Recs);
+            use_hook(|| {
+                let (seq, pro, syn) = seed(&state);
+                answer_everything(&state, seq, &pro, &syn);
+                slot.replace(Some(state.active_tab));
+            });
+            rsx! { DetailColumn {} }
+        }
+    });
+    page.settle();
+    let mut active = slot.borrow().expect("mounted");
+    assert_eq!(page.listener_count("error"), 0);
+    page.update(|| active.set(TabId::Recs));
+    assert!(page.html().contains("Ahri"));
+    assert!(page.listener_count("error") > 0);
+    page.update(|| active.set(TabId::Live));
+    assert!(!page.html().contains("<img"));
+    assert!(!page.html().contains("Ahri"));
+    page.update(|| active.set(TabId::Recs));
+    assert!(page.html().contains("Ahri"));
+}
+
+#[test]
 fn a_rebuild_gives_every_image_of_the_page_a_fresh_attempt() {
     let (mut page, slot) = seeded_page();
 

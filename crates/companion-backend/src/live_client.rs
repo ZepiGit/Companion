@@ -26,10 +26,14 @@ pub(crate) const TRACKER_LIVE_TTL: Duration = Duration::from_millis(2500);
 /// Polls the Live Client Data API, which exists only while a game is running.
 /// It is independent of the LCU, so it also covers a crashed client while the game runs.
 pub(crate) async fn poll_live_client(app: Handle) {
-    let http = local_client();
     let mut poll = LivePoll::default();
 
     loop {
+        // The LCU search also detects games without a client. No idle live timer.
+        while !poll.in_game && !live_endpoint_expected(&app) {
+            app.backend().state.live_changed.notified().await;
+            poll.idle_streak = 0;
+        }
         // Every pause below ends a fixed time after this request started, not after
         // the work on its reply. Stale replies skip the pause and repoll at once,
         // with the HTTP request itself bounding the rate.
@@ -39,7 +43,7 @@ pub(crate) async fn poll_live_client(app: Handle) {
         // was observed and the trackers act on it only for `TRACKER_LIVE_TTL`.
         let started = tokio::time::Instant::now();
         let request = LiveRequest::capture(&app);
-        let reply = match http.get(LIVE_CLIENT_URL).send().await {
+        let reply = match local_client().get(LIVE_CLIENT_URL).send().await {
             Ok(resp) if resp.status().is_success() => resp
                 .json::<Value>()
                 .await
@@ -50,6 +54,15 @@ pub(crate) async fn poll_live_client(app: Handle) {
             tokio::time::sleep_until(started + delay).await;
         }
     }
+}
+
+fn live_endpoint_expected(app: &Handle) -> bool {
+    let state = app.backend().state;
+    let phase = matches!(
+        state.gameflow_phase.lock_recover().as_str(),
+        "GameStart" | "InProgress" | "Reconnect"
+    );
+    (phase && state.current_lcu.lock_recover().is_some()) || app.league_game_pid().is_some()
 }
 
 #[derive(Default)]
@@ -198,7 +211,42 @@ impl LivePoll {
                 // Objective and inhibitor events for the respawn timers. Only names with a fixed
                 // respawn duration are passed on. The overlay computes the time left live
                 // against gameTime. Herald does not respawn, so it is not passed on.
-                let events = minimap_events(&v, game_time);
+                bind_raw_map(&mut context, &v);
+                let map = live_map_number(&v).filter(|map| Some(*map) == context["mapId"].as_i64());
+                let game = crate::overlay_demand::Game {
+                    mode: crate::game_context::mode_with_map(
+                        context["queueId"].as_i64(),
+                        &game_mode,
+                        context["mapId"].as_i64(),
+                    ),
+                    role: my_position,
+                    map,
+                    timed: matches!(game_mode.as_str(), "CLASSIC" | "ARAM" | "KIWI"),
+                    observed_map: context["gameId"].as_i64().is_some()
+                        && context
+                            .as_object()
+                            .is_some_and(companion_core::overlay::timeline::context_allowed),
+                    classic_rift: mode == "RIFT"
+                        && game_mode == "CLASSIC"
+                        && context["mapId"] == 11,
+                    manual_camps: context["mapId"] == 11
+                        && matches!(game_mode.as_str(), "CLASSIC" | "SWIFTPLAY"),
+                    smite: me_player.is_some_and(|p| {
+                        ["summonerSpellOne", "summonerSpellTwo"].iter().any(|slot| {
+                            p["summonerSpells"][*slot]["rawDisplayName"]
+                                .as_str()
+                                .is_some_and(|name| name.contains("SummonerSmite"))
+                        })
+                    }),
+                };
+                let demand = app.game_demand(game);
+                let foreground = demand.renderer && app.league_game_is_foreground();
+                let timer_events = foreground && demand.events;
+                let events = if timer_events {
+                    minimap_events(&v, game_time)
+                } else {
+                    Vec::new()
+                };
                 let observed_at_unix_ms = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .ok()
@@ -213,23 +261,42 @@ impl LivePoll {
                     "R": ab["R"]["abilityLevel"].as_i64().unwrap_or(0),
                     "level": active["level"].as_i64().unwrap_or(0),
                 });
-                let hud = app.minimap_hud();
+                let hud = (demand.tracker_hud || (foreground && demand.hud))
+                    .then(|| app.minimap_hud())
+                    .flatten();
                 context["hud"] = json!(hud);
                 request.current_state(app)?;
-                // Ab dem ersten Overlay-Aufruf ist dieser Tick nach außen sichtbar.
-                // Ein Rebind im Callback darf die angenommene Uhr nicht zurückrollen.
+                // Callbacks can rebind the session. Commit the clock before the first one.
                 self.accept(session);
+                app.backend()
+                    .native_windows
+                    .live
+                    .send_if_modified(|current| {
+                        if *current == Some(game) {
+                            return false;
+                        }
+                        *current = Some(game);
+                        true
+                    });
                 if !self.in_game {
                     state.fullscreen_hint.reset();
                     self.in_game = true;
-                    state.in_game.store(true, Ordering::Relaxed);
-                    if app.league_game_is_foreground() {
+                    state.in_game.store(true, Ordering::Release);
+                    crate::data_dragon::refresh(app);
+                    state.overlay_changed.notify_waiters();
+                    if foreground {
                         request.current_state(app)?;
                         app.show_overlay();
                     }
                     request.current_state(app)?;
                 }
-                if !app.reassert_and_check() {
+                if !demand.renderer
+                    && app.backend().native_windows.overlay.state().visible
+                    && !state.overlay_interactive()
+                    && !state.overlay_preview.load(Ordering::Acquire)
+                {
+                    app.hide_overlay();
+                } else if demand.renderer && !app.reassert_and_check() {
                     request.current_state(app)?;
                     app.assert_overlay_on_top();
                 }
@@ -243,8 +310,8 @@ impl LivePoll {
                     &context,
                 );
                 context["overlayRevision"] = json!(request.overlay.revision);
+                context["itemDiffEnabled"] = json!(demand.item_diff);
                 context["jungleTicket"] = json!(request.jungle_ticket);
-                bind_raw_map(&mut context, &v);
                 // Tracker callbacks can emit synchronously. Recheck after each one, never
                 // holding a state lock across a callback or publication.
                 request.current_state(app)?;
@@ -282,7 +349,7 @@ impl LivePoll {
                     "position": my_position,
                     "players": players,
                     "events": events,
-                    "timerHistoryComplete": minimap_history_complete(&v, game_time),
+                    "timerHistoryComplete": timer_events && minimap_history_complete(&v, game_time),
                     "abilities": abilities,
                     "observedAtUnixMs": observed_at_unix_ms,
                     "evidenceBinding": evidence_binding,
@@ -323,7 +390,10 @@ impl LivePoll {
         self.session.observe_boundary(false);
         if self.end_failures.failed() && self.in_game {
             self.in_game = false;
-            state.in_game.store(false, Ordering::Relaxed);
+            state.in_game.store(false, Ordering::Release);
+            crate::data_dragon::refresh(app);
+            app.backend().native_windows.live.send_replace(None);
+            state.overlay_changed.notify_waiters();
             app.hide_overlay();
             app.augment_overlay_on_game_end();
             request.current_state(app)?;
@@ -877,6 +947,91 @@ fn live_map_number(data: &Value) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_live_discovery_needs_neither_timer_nor_network_driver() {
+        // No time or IO driver: the first sleep or socket would panic.
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(async {
+                use futures_util::FutureExt;
+                let (app, _) = crate::host::fake::handle(Default::default());
+                let state = app.backend().state;
+                let mut live = std::pin::pin!(poll_live_client(app.clone()));
+                for phase in ["", "Lobby", "ChampSelect", "EndOfGame"] {
+                    *state.gameflow_phase.lock_recover() = phase.into();
+                    state.live_changed.notify_one();
+                    assert!(live.as_mut().now_or_never().is_none());
+                    assert!(state.live_changed.notified().now_or_never().is_none());
+                }
+            });
+    }
+
+    #[tokio::test]
+    async fn disabled_overlay_stops_window_probes_and_timer_work_but_keeps_live_delivery() {
+        use crate::host::fake::FakeHost;
+        let (host, log) = FakeHost::new(Default::default());
+        let foreground = host.foreground.clone();
+        let app = Handle::new(host, tokio::runtime::Handle::current());
+        let backend = app.backend();
+        backend.native_windows.activate_with(None, None);
+        backend.storage.initialize_in_memory().unwrap();
+        let mut events = backend.events.subscribe_lossless();
+        let mut poll = LivePoll::default();
+        for (enabled, visible) in [(false, true), (true, true), (true, false), (false, true)] {
+            backend.state.set_overlay_control(enabled);
+            foreground.store(visible, Ordering::Release);
+            log.lock_recover().clear();
+            let mut raw = native_live_shape(400.0);
+            raw["events"] = json!({"Events":[{"EventName":"GameStart","EventTime":0},{"EventName":"DragonKill","EventTime":350}]});
+            let request = LiveRequest::capture(&app);
+            assert!(poll.apply(&app, &request, Ok(raw)).is_some());
+            let event = std::iter::from_fn(|| events.try_recv().ok())
+                .find(|e| e.name == EventName::Live)
+                .unwrap();
+            let live: Value = serde_json::from_str(event.payload.get()).unwrap();
+            assert_eq!(live["inGame"], true);
+            assert_eq!(
+                live["events"].as_array().unwrap().len(),
+                usize::from(enabled && visible)
+            );
+            assert_eq!(live["timerHistoryComplete"], enabled && visible);
+            assert_eq!(
+                log.lock_recover()
+                    .iter()
+                    .any(|call| call == "reassert_and_check"),
+                enabled
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn no_live_endpoint_request_in_idle_lobby_or_draft() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let state = app.backend().state;
+        assert!(!live_endpoint_expected(&app));
+        *state.current_lcu.lock_recover() = Some(Lcu {
+            port: 1234,
+            token: "test".into(),
+        });
+        for phase in [
+            "Lobby",
+            "ChampSelect",
+            "EndOfGame",
+            "GameStart",
+            "InProgress",
+            "Reconnect",
+        ] {
+            *state.gameflow_phase.lock_recover() = phase.into();
+            assert_eq!(
+                live_endpoint_expected(&app),
+                matches!(phase, "GameStart" | "InProgress" | "Reconnect")
+            );
+        }
+        *state.current_lcu.lock_recover() = None;
+        assert!(!live_endpoint_expected(&app));
+    }
 
     #[test]
     fn one_failed_poll_keeps_the_game_and_two_in_a_row_end_it() {

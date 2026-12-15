@@ -478,6 +478,9 @@ pub async fn fetch_recommendations(
         }
         if let Some(mut matchups) = candidate.get("matchupData").cloned() {
             if let Some(rows) = matchups["synergies"].as_array_mut() {
+                if !rows.is_empty() {
+                    crate::data_dragon::ensure(backend).await;
+                }
                 let map = champions.read_recover();
                 rows.retain(|row| {
                     row["championId"]

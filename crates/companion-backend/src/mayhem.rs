@@ -94,6 +94,10 @@ pub struct MayhemTiers {
     data: Mutex<Value>,
     report: Mutex<RefreshReport>,
     path: Mutex<Option<PathBuf>>,
+    /// The cache file registered by `init` and not read yet. Cleared by the first
+    /// demand (`ensure_loaded`); `None` afterwards, and for a state that was never
+    /// given a file.
+    unread: Mutex<Option<PathBuf>>,
     last_attempt: Mutex<u64>,
     refresh: AsyncMutex<()>,
     /// Pools stored in memory that the file does not have yet. Set by a refresh,
@@ -117,6 +121,7 @@ impl Default for MayhemTiers {
             data: Mutex::new(empty_cache()),
             report: Mutex::new(RefreshReport::default()),
             path: Mutex::new(None),
+            unread: Mutex::new(None),
             last_attempt: Mutex::new(0),
             refresh: AsyncMutex::new(()),
             unsaved: Arc::new(AtomicBool::new(false)),
@@ -127,21 +132,54 @@ impl Default for MayhemTiers {
 }
 
 impl MayhemTiers {
-    /// Load either the current per-pool cache format or the legacy shared-
-    /// timestamp format. Missing timestamps fall back to `updated`.
+    /// Registers the cache file without reading it. The first `get_mayhem_tiers`
+    /// loads it (`ensure_loaded`), so an app whose augment hub is never opened
+    /// neither reads nor writes the file. The format is either the current
+    /// per-pool one or the legacy shared-timestamp one; missing timestamps fall
+    /// back to `updated`.
     pub fn init(&self, path: PathBuf) {
-        let mut loaded = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-            .filter(Value::is_object)
-            .unwrap_or_else(empty_cache);
+        *self.data.lock_recover() = empty_cache();
+        *self.report.lock_recover() = RefreshReport::default();
+        *self.last_attempt.lock_recover() = 0;
+        *self.path.lock_recover() = Some(path.clone());
+        *self.unread.lock_recover() = Some(path);
+    }
+
+    /// Reads the registered file once, on the first demand. Callers hold the
+    /// `refresh` lock, so no refresh can store pools before the persisted ones are
+    /// in: a refresh that fetched only one stale pool must not write a file that
+    /// lacks the other one. The path stays registered until the read is done, so a
+    /// dropped future retries instead of leaving the state empty for good, and
+    /// the read runs on the blocking pool, not on the async worker.
+    async fn ensure_loaded(&self) {
+        let Some(path) = self.unread.lock_recover().clone() else {
+            return;
+        };
+        let source = path.clone();
+        let read = tokio::task::spawn_blocking(move || {
+            std::fs::read_to_string(source)
+                .ok()
+                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                .filter(Value::is_object)
+        })
+        .await;
+        // A read that never ran (runtime shutting down) says nothing about the
+        // file, so the path stays registered; a missing or unreadable file is an
+        // empty cache.
+        let Ok(read) = read else {
+            return;
+        };
+        let mut loaded = read.unwrap_or_else(empty_cache);
         ensure_cache_shape(&mut loaded);
-        let now = now_secs();
-        let report = report_from_cache(&loaded, now);
+        let report = report_from_cache(&loaded, now_secs());
+        let mut unread = self.unread.lock_recover();
+        // `init` may have registered another file while this one was read.
+        if unread.as_ref() != Some(&path) {
+            return;
+        }
         *self.data.lock_recover() = loaded;
         *self.report.lock_recover() = report;
-        *self.path.lock_recover() = Some(path);
-        *self.last_attempt.lock_recover() = 0;
+        *unread = None;
     }
 
     fn cached_fresh_at(&self, now: u64) -> bool {
@@ -197,6 +235,7 @@ impl MayhemTiers {
         // Several commands may arrive together. One fetch populates the state;
         // the others wait and then consume it.
         let _guard = self.refresh.lock().await;
+        self.ensure_loaded().await;
         let now = now_secs();
         if self.cached_fresh_at(now) {
             let report = report_from_cache(&self.data.lock_recover(), now);
@@ -618,6 +657,79 @@ mod tests {
         assert_eq!(stored["aram"][0]["id"], 3);
         assert!(!state.unsaved.load(Ordering::Acquire));
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Both pools fresh and shaped the way `pool_fresh_at` demands, so a state
+    /// that loaded this file never needs the network.
+    fn fresh_cache_json(now: u64, aram_id: i64) -> Value {
+        let meta = json!({"dataVersion":"v","metadataSchema":2,"scope":"mode",
+                          "sourceVariant":null,"modeVariant":null});
+        json!({
+            "updated": now, "aramUpdated": now, "arenaUpdated": now,
+            "aram": [{"id": aram_id, "name": "Persisted ARAM"}],
+            "arena": [{"id": 2, "name": "Persisted Arena"}],
+            "metadata": {"aram": meta, "arena": meta},
+        })
+    }
+
+    /// Disabled control: nobody asked for augment tiers, so registering the file
+    /// and quitting neither reads nor rewrites it.
+    #[tokio::test]
+    async fn an_unused_cache_file_is_neither_read_nor_written() {
+        let path = std::env::temp_dir().join("lolcompanion-mayhem-cold.json");
+        let old = serde_json::to_string(&fresh_cache_json(now_secs(), 1)).unwrap();
+        std::fs::write(&path, &old).unwrap();
+        let state = MayhemTiers::default();
+        state.init(path.clone());
+        state.flush().await;
+        assert!(state.unread.lock_recover().is_some(), "init must not read");
+        assert_eq!(*state.data.lock_recover(), empty_cache());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
+
+        // Replaced after `init`: only a read at demand time can see this content.
+        let newer = serde_json::to_string(&fresh_cache_json(now_secs(), 7)).unwrap();
+        std::fs::write(&path, &newer).unwrap();
+        state.ensure_loaded().await;
+        assert_eq!(state.data.lock_recover()["aram"][0]["id"], 7);
+        assert!(state.unread.lock_recover().is_none());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Positive control: the first demand loads the persisted pools and answers
+    /// from them. Both pools are fresh, so the test would hang on the network
+    /// (or fail) if the load were missing.
+    #[tokio::test]
+    async fn the_first_demand_serves_fresh_persisted_pools_without_the_network() {
+        let path = std::env::temp_dir().join("lolcompanion-mayhem-first-demand.json");
+        let persisted = serde_json::to_string(&fresh_cache_json(now_secs(), 5)).unwrap();
+        std::fs::write(&path, &persisted).unwrap();
+        let state = MayhemTiers::default();
+        state.init(path.clone());
+
+        let report = state.refresh_if_needed().await;
+        assert!(report.aram.ready && report.aram.cached && !report.aram.stale);
+        assert!(report.arena.ready && report.arena.cached && !report.arena.stale);
+        assert_eq!(state.snapshot()["aram"][0]["id"], 5);
+        assert_eq!(state.snapshot()["arena"][0]["name"], "Persisted Arena");
+        assert!(state.unread.lock_recover().is_none());
+        // Nothing was fetched, so nothing is written either.
+        state.flush().await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), persisted);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A missing file is an empty cache, not an error, and the state is marked
+    /// read so it is not probed again.
+    #[tokio::test]
+    async fn a_missing_cache_file_loads_as_empty_once() {
+        let path = std::env::temp_dir().join("lolcompanion-mayhem-missing.json");
+        let _ = std::fs::remove_file(&path);
+        let state = MayhemTiers::default();
+        state.init(path.clone());
+        state.ensure_loaded().await;
+        assert_eq!(*state.data.lock_recover(), empty_cache());
+        assert!(state.unread.lock_recover().is_none());
+        assert!(!state.report.lock_recover().any_ready());
     }
 
     static GATE_STARTED: AtomicBool = AtomicBool::new(false);

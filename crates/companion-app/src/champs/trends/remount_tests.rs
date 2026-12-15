@@ -298,6 +298,7 @@ fn mounted_column_state() -> (Page, AppState) {
     let mut page = mounted_column(slot.clone());
     page.settle();
     let state = slot.borrow().clone().expect("the column mounted");
+    page.update(|| state.active_tab.clone().set(TabId::Recs));
     (page, state)
 }
 

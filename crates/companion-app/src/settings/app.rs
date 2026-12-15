@@ -46,7 +46,7 @@ pub(crate) fn start_config_action(
     gate: Rc<BusyGate>,
     action: ConfigAction,
 ) {
-    spawn(async move {
+    dioxus::core::spawn_forever(async move {
         let surface = DomSurface {
             state: state.clone(),
             status: signals.config_status,
@@ -400,7 +400,7 @@ pub fn AboutCard(hidden: bool, version: String, build_number: Option<String>) ->
                     onclick: move |event| {
                         event.prevent_default();
                         let opener = state.clone();
-                        spawn(async move {
+                        dioxus::core::spawn_forever(async move {
                             let _ = opener.backend().invoke(
                                 companion_ipc::CommandName::OpenRelease,
                                 serde_json::json!({ "url": CANONICAL_REPOSITORY_URL }),

@@ -117,6 +117,46 @@ fn enemy_label(enemies: &[(ChampionId, String)], enemy_id: ChampionId) -> String
         .unwrap_or_else(|| format!("#{enemy_id}"))
 }
 
+type MatchupStash = BTreeMap<(ChampionId, Option<ChampionId>), MatchupDraft>;
+
+/// The tab owns drafts so unmounting its content never discards unsaved edits.
+#[derive(Clone, Copy)]
+pub(super) struct Drafts {
+    owner: Signal<ChampionId>,
+    revision: Signal<u64>,
+    pending: Signal<bool>,
+    error: Signal<Option<(ChampionId, NoteError)>>,
+    build: Signal<String>,
+    strategy: Signal<String>,
+    stash: Signal<BTreeMap<ChampionId, (String, String)>>,
+    editing: Signal<bool>,
+    form: Signal<Option<MatchupForm>>,
+    enemy: Signal<Option<ChampionId>>,
+    matchup: Signal<String>,
+    delete: Signal<Option<DeleteTarget>>,
+    matchups: Signal<MatchupStash>,
+}
+
+impl Drafts {
+    pub(super) fn new() -> Self {
+        Self {
+            owner: Signal::new(0),
+            revision: Signal::new(0),
+            pending: Signal::new(false),
+            error: Signal::new(None),
+            build: Signal::new(String::new()),
+            strategy: Signal::new(String::new()),
+            stash: Signal::new(BTreeMap::new()),
+            editing: Signal::new(false),
+            form: Signal::new(None),
+            enemy: Signal::new(None),
+            matchup: Signal::new(String::new()),
+            delete: Signal::new(None),
+            matchups: Signal::new(BTreeMap::new()),
+        }
+    }
+}
+
 /// The notebook section under the champion head.
 ///
 /// * `champion_id` — the viewed champion the drafts are bound to.
@@ -140,26 +180,27 @@ pub fn ChampionNotesEditor(
     // Drafts start from the stored note. `draft_owner` records which champion
     // the on-screen drafts belong to; the save handlers refuse to fire for
     // any other champion, so a late click can never write the wrong key.
-    let mut draft_owner = use_signal(|| champion_id);
-    // A switch counts as a new revision, even on a round trip to the same champion.
-    let mut draft_revision = use_signal(|| 0_u64);
-    let mut pending = use_signal(|| false);
-    let mut save_error = use_signal(|| None::<(ChampionId, NoteError)>);
-    let mut draft_build = use_signal(String::new);
-    let mut draft_strategy = use_signal(String::new);
-    // General drafts kept per champion while the wizard looks elsewhere.
-    let mut stash = use_signal(BTreeMap::<ChampionId, (String, String)>::new);
-    let mut editing_general = use_signal(|| false);
-    let mut matchup_form = use_signal(|| None::<MatchupForm>);
-    let mut draft_enemy = use_signal(|| None::<ChampionId>);
-    let mut draft_matchup = use_signal(String::new);
-    let mut confirm_delete = use_signal(|| None::<DeleteTarget>);
-    // Matchup drafts kept per (champion, enemy) with their open form state,
-    // beside the general stash: a champion switch never loses one.
-    let mut matchup_stash =
-        use_signal(BTreeMap::<(ChampionId, Option<ChampionId>), MatchupDraft>::new);
-
-    // (The stash key of the open matchup form is `matchup_stash_key` below.)
+    let Drafts {
+        owner: mut draft_owner,
+        revision: mut draft_revision,
+        mut pending,
+        error: mut save_error,
+        build: mut draft_build,
+        strategy: mut draft_strategy,
+        mut stash,
+        editing: mut editing_general,
+        form: mut matchup_form,
+        enemy: mut draft_enemy,
+        matchup: mut draft_matchup,
+        delete: mut confirm_delete,
+        matchups: mut matchup_stash,
+    } = use_hook(|| {
+        let mut drafts = try_consume_context::<Drafts>().unwrap_or_else(Drafts::new);
+        if *drafts.owner.peek() == 0 {
+            drafts.owner.set(champion_id);
+        }
+        drafts
+    });
 
     // Champion switch: stash this champion's drafts and close every form.
     // The general draft loads from the stash at the next opening; an open
@@ -240,7 +281,7 @@ pub fn ChampionNotesEditor(
         pending.set(true);
         save_error.set(None);
         let ticket = on_apply.call(edit);
-        spawn(async move {
+        dioxus::core::spawn_forever(async move {
             let result = ticket.await;
             pending.set(false);
             if let Err(error) = result {

@@ -3,7 +3,27 @@
 //! end phase, a full opt-out and a confirmed window absence are separate end
 //! reasons. There is no minimum or maximum duration, and no positive game clock
 //! stands in as proof.
+//!
+//! Demand lifecycle. Everything that costs a request, a timer or a window call
+//! belongs to one worker (`run_loading`) and lives exactly as long as its
+//! generation:
+//! - The worker owns the only settings subscription: a lossless receiver of the
+//!   event bus, taken when the worker is created and dropped when it ends. No
+//!   callback outlives a generation.
+//! - The worker asks the LCU only for what a consumer shows. The identity (Riot
+//!   ID, summoner id) and the mastery are always wanted; the ranked lookup
+//!   follows `lsField_rank`; the match history follows `lsField_champwr`,
+//!   `lsField_form` and `lsField_kda`. A switch that turns on again asks for the
+//!   missing part only.
+//! - Every wait (`pause`, `while_current`, `wait_for_pulse`) also listens to
+//!   `AppState::loading_changed`, which `emit_and_sync` and `sync_window` signal
+//!   at each invalidation, so an ended generation, a rebind or an opt-out stops
+//!   sleeping timers, requests in flight and the topmost pulses at once instead
+//!   of at their next tick.
+//! - Without an active generation `sync_window` only hides the window: no target
+//!   probe, no presentation decision.
 
+use crate::events::DeliveredEvent;
 use crate::host::{Handle, LoadingTarget, LoadingTargetProbe, RectPx};
 use crate::lcu_client::lcu_get;
 use crate::lock_ext::LockExt;
@@ -13,7 +33,10 @@ use crate::state::{
     LoadingReason, LoadingRequestTicket, LoadingStartCause, LoadingState,
 };
 use crate::url::url_encode;
-use companion_ipc::EventName;
+use companion_core::overlay::loadscreen::Calibration;
+use companion_core::prefs::keys;
+use companion_ipc::{AppStorageChangedPayload, EventName};
+use futures_util::future::{select, Either};
 use futures_util::{stream, StreamExt};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -25,6 +48,10 @@ use std::time::Duration;
 // (OP.GG 3.1.4 main.js:54575-54601; Blitz liveClient.js:168-176, Spec spec-loadscreen.md).
 const LOADSCREEN_TOPMOST_PULSE_MS: [u64; 2] = [150, 400];
 const PLAYER_JOB_LIMIT: usize = 4;
+/// Pause between two roster, identity and stats passes while something is pending.
+const ROSTER_POLL: Duration = Duration::from_millis(500);
+/// Period of the supervisor (window sync, and every fifth tick the target probe).
+const SUPERVISOR_TICK: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LoadingPhase {
@@ -84,7 +111,107 @@ fn emit_and_sync(app: &Handle, value: Value) {
         .backend()
         .events
         .publish_sync(EventName::LoadingScreen, value);
+    // Every committed change is a possible invalidation. The waits compare their
+    // ticket, so an unrelated commit does not shorten them.
+    app.backend().state.loading_changed.notify_waiters();
     sync_window(app);
+}
+
+/// Whether `expected` still names the live, active request context.
+fn ticket_is_live(app: &Handle, expected: LoadingRequestTicket) -> bool {
+    let state = app.backend().state;
+    if state.queue_generation.load(Ordering::SeqCst) != expected.queue_generation {
+        return false;
+    }
+    let loading = state.loading.lock_recover();
+    loading.active && matches_ticket(&loading, expected)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slept {
+    /// The deadline passed and the wait is still wanted.
+    Elapsed,
+    /// The wait stopped being wanted before its deadline.
+    Cancelled,
+    /// The caller has new work before the deadline.
+    Early,
+}
+
+/// Sleeps until `deadline` or until `check` says otherwise. `check` runs on every
+/// `loading_changed` signal and once more when the deadline passes: `None` ends
+/// the wait as cancelled, `Some(true)` wakes the caller early, `Some(false)`
+/// keeps sleeping. The signal is armed before each check, so an invalidation
+/// between check and wait is never lost.
+async fn sleep_until_changed(
+    state: &AppState,
+    deadline: tokio::time::Instant,
+    check: impl Fn(&AppState) -> Option<bool>,
+) -> Slept {
+    loop {
+        let changed = state.loading_changed.notified();
+        futures_util::pin_mut!(changed);
+        changed.as_mut().enable();
+        match check(state) {
+            None => return Slept::Cancelled,
+            Some(true) => return Slept::Early,
+            Some(false) => {}
+        }
+        let sleep = tokio::time::sleep_until(deadline);
+        futures_util::pin_mut!(sleep);
+        if let Either::Left(_) = select(sleep, changed).await {
+            return match check(state) {
+                None => Slept::Cancelled,
+                Some(true) => Slept::Early,
+                Some(false) => Slept::Elapsed,
+            };
+        }
+    }
+}
+
+/// Sleeps up to `period` for a worker loop. Returns `false` as soon as the
+/// generation is no longer current. With `expected` it returns `true` early when
+/// the request ticket changed (a rebind), so the loop asks again with the new
+/// credentials.
+async fn pause(
+    app: &Handle,
+    generation: u64,
+    expected: Option<LoadingRequestTicket>,
+    period: Duration,
+) -> bool {
+    let state = app.backend().state;
+    let slept = sleep_until_changed(state, tokio::time::Instant::now() + period, |state| {
+        let loading = state.loading.lock_recover();
+        let queue_generation = state.queue_generation.load(Ordering::SeqCst);
+        if !loading_is_current(&loading, generation, queue_generation) {
+            return None;
+        }
+        Some(expected.is_some_and(|expected| ticket(&loading) != expected))
+    })
+    .await;
+    slept != Slept::Cancelled
+}
+
+/// Drives `request` unless its ticket stops being live first. `None` means the
+/// request was abandoned, so a rebind or an ended generation does not wait for
+/// a reply from a connection nobody reads any more.
+async fn while_current<T>(
+    app: &Handle,
+    expected: LoadingRequestTicket,
+    request: impl Future<Output = T>,
+) -> Option<T> {
+    let state = app.backend().state;
+    futures_util::pin_mut!(request);
+    loop {
+        let changed = state.loading_changed.notified();
+        futures_util::pin_mut!(changed);
+        changed.as_mut().enable();
+        if !ticket_is_live(app, expected) {
+            return None;
+        }
+        if let Either::Left((reply, _)) = select(request.as_mut(), changed).await {
+            return Some(reply);
+        }
+    }
 }
 
 fn commit(
@@ -524,7 +651,6 @@ pub(crate) fn start_loading(app: &Handle, lcu: &Lcu) {
     // No network, database or profile reply is ahead of this first envelope and UI command.
     emit_and_sync(app, value);
     if start_worker {
-        initialize_calibration(app);
         let handle = app.clone();
         app.runtime().spawn(run_loading(handle, generation));
     }
@@ -843,7 +969,11 @@ async fn collect_roster(app: &Handle, generation: u64) {
         if !current(app, generation) {
             return;
         }
-        let response = lcu_get(&lcu, "/lol-gameflow/v1/session").await;
+        let Some(response) =
+            while_current(app, expected, lcu_get(&lcu, "/lol-gameflow/v1/session")).await
+        else {
+            continue;
+        };
         if !request_is_current(app, expected) {
             continue;
         }
@@ -888,7 +1018,9 @@ async fn collect_roster(app: &Handle, generation: u64) {
                 apply_phase(loading, LoadingPhase::Reconnect)
             });
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        if !pause(app, generation, Some(expected), ROSTER_POLL).await {
+            return;
+        }
     }
 }
 
@@ -903,6 +1035,8 @@ async fn collect_identity(app: &Handle, generation: u64) {
                 merge_roster(loading, &Value::Null, own)
             });
         }
+        // A known identity never un-knows within a generation: the worker is done
+        // and keeps no timer.
         let known = app
             .backend()
             .state
@@ -910,22 +1044,34 @@ async fn collect_identity(app: &Handle, generation: u64) {
             .lock_recover()
             .own_puuid
             .is_some();
-        if !known {
-            let own = lcu_get(&lcu, "/lol-summoner/v1/current-summoner").await;
-            if !request_is_current(app, expected) {
-                continue;
-            }
-            if let Some(id) = own
-                .as_ref()
-                .and_then(|s| s["puuid"].as_str())
-                .filter(|id| !id.is_empty())
-            {
-                commit(app, expected, |loading| {
-                    merge_roster(loading, &Value::Null, Some(id.to_string()))
-                });
-            }
+        if known {
+            return;
         }
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        let Some(own) = while_current(
+            app,
+            expected,
+            lcu_get(&lcu, "/lol-summoner/v1/current-summoner"),
+        )
+        .await
+        else {
+            continue;
+        };
+        if !request_is_current(app, expected) {
+            continue;
+        }
+        if let Some(id) = own
+            .as_ref()
+            .and_then(|s| s["puuid"].as_str())
+            .filter(|id| !id.is_empty())
+        {
+            commit(app, expected, |loading| {
+                merge_roster(loading, &Value::Null, Some(id.to_string()))
+            });
+            continue;
+        }
+        if !pause(app, generation, Some(expected), ROSTER_POLL).await {
+            return;
+        }
     }
 }
 
@@ -988,7 +1134,7 @@ async fn player_request(
     if !player_current(app, expected, key) {
         return None;
     }
-    let reply = lcu_get(lcu, path).await;
+    let reply = while_current(app, expected, lcu_get(lcu, path)).await?;
     if !player_current(app, expected, key) {
         return None;
     }
@@ -1001,15 +1147,18 @@ async fn publish_player_stats(
     expected: LoadingRequestTicket,
     player: &Value,
     key: &LoadingPlayerKey,
+    demand: LoadingDemand,
 ) -> bool {
-    stream_player_stats(
+    let result = stream_player_stats_demand(
         player,
         key,
+        demand.requests(),
         |path| async move { player_request(app, lcu, expected, key, &path).await },
         |patch| commit_player_patch(app, expected, key, patch),
         || player_current(app, expected, key),
     )
-    .await
+    .await;
+    result.is_some_and(|result| result.identity && (!demand.rank || result.rank))
 }
 
 fn profile_field(value: &Value, numeric: bool) -> bool {
@@ -1020,16 +1169,41 @@ fn profile_field(value: &Value, numeric: bool) -> bool {
     }
 }
 
-// A small request and commit seam for controlled tests. It runs the same sequential
-// endpoint order as the runtime job. Parallelism stays in the roster executor.
-// Returns whether the player is served: the LCU answered both the identity and the
-// rank lookup. Otherwise the roster pass asks again (see `PlayerStatsProgress`).
-// A missing mastery or history is no reason to: not every player has them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct LoadingDemand {
+    rank: bool,
+    champwr: bool,
+    form: bool,
+    kda: bool,
+}
+
+impl LoadingDemand {
+    fn requests(self) -> StatsNeed {
+        StatsNeed {
+            rank: self.rank,
+            history: self.champwr || self.form || self.kda,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct StatsNeed {
+    rank: bool,
+    history: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct StatsResult {
+    identity: bool,
+    rank: bool,
+}
+
+#[cfg(test)]
 async fn stream_player_stats<F, Fut, P, C>(
     player: &Value,
     key: &LoadingPlayerKey,
-    mut request: F,
-    mut publish: P,
+    request: F,
+    publish: P,
     current: C,
 ) -> bool
 where
@@ -1038,31 +1212,62 @@ where
     P: FnMut(Map<String, Value>),
     C: Fn() -> bool,
 {
-    // Bots have no stats to ask for.
+    stream_player_stats_demand(
+        player,
+        key,
+        StatsNeed {
+            rank: true,
+            history: true,
+        },
+        request,
+        publish,
+        current,
+    )
+    .await
+    .is_some_and(|result| result.identity && result.rank)
+}
+
+async fn stream_player_stats_demand<F, Fut, P, C>(
+    player: &Value,
+    key: &LoadingPlayerKey,
+    need: StatsNeed,
+    mut request: F,
+    mut publish: P,
+    current: C,
+) -> Option<StatsResult>
+where
+    F: FnMut(String) -> Fut,
+    Fut: Future<Output = Option<Value>>,
+    P: FnMut(Map<String, Value>),
+    C: Fn() -> bool,
+{
     let LoadingPlayerKey::Player(puuid, champion) = key else {
-        return true;
+        return Some(StatsResult {
+            identity: true,
+            rank: true,
+        });
     };
     if player["bot"] == true
         || player["botDifficulty"]
             .as_str()
             .is_some_and(|d| !d.is_empty() && d != "NONE")
     {
-        return true;
+        return Some(StatsResult {
+            identity: true,
+            rank: true,
+        });
     }
     let id = url_encode(puuid);
-    // Mastery is keyed by the summoner id. Only the identity lookup provides it:
-    // the roster rows carry none.
+    let mut result = StatsResult::default();
     let mut summoner = None;
-    let mut identity_answered = false;
-    let mut rank_answered = false;
     if !current() {
-        return false;
+        return None;
     }
     if let Some(s) = request(format!("/lol-summoner/v2/summoners/puuid/{id}")).await {
         if !current() {
-            return false;
+            return None;
         }
-        identity_answered = true;
+        result.identity = true;
         summoner = s["summonerId"].as_i64().filter(|id| *id > 0);
         if let Some(name) = s["gameName"].as_str().filter(|n| !n.is_empty()) {
             let tag = s["tagLine"].as_str().unwrap_or("");
@@ -1075,48 +1280,50 @@ where
         }
     }
     if !current() {
-        return false;
+        return None;
     }
-    if let Some(r) = request(format!("/lol-ranked/v1/ranked-stats/{id}")).await {
-        if !current() {
-            return false;
-        }
-        rank_answered = true;
-        let q = &r["queueMap"]["RANKED_SOLO_5x5"];
-        let patch: Map<String, Value> = [
-            ("tier", "tier"),
-            ("division", "division"),
-            ("lp", "leaguePoints"),
-            ("wins", "wins"),
-            ("losses", "losses"),
-            ("prevTier", "previousSeasonEndTier"),
-        ]
-        .into_iter()
-        .filter_map(|(dst, src)| {
-            q.get(src)
-                .filter(|v| {
-                    profile_field(v, !matches!(dst, "tier" | "division" | "prevTier"))
-                        && (dst != "prevTier"
-                            || v.as_str().is_some_and(|s| s != "NONE" && s != "UNRANKED"))
-                })
-                .map(|v| (dst.to_string(), v.clone()))
-        })
-        .collect();
-        if !patch.is_empty() {
-            publish(patch);
+    if need.rank {
+        if let Some(r) = request(format!("/lol-ranked/v1/ranked-stats/{id}")).await {
+            if !current() {
+                return None;
+            }
+            result.rank = true;
+            let q = &r["queueMap"]["RANKED_SOLO_5x5"];
+            let patch: Map<String, Value> = [
+                ("tier", "tier"),
+                ("division", "division"),
+                ("lp", "leaguePoints"),
+                ("wins", "wins"),
+                ("losses", "losses"),
+                ("prevTier", "previousSeasonEndTier"),
+            ]
+            .into_iter()
+            .filter_map(|(dst, src)| {
+                q.get(src)
+                    .filter(|v| {
+                        profile_field(v, !matches!(dst, "tier" | "division" | "prevTier"))
+                            && (dst != "prevTier"
+                                || v.as_str().is_some_and(|s| s != "NONE" && s != "UNRANKED"))
+                    })
+                    .map(|v| (dst.to_string(), v.clone()))
+            })
+            .collect();
+            if !patch.is_empty() {
+                publish(patch);
+            }
         }
     }
     if !current() {
-        return false;
+        return None;
     }
-    // Without a summoner id both endpoints would only be asked about summoner 0.
+    // Mastery is independent of the optional rank/history fields.
     if let Some(summoner) = summoner {
         let mastery = request(format!(
             "/lol-champion-mastery/v1/{summoner}/champion-mastery"
         ))
         .await;
         if !current() {
-            return false;
+            return None;
         }
         let mastery = if mastery.as_ref().is_some_and(Value::is_array) {
             mastery
@@ -1127,7 +1334,7 @@ where
             .await
         };
         if !current() {
-            return false;
+            return None;
         }
         if let Some(m) = mastery.as_ref().and_then(Value::as_array).and_then(|rows| {
             rows.iter()
@@ -1148,44 +1355,46 @@ where
                 publish(patch);
             }
         }
-        if !current() {
-            return false;
+    }
+    if !current() {
+        return None;
+    }
+    if need.history {
+        if let Some(history) = request(format!(
+            "/lol-match-history/v1/products/lol/{id}/matches?begIndex=0&endIndex=19"
+        ))
+        .await
+        {
+            if !current() {
+                return None;
+            }
+            let mut patch = parse_match_history(&history, puuid, *champion)
+                .as_object()
+                .cloned()
+                .unwrap_or_default();
+            let mut games: Vec<&Value> = history["games"]["games"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .collect();
+            games.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
+            let results: Vec<Value> = games
+                .into_iter()
+                .filter_map(|game| {
+                    let (me, _) = own_participant(game, puuid)?;
+                    Some(json!({"win":me["stats"]["win"].as_bool()?,"championId":me["championId"]}))
+                })
+                .take(10)
+                .collect();
+            if !results.is_empty() {
+                patch.insert("recentResults".into(), json!(results));
+            }
+            if !patch.is_empty() {
+                publish(patch);
+            }
         }
     }
-    if let Some(history) = request(format!(
-        "/lol-match-history/v1/products/lol/{id}/matches?begIndex=0&endIndex=19"
-    ))
-    .await
-    {
-        if !current() {
-            return false;
-        }
-        let mut patch = parse_match_history(&history, puuid, *champion)
-            .as_object()
-            .cloned()
-            .unwrap_or_default();
-        let mut games: Vec<&Value> = history["games"]["games"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .collect();
-        games.sort_by_key(|g| std::cmp::Reverse(g["gameCreation"].as_i64().unwrap_or(0)));
-        let results: Vec<Value> = games
-            .into_iter()
-            .filter_map(|game| {
-                let (me, _) = own_participant(game, puuid)?;
-                Some(json!({"win":me["stats"]["win"].as_bool()?,"championId":me["championId"]}))
-            })
-            .take(10)
-            .collect();
-        if !results.is_empty() {
-            patch.insert("recentResults".into(), json!(results));
-        }
-        if !patch.is_empty() {
-            publish(patch);
-        }
-    }
-    identity_answered && rank_answered
+    Some(result)
 }
 
 /// How many roster passes ask the LCU for one player's stats. A pass that failed
@@ -1198,18 +1407,26 @@ const PLAYER_STATS_PASSES: u8 = 3;
 /// asks everyone again.
 #[derive(Default)]
 struct PlayerStatsProgress {
-    finished: HashSet<(u64, LoadingPlayerKey)>,
-    failed_passes: HashMap<(u64, LoadingPlayerKey), u8>,
+    finished: HashSet<(u64, LoadingPlayerKey, StatsNeed)>,
+    failed_passes: HashMap<(u64, LoadingPlayerKey, StatsNeed), u8>,
 }
 
 impl PlayerStatsProgress {
-    fn pending(&self, connection: u64, key: &LoadingPlayerKey) -> bool {
-        !self.finished.contains(&(connection, key.clone()))
+    fn pending(&self, connection: u64, key: &LoadingPlayerKey, demand: LoadingDemand) -> bool {
+        !self
+            .finished
+            .contains(&(connection, key.clone(), demand.requests()))
     }
 
     /// A served player is finished; one that was not, after its last pass.
-    fn record(&mut self, connection: u64, key: LoadingPlayerKey, served: bool) {
-        let player = (connection, key);
+    fn record(
+        &mut self,
+        connection: u64,
+        key: LoadingPlayerKey,
+        demand: LoadingDemand,
+        served: bool,
+    ) {
+        let player = (connection, key, demand.requests());
         if !served {
             let failed = self.failed_passes.entry(player.clone()).or_insert(0);
             *failed += 1;
@@ -1235,12 +1452,17 @@ where
     }
 }
 
-async fn enrich_roster(app: &Handle, generation: u64) {
+async fn enrich_roster(
+    app: &Handle,
+    generation: u64,
+    mut demand: tokio::sync::watch::Receiver<LoadingDemand>,
+) {
     let mut progress = PlayerStatsProgress::default();
     loop {
         let Some((lcu, expected)) = request_context(app, generation) else {
             return;
         };
+        let demand_now = *demand.borrow_and_update();
         let rows = {
             let state = app.backend().state;
             let loading = state.loading.lock_recover();
@@ -1251,24 +1473,36 @@ async fn enrich_roster(app: &Handle, generation: u64) {
                 .filter_map(|(index, row)| {
                     let key = row_key(&loading, index)?;
                     progress
-                        .pending(expected.connection_revision, &key)
+                        .pending(expected.connection_revision, &key, demand_now)
                         .then(|| (row.clone(), key))
                 })
                 .collect::<Vec<_>>()
         };
-        run_player_jobs(
-            rows,
-            |(row, key)| {
-                let lcu = &lcu;
-                async move {
-                    let served = publish_player_stats(app, lcu, expected, &row, &key).await;
-                    (key, served)
-                }
-            },
-            |(key, served)| progress.record(expected.connection_revision, key, served),
-        )
-        .await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        let jobs = async {
+            run_player_jobs(
+                rows,
+                |(row, key)| {
+                    let lcu = &lcu;
+                    async move {
+                        let served =
+                            publish_player_stats(app, lcu, expected, &row, &key, demand_now).await;
+                        (key, served)
+                    }
+                },
+                |(key, served)| {
+                    progress.record(expected.connection_revision, key, demand_now, served)
+                },
+            )
+            .await;
+            pause(app, generation, Some(expected), ROSTER_POLL).await
+        };
+        futures_util::pin_mut!(jobs);
+        let changed = demand.changed();
+        futures_util::pin_mut!(changed);
+        match select(changed, jobs).await {
+            Either::Left((Err(_), _)) | Either::Right((false, _)) => return,
+            _ => {}
+        }
     }
 }
 
@@ -1278,17 +1512,28 @@ async fn enrich_roster(app: &Handle, generation: u64) {
 #[allow(clippy::manual_async_fn)]
 fn run_loading(app: Handle, generation: u64) -> impl Future<Output = ()> + Send {
     async move {
-        // No session or identity await runs before the independent supervisor.
+        if !current(&app, generation) {
+            return;
+        }
+        let events = app.backend().events.subscribe_lossless();
+        let (sender, demand) = tokio::sync::watch::channel(initial_loading_demand(&app));
+        initial_calibration(&app);
+        let settings = watch_loading_settings(app.clone(), sender, events);
         let work = async {
             futures_util::join!(
                 collect_roster(&app, generation),
                 collect_identity(&app, generation),
-                enrich_roster(&app, generation)
+                enrich_roster(&app, generation, demand)
             );
         };
         let supervisor = supervise(&app, generation);
-        futures_util::pin_mut!(work, supervisor);
-        let _ = futures_util::future::select(supervisor, work).await;
+        futures_util::pin_mut!(work, supervisor, settings);
+        // Settings, supervisor and data workers share the generation boundary. The
+        // first one to stop makes the others observable through loading_changed.
+        let _ =
+            futures_util::future::select(futures_util::future::select(supervisor, work), settings)
+                .await;
+        app.backend().state.loading_changed.notify_waiters();
     }
 }
 
@@ -1341,7 +1586,15 @@ async fn supervise(app: &Handle, generation: u64) {
                 finish_matching(app, Some(expected), LoadingEndCause::ProcessExited);
                 return;
             }
-            let phase = lcu_get(&lcu, "/lol-gameflow/v1/gameflow-phase").await;
+            let Some(phase) = while_current(
+                app,
+                expected,
+                lcu_get(&lcu, "/lol-gameflow/v1/gameflow-phase"),
+            )
+            .await
+            else {
+                continue;
+            };
             if !request_is_current(app, expected) {
                 continue;
             }
@@ -1368,54 +1621,87 @@ async fn supervise(app: &Handle, generation: u64) {
             }
         }
         tick = tick.wrapping_add(1);
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        if !pause(app, generation, None, SUPERVISOR_TICK).await {
+            return;
+        }
     }
 }
 
 fn calibration_value(raw: Option<&str>) -> bool {
-    companion_core::prefs::LoadingCalibration::from_pref(raw).enabled
+    Calibration::from_pref(raw).enabled
 }
 
-fn initialize_calibration(app: &Handle) {
-    let state = app.backend().state;
-    if !state
-        .loading_storage_listener_installed
-        .swap(true, Ordering::AcqRel)
-    {
-        let handle = app.clone();
-        app.on_app_storage_changed(move |payload| {
-            let Ok(change) = serde_json::from_str::<Value>(payload) else {
-                return;
-            };
-            if change["key"].as_str() != Some(companion_core::prefs::keys::LOADING_CALIBRATION_V1) {
-                return;
-            }
-            *handle
-                .backend()
-                .state
-                .loading_calibration_enabled
-                .lock_recover() = Some(calibration_value(change["value"].as_str()));
-            sync_window(&handle);
-        });
-    }
-    let handle = app.clone();
-    app.runtime().spawn_blocking(move || {
-        let enabled = handle
-            .backend()
+fn initial_loading_demand(app: &Handle) -> LoadingDemand {
+    let enabled = |field| {
+        app.backend()
             .storage
-            .raw_app_value(companion_core::prefs::keys::LOADING_CALIBRATION_V1)
+            .raw_app_value(&keys::ls_field(field))
             .ok()
             .flatten()
-            .is_some_and(|value| calibration_value(Some(&value)));
-        {
-            let state = handle.backend().state;
-            let mut cache = state.loading_calibration_enabled.lock_recover();
-            if cache.is_none() {
-                *cache = Some(enabled);
-            }
+            .as_deref()
+            != Some("0")
+    };
+    LoadingDemand {
+        rank: enabled("rank"),
+        champwr: enabled("champwr"),
+        form: enabled("form"),
+        kda: enabled("kda"),
+    }
+}
+
+fn initial_calibration(app: &Handle) {
+    let enabled = app
+        .backend()
+        .storage
+        .raw_app_value(companion_core::prefs::keys::LOADING_CALIBRATION_V1)
+        .ok()
+        .flatten()
+        .is_some_and(|value| calibration_value(Some(&value)));
+    *app.backend()
+        .state
+        .loading_calibration_enabled
+        .lock_recover() = Some(enabled);
+}
+
+fn apply_loading_setting(demand: &mut LoadingDemand, key: &str, value: Option<&str>) -> bool {
+    let enabled = value != Some("0");
+    let previous = demand.requests();
+    let slot = match key {
+        "lsField_rank" => &mut demand.rank,
+        "lsField_champwr" => &mut demand.champwr,
+        "lsField_form" => &mut demand.form,
+        "lsField_kda" => &mut demand.kda,
+        _ => return false,
+    };
+    *slot = enabled;
+    demand.requests() != previous
+}
+
+async fn watch_loading_settings(
+    app: Handle,
+    demand: tokio::sync::watch::Sender<LoadingDemand>,
+    mut events: tokio::sync::mpsc::UnboundedReceiver<DeliveredEvent>,
+) {
+    while let Some(event) = events.recv().await {
+        if event.name != EventName::AppStorageChanged {
+            continue;
         }
-        sync_window(&handle);
-    });
+        let Ok(change) = serde_json::from_str::<AppStorageChangedPayload>(event.payload.get())
+        else {
+            continue;
+        };
+        if change.key == companion_core::prefs::keys::LOADING_CALIBRATION_V1 {
+            *app.backend()
+                .state
+                .loading_calibration_enabled
+                .lock_recover() = Some(calibration_value(change.value.as_deref()));
+            sync_window(&app);
+            continue;
+        }
+        demand.send_if_modified(|fields| {
+            apply_loading_setting(fields, &change.key, change.value.as_deref())
+        });
+    }
 }
 
 fn remembered_target(loading: &LoadingState) -> Option<LoadingTarget> {
@@ -1585,7 +1871,7 @@ fn schedule_pulses(app: &Handle, token: PulseToken) {
     for delay in LOADSCREEN_TOPMOST_PULSE_MS {
         let handle = app.clone();
         app.runtime().spawn(async move {
-            tokio::time::sleep_until(origin + Duration::from_millis(delay)).await;
+            if sleep_until_changed(handle.backend().state, origin + Duration::from_millis(delay), |state| pulse_is_current(&state.loading.lock_recover(), token).then_some(false)).await != Slept::Elapsed { return; }
             let app = handle.clone();
             let _ = handle.run_on_main_thread(move || {
                 let state = app.backend().state;
@@ -1611,10 +1897,19 @@ pub fn sync_window(app: &Handle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let state = handle.backend().state;
-        let (generation, revision, previous) = {
+        let (generation, revision, previous, active) = {
             let loading = state.loading.lock_recover();
-            (loading.generation, loading.revision, remembered_target(&loading))
+            (
+                loading.generation,
+                loading.revision,
+                remembered_target(&loading),
+                loading.active,
+            )
         };
+        if !active {
+            hide_loadscreen(&handle);
+            return;
+        }
         let probe = handle.loadscreen_window().probe_loading_target(previous);
         let calibration = *state.loading_calibration_enabled.lock_recover();
         let native = state.overlays_enabled() && state.loadscreen_on.load(Ordering::Acquire);
@@ -1644,7 +1939,7 @@ pub fn sync_window(app: &Handle) {
             (changed.then(|| payload(&loading)), token, bounds, presentation)
         };
         // The presentation commit emits, but deliberately queues no further sync.
-        if let Some(value) = value { let _ = handle.backend().events.publish_sync(EventName::LoadingScreen, value); }
+        if let Some(value) = value { state.loading_changed.notify_waiters(); let _ = handle.backend().events.publish_sync(EventName::LoadingScreen, value); }
         if presentation == LoadingPresentation::Visible {
             let still_visible = {
                 let loading = state.loading.lock_recover();
@@ -1972,16 +2267,93 @@ mod master_tests {
     #[test]
     fn loadscreen_player_stats_retry_failed_passes_until_the_last() {
         let key = LoadingPlayerKey::Player("own".into(), 100);
+        let demand = LoadingDemand::default();
         let mut progress = PlayerStatsProgress::default();
         for _ in 1..PLAYER_STATS_PASSES {
-            progress.record(7, key.clone(), false);
-            assert!(progress.pending(7, &key), "a failed pass is repeated");
+            progress.record(7, key.clone(), demand, false);
+            assert!(
+                progress.pending(7, &key, demand),
+                "a failed pass is repeated"
+            );
         }
-        progress.record(7, key.clone(), false);
-        assert!(!progress.pending(7, &key), "the last failed pass gives up");
-        assert!(progress.pending(8, &key), "a rebind asks again");
-        progress.record(8, key.clone(), true);
-        assert!(!progress.pending(8, &key), "a served player is done");
+        progress.record(7, key.clone(), demand, false);
+        assert!(
+            !progress.pending(7, &key, demand),
+            "the last failed pass gives up"
+        );
+        assert!(progress.pending(8, &key, demand), "a rebind asks again");
+        progress.record(8, key.clone(), demand, true);
+        assert!(
+            !progress.pending(8, &key, demand),
+            "a served player is done"
+        );
+    }
+
+    #[test]
+    fn history_only_wakes_when_its_first_consumer_appears_or_last_one_leaves() {
+        let mut fields = LoadingDemand::default();
+        assert!(apply_loading_setting(
+            &mut fields,
+            &keys::ls_field("kda"),
+            None
+        ));
+        assert!(!apply_loading_setting(
+            &mut fields,
+            &keys::ls_field("form"),
+            Some("1")
+        ));
+        assert!(!apply_loading_setting(
+            &mut fields,
+            &keys::ls_field("kda"),
+            Some("0")
+        ));
+        assert!(fields.requests().history);
+        assert!(apply_loading_setting(
+            &mut fields,
+            &keys::ls_field("form"),
+            Some("0")
+        ));
+        assert!(!fields.requests().history);
+    }
+
+    #[tokio::test]
+    async fn disabled_fields_skip_rank_and_history_but_keep_identity_and_mastery() {
+        let key = LoadingPlayerKey::Player("own".into(), 100);
+        for rank in [false, true] {
+            for history in [false, true] {
+                let mut paths = Vec::new();
+                stream_player_stats_demand(
+                    &json!({}),
+                    &key,
+                    StatsNeed { rank, history },
+                    |path| {
+                        let identity = path.contains("summoners/puuid");
+                        paths.push(path);
+                        std::future::ready(Some(if identity {
+                            json!({"summonerId":5})
+                        } else {
+                            json!([])
+                        }))
+                    },
+                    |_| {},
+                    || true,
+                )
+                .await
+                .unwrap();
+                for (endpoint, expected) in [
+                    ("summoners/puuid", true),
+                    ("champion-mastery", true),
+                    ("ranked-stats", rank),
+                    ("match-history", history),
+                ] {
+                    assert_eq!(
+                        paths.iter().filter(|path| path.contains(endpoint)).count(),
+                        usize::from(expected),
+                        "{endpoint}"
+                    );
+                }
+            }
+        }
     }
 
     #[tokio::test]
@@ -2701,6 +3073,50 @@ mod window_tests {
         });
         hide_loadscreen(&app);
         assert!(log.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn no_loading_worker_without_a_consumer_and_opt_out_cancels_pending_work() {
+        use futures_util::FutureExt;
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(async {
+                let (app, _) = handle(FakeWindow::default());
+                let backend = app.backend();
+                let state = backend.state;
+                let lcu = Lcu {
+                    port: 1,
+                    token: "fixture".into(),
+                };
+                state.loadscreen_on.store(false, Ordering::Release);
+                state.loadscreen_live.store(false, Ordering::Release);
+                start_loading(&app, &lcu);
+                let generation = state.loading.lock_recover().generation;
+                assert!(run_loading(app.clone(), generation)
+                    .now_or_never()
+                    .is_some());
+                assert_eq!(backend.events.live_subscriptions(), 0);
+                state.loadscreen_on.store(true, Ordering::Release);
+                start_loading(&app, &lcu);
+                let expected = request_ticket(&app);
+                let mut request =
+                    std::pin::pin!(while_current(&app, expected, std::future::pending::<()>()));
+                assert!(request.as_mut().now_or_never().is_none());
+                state.loadscreen_on.store(false, Ordering::Release);
+                finish_loading(&app);
+                assert_eq!(request.now_or_never(), Some(None));
+                assert_eq!(
+                    pause(&app, expected.generation, None, ROSTER_POLL).now_or_never(),
+                    Some(false)
+                );
+                tokio::task::yield_now().await;
+                assert_eq!(backend.events.live_subscriptions(), 0);
+                state.loadscreen_live.store(true, Ordering::Release);
+                start_loading(&app, &lcu);
+                assert!(state.loading.lock_recover().active);
+                assert_ne!(request_ticket(&app).generation, expected.generation);
+            });
     }
 
     #[tokio::test]

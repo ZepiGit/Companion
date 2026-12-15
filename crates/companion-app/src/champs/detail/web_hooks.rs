@@ -292,6 +292,9 @@ return "installed";
         // The data globals follow the page and the catalogs.
         let publish = state.clone();
         use_effect(move || {
+            if !crate::data::tab_visible(&publish) {
+                return;
+            }
             let page = publish.data.champs.detail.page.read();
             let last_rec = page.last_rec.clone();
             let last_champ = page.last_champ.clone();

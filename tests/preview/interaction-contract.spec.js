@@ -1,39 +1,97 @@
-import { axeScan, expect, test } from "./live-suite.fixture.js";
-import { interactionManifest } from "./interaction-manifest.js";
+import { axeScan, bootedApp, expect, test } from "./live-suite.fixture.js";
+import { interactionManifest, profileInteractionManifest } from "./interaction-manifest.js";
 
 test("every shipped main-window touchpoint is classified", async ({ page }) => {
-  await page.goto("/?preview=dashboard");
-
-  const classification = await page.evaluate((manifest) => {
-    const classified = new Map();
-    const countMismatches = [];
-    const overlaps = [];
-    for (const entry of manifest) {
-      const elements = [...document.querySelectorAll(entry.selector)];
-      // `dynamic` entries classify their elements but do not pin a count:
-      // their number depends on the fixture or on a condition (build tags,
-      // search hits, the fullscreen warning).
-      if (!entry.dynamic && elements.length !== entry.count) {
-        countMismatches.push({ key: entry.key, expected: entry.count, actual: elements.length });
+  await bootedApp(page);
+  const manifest = [...interactionManifest, ...Object.values(profileInteractionManifest).flat()];
+  // Scan the whole document, including hidden controls and dialogs outside #main.
+  // Persistent shell nodes count once; identical markup on two tabs counts twice.
+  const scanner = await page.evaluateHandle((entries) => {
+    const seen = new WeakSet();
+    const counts = Object.fromEntries(entries.map(({ key }) => [key, 0]));
+    return (surface) => {
+      const classified = new Map();
+      const overlaps = [];
+      for (const { key, selector } of entries) {
+        for (const element of document.querySelectorAll(selector)) {
+          if (classified.has(element)) overlaps.push({ surface, key, prior: classified.get(element), html: element.outerHTML });
+          classified.set(element, key);
+          if (!seen.has(element)) {
+            seen.add(element);
+            counts[key]++;
+          }
+        }
       }
-      for (const element of elements) {
-        if (classified.has(element)) overlaps.push({ key: entry.key, prior: classified.get(element), html: element.outerHTML });
-        classified.set(element, entry.key);
-      }
-    }
-    const touchpoints = [...document.querySelectorAll("button, a[href], input, select, textarea, summary")];
-    return {
-      countMismatches,
-      overlaps,
-      unclassified: touchpoints.filter((element) => !classified.has(element)).map((element) => element.outerHTML),
-      classifiedCount: classified.size,
-      touchpointCount: touchpoints.length,
+      const touchpoints = document.querySelectorAll(
+        "button, a[href], input, select, textarea, summary, [role=button], [role=option], [role=tab], [role=radio], [role=switch], [role=combobox], .card-drag-handle, .qp-tile, .chip-fav, .col-lightbox",
+      );
+      const unclassified = [...touchpoints].filter((element) => !classified.has(element)).map((element) => element.outerHTML);
+      return { counts, overlaps, unclassified, classifiedCount: classified.size, touchpointCount: touchpoints.length };
     };
-  }, interactionManifest);
-  expect(classification.countMismatches).toEqual([]);
-  expect(classification.overlaps).toEqual([]);
-  expect(classification.unclassified).toEqual([]);
-  expect(classification.classifiedCount).toBe(classification.touchpointCount);
+  }, manifest.map(({ key, selector }) => ({ key, selector })));
+  const scan = async (surface) => {
+    const result = await scanner.evaluate((collect, name) => collect(name), surface);
+    expect(result.overlaps, surface).toEqual([]);
+    expect(result.unclassified, surface).toEqual([]);
+    expect(result.classifiedCount, surface).toBe(result.touchpointCount);
+    return result.counts;
+  };
+  const openTab = async (name) => {
+    await page.locator(`.tab[data-tab="${name}"]`).click();
+    await expect(page.locator(`#tab-${name}`)).toHaveClass(/\bactive\b/);
+  };
+
+  await expect(page.locator("#live-empty")).toBeVisible();
+  await scan("live");
+  await page.locator("#customize-btn").click();
+  await expect(page.locator("#customize-drawer")).toBeVisible();
+  await scan("live/customize");
+  await page.locator("#close-drawer-btn").press("Enter");
+  await expect(page.locator("#customize-drawer")).toBeHidden();
+
+  await openTab("recs");
+  await expect(page.locator("#qp-grid .qp-star").first()).toBeVisible();
+  await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
+  const rank = page.locator("#rec-tier .dd-btn");
+  await rank.click();
+  await expect(rank).toHaveAttribute("aria-expanded", "true");
+  await scan("recs");
+  await rank.press("Escape");
+
+  await openTab("builds");
+  await expect(page.locator("#build-empty")).toBeVisible();
+  await scan("builds");
+  await openTab("patch");
+  await expect(page.locator(".patch-article-head .chip")).toBeVisible();
+  await scan("patch");
+
+  await openTab("settings");
+  for (const section of ["overlay", "appear", "app"]) {
+    await page.locator(`#subtab-btn-${section}`).press("Enter");
+    await expect(page.locator(`#subtab-${section}`)).toBeVisible();
+    if (section === "overlay") await expect(page.locator("#overlay-master-toggle")).toBeEnabled();
+    await scan(`settings/${section}`);
+  }
+
+  await openTab("profile");
+  await expect(page.locator(".teammate-row").first()).toBeVisible();
+  await page.locator(".match-row.expandable").nth(1).click();
+  await expect(page.locator(".md-player-icon-btn").first()).toBeVisible();
+  await scan("profile/overview + match detail");
+  await page.locator("#profile-subtab-btn-pool").click();
+  await page.locator("#champ-pool-row-222").click();
+  await expect(page.locator("#champ-pool-detail-222")).toBeVisible();
+  await scan("profile/pool");
+  await page.locator("#profile-subtab-btn-collection").click();
+  await page.locator(".col-preview").first().click();
+  await expect(page.locator(".col-lb-close")).toBeFocused();
+  const counts = await scan("profile/collection + lightbox");
+  await scanner.dispose();
+
+  const countMismatches = manifest
+    .filter(({ key, count, dynamic }) => !dynamic && counts[key] !== count)
+    .map(({ key, count }) => ({ key, expected: count, actual: counts[key] }));
+  expect(countMismatches).toEqual([]);
 });
 
 // Guards the bottom-sheet layout: the customize drawer must not become a side panel that

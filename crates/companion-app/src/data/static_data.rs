@@ -1172,7 +1172,7 @@ impl StaticData {
         };
         if !immediate {
             let this = self.clone();
-            spawn(async move {
+            dioxus::core::spawn_forever(async move {
                 let backend = this.backend.as_ref();
                 let began =
                     decided_meta(&this.state, backend, &SystemClock, &this.gates, step).await;
@@ -1260,15 +1260,41 @@ impl StaticData {
     }
 }
 
-/// Registers the effect that loads the catalogs once the storage snapshot is
-/// in and again on every `locale` event. The inputs are read synchronously
-/// inside the effect (only synchronous reads subscribe it); the event count,
-/// the `locale` event and the stored key are signals, so every event re-runs
-/// it, and an effect run for an event already handled does nothing.
+fn catalog_needed(state: &AppState) -> bool {
+    use companion_core::shell::TabId;
+    if state.data.champs.trends.needs_names() {
+        return true;
+    }
+    let tab = *state.active_tab.read();
+    match tab {
+        TabId::Recs | TabId::Builds | TabId::Patch => return true,
+        TabId::Settings => {
+            if crate::settings::saved_subtab(&state.prefs().read())
+                == companion_core::settings_model::SettingsSubtab::Overlay
+            {
+                return true;
+            }
+        }
+        TabId::Profile if state.profile.state.read().displayed.is_some() => return true,
+        TabId::Live if state.in_game() || state.loading.read().snapshot().is_some() => return true,
+        _ => {}
+    }
+    let session = state.live.session.read();
+    session.banner_icon().is_some()
+        || (tab == TabId::Live && session.phase() == "ChampSelect")
+        || (state
+            .profile
+            .chip()
+            .is_some_and(|chip| chip.icon_id.is_some())
+            && state.data.static_data.state.read().newest_patch().is_none())
+}
+
+/// The first visible consumer takes the latest locale, including events that
+/// arrived while no surface needed a catalog.
 pub fn use_catalog_loader(state: &AppState) {
     let state = state.clone();
     use_effect(move || {
-        if !state.boot_ready() {
+        if !state.boot_ready() || !catalog_needed(&state) {
             return;
         }
         let event = *state.locale_events.read();
@@ -1294,6 +1320,27 @@ mod tests {
     use std::collections::HashMap;
     use std::future::Future;
     use std::task::{Context, Poll, Waker};
+
+    #[test]
+    fn idle_live_needs_no_catalog_until_a_consumer_appears() {
+        use companion_core::shell::TabId;
+        in_runtime(|| {
+            let mut state = AppState::new();
+            assert!(!catalog_needed(&state));
+            state.active_tab.set(TabId::Recs);
+            assert!(catalog_needed(&state));
+            state.active_tab.set(TabId::Live);
+            assert!(!catalog_needed(&state));
+            state
+                .data
+                .champs
+                .trends
+                .hash_changed("#/champions/266/trends/adc".into());
+            assert!(catalog_needed(&state));
+            state.data.champs.trends.hash_changed("#/profile".into());
+            assert!(!catalog_needed(&state));
+        });
+    }
 
     /// A clock the test moves by hand.
     #[derive(Default)]

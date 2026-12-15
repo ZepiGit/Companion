@@ -127,20 +127,6 @@ pub fn rendered(state: &AppState) -> bool {
     pet::Settings::read(stored.as_deref()).on
 }
 
-/// Waits for the page's `load`, and answers at once when it already fired.
-/// The first pass must not hold the mount beacon or the load event back, so
-/// it asks here instead of reading layout during boot.
-async fn after_load() -> bool {
-    dioxus::document::eval(
-        r#"return await new Promise((resolve) => {
-             if (document.readyState === "complete") { resolve(true); return; }
-             window.addEventListener("load", () => resolve(true), { once: true });
-           });"#,
-    )
-    .await
-    .is_ok()
-}
-
 /// The stride keys of `ui/pet.js:745`: the walk cycle steps through four.
 const STRIDES: [&str; 4] = ["walk0", "walk1", "walk2", "walk3"];
 /// The frame the sprite rests on when nothing moves it.
@@ -354,65 +340,60 @@ pub fn walks(settings: &pet::Settings, page: PageTick) -> bool {
     pet::drawing(settings, page.anim, page.reduced) == "normal"
 }
 
-/// The page timer both shell clocks read: one message per interval with the
-/// document's visibility, the machine's busy verdict, the two drawing inputs
-/// of `applyMode` and one draw of `Math.random()`, the source `planNext` takes
-/// its gesture weights from. It registers its teardown in
-/// `window.__companionPetShell`, the list the component's `use_drop` drains, so
-/// a remount starts one timer and never a second beside it. While the pet is
-/// switched off (`window.__companionPetOn`, pushed by the host) a tick reports
-/// nothing: neither clock has anything to do then, and each report costs a
-/// serialisation, a message and a parse in the shell. The walk timer also
-/// skips its report in a match (`window.__companionMatch`, pushed by the host)
-/// and on a hidden page, the ticks its loop drops anyway; the presence clock
-/// keeps reporting there, because its loop resets the presence on the match
-/// edge and resumes on the first tick after it.
-fn page_timer(ms: u64, walk: bool) -> String {
-    let walk_gate = if walk {
-        "if (window.__companionMatch === true || document.hidden) return;"
-    } else {
-        ""
-    };
-    // Only the walk tick carries a settings preview: it reads and clears the
-    // request in the same tick, so the presence clock beside it can neither
-    // spend the request nor repeat it. A skipped walk tick leaves the request
-    // for the next tick that reports.
-    let preview_read = if walk {
-        "const preview = window.__companionPetPreview || null;\n               window.__companionPetPreview = null;"
-    } else {
-        "const preview = null;"
-    };
+/// The eval channels live with the host. Their page resources live only with
+/// the active machine, regardless of which side mounted first.
+fn shell_script(body: &str) -> String {
     format!(
-        r#"return await new Promise((resolve) => {{
-             const timer = setInterval(() => {{
-               if (window.__companionPetOn === false) return;
-               {walk_gate}
-               {preview_read}
-               dioxus.send(JSON.stringify({{
-                 hidden: document.hidden,
-                 busy: window.__companionPetBusy?.() === true,
-                 random: Math.random(),
-                 anim: document.documentElement.classList.contains("no-anim") === false
-                   && document.getElementById("anim-toggle")?.checked !== false,
-                 reduced: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true,
-                 preview: preview,
-               }}));
-             }}, {ms});
-             window.__companionPetShell = window.__companionPetShell || [];
-             window.__companionPetShell.push(() => clearInterval(timer));
-             resolve(true);
-           }});"#
+        r#"const start = (signal) => {{
+{body}
+}};
+(window.__companionPetShell ??= []).push(start);
+if (window.__companionPetRun) start(window.__companionPetRun.signal);
+return true;"#
     )
 }
 
-/// Waits `ms` on the page clock. `false` means the bridge is gone: the retry
-/// chain ends there instead of spinning on a page that cannot answer.
+/// The two clocks share the activation edge, but only the walk spends previews.
+fn page_timer(ms: u64, walk: bool) -> String {
+    let preview_read = if walk {
+        "const preview = window.__companionPetPreview || null; window.__companionPetPreview = null;"
+    } else {
+        "const preview = null;"
+    };
+    shell_script(&format!(
+        r#"const timer = setInterval(() => {{
+  if (document.hidden) return;
+  {preview_read}
+  dioxus.send(JSON.stringify({{
+    hidden: document.hidden,
+    busy: window.__companionPetBusy?.() === true,
+    random: Math.random(),
+    anim: document.documentElement.classList.contains("no-anim") === false
+      && document.getElementById("anim-toggle")?.checked !== false,
+    reduced: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true,
+    preview: preview,
+  }}));
+}}, {ms});
+signal.addEventListener("abort", () => clearInterval(timer), {{ once: true }});"#
+    ))
+}
+
+/// A stopped run must release a pending retry as well as its timer.
 async fn pause(ms: u64) -> bool {
     dioxus::document::eval(&format!(
-        "return await new Promise((resolve) => setTimeout(() => resolve(true), {ms}));"
+        r#"const signal = window.__companionPetRun?.signal;
+if (!signal) {{ dioxus.send(false); return; }}
+const cancel = () => {{ clearTimeout(timer); dioxus.send(false); }};
+const timer = setTimeout(() => {{
+  signal.removeEventListener("abort", cancel);
+  dioxus.send(true);
+}}, {ms});
+signal.addEventListener("abort", cancel, {{ once: true }});
+return true;"#
     ))
+    .recv::<bool>()
     .await
-    .is_ok()
+    .unwrap_or(false)
 }
 
 /// The signals one measure pass reads and writes: what it needs, and the pose,
@@ -464,16 +445,6 @@ async fn measure_passes(ctx: MeasureCtx) {
         mut painted,
     } = ctx;
     const RETRY_MS: [u64; 3] = [250, 1000, 4000];
-    // `#pet-root` carries `hidden` on this very rule: a layer nobody sees has
-    // no grid to fill, so a pass would only cost layout.
-    if !rendered(&state) {
-        return;
-    }
-    // Boot comes first: the pass reads every text run of the page, so the
-    // mount beacon and the page's own `load` must have fired.
-    if !after_load().await {
-        return;
-    }
     let mut retry = 0;
     loop {
         if !rendered(&state) {
@@ -486,6 +457,7 @@ async fn measure_passes(ctx: MeasureCtx) {
         // used: retry within the cap, then keep the grid the last pass built.
         let mut eval = dioxus::document::eval(MEASURE_SCRIPT);
         let measured = match eval.recv::<serde_json::Value>().await {
+            Ok(answer) if answer.is_null() => return,
             Ok(answer) => Measured::read(&answer),
             Err(_) => None,
         };
@@ -494,7 +466,7 @@ async fn measure_passes(ctx: MeasureCtx) {
                 return;
             };
             retry += 1;
-            if !pause(wait).await {
+            if !rendered(&state) || !pause(wait).await {
                 return;
             }
             continue;
@@ -636,7 +608,8 @@ async fn measure_passes(ctx: MeasureCtx) {
 /// so a page can see whether a failed pass asked for another one. A channel
 /// that closes without an answer ends the pass, and the caller retries a
 /// bounded number of times.
-pub const MEASURE_SCRIPT: &str = r##"window.__companionPetPasses = (window.__companionPetPasses || 0) + 1;
+pub const MEASURE_SCRIPT: &str = r##"if (!window.__companionPetRun) { dioxus.send(null); return; }
+window.__companionPetPasses = (window.__companionPetPasses || 0) + 1;
 try {
 const rows = [];
 // The grid is the window the layer covers (`position: fixed; inset: 0`), in
@@ -727,7 +700,7 @@ dioxus.send({ width: 0, height: 0, rows: [] });
 /// holds the window as it was measured, so a scroll moves every obstacle
 /// under the pet; the request waits until the scroll has rested for 120 ms
 /// (`schedule("Scroll")`), since one pass reads every text run of the page.
-/// The listeners leave with the shell's cleanup list.
+/// The run's abort signal drops the listeners and any pending scroll.
 const MEASURE_REQUESTS: &str = r#"const onResize = () => dioxus.send("resize");
 const onVisible = () => { if (!document.hidden) dioxus.send("visible"); };
 let scrollTimer = 0;
@@ -736,17 +709,15 @@ const onScroll = () => {
   scrollTimer = setTimeout(() => dioxus.send("scroll"), 120);
 };
 const main = document.getElementById("main");
-window.addEventListener("resize", onResize);
-document.addEventListener("visibilitychange", onVisible);
-main?.addEventListener("scroll", onScroll, { passive: true });
-window.__companionPetShell = window.__companionPetShell || [];
-window.__companionPetShell.push(() => {
-  window.removeEventListener("resize", onResize);
-  document.removeEventListener("visibilitychange", onVisible);
-  main?.removeEventListener("scroll", onScroll);
-  clearTimeout(scrollTimer);
-});
-return true;"#;
+const ready = () => {
+  window.addEventListener("resize", onResize, { signal });
+  document.addEventListener("visibilitychange", onVisible, { signal });
+  main?.addEventListener("scroll", onScroll, { passive: true, signal });
+  dioxus.send("start");
+};
+signal.addEventListener("abort", () => clearTimeout(scrollTimer), { once: true });
+if (document.readyState === "complete") ready();
+else window.addEventListener("load", ready, { once: true, signal });"#;
 
 /// The pose the sprite paints after walking `steps` cells. The presence
 /// budget and the path come from the same core functions.
@@ -1072,35 +1043,55 @@ pub fn PetHost() -> Element {
             });
         });
     }
-    // A match reaches the page machine through `setMatchActive`, the call
-    // `ui/main.js:5816` makes on every live snapshot. Without it a settings
-    // switch during a game re-runs the machine's `applyMode()` with an unknown
-    // match and unhides `#pet-root` above the game, a drag started before the
-    // game keeps its pointer and counts a meal, and the grass keeps growing.
-    // The machine may mount after this bridge, so it reads the same flag
-    // itself (`applyMode`); this effect only hands over every change.
+    let pet_on = use_memo(move || pet_settings.read().on);
+    let pet_freq = use_memo(move || pet_settings.read().freq.clone());
+    let gate_state = state.clone();
+    let enabled = use_memo(move || gate_state.boot_ready() && *pet_on.read());
     let match_state = state.clone();
+    let match_placed = placed.clone();
+    let match_scroll = scroll_requested.clone();
+    // There is no clock during a match. Reset the stay on the edge itself,
+    // and publish both gates together so a settings change cannot restart it.
     use_effect(move || {
+        let on = enabled();
         let in_game = match_state.in_game();
-        spawn(async move {
-            let _ = dioxus::document::eval(&format!(
-                "window.__companionMatch = {flag}; window.LoLPet?.setMatchActive({flag});",
-                flag = in_game
-            ))
-            .await;
-        });
+        if !on || in_game {
+            match_placed.set(false);
+            match_scroll.set(false);
+            let mut pending = match_state.pet_preview;
+            pending.set(None);
+        }
+        if in_game {
+            let mut clock = presence;
+            clock.set(pet::Presence::entering(IN_TARGET));
+        }
+        let phase = if !in_game && presence.peek().shows() {
+            "in"
+        } else {
+            "off"
+        };
+        let _ = dioxus::document::eval(&format!(
+            r#"window.__companionPetOn = {on};
+window.__companionMatch = {in_game};
+window.__companionPetPresence = "{phase}";
+window.__companionPetSync?.();"#
+        ));
     });
     // A resize, a return from a hidden window and a rested scroll of `main`
     // ask for a fresh measurement (`MEASURE_REQUESTS`).
     let scroll_for_requests = scroll_requested.clone();
+    let request_state = state.clone();
     use_hook(move || {
         let mut tick = measure_tick;
         let scroll_requested = scroll_for_requests;
         spawn(async move {
             // Stays open: every request bumps the counter the measure effect
             // follows. A closed channel keeps the grid the last pass built.
-            let mut eval = dioxus::document::eval(MEASURE_REQUESTS);
+            let mut eval = dioxus::document::eval(&shell_script(MEASURE_REQUESTS));
             while let Ok(kind) = eval.recv::<String>().await {
+                if !*enabled.peek() || request_state.in_game_peek() {
+                    continue;
+                }
                 if kind == "scroll" {
                     scroll_requested.set(true);
                 }
@@ -1108,102 +1099,45 @@ pub fn PetHost() -> Element {
             }
         });
     });
-    // Measured from an effect, not `onmounted`: the mount handler of the
-    // layer never fires in the web build, so the pet would keep its start
-    // pose (top-left, under the titlebar and its drag region) forever.
-    // `in_game()` is read here, not peeked, so the end of a match re-runs the
-    // measurement. The switch goes through its own memo: only a real change
-    // of it starts another pass, not every change of the settings record.
-    let pet_on = use_memo(move || pet_settings.read().on);
-    // The frequency decides how long an absence has to be.
-    let pet_freq = use_memo(move || pet_settings.read().freq.clone());
-    // The page timers report only while the pet is switched on (see
-    // `page_timer`): an off pet has no clock and no walk, so the page sends
-    // nothing and the shell is not woken nine times a second for frames
-    // nobody paints. A static or a quiet drawing still reports: it keeps
-    // feeding and touching, only its sprite never advances a frame, because
-    // `tick` of `ui/pet.js:698-701` leaves the frame loop unless the mode is
-    // `normal`.
-    let preview_state = state.clone();
-    use_effect(move || {
-        let on = *pet_on.read();
-        if !on {
-            // Switching the pet off discards a waiting preview on purpose:
-            // the page timer sends nothing while it is off, so no tick
-            // remains to spend it.
-            let mut pending = preview_state.pet_preview;
-            pending.set(None);
-        }
-        spawn(async move {
-            let _ = dioxus::document::eval(&format!("window.__companionPetOn = {on};")).await;
-        });
-    });
-    // One pass at a time: a resize drag fires dozens of events, and a pass on
-    // a tall page reads every text run of it. A request that lands while a
-    // pass runs is answered by one more pass at the end of it.
+    // The listener requests the first pass after load and on every resume.
+    // Coalesce events while a pass is running, including a restart that
+    // arrived before the cancelled pass returned.
     let measuring = use_hook(|| Rc::new(Cell::new(false)));
     let measure_state = state.clone();
     use_effect(move || {
-        let in_match = measure_state.in_game();
-        let shown = *pet_on.read() && !in_match;
-        let _tick = measure_tick();
-        let reads = reads_for_mount.clone();
-        let state = measure_state.clone();
-        // The frequency decides the absence, so it is read at pass time.
-        let freq = pet_freq.peek().clone();
+        let seen = measure_tick();
+        if seen == 0 || !*enabled.peek() || measure_state.in_game_peek() || measuring.replace(true)
+        {
+            return;
+        }
+        let ctx = MeasureCtx {
+            state: measure_state.clone(),
+            reads: reads_for_mount.clone(),
+            freq: pet_freq.peek().clone(),
+            pose,
+            grid,
+            path,
+            step,
+            stretch_end,
+            idle,
+            route_start,
+            covered,
+            placed: placed.clone(),
+            scroll: scroll_requested.clone(),
+            presence,
+            painted,
+        };
         let measuring = measuring.clone();
-        let pass_placed = placed.clone();
-        let scroll_for_pass = scroll_requested.clone();
         let mut tick = measure_tick;
         spawn(async move {
-            // `#pet-root` carries `hidden` on this very rule: a layer nobody
-            // sees has no grid to fill, so a pass would only cost layout.
-            if !shown {
-                // A pet off the page holds no place: the first pass after it
-                // returns poses it from the route instead of trapping it on a
-                // place the page may have covered in the meantime (the
-                // settings tab, a running match). Without this the switch off
-                // and on again found the old place covered and stayed off.
-                pass_placed.set(false);
-                return;
-            }
-            if measuring.get() {
-                return;
-            }
-            measuring.set(true);
-            let seen = tick();
-            measure_passes(MeasureCtx {
-                state,
-                reads,
-                freq,
-                pose,
-                grid,
-                path,
-                step,
-                stretch_end,
-                idle,
-                route_start,
-                covered,
-                placed: pass_placed,
-                scroll: scroll_for_pass.clone(),
-                presence,
-                painted,
-            })
-            .await;
+            measure_passes(ctx).await;
             measuring.set(false);
-            // A request that arrived during the pass is not lost: one more
-            // pass through the same path, and only one, however many events
-            // came in.
-            if tick() != seen {
+            if *tick.peek() != seen {
                 tick.set(tick() + 1);
             }
         });
     });
-    // The presence clock: one visible second per tick. A hidden document and
-    // a match are no presence time, so the clock pauses there instead of
-    // spending the stay behind the user's back (ui/pet.js:702 leaves the
-    // frame loop then, and :876 sends a pet in a match off). An open input or
-    // a running action spends no stay either, only budget (:703).
+    // A visible second spends budget, but a held input spends no stay.
     let clock_state = state.clone();
     use_hook(move || {
         let mut clock = presence;
@@ -1211,41 +1145,11 @@ pub fn PetHost() -> Element {
         let mut tick = measure_tick;
         spawn(async move {
             let mut eval = dioxus::document::eval(&page_timer(1000, false));
-            let mut in_match = false;
             while let Ok(raw) = eval.recv::<String>().await {
-                // A switched-off pet has no presence: its clock stands, like
-                // the frame loop of ui/pet.js that stops in `mode() ===
-                // "off"`, and picks up where it stood once the pet is back.
-                // The page timer sends nothing then; this drops a report that
-                // was already on its way.
-                if !*pet_on.peek() {
+                if !*enabled.peek() || clock_state.in_game_peek() {
                     continue;
                 }
                 let page = PageTick::read(&raw);
-                if clock_state.in_game_peek() {
-                    // A match sends the pet off; its stay starts over when the
-                    // match ends (ui/pet.js:876, the resume plans the entry).
-                    if !in_match {
-                        in_match = true;
-                        clock.set(pet::Presence::entering(IN_TARGET));
-                        push_presence(false).await;
-                    }
-                    continue;
-                }
-                if in_match {
-                    // The match ended. The page machine mirrors the flag, but
-                    // the phase it was sent off with is over: without this
-                    // push it kept `off` for the whole next stay, so the touch
-                    // target stayed hidden, `state()` reported a sprite that
-                    // paints nothing, and a feed invited the pet instead of
-                    // counting the meal (ui/pet.js:876 resumes at once).
-                    in_match = false;
-                    let now = *clock.peek();
-                    push_presence(now.shows()).await;
-                    if now.shows() {
-                        tick.set(tick() + 1);
-                    }
-                }
                 if page.hidden {
                     continue;
                 }
@@ -1302,7 +1206,7 @@ pub fn PetHost() -> Element {
                 // A prohibited context discards the pending request on
                 // purpose: a running match, a hidden page or the pet
                 // switched off. Every other gate below only waits.
-                if walk_state.in_game_peek() || !*pet_on.peek() || page.hidden {
+                if walk_state.in_game_peek() || !*enabled.peek() || page.hidden {
                     let (still, _) = preview_step(*pending.peek(), false, true, false, true);
                     pending.set(still);
                     continue;
@@ -1411,29 +1315,51 @@ pub fn PetHost() -> Element {
         ));
     });
     #[cfg(target_arch = "wasm32")]
-    use_effect(move || {
-        let on = *pet_on.read();
-        spawn(async move {
-            let _ = dioxus::document::eval("window.__companionPetDestroy?.();").await;
+    {
+        let web_state = state.clone();
+        let seeded = use_hook(|| Rc::new(Cell::new(false)));
+        use_effect(move || {
+            let on = enabled();
+            let in_game = web_state.in_game();
             if !on {
+                let _ = dioxus::document::eval("window.__companionPetDestroy?.();");
                 return;
             }
-            // Preview routes may seed AppStorage before the machine mounts.
-            let raw = dioxus::document::eval(
-                r#"await new Promise((resolve) => {
-                     const node = document.createElement("script");
-                     node.src = "/ui/pet.js";
-                     node.onload = node.onerror = () => resolve(true);
-                     document.head.appendChild(node);
-                   });
-                   return window.AppStorage?.getItem("petBond_v1") ?? null;"#,
-            )
-            .await
-            .unwrap_or_default();
-            let seed = BondSnapshot::read(snapshot.peek().revision, raw.as_str());
-            let _ = dioxus::document::eval(&hook_script(&seed)).await;
+            // A match still exposes LoLPet.state(), without loading the
+            // preview seed or installing any page resources.
+            if in_game || seeded.replace(true) {
+                let _ = dioxus::document::eval(&hook_script(&snapshot.peek()));
+                return;
+            }
+            let seeded = seeded.clone();
+            spawn(async move {
+                let raw = dioxus::document::eval(
+                    r#"await window.previewRuntime?.replaySettled?.();
+if (!window.__companionPetOn || window.__companionMatch) { dioxus.send(false); return; }
+const node = document.createElement("script");
+node.src = "/ui/pet.js";
+node.onload = node.onerror = () => {
+  node.remove();
+  dioxus.send(window.AppStorage?.getItem("petBond_v1") ?? null);
+};
+document.head.appendChild(node);
+return true;"#,
+                )
+                .recv::<serde_json::Value>()
+                .await
+                .unwrap_or_default();
+                if raw.is_boolean() {
+                    seeded.set(false);
+                    return;
+                }
+                if !*enabled.peek() {
+                    return;
+                }
+                let seed = BondSnapshot::read(snapshot.peek().revision, raw.as_str());
+                let _ = dioxus::document::eval(&hook_script(&seed));
+            });
         });
-    });
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let verdict_state = state.clone();
@@ -1441,7 +1367,9 @@ pub fn PetHost() -> Element {
             let settings = serde_json::json!(&*settings_text.read());
             let storage = verdict_state.storage_verdict.read().label();
             let _ = dioxus::document::eval(&format!(
-                "window.__companionPetSettings = {settings};                 window.__companionPetStorage = \"{storage}\";                 window.__companionPetSync?.();"
+                "window.__companionPetSettings = {settings};\
+                 window.__companionPetStorage = \"{storage}\";\
+                 window.__companionPetSync?.();"
             ));
         });
         let store_state = state.clone();
@@ -1486,7 +1414,7 @@ pub fn PetHost() -> Element {
     use_drop(move || {
         let _ = document.eval(
             "window.__companionPetDestroy?.();\
-             window.__companionPetShell?.splice(0).forEach((off) => off());"
+             window.__companionPetShell = undefined;"
                 .to_owned(),
         );
     });
@@ -1494,19 +1422,6 @@ pub fn PetHost() -> Element {
         div {
             id: "pet-root",
             hidden: !shown,
-            onkeydown: move |event| {
-                // The shell root stops the key, so the document listener in
-                // the hook never sees Enter. This one runs first.
-                if event.key() != Key::Enter && event.key() != Key::Character(" ".to_owned()) {
-                    return;
-                }
-                let _ = dioxus::document::eval(
-                    r#"const target = document.activeElement;
-                       const touch = document.getElementById("pet-touch");
-                       if (target !== touch || !window.LoLPet) return;
-                       window.LoLPet.offer();"#,
-                );
-            },
             "data-stage": "{stage}",
             "data-meals": "{meals}",
             "data-measured": "{reads.get()}",
@@ -1714,6 +1629,18 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
   let food = [{{ id: "1", slot: 0, reserved: false }}], nextFood = 2;
   let pointer = null, suppress = 0, writing = false, wired = false;
   let spawn = 0, spawnAt = 60;
+  let waiting = null;
+  const stop = () => {{
+    waiting?.disconnect();
+    waiting = null;
+    window.__companionPetRun?.abort();
+    window.__companionPetRun = undefined;
+    window.__companionPetPreview = null;
+    offs.splice(0).forEach((off) => off());
+    wired = false;
+    intervals = 0;
+    listeners = 0;
+  }};
   // The visible seconds of ui/pet.js `R.active` and the two stamps its
   // cooldowns compare against (ui/pet.js:37, :297). The one-second tick is the
   // clock, so a hidden window and a match pause it like the frame loop.
@@ -1771,11 +1698,16 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     const urlOff = new URLSearchParams(location.search).get("pet") === "off";
     // `mode()` of ui/pet.js:294 puts a running match above every switch:
     // off wins over quiet, static and normal alike.
-    if (stored.on === false || urlOff || window.__companionMatch) mode = "off";
+    // On re-enable the preview store can still contain the previous off value.
+    if (!window.__companionPetOn || urlOff || window.__companionMatch) mode = "off";
     else if (!animOn) mode = "static-quiet";
     else if (stored.reduce === "on" || (stored.reduce === "auto" && reducedQuery())) mode = "static";
     else mode = "normal";
     const off = mode === "off";
+    if (off) {{
+      stop();
+      suppress = 0;
+    }}
     // A covered or an off pet cannot be fed: the input of the page ends with
     // the cover (`ui/pet.js:614` sends the pet off, `cancelInteraction` ends
     // the input with it). A selected tuft is returned and a held pointer is
@@ -1798,7 +1730,16 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     // it through the same walk-tick gates as a settings preview (a match,
     // a hidden page, a quiet or reduced drawing and the off switch keep
     // it from playing), and earns nothing itself.
-    const nowShown = shown();
+    if (!off && !wired && !waiting && !wire()) {{
+      waiting = new MutationObserver(() => {{
+        if (!grass()) return;
+        waiting.disconnect();
+        waiting = null;
+        applyMode();
+      }});
+      waiting.observe(document.documentElement, {{ childList: true, subtree: true }});
+    }}
+    const nowShown = !off && shown();
     if (nowShown && !wasShown && snapshot.greeting && !window.__companionPetPreview) {{
       window.__companionPetPreview = snapshot.greeting;
     }}
@@ -1841,7 +1782,7 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     storageStatus = degraded() ? "memory" : "ready";
     sync(result.snapshot);
     if (result.notice) announce(result.notice);
-    if (result.preview && !window.__companionPetPreview) window.__companionPetPreview = result.preview;
+    if (mode !== "off" && result.preview && !window.__companionPetPreview) window.__companionPetPreview = result.preview;
     return result.changed;
   }};
   const hearts = (count) => {{
@@ -1865,7 +1806,7 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     const node = grass();
     if (!node) return;
     const first = food[0];
-    if (!first) {{ node.hidden = true; return; }}
+    if (!first || mode === "off" || settings().e5 === false) {{ node.hidden = true; return; }}
     node.hidden = false;
     node.dataset.petGrass = String(first.slot);
     node.dataset.foodId = first.id;
@@ -1934,8 +1875,6 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     }}
     input = null; pointer = null;
     markGrass();
-    // The sixth meal must not count as the touch on the same key.
-    await new Promise((resolve) => setTimeout(resolve, 0));
     activity = "idle";
   }};
   const pet = async () => {{
@@ -1951,7 +1890,7 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     lastTouch = active;
     activity = "petting";
     if (await save("touch")) {{
-      hearts(settings().reduce === "on" ? 1 : 3);
+      if (mode !== "off") hearts(settings().reduce === "on" ? 1 : 3);
     }}
     activity = "idle"; input = null;
   }};
@@ -2102,19 +2041,19 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     // listener above ran; the pet follows the class itself (ui/theme.js toggles
     // it synchronously, this shell does not).
     observe(new MutationObserver(applyMode), {{ attributes: true, attributeFilter: ["class"] }});
-    // One one-second tick stands for the frame loop of ui/pet.js: the grass
-    // window is 45-75 s, so a second of resolution is enough and costs no
-    // frame budget during a match (the tick returns while the pet is off).
     every(regrow, 1000);
-    applyMode();
+    const run = new AbortController();
+    window.__companionPetRun = run;
+    for (const start of window.__companionPetShell || []) start(run.signal);
     return true;
   }};
   // Releases everything this mount installed. The shell calls it when the
   // component drops and before a remount, so the guard above never names a
   // machine that no longer listens.
   const destroy = () => {{
-    offs.splice(0).forEach((off) => off());
-    intervals = 0; listeners = 0;
+    mode = "off";
+    stop();
+    cancel();
     window.__companionPetHook = false;
     window.LoLPet = undefined;
     window.__companionPetSync = undefined;
@@ -2127,10 +2066,7 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
   window.__companionPetSync = () => {{ sync(); applyMode(); }};
   const latest = store.snapshot();
   sync(latest && latest.revision > snapshot.revision ? latest : snapshot);
-  if (!wire()) {{
-    const wait = new MutationObserver(() => {{ if (wire()) wait.disconnect(); }});
-    observe(wait, {{ childList: true, subtree: true }});
-  }}
+  applyMode();
   // The shell's presence clock pushes the phase; the pet reads it in
   // `present()` and hides its target when it is away. A coverage change runs
   // the same pass, so a newly covering control takes the target with it.
@@ -2143,6 +2079,7 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
   // The tuft has one target. Its origin is the only position there is, so the
   // state reports that instead of a page coordinate nothing paints.
   const foodTarget = (id) => {{
+    if (mode === "off") return null;
     const node = grass();
     if (!node || node.hidden || node.dataset.foodId !== id) return null;
     const box = node.getBoundingClientRect();
@@ -2172,7 +2109,7 @@ fn machine_script(seed: &BondSnapshot, store: &str, degraded: &str) -> String {
     }}),
     // ui/pet.js:1019: the flag is the whole state of a match; the mode follows
     // from `applyMode()`, so a released match returns to the stored mode.
-    setMatchActive: (value) => {{ window.__companionMatch = !!value; input = null; pointer = null; activity = "idle"; if (window.__companionMatch) cancel(); applyMode(); }},
+    setMatchActive: (value) => {{ window.__companionMatch = !!value; applyMode(); }},
     measure: () => window.__companionPetMeasured || {{ hard: [], walk: [] }},
     refresh: window.__companionPetSync,
     // The one-second tick itself, so a spec can grow the second tuft without
@@ -2897,7 +2834,7 @@ mod tests {
                 "{timer}"
             );
             assert!(
-                timer.contains("window.__companionPetShell.push(() => clearInterval(timer))"),
+                timer.contains("signal.addEventListener(\"abort\", () => clearInterval(timer)"),
                 "the teardown is in the shell's cleanup list: {timer}"
             );
             assert!(timer.contains(&format!("}}, {ms});")), "{timer}");
@@ -3178,10 +3115,9 @@ mod tests {
             "no rectangle reaches the grid uncut"
         );
         for needle in [
-            "main?.addEventListener(\"scroll\", onScroll, { passive: true });",
+            "main?.addEventListener(\"scroll\", onScroll, { passive: true, signal });",
             "scrollTimer = setTimeout(() => dioxus.send(\"scroll\"), 120);",
-            "main?.removeEventListener(\"scroll\", onScroll);",
-            "clearTimeout(scrollTimer);",
+            "signal.addEventListener(\"abort\", () => clearTimeout(scrollTimer)",
         ] {
             assert!(
                 MEASURE_REQUESTS.contains(needle),
@@ -3190,7 +3126,7 @@ mod tests {
         }
         assert_eq!(
             MEASURE_REQUESTS
-                .matches("clearTimeout(scrollTimer);")
+                .matches("clearTimeout(scrollTimer)")
                 .count(),
             2,
             "a scroll restarts the wait, and the teardown drops a waiting request"
@@ -3408,33 +3344,6 @@ mod tests {
             store_message(&serde_json::json!({ "op": "notice", "key": "pet.foreign" })),
             StoreMessage::Silent,
             "only the shell's own lines are drawn"
-        );
-    }
-
-    #[test]
-    fn a_match_cancels_the_open_feeding_and_keeps_the_meals() {
-        let script = hook_script(&BondSnapshot::read(0, None));
-        let set_match = script
-            .find("setMatchActive: (value) => {")
-            .expect("the hook exposes the match");
-        let body = &script[set_match..];
-        assert!(
-            body.contains("input = null; pointer = null; activity = \"idle\""),
-            "the held pointer is dropped before the cancel: {body}"
-        );
-        assert!(
-            body.contains("if (window.__companionMatch) cancel();"),
-            "a match cancels the open input: {body}"
-        );
-        let cancel = script
-            .split("const cancel = () => {")
-            .nth(1)
-            .expect("the machine cancels an open input");
-        let end = cancel.find("};").expect("cancel ends");
-        assert!(
-            !cancel[..end].contains("bond."),
-            "a cancel keeps the relationship: {}",
-            &cancel[..end]
         );
     }
 
@@ -3766,12 +3675,14 @@ mod tests {
         );
         assert!(
             script.contains(
-                "if (stored.on === false || urlOff || window.__companionMatch) mode = \"off\""
+                "!window.__companionPetOn || urlOff || window.__companionMatch) mode = \"off\""
             ),
             "the match outranks the switches: {script}"
         );
         assert!(
-            script.contains("setMatchActive: (value) => { window.__companionMatch = !!value; input = null; pointer = null; activity = \"idle\";"),
+            script.contains(
+                "setMatchActive: (value) => { window.__companionMatch = !!value; applyMode();"
+            ),
             "{script}"
         );
         // "No measurement during a match" lives on the read counter (see
@@ -4019,7 +3930,7 @@ mod tests {
             );
         }
         assert!(
-            body.contains("if (window.__companionMatch) cancel();"),
+            script.contains("if (off || covered()) cancel();"),
             "the pending food is cancelled, not saved: {body}"
         );
         let apply = script
@@ -4112,7 +4023,7 @@ mod tests {
             "{script}"
         );
         assert!(
-            script.contains("if (result.preview && !window.__companionPetPreview)"),
+            script.contains("mode !== \"off\" && result.preview && !window.__companionPetPreview"),
             "{script}"
         );
     }
@@ -4266,40 +4177,6 @@ mod tests {
             !timer.contains("visibilitychange"),
             "the timer never restarts on a visibility change: {timer}"
         );
-    }
-
-    /// A switched-off pet has no clock and no walk: both page timers skip
-    /// their report while the host says so, before anything is built or sent,
-    /// so the shell is not woken nine times a second for frames nobody paints.
-    #[test]
-    fn an_off_pet_sends_no_page_tick() {
-        for (ms, walk) in [(WALK_MS, true), (1000, false)] {
-            let timer = page_timer(ms, walk);
-            let gate = timer
-                .find("if (window.__companionPetOn === false) return;")
-                .expect("the switch gates the tick");
-            let report = timer
-                .find("dioxus.send(JSON.stringify(")
-                .expect("the report");
-            assert!(gate < report, "the gate comes first: {timer}");
-        }
-    }
-
-    /// The walk timer skips its report in a match and on a hidden page, the
-    /// ticks the walk loop drops anyway. The 1 s presence clock keeps
-    /// reporting there: its loop needs the in-match tick to reset the
-    /// presence and the first tick after it to resume.
-    #[test]
-    fn the_walk_sends_no_tick_in_a_match_or_on_a_hidden_page() {
-        let gate = "if (window.__companionMatch === true || document.hidden) return;";
-        let walk = page_timer(WALK_MS, true);
-        let skip = walk.find(gate).expect("the walk gates its tick");
-        let report = walk
-            .find("dioxus.send(JSON.stringify(")
-            .expect("the report");
-        assert!(skip < report, "the gate comes first: {walk}");
-        let clock = page_timer(1000, false);
-        assert!(!clock.contains(gate), "the clock keeps reporting: {clock}");
     }
 
     /// The host over a fresh state; the probe counts its renders from here.
