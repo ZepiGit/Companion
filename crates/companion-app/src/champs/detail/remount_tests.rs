@@ -1,16 +1,12 @@
-//! A real rebuild of the page (`renderRecommendations`, a new ProBuilds or
-//! synergies answer) builds new elements in the old UI, so every image starts
-//! over. Here every section mounts its content in a `Remount` over its
-//! generation: a key on a single node alone keeps the node and its image
-//! state. The test fails
-//! every image of a loaded page, rebuilds the page with the same answers, and
-//! expects every image to load again.
+//! Each section remounts on a new answer, even when its image URLs are unchanged.
+//! Fail the images on each tab, replay the answers and check that they retry.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use companion_core::assets_url::{parse_item_db, StaticMeta};
 use companion_core::rec_model::{AfterItems, AfterMeta, AfterRec};
+use companion_core::shell::TabId;
 use companion_ipc::payloads::ProBuildsResponse;
 use dioxus::prelude::*;
 use serde_json::{json, Value};
@@ -180,7 +176,7 @@ fn missing(html: &str, from: &str, to: &str) -> usize {
 }
 
 /// Every section the rebuild covers: (from, to) markers around it.
-const SECTIONS: [(&str, &str); 11] = [
+const BUILDS_SECTIONS: &[(&str, &str)] = &[
     (r#"id="rec-champion-head""#, r#"id="champion-detail-tabs""#),
     (r#"id="rec-variants-list""#, r#"data-elem="spells""#),
     (r#"id="rec-spells""#, r#"data-elem="starter""#),
@@ -190,6 +186,10 @@ const SECTIONS: [(&str, &str); 11] = [
     (r#"id="rec-runes""#, r#"data-elem="skills""#),
     (r#"id="rec-skills""#, r#"data-elem="probuilds""#),
     (r#"id="rec-probuilds""#, r#"id="rec-probuilds-toggle""#),
+];
+
+const CHAMPS_SECTIONS: &[(&str, &str)] = &[
+    (r#"id="rec-champion-head""#, r#"id="champion-detail-tabs""#),
     (r#"id="rec-favored""#, r#"id="rec-col-ctr""#),
     (r#"id="rec-counters""#, r#"id="champion-trends-panel""#),
 ];
@@ -201,18 +201,27 @@ type Seeded = Rc<RefCell<Option<(AppState, u64, String, String)>>>;
 /// A settled page over one seeded load of Ahri: the component hands its
 /// state, the load and the pro and synergies keys out through the slot.
 pub(super) fn seeded_page() -> (Page, Seeded) {
+    mount_page(TabId::Builds, TabId::Builds)
+}
+
+fn mount_page(tab: TabId, active: TabId) -> (Page, Seeded) {
     let slot: Seeded = Rc::default();
     let mut page = Page::new({
         let slot = slot.clone();
         move || {
-            let state = use_hook(AppState::new);
+            let state = use_hook(|| {
+                let mut state = AppState::new();
+                state.active_tab.set(active);
+                state
+            });
             use_context_provider(|| state.clone());
+            use_context_provider(|| tab);
             use_hook(|| {
                 let (seq, pro, syn) = seed(&state);
                 answer_everything(&state, seq, &pro, &syn);
                 slot.replace(Some((state.clone(), seq, pro, syn)));
             });
-            rsx! { DetailColumn {} }
+            rsx! { DetailColumn { builds: tab == TabId::Builds } }
         }
     });
     page.settle();
@@ -221,78 +230,77 @@ pub(super) fn seeded_page() -> (Page, Seeded) {
 
 #[test]
 fn a_dormant_champion_page_releases_its_images_and_restores_the_loaded_champion() {
-    use companion_core::shell::TabId;
-    let slot = Rc::new(RefCell::new(None));
-    let mut page = Page::new({
-        let slot = slot.clone();
-        move || {
-            let state = use_hook(AppState::new);
-            use_context_provider(|| state.clone());
-            use_context_provider(|| TabId::Recs);
-            use_hook(|| {
-                let (seq, pro, syn) = seed(&state);
-                answer_everything(&state, seq, &pro, &syn);
-                slot.replace(Some(state.active_tab));
-            });
-            rsx! { DetailColumn {} }
-        }
-    });
-    page.settle();
-    let mut active = slot.borrow().expect("mounted");
-    assert_eq!(page.listener_count("error"), 0);
-    page.update(|| active.set(TabId::Recs));
-    assert!(page.html().contains("Ahri"));
-    assert!(page.listener_count("error") > 0);
-    page.update(|| active.set(TabId::Live));
-    assert!(!page.html().contains("<img"));
-    assert!(!page.html().contains("Ahri"));
-    page.update(|| active.set(TabId::Recs));
-    assert!(page.html().contains("Ahri"));
+    for tab in [TabId::Builds, TabId::Recs] {
+        let (mut page, slot) = mount_page(tab, TabId::Live);
+        let mut active = slot.borrow().as_ref().expect("mounted").0.active_tab;
+        assert_eq!(page.listener_count("error"), 0);
+        page.update(|| active.set(tab));
+        assert!(page.html().contains("Ahri"));
+        assert!(page.listener_count("error") > 0);
+        page.update(|| active.set(TabId::Live));
+        assert!(!page.html().contains("<img"));
+        assert!(!page.html().contains("Ahri"));
+        page.update(|| active.set(tab));
+        let html = page.html();
+        assert!(html.contains("Ahri"));
+        assert_eq!(
+            html.contains(r#"id="champion-build-panel""#),
+            tab == TabId::Builds
+        );
+        assert_eq!(html.contains(r#"id="sec-matchups""#), tab == TabId::Recs);
+    }
 }
 
 #[test]
 fn a_rebuild_gives_every_image_of_the_page_a_fresh_attempt() {
-    let (mut page, slot) = seeded_page();
+    for (tab, sections) in [
+        (TabId::Builds, BUILDS_SECTIONS),
+        (TabId::Recs, CHAMPS_SECTIONS),
+    ] {
+        let (mut page, slot) = mount_page(tab, tab);
 
-    // Every image fails: the https sources wait, retry once, then give up.
-    let images = page.listener_count("error");
-    assert!(images > 30, "the page has many images, found {images}");
-    for _ in 0..4 {
-        for nth in 0..images {
-            page.fire_image("error", nth);
+        // Every image fails: the https sources wait, retry once, then give up.
+        let images = page.listener_count("error");
+        if tab == TabId::Builds {
+            assert!(images > 30, "the page has many images, found {images}");
         }
-    }
-    let html = page.html();
-    for (from, to) in SECTIONS {
-        assert!(
-            missing(&html, from, to) > 0,
-            "every image of {from} failed: {html}"
-        );
-    }
+        for _ in 0..4 {
+            for nth in 0..images {
+                page.fire_image("error", nth);
+            }
+        }
+        let html = page.html();
+        for &(from, to) in sections {
+            assert!(
+                missing(&html, from, to) > 0,
+                "every image of {from} failed: {html}"
+            );
+        }
 
-    // The same answers again: a new render, a new pro list, new matchups.
-    let (state, seq, pro, syn) = slot.borrow().clone().expect("the page seeded");
-    page.update(|| {
-        let mut detail = state.data.champs.detail.page;
-        let rec = detail
-            .peek()
-            .last_rec
-            .clone()
-            .expect("a shown recommendation");
-        let champ = detail.peek().last_champ.clone();
-        let db = item_db(&state).expect("the item table builds");
-        let assets = state.data.static_data.state.peek().assets();
-        with_inputs(&state, &db, &assets, |inputs| {
-            detail.write().render(&rec, champ.as_ref(), inputs);
+        // The same answers again: a new render, a new pro list, new matchups.
+        let (state, seq, pro, syn) = slot.borrow().clone().expect("the page seeded");
+        page.update(|| {
+            let mut detail = state.data.champs.detail.page;
+            let rec = detail
+                .peek()
+                .last_rec
+                .clone()
+                .expect("a shown recommendation");
+            let champ = detail.peek().last_champ.clone();
+            let db = item_db(&state).expect("the item table builds");
+            let assets = state.data.static_data.state.peek().assets();
+            with_inputs(&state, &db, &assets, |inputs| {
+                detail.write().render(&rec, champ.as_ref(), inputs);
+            });
+            answer_everything(&state, seq, &pro, &syn);
         });
-        answer_everything(&state, seq, &pro, &syn);
-    });
-    let html = page.html();
-    for (from, to) in SECTIONS {
-        assert_eq!(
-            missing(&html, from, to),
-            0,
-            "the rebuilt {from} starts every image over: {html}"
-        );
+        let html = page.html();
+        for &(from, to) in sections {
+            assert_eq!(
+                missing(&html, from, to),
+                0,
+                "the rebuilt {from} starts every image over: {html}"
+            );
+        }
     }
 }

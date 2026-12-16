@@ -542,8 +542,8 @@ fn probability_fresh(received_at: Option<f64>, now_ms: f64) -> bool {
     (-1000.0..HEAT_FRAME_TTL_MS).contains(&age)
 }
 
-/// ui/jungle-tracker.js `heatmapPlan`. Decides what the minimap shows: hidden,
-/// a respawn chip, or the probability cells.
+/// `respawn` distinguishes a dead jungler from missing evidence. Only `cells`
+/// is drawable; the independent status card carries the death countdown.
 pub(crate) fn heatmap_plan(snapshot: Option<&Value>, ctx: &Value) -> Value {
     let hidden = |reason: &str| json!({"mode": "hidden", "reason": reason});
     let now_ms = ctx.get("nowMs").and_then(Value::as_f64).unwrap_or(0.0);

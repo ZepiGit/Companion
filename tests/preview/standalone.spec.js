@@ -44,6 +44,18 @@ test("every tab opens its panel in the standalone file", async ({ page }) => {
     await page.locator(`.tab[data-tab="${tab}"]`).click();
     await expect(page.locator(`.tab[data-tab="${tab}"]`)).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(`#tab-${tab}`)).toHaveClass(/active/);
+    if (tab === "recs") {
+      await expect(page.locator("#champion-overview-panel")).toBeVisible();
+      await page.locator("#champs-view-details").click();
+      await expect(page.locator("#champion-details-panel")).toBeVisible();
+      await expect(page.locator("#rec-champ")).toBeVisible();
+    } else if (tab === "builds") {
+      await expect(page.locator("#build-recommendations")).toBeVisible();
+      await expect(page.locator("#rec-champ")).toBeVisible();
+      await page.locator("#build-view-editor").click();
+      await expect(page.locator("#build-editor")).toBeVisible();
+      await expect(page.locator("#build-champ")).toBeVisible();
+    }
   }
 });
 

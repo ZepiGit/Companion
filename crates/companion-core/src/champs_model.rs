@@ -451,17 +451,19 @@ pub fn pos_after_mode_change(mode: Mode, rec_pos: &str) -> Option<&'static str> 
 pub enum TierQueue {
     Sr,
     Aram,
+    Mayhem,
     Arena,
 }
 
 impl TierQueue {
-    pub const ALL: [TierQueue; 3] = [Self::Sr, Self::Aram, Self::Arena];
+    pub const ALL: [TierQueue; 4] = [Self::Sr, Self::Aram, Self::Mayhem, Self::Arena];
 
     /// The wire value of `fetch_tier_list` (`queue`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sr => "SR",
             Self::Aram => "ARAM",
+            Self::Mayhem => "MAYHEM",
             Self::Arena => "ARENA",
         }
     }
@@ -474,19 +476,19 @@ impl TierQueue {
         match self {
             Self::Sr => "tiers.queue.sr",
             Self::Aram => "tiers.queue.aram",
+            Self::Mayhem => "tiers.queue.mayhem",
             Self::Arena => "tiers.queue.arena",
         }
     }
 
-    /// `renderChampionOverview`: the queue follows the mode (Rift to SR,
-    /// ARAM to ARAM, Arena to ARENA); Mayhem shows the augment hub and has no
-    /// queue.
+    /// `renderChampionOverview`: the queue follows every mode, including the
+    /// dedicated MAYHEM source used by the champion statistics table.
     pub fn for_mode(mode: Mode) -> Option<Self> {
         match mode {
             Mode::Rift => Some(Self::Sr),
             Mode::Aram => Some(Self::Aram),
+            Mode::Mayhem => Some(Self::Mayhem),
             Mode::Arena => Some(Self::Arena),
-            Mode::Mayhem => None,
         }
     }
 }
@@ -571,8 +573,16 @@ impl TierSelection {
         Self {
             queue,
             role: role.to_owned(),
-            tier: rec_tier(stored_tier),
-            region: rec_region(stored_region),
+            tier: if queue == TierQueue::Sr {
+                rec_tier(stored_tier)
+            } else {
+                "all".to_owned()
+            },
+            region: if queue == TierQueue::Sr {
+                rec_region(stored_region)
+            } else {
+                "GLOBAL".to_owned()
+            },
         }
     }
 
@@ -589,27 +599,156 @@ impl TierSelection {
 }
 
 /// One champion row of the tier list payload.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct TierRow {
     pub champion_id: i64,
+    pub position: Option<String>,
+    pub rank: Option<i64>,
     pub tier: Option<String>,
+    pub games: Option<i64>,
     pub win_rate: Option<f64>,
     pub pick_rate: Option<f64>,
+    pub ban_rate: Option<f64>,
+    pub lane_win_rate: Option<f64>,
+    pub win_rate_change: Option<f64>,
+    pub avg_placement: Option<f64>,
+    pub first_place_rate: Option<f64>,
+    pub top4_rate: Option<f64>,
+    pub appearances: Option<i64>,
 }
 
 /// One displayed row: the tier letter, the name and the two rates as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TierRowView {
     pub champion_id: i64,
+    pub position: String,
+    pub rank: String,
     /// Upper case; empty for an unrated champion.
     pub tier: String,
     pub name: String,
+    pub games: String,
     pub win_rate: String,
     pub pick_rate: String,
+    pub ban_rate: String,
+    pub lane_win_rate: String,
+    pub win_rate_change: String,
+    pub avg_placement: String,
+    pub first_place_rate: String,
+    pub top4_rate: String,
+    pub appearances: String,
 }
 
 /// Rows shown before the toggle expands the list.
 pub const TIER_COLLAPSED_ROWS: usize = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TierSort {
+    Original,
+    Rank,
+    Position,
+    Tier,
+    WinRate,
+    PickRate,
+    BanRate,
+    LaneWinRate,
+    WinRateChange,
+    Games,
+    AvgPlacement,
+    FirstPlaceRate,
+    Top4Rate,
+    Appearances,
+}
+
+/// Sorts rows stably, keeping missing values after real values in either direction.
+/// `best_first` follows the mode's natural meaning: lower rank/placement and
+/// higher rates/games come first.
+pub fn sort_tier_rows(rows: &mut [TierRow], sort: TierSort, best_first: bool) {
+    if sort == TierSort::Original {
+        return;
+    }
+    rows.sort_by(|a, b| compare_tier_rows(a, b, sort, best_first));
+}
+
+fn compare_tier_rows(a: &TierRow, b: &TierRow, sort: TierSort, best_first: bool) -> Ordering {
+    let order = match sort {
+        TierSort::Original => Ordering::Equal,
+        TierSort::Rank => a.rank.cmp(&b.rank),
+        TierSort::Position => a.position.cmp(&b.position),
+        TierSort::Tier => tier_order(a.tier.as_deref()).cmp(&tier_order(b.tier.as_deref())),
+        TierSort::WinRate => a
+            .win_rate
+            .zip(b.win_rate)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::PickRate => a
+            .pick_rate
+            .zip(b.pick_rate)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::BanRate => a
+            .ban_rate
+            .zip(b.ban_rate)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::LaneWinRate => a
+            .lane_win_rate
+            .zip(b.lane_win_rate)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::WinRateChange => a
+            .win_rate_change
+            .zip(b.win_rate_change)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::Games => b.games.cmp(&a.games),
+        TierSort::AvgPlacement => a
+            .avg_placement
+            .zip(b.avg_placement)
+            .map_or(Ordering::Equal, |(a, b)| a.total_cmp(&b)),
+        TierSort::FirstPlaceRate => a
+            .first_place_rate
+            .zip(b.first_place_rate)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::Top4Rate => a
+            .top4_rate
+            .zip(b.top4_rate)
+            .map_or(Ordering::Equal, |(a, b)| b.total_cmp(&a)),
+        TierSort::Appearances => b.appearances.cmp(&a.appearances),
+    };
+    let a_missing = tier_sort_missing(a, sort);
+    let b_missing = tier_sort_missing(b, sort);
+    match (a_missing, b_missing) {
+        (true, false) => Ordering::Greater,
+        (false, true) => Ordering::Less,
+        _ if best_first => order,
+        _ => order.reverse(),
+    }
+}
+
+fn tier_sort_missing(row: &TierRow, sort: TierSort) -> bool {
+    match sort {
+        TierSort::Original => false,
+        TierSort::Rank => row.rank.is_none(),
+        TierSort::Position => row.position.is_none(),
+        TierSort::Tier => row.tier.as_deref().is_none(),
+        TierSort::WinRate => row.win_rate.is_none(),
+        TierSort::PickRate => row.pick_rate.is_none(),
+        TierSort::BanRate => row.ban_rate.is_none(),
+        TierSort::LaneWinRate => row.lane_win_rate.is_none(),
+        TierSort::WinRateChange => row.win_rate_change.is_none(),
+        TierSort::Games => row.games.is_none(),
+        TierSort::AvgPlacement => row.avg_placement.is_none(),
+        TierSort::FirstPlaceRate => row.first_place_rate.is_none(),
+        TierSort::Top4Rate => row.top4_rate.is_none(),
+        TierSort::Appearances => row.appearances.is_none(),
+    }
+}
+
+fn tier_order(tier: Option<&str>) -> u8 {
+    match tier.map(|value| value.to_ascii_uppercase()).as_deref() {
+        Some("S") => 0,
+        Some("A") => 1,
+        Some("B") => 2,
+        Some("C") => 3,
+        Some("D") => 4,
+        _ => 5,
+    }
+}
 
 /// The tier list window: the rows to draw and the size of the filtered list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -644,12 +783,30 @@ pub fn tier_table(
     name_of: &dyn Fn(i64) -> Option<String>,
     expanded: bool,
 ) -> TierTable {
+    tier_table_sorted(rows, query, name_of, expanded, TierSort::Original, false)
+}
+
+pub fn tier_table_sorted(
+    rows: &[TierRow],
+    query: &str,
+    name_of: &dyn Fn(i64) -> Option<String>,
+    expanded: bool,
+    sort: TierSort,
+    descending: bool,
+) -> TierTable {
     let query = normalize(query);
+    // Sort an index view instead of cloning every provider row. This matters
+    // for the expanded table, where the provider can return hundreds of rows.
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    if sort != TierSort::Original {
+        order.sort_by(|&a, &b| compare_tier_rows(&rows[a], &rows[b], sort, descending));
+    }
     // With a search active the name is looked up here and kept for its view;
     // without one it is looked up only for the rows inside the window, as
     // before.
     let mut filtered: Vec<(&TierRow, Option<String>)> = Vec::new();
-    for row in rows {
+    for index in order {
+        let row = &rows[index];
         let name = if query.is_empty() {
             None
         } else {
@@ -677,10 +834,28 @@ pub fn tier_table(
             };
             Some(TierRowView {
                 champion_id: row.champion_id,
+                position: row.position.clone().unwrap_or_default(),
+                rank: row
+                    .rank
+                    .map_or_else(|| "–".to_owned(), |value| value.to_string()),
                 tier: row.tier.clone().unwrap_or_default().to_uppercase(),
                 name,
+                games: row
+                    .games
+                    .map_or_else(|| "–".to_owned(), |value| value.to_string()),
                 win_rate: rate_text(row.win_rate),
                 pick_rate: rate_text(row.pick_rate),
+                ban_rate: rate_text(row.ban_rate),
+                lane_win_rate: rate_text(row.lane_win_rate),
+                win_rate_change: rate_text(row.win_rate_change),
+                avg_placement: row
+                    .avg_placement
+                    .map_or_else(|| "–".to_owned(), |value| crate::format::js_fixed(value, 1)),
+                first_place_rate: rate_text(row.first_place_rate),
+                top4_rate: rate_text(row.top4_rate),
+                appearances: row
+                    .appearances
+                    .map_or_else(|| "–".to_owned(), |value| value.to_string()),
             })
         })
         .collect();

@@ -294,12 +294,105 @@ fn a_returned_inhibitor_leaves_the_axis() {
 }
 
 #[test]
-fn the_bridge_map_shows_the_middle_inhibitor_only() {
+fn mayhem_keeps_observed_countdowns_on_the_map_across_tab_edges() {
+    use companion_overlay::minimap::{layer_view, Origin};
+
+    let origin = Origin {
+        x: 100.0,
+        y: 50.0,
+        scale: 2.0,
+    };
+    for (queue, mode) in [(2400, "KIWI"), (3270, "ARAM")] {
+        let mut state = new_state();
+        state.apply_storage_snapshot([("relicTracker_v1", r#"{"enabled":true}"#)]);
+        state.apply_control_snapshot(&json!({"enabled":true, "revision":1}));
+        state.start_consumers();
+        let live = json!({
+            "inGame":true, "gameId":42, "sessionKey":"bridge", "gameTime":360,
+            "gameMode":mode, "queueId":queue, "mapId":12, "mapNumber":12,
+            "mapTerrain":"Default", "observedAtUnixMs":WALL_MS,
+            "events":[kill("CHAOS", "mid", 320.0)],
+            "team":"ORDER", "players":[{"champion":"Ahri","team":"ORDER","respawn":12}],
+            "hud":{"gameForeground":true, "flipMinimap":false,
+                "minimapScaleMilli":1470, "globalScaleMilli":550,
+                "gameClientRectPx":{"x":100, "y":50, "width":2560, "height":1440}}
+        });
+        state.apply(&event(EventName::Live, live), Duration::ZERO);
+        let mut relics: Vec<_> = (1..=4)
+            .map(|id| {
+                json!({
+                    "id":format!("heal:{id}"), "state":"unknown", "pickupGameTime":null,
+                    "nextSpawnGameTime":null, "assumption":null
+                })
+            })
+            .collect();
+        relics[0] = json!({
+            "id":"heal:1", "state":"absent", "pickupGameTime":300,
+            "nextSpawnGameTime":392.5, "assumption":"wiki-beam-2.5s"
+        });
+        let snapshot = json!({
+            "schemaVersion":1, "sessionKey":"bridge", "revision":1, "status":"tracking",
+            "reason":null, "observedAtUnixMs":WALL_MS, "relics":relics
+        });
+        state.apply(&event(EventName::RelicTimers, snapshot), Duration::ZERO);
+        let view = layer_view(&state, Duration::ZERO, Some(origin));
+        assert_eq!(view.respawns.len(), 1);
+        assert_eq!(view.respawns[0].text, "Ahri 0:12");
+        assert_eq!(view.respawns[0].tone, Tone::Ally);
+        let host = view.minimap.expect("measured map");
+        assert!((host.left..host.left + host.width).contains(&view.respawns[0].left));
+        assert!((host.top..host.top + host.height).contains(&view.respawns[0].top));
+        let inhibitors = &view.inhibitors.as_ref().expect("observed inhibitor").spans;
+        let heals = &view.heals.as_ref().expect("observed pickup").spans;
+        assert_eq!((inhibitors.len(), heals.len()), (1, 1));
+        assert_eq!(inhibitors[0].label, "4:20");
+        assert_eq!((inhibitors[0].left, inhibitors[0].top), (1225.0, 569.0));
+        assert_eq!(heals[0].label, "33");
+        assert_eq!((heals[0].left, heals[0].top), (1153.0, 652.0));
+        for down in [true, false] {
+            state.apply(
+                &event(EventName::GlobalKey, json!({"key":"Tab", "down":down})),
+                Duration::ZERO,
+            );
+            assert_eq!(layer_view(&state, Duration::ZERO, Some(origin)), view);
+            assert!(timeline_of(state.clone()).axis.is_none());
+        }
+        let expired = layer_view(&state, Duration::from_millis(1201), Some(origin));
+        assert!(expired.inhibitors.is_none() && expired.heals.is_none());
+        assert!(expired.respawns.is_empty());
+    }
+}
+
+#[test]
+fn mayhem_without_geometry_never_falls_back_to_tab_for_inhibitors() {
+    let mut state = play(
+        "ingame-aram-mayhem",
+        BTreeMap::new(),
+        |live| {
+            with_evidence(live);
+            live["events"] = json!([kill("CHAOS", "mid", 320.0)]);
+            live["players"] = json!([{"champion":"Ahri", "team":"ORDER", "respawn":12}]);
+        },
+        Duration::ZERO,
+    );
+    assert!(timeline_of(state.clone()).axis.is_none());
+    state.apply(
+        &event(EventName::GlobalKey, json!({"key":"Tab", "down":true})),
+        Duration::ZERO,
+    );
+    assert!(timeline_of(state).axis.is_none());
+}
+
+#[test]
+fn regular_aram_shows_the_middle_inhibitor_only() {
     // inhibitor-timers.test.mjs:135 — Map12 has one inhibitor per team.
     let state = play(
         "ingame-aram-mayhem",
         base_prefs(),
         |live| {
+            live["mode"] = json!("ARAM");
+            live["gameMode"] = json!("ARAM");
+            live["queueId"] = json!(450);
             live["mapTerrain"] = json!("Default");
             live["hud"] = json!({ "gameForeground": true });
             live["events"] = json!([

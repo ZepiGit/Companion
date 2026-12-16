@@ -341,12 +341,7 @@ impl Run {
             "rect": heat.rect.map(|rect| json!({
                 "left": rect.left, "top": rect.top, "width": rect.width, "height": rect.height,
             })),
-            "canvasHidden": heat.canvas_hidden,
             "backing": [width, height],
-            "respawnHidden": heat.respawn_hidden,
-            "chip": heat.chip,
-            "tagHidden": heat.tag_hidden,
-            "tag": heat.tag,
         })
     }
 

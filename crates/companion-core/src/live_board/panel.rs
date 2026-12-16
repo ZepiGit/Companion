@@ -57,6 +57,7 @@ pub struct PowerRow {
 /// One group of the hidden item host (`renderItemsInto`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemGroup {
+    pub is_core: bool,
     pub label: String,
     pub rows: Vec<OptionRow>,
 }
@@ -364,7 +365,7 @@ pub(crate) fn item_groups(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<ItemGroup> {
         vec![json!({ "ids": late })]
     };
     let arena = recommendation_mode(rec) == "ARENA";
-    [
+    let groups: Vec<ItemGroup> = [
         ("items.starting", list(rec, "starter").to_vec()),
         ("rec.variants", list(rec, "core").to_vec()),
         ("items.completed", list(rec, "boots").to_vec()),
@@ -374,10 +375,53 @@ pub(crate) fn item_groups(ctx: &RenderCtx<'_>, rec: &Value) -> Vec<ItemGroup> {
     .into_iter()
     .filter(|(_, rows)| !rows.is_empty())
     .map(|(label, rows)| ItemGroup {
+        is_core: label == "rec.variants",
         label: t(label, ctx.lang).into_owned(),
         rows: crate::rec_model::item_options(ctx, &rows, arena),
     })
-    .collect()
+    .collect();
+    if !groups.is_empty() || recommendation_mode(rec) != "MAYHEM" {
+        return groups;
+    }
+
+    // Mayhem publishes item tiers rather than purchase paths. Render each
+    // provider-rated item as its own existing option row, grouped by tier;
+    // this keeps the real ids and avoids inventing a core build or statistics.
+    ["S", "A", "B", "C", "D", "?"]
+        .into_iter()
+        .filter_map(|tier| {
+            let rows: Vec<Value> = list(rec, "itemRecommendations")
+                .iter()
+                .filter(|entry| {
+                    let entry_tier = entry
+                        .get("tier")
+                        .filter(|value| truthy(Some(value)))
+                        .map(js_text)
+                        .unwrap_or_else(|| "?".to_owned());
+                    entry_tier == tier
+                })
+                .filter_map(|entry| {
+                    entry["id"]
+                        .as_i64()
+                        .filter(|id| *id > 0)
+                        .map(|id| json!({ "ids": [id] }))
+                })
+                .collect();
+            if rows.is_empty() {
+                return None;
+            }
+            let shown = if tier == "?" { "–" } else { tier };
+            let label = crate::champs_model::replace_tokens(
+                &t("rec.itemTierGroup", ctx.lang),
+                &[("tier", shown)],
+            );
+            Some(ItemGroup {
+                is_core: false,
+                label,
+                rows: crate::rec_model::item_options(ctx, &rows, false),
+            })
+        })
+        .collect()
 }
 
 /// `renderLiveBuildVariants(rec)`: up to three cores of an alternative mode,
@@ -511,5 +555,42 @@ mod tests {
                 t("rec.metaStale", Lang::En)
             )
         );
+    }
+
+    #[test]
+    fn mayhem_item_tiers_become_standard_panel_groups_without_a_core() {
+        let assets = Assets::default();
+        let db = ItemDb::default();
+        let ctx = RenderCtx {
+            assets: &assets,
+            db: &db,
+            lang: Lang::En,
+            mode: Mode::Mayhem,
+            rec_pos: "MAYHEM",
+        };
+        let rec = json!({
+            "position": "MAYHEM",
+            "context": { "mode": "MAYHEM", "queue": "MAYHEM" },
+            "core": [], "starter": [], "boots": [], "late": [],
+            "itemRecommendations": [
+                { "id": 1058, "tier": "S", "source": "blitz:aram_mayhem_champion" },
+                { "id": 3031, "tier": "B", "source": "blitz:aram_mayhem_champion" }
+            ]
+        });
+
+        let groups = item_groups(&ctx, &rec);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].label, "Tier S");
+        assert_eq!(groups[1].label, "Tier B");
+        assert_eq!(groups[0].rows.len(), 1);
+        assert_eq!(groups[1].rows.len(), 1);
+        assert!(matches!(
+            groups[0].rows[0].icons.first(),
+            Some(IconPart::Img(Img { title: Some(title), .. })) if title == "Item 1058"
+        ));
+        assert!(matches!(
+            groups[1].rows[0].icons.first(),
+            Some(IconPart::Img(Img { title: Some(title), .. })) if title == "Item 3031"
+        ));
     }
 }

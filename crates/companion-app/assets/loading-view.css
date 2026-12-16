@@ -23,3 +23,30 @@
 .calibration-controls output { text-align: right; font-variant-numeric: tabular-nums; }
 .calibration-controls input { min-width: 0; width: 100%; }
 #ls-calibration-preview { width: 100%; max-height: 240px; border: 1px solid var(--line); background: var(--bg); margin-top: 14px; }
+
+/* The alternate-mode overview shares the live board's terminal tokens. */
+.alt-live { min-width: 0; margin-bottom: 16px; }
+.alt-live-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; }
+.alt-champion { overflow-wrap: anywhere; }
+.alt-live-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; }
+.alt-live-build, .alt-live-side, .alt-items, .alt-item-group, .alt-variants, .alt-augments { min-width: 0; }
+.alt-item-group { padding: 8px 0; border-top: 1px solid var(--line); }
+.alt-item-group h4 { margin: 0 0 6px; color: var(--text); font: 600 12px/1.4 var(--font-mono); }
+.alt-live .item-line, .alt-live .icon-row { flex-wrap: wrap; }
+.alt-live .build-variant { margin-top: 8px; }
+.alt-augments { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.alt-core-choices, .alt-pro-choices { display: grid; gap: 8px; }
+.alt-pro-choices { max-height: 18rem; overflow-y: auto; margin-block: var(--s-2); }
+.alt-core-choice, .alt-pro-choice { width: 100%; text-align: left; cursor: pointer; }
+.alt-core-choice.selected, .alt-pro-choice.selected { border-color: var(--accent); background: var(--accent-dim); }
+.alt-pro { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.alt-pro h3, .alt-pro h4 { margin: 0 0 6px; }
+.alt-pro-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; }
+.alt-pro-who { font-weight: 700; overflow-wrap: anywhere; }
+.alt-pro-team { color: var(--muted); font: 10px/1.3 var(--font-mono); }
+.alt-pro-icons, .alt-pro-build { display: flex; flex-wrap: wrap; gap: 4px; grid-column: 1 / -1; }
+.alt-pro-detail { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.alt-pro-detail .pb-item, .alt-pro-choice .pb-item { width: 28px; height: 28px; border-radius: 4px; }
+.alt-pro-skills { margin-top: 10px; }
+.alt-pro-error { color: var(--state-danger); }
+@media (max-width: 850px) { .alt-live-grid { grid-template-columns: minmax(0, 1fr); } }

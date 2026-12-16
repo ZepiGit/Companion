@@ -68,6 +68,7 @@ async function openChamps(page, hash = "") {
 async function pick(page, name) {
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await page.locator("#champs-view-details").click();
   await page.locator("#rec-champ").fill(name);
   await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: name }).first().click();
   await expect(page.locator("#rec-champion-name")).toHaveText(name);
@@ -117,6 +118,21 @@ const openTrends = async (page) => {
   await page.locator("#champion-view-trends").click();
   await expect(page.locator("#champion-trends-panel")).toBeVisible();
 };
+
+async function openBuildRecommendations(page) {
+  await page.locator("#champion-view-build").click();
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#build-recommendations")).toBeVisible();
+  await expect(page.locator("#champion-build-panel")).toBeVisible();
+}
+
+async function returnToTrends(page) {
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
+  await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "false");
+  await openTrends(page);
+}
 
 // The provider's answer for a lane: two patches in each rate series and the
 // five game-length buckets, as the backend writes them.
@@ -302,8 +318,9 @@ test("a new rank asks for the lane AUTO resolved to at once, even while the reco
   await holdCommands(page, ["fetch_champion_trends", "fetch_recommendations"]);
   await openChamps(page);
   await pick(page, "Ahri");
-  // The provider resolves AUTO to MID.
-  await expect.poll(async () => (await held(page, "fetch_recommendations")).some((args) => args.championId === 103)).toBe(true);
+  // The live panel also asks for Ahri, but only the browse request resolves AUTO.
+  const browseRequest = (args) => args.championId === 103 && args.position === "AUTO";
+  await expect.poll(async () => (await held(page, "fetch_recommendations")).some(browseRequest)).toBe(true);
   await releaseAll(page, "fetch_recommendations");
   await expect(page.locator("#rec-content")).toBeVisible();
   await expect(page.locator('.pos-tab[data-pos="AUTO"]')).toHaveClass(/active/);
@@ -313,7 +330,8 @@ test("a new rank asks for the lane AUTO resolved to at once, even while the reco
 
   await chooseRank(page, "Diamond+");
   // The reload of the champion page waits for its recommendation; the view asks at once.
-  await expect.poll(async () => (await held(page, "fetch_recommendations")).findIndex((args) => args.tier === "diamond")).toBeGreaterThan(-1);
+  const diamondReload = (args) => browseRequest(args) && args.tier === "diamond";
+  await expect.poll(async () => (await held(page, "fetch_recommendations")).some(diamondReload)).toBe(true);
   await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
   expect((await held(page, "fetch_champion_trends"))[1]).toEqual({ championId: 103, slug: "Ahri", position: "MID", tier: "diamond", region: "GLOBAL" });
   // The selected panel still loads, but the recommendation hides its content.
@@ -321,7 +339,7 @@ test("a new rank asks for the lane AUTO resolved to at once, even while the reco
   await expect(content(page)).toHaveCount(0);
   await expect.poll(() => widthBridge(page)).toBe(false);
 
-  const reload = (await held(page, "fetch_recommendations")).findIndex((args) => args.tier === "diamond");
+  const reload = (await held(page, "fetch_recommendations")).findIndex(diamondReload);
   await answer(page, "fetch_recommendations", reload, { err: "provider down" });
   const error = page.locator("#rec-empty .state-card--error");
   await expect(error).toBeVisible();
@@ -334,7 +352,7 @@ test("a new rank asks for the lane AUTO resolved to at once, even while the reco
 
   const beforeRetry = await heldCount(page, "fetch_recommendations");
   await error.locator("button").click();
-  await expect.poll(() => heldCount(page, "fetch_recommendations")).toBeGreaterThan(beforeRetry);
+  await expect.poll(async () => (await held(page, "fetch_recommendations")).slice(beforeRetry).some(diamondReload)).toBe(true);
   await releaseAll(page, "fetch_recommendations");
   await expect(content(page).locator(".trends-context")).toBeVisible();
   await expect(content(page).locator(".trends-context")).toContainText("16.19");
@@ -397,15 +415,14 @@ for (const late of ["ok", "err"]) {
 
   test(`an answer that comes after the build view is back never renders (${late})`, async ({ page }) => {
     await openHeldTrends(page);
-    await page.locator("#champion-view-build").click();
-    await expect(page.locator("#champion-build-panel")).toBeVisible();
+    await openBuildRecommendations(page);
     await answer(page, "fetch_champion_trends", 0, late === "ok" ? { ok: contract("MID") } : { err: "provider down" });
     await expect(content(page).locator("svg.trend-chart")).toHaveCount(0);
     await expect(content(page).locator(".trends-state.error")).toHaveCount(0);
     await expect(page.locator("#champion-trends-panel")).toBeHidden();
     await expect.poll(() => widthBridge(page)).toBe(false);
     await expect(content(page)).toHaveCount(0);
-    await openTrends(page);
+    await returnToTrends(page);
     await expect(content(page).locator(".trends-state.loading")).toBeVisible();
     await answer(page, "fetch_champion_trends", 1, { ok: contract("MID", "emerald", { patch: "16.21" }) });
     await expect(content(page).locator(".trends-context")).toContainText("16.21");
@@ -440,9 +457,8 @@ test("a failed load names the failure, keeps the raw text closed and retries", a
   await expect(details.locator("pre")).toHaveText("OP.GG offline 503");
 
   // Build navigation stays available while the view shows the failure.
-  await page.locator("#champion-view-build").click();
-  await expect(page.locator("#champion-build-panel")).toBeVisible();
-  await openTrends(page);
+  await openBuildRecommendations(page);
+  await returnToTrends(page);
   // Opening again asks again (a new load of the same context); answer it by the retry button instead.
   await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(2);
   await answer(page, "fetch_champion_trends", 1, { err: "OP.GG offline 503" });
@@ -450,7 +466,6 @@ test("a failed load names the failure, keeps the raw text closed and retries", a
   await expect.poll(() => heldCount(page, "fetch_champion_trends")).toBe(3);
   await answer(page, "fetch_champion_trends", 2, { ok: contract("MID") });
   await expect(content(page).locator("svg.trend-chart")).toHaveCount(4);
-  await expect(page.locator("#champion-build-panel")).toBeHidden();
 });
 
 test("an unavailable mode is not a failure and an error status keeps its retry without a disclosure", async ({ page }) => {
@@ -461,10 +476,8 @@ test("an unavailable mode is not a failure and an error status keeps its retry w
   await expect(box).toHaveAttribute("role", "status");
   await expect(box.locator("button")).toHaveCount(0);
   await expect(box.locator(".trends-state-title")).toHaveText(DICTIONARY["trends.unavailable"].en);
-  await page.locator("#champion-view-build").click();
-  await expect(page.locator("#champion-build-panel")).toBeVisible();
-
-  await openTrends(page);
+  await openBuildRecommendations(page);
+  await returnToTrends(page);
   await answer(page, "fetch_champion_trends", 1, { ok: { status: "error", reason: "transport", mode: "RIFT", position: "MID" } });
   const failed = content(page).locator(".trends-state.error");
   await expect(failed.locator("button.trends-retry")).toBeVisible();
@@ -531,11 +544,14 @@ test("the route follows the Trends tab and the build view", async ({ page }) => 
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=emerald");
   await chooseRank(page, "Diamond+");
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions/103/trends/mid?region=GLOBAL&tier=diamond");
-  await page.locator("#champion-view-runes").click();
+  await page.locator("#champion-view-matchups").click();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions");
   await openTrends(page);
   await expect.poll(() => page.evaluate(() => location.hash)).toContain("#/champions/103/trends/mid");
-  await page.locator("#champion-view-build").click();
+  await openBuildRecommendations(page);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions");
+  await page.locator("#champion-view-runes").click();
+  await expect(page.locator("#sec-runes")).toBeVisible();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe("#/champions");
 });
 
@@ -543,6 +559,8 @@ test("a trends link opens the champs tab, the champion, the lane and the Trends 
   await holdCommands(page, ["fetch_champion_trends"]);
   await openChamps(page, "#/champions/103/trends/mid?region=kr&tier=diamond");
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await expect(page.locator("#champs-view-details")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
   await expect(page.locator("#champion-trends-panel")).toBeVisible();
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
@@ -615,8 +633,8 @@ test("a language change keeps the drawn page until the next load draws it in the
   expect((await lengthTitles())[0]).toContain(`\n${DICTIONARY["trends.winRate"].en}: 49.00%`);
 
   // The next load draws in the new language.
-  await page.locator("#champion-view-build").click();
-  await openTrends(page);
+  await openBuildRecommendations(page);
+  await returnToTrends(page);
   await expect(content(page).locator(".trends-state.loading")).toHaveText(DICTIONARY["trends.loading"].es);
   await answer(page, "fetch_champion_trends", 1, { ok: contract("MID") });
   await expect(content(page).locator(".trends-summary-label").first()).toHaveText(DICTIONARY["trends.winRate"].es);

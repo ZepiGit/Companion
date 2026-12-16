@@ -1,20 +1,26 @@
 import { expect, test } from "@playwright/test";
 import { bootedApp, invokeCalls as callsOf } from "../live-suite.fixture.js";
 
-// The left column of the Champs tab of the Dioxus app against the preview
-// mock: champion search, rank and position choice, the quick pick, the tier
-// lists for Rift, ARAM and Arena and the Mayhem augment hub with its detail
-// drawer. The cases carry over the left-column assertions of the old specs
-// (preview.spec.js: hosts per mode, the Top-20 scenario, the degraded
-// backend; champ-detail.spec.js: the ARAM source line; interaction-contract
-// .spec.js: the deep dive drawer) and add the load-chain races the old UI
-// only guarded by sequence numbers. The file runs inside the manifest-
-// registered project family "app".
-
+// Champion statistics, the Mayhem augment hub and the champion picker in
+// Details share the same selection and catalog across view changes.
 async function openChamps(page, scenario = "dashboard") {
   await bootedApp(page, scenario);
   await page.locator('.tab[data-tab="recs"]').click();
+  await expect(page.locator("#champs-view-overview")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#champion-overview-panel")).toBeVisible();
+  await expect(page.locator("#champion-details-panel")).toBeHidden();
+}
+
+async function showDetails(page) {
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champs-view-details")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
+  await expect(page.locator("#champion-overview-panel")).toBeHidden();
+}
+
+async function openChampsDetails(page, scenario) {
+  await openChamps(page, scenario);
+  await showDetails(page);
 }
 
 async function setMode(page, mode) {
@@ -49,7 +55,7 @@ async function holdRequests(page, command, matches = () => true) {
   );
 }
 
-test("the tier list stays in the left column and the mode decides the host", async ({ page }) => {
+test("the overview keeps champion statistics alongside the Mayhem augment hub", async ({ page }) => {
   await openChamps(page);
   // Rift: the tier list, not the hub. The hidden hub builds no augment cards.
   await expect(page.locator("#ov-tiers-host")).toBeVisible();
@@ -61,7 +67,9 @@ test("the tier list stays in the left column and the mode decides the host", asy
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(page.locator("body")).toHaveAttribute("data-mode", "mayhem");
   await expect(page.locator("#ov-mayhem-host")).toBeVisible();
-  await expect(page.locator("#ov-tiers-host")).toBeHidden();
+  await expect(page.locator("#ov-tiers-host")).toBeVisible();
+  await expect(page.locator('#tier-queue-row [data-value="MAYHEM"]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
   await expect(page.locator("#mayhem-search")).toBeVisible();
   await expect(page.locator("#mayhem-augment-grid .aug-card")).toHaveCount(12);
   await page.locator('.mode-btn[data-mode="rift"]').click();
@@ -122,16 +130,94 @@ test("the Top-20 scenario shows twenty rows and the toggle expands to all 25", a
 test("the table names the champions and formats the rates like the old list", async ({ page }) => {
   await openChamps(page);
   const first = page.locator("#tier-list-container .tier-table-row").first();
-  await expect(first).toHaveAttribute("role", "button");
-  await expect(first).toHaveAttribute("tabindex", "0");
-  await expect(first.locator(".tier-label")).toHaveText("S");
-  await expect(first.locator(".tier-table-name")).toHaveText("Ahri");
-  await expect(first.locator("td.tier-table-num")).toHaveText(["53.4%", "12.1%"]);
-  await expect(first).toHaveAttribute("title", "Open recommendations for Ahri");
+  await expect(first).toHaveRole("row");
+  await expect(first).toHaveAttribute("tabindex", "-1");
+  await expect(first).toHaveAttribute("data-champion-id", "103");
+  const open = first.locator('td[data-column="champion"] > button.tier-open');
+  await expect(open).toHaveAccessibleName(/Ahri/);
+  await expect(open.locator(".tier-table-name")).toHaveText("Ahri");
+  await expect(first.locator('td[data-column="rank"]')).toHaveText("1");
+  await expect(first.locator('td[data-column="position"]')).toHaveText("ALL");
+  await expect(first.locator('td[data-column="tier"]')).toHaveText("S");
+  await expect(first.locator('td[data-column="winRate"]')).toHaveText("53.4%");
+  await expect(first.locator('td[data-column="pickRate"]')).toHaveText("12.1%");
   await expect(page.locator("#tier-list-container")).toHaveAttribute("role", "region");
   await expect(page.locator("#tier-list-container .tier-list-meta")).toContainText("Summoner's Rift");
-  await expect(page.locator("#tier-list-container thead th")).toHaveText(["Tier", "Champion", "WR", "Pick"]);
+  for (const [column, label] of [["rank", "Rank"], ["position", "Role"], ["champion", "Champion"], ["tier", "Tier"], ["winRate", "WR"], ["winRateChange", "Patch WR change"], ["banRate", "Ban rate"], ["pickRate", "Pick"], ["laneWinRate", "Lane WR"], ["games", "Matches"]]) {
+    await expect(page.locator(`#tier-list-container th[data-column="${column}"]`)).toContainText(label);
+  }
 });
+
+// The provider order is deliberately neither direction of any sort. Two
+// champions tie and a fourth has no data, so reversing the whole list fails.
+for (const [queue, column] of [
+  ["SR", "tier"],
+  ["ARAM", "winRate"],
+  ["MAYHEM", "pickRate"],
+  ["ARENA", "avgPlacement"],
+]) {
+  test(`${queue}: ${column} sorts best first, worst first, then restores provider order`, async ({ page }) => {
+    await page.addInitScript(() => {
+      let tauri;
+      Object.defineProperty(window, "__TAURI__", {
+        configurable: true,
+        get: () => tauri,
+        set(value) {
+          const invoke = value.core.invoke;
+          value.core.invoke = async (command, args) => {
+            const answer = await invoke(command, args);
+            if (command !== "fetch_tier_list") return answer;
+            return {
+              ...answer,
+              champions: [
+                { championId: 103, rank: 1, tier: "B", winRate: 0.44, pickRate: 0.08, avgPlacement: 5.2 },
+                { championId: 157, rank: 2, tier: null, winRate: null, pickRate: null, avgPlacement: null },
+                { championId: 222, rank: 3, tier: "S", winRate: 0.58, pickRate: 0.22, avgPlacement: 2.8 },
+                { championId: 51, rank: 4, tier: "S", winRate: 0.58, pickRate: 0.22, avgPlacement: 2.8 },
+              ],
+            };
+          };
+          tauri = value;
+        },
+      });
+    });
+    await bootedApp(page, "dashboard");
+    await page.locator('.tab[data-tab="recs"]').click();
+    const modes = page.locator("#tier-queue-row .seg-icon-btn");
+    await expect(modes).toHaveText(["Ranked Solo/Duo", "ARAM", "Mayhem", "Arena"]);
+    const mode = page.locator(`#tier-queue-row [data-value="${queue}"]`);
+    await mode.click();
+    await expect(mode).toHaveAttribute("aria-checked", "true");
+    await expect(mode).toHaveAttribute("tabindex", "0");
+    await expect(page.locator('#tier-queue-row [role="radio"][tabindex="0"]')).toHaveCount(1);
+    await expect.poll(async () => (await callsOf(page, "fetch_tier_list")).at(-1)).toEqual({
+      queue, role: "ALL", tier: queue === "SR" ? "emerald" : "all", region: "GLOBAL",
+    });
+    const names = page.locator("#tier-list-container .tier-table-name");
+    const original = ["Ahri", "Yasuo", "Jinx", "Caitlyn"];
+    await expect(names).toHaveText(original);
+    const table = page.locator("#tier-list-container table");
+    await expect(table.locator("th[aria-sort]")).toHaveCount(0);
+    await expect(table.locator('th[data-column="champion"] button')).toHaveCount(0);
+    const columns = await table.locator("th").count();
+    for (const row of await table.locator("tbody tr").all()) {
+      await expect(row.locator("td")).toHaveCount(columns);
+    }
+    const header = page.locator(`#tier-list-container th[data-column="${column}"]`);
+    const sort = header.locator("button.tier-sort");
+    await sort.click();
+    const lowerFirst = column === "tier" || column === "avgPlacement";
+    await expect(header).toHaveAttribute("aria-sort", lowerFirst ? "ascending" : "descending");
+    await expect(names).toHaveText(["Jinx", "Caitlyn", "Ahri", "Yasuo"]);
+    await sort.click();
+    await expect(header).toHaveAttribute("aria-sort", lowerFirst ? "descending" : "ascending");
+    await expect(names).toHaveText(["Ahri", "Jinx", "Caitlyn", "Yasuo"]);
+    await sort.click();
+    await expect(header).not.toHaveAttribute("aria-sort", /ascending|descending/);
+    await expect(names).toHaveText(original);
+    expect((await callsOf(page, "fetch_tier_list")).filter((args) => args.queue === queue)).toHaveLength(1);
+  });
+}
 
 test("a tier search narrows the list by normalized name", async ({ page }) => {
   await openChamps(page, "tier-top20");
@@ -148,13 +234,18 @@ test("a tier search narrows the list by normalized name", async ({ page }) => {
 
 test("a row click selects the champion and the role; Enter does the same", async ({ page }) => {
   await openChamps(page, "tier-top20");
-  await page.locator("#tier-list-container .tier-table-row").nth(1).click();
+  const rows = page.locator("#tier-list-container .tier-table-row");
+  await rows.nth(1).locator('td[data-column="champion"] > button.tier-open').click();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
+  await expect(page.locator("#champion-overview-panel")).toBeHidden();
   await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
   // Position ALL of the list means AUTO for the champion.
   await expect(page.locator('.pos-tab[data-pos="AUTO"]')).toHaveClass(/active/);
   expect(await storageWrites(page, "lastChamp_v1")).toContain('{"id":222,"name":"Jinx"}');
-  await page.locator("#tier-list-container .tier-table-row").nth(2).focus();
-  await page.keyboard.press("Enter");
+  await page.locator("#champs-view-overview").click();
+  await expect(page.locator("#champion-overview-panel")).toBeVisible();
+  await rows.nth(2).locator("button.tier-open").press("Enter");
+  await expect(page.locator("#champs-view-details")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#rec-champ")).toHaveValue("Yasuo");
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
 });
@@ -178,12 +269,12 @@ test("the queue and role rows request the selection and keep one tab stop", asyn
   await expect(page.locator('#tier-role-row [data-value="SUPPORT"]')).toBeFocused();
   await page.keyboard.press("Home");
   await expect(page.locator('#tier-role-row [data-value="ALL"]')).toHaveAttribute("aria-checked", "true");
-  // ARAM has no roles: the row disables and the request sends ALL.
+  // Even a selected lane must not leak into an unranked request.
+  await role.click();
   await page.locator('#tier-queue-row [data-value="ARAM"]').click();
-  await expect(page.locator("#tier-role-row")).toHaveAttribute("aria-disabled", "true");
-  await expect(page.locator("#tier-role-row")).toHaveAttribute("title", "Roles do not apply in this mode");
-  await expect(page.locator('#tier-role-row [data-value="TOP"]')).toBeDisabled();
-  await expect.poll(async () => (await callsOf(page, "fetch_tier_list")).at(-1)).toEqual({ queue: "ARAM", role: "ALL", tier: "emerald", region: "GLOBAL" });
+  await expect(page.locator("#tier-role-row")).toBeHidden();
+  await expect(page.locator('#tier-role-row [role="radio"]:visible')).toHaveCount(0);
+  await expect.poll(async () => (await callsOf(page, "fetch_tier_list")).at(-1)).toEqual({ queue: "ARAM", role: "ALL", tier: "all", region: "GLOBAL" });
   await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
 });
 
@@ -191,22 +282,24 @@ test("the role filter of Summoner's Rift changes the table heading", async ({ pa
   await openChamps(page);
   await page.locator('#tier-role-row [data-value="MID"]').click();
   await expect(page.locator(".tier-list-meta")).toContainText("Mid");
+  const position = page.locator('#tier-list-container td[data-column="position"]').first();
+  await expect(position).toHaveText("MID");
   await page.locator('#tier-role-row [data-value="ADC"]').click();
   await expect(page.locator(".tier-list-meta")).toContainText("ADC");
+  await expect(position).toHaveText("ADC");
 });
 
 test("the mode chip moves the queue and the position scope", async ({ page }) => {
   await openChamps(page);
-  await setMode(page, "aram");
-  await expect(page.locator('#tier-queue-row [data-value="ARAM"]')).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
-  await expect(page.locator('.pos-tab[data-pos="ARAM"]')).toHaveClass(/active/);
-  await setMode(page, "arena");
-  await expect(page.locator('#tier-queue-row [data-value="ARENA"]')).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('.pos-tab[data-pos="ARENA"]')).toHaveClass(/active/);
-  await setMode(page, "rift");
-  await expect(page.locator('#tier-queue-row [data-value="SR"]')).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('.pos-tab[data-pos="AUTO"]')).toHaveClass(/active/);
+  for (const [mode, queue, position] of [["aram", "ARAM", "ARAM"], ["arena", "ARENA", "ARENA"], ["rift", "SR", "AUTO"]]) {
+    await setMode(page, mode);
+    await expect(page.locator(`#tier-queue-row [data-value="${queue}"]`)).toHaveAttribute("aria-checked", "true");
+    if (mode === "aram") await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
+    await showDetails(page);
+    await expect(page.locator(`.pos-tab[data-pos="${position}"]`)).toHaveClass(/active/);
+    await page.locator("#champs-view-overview").click();
+    await expect(page.locator("#champion-overview-panel")).toBeVisible();
+  }
 });
 
 test("the tier list shows the data origin and marks a stale cache", async ({ page }) => {
@@ -275,8 +368,8 @@ test("a failed tier list shows the error card, retries, and keeps the hub reacha
   expect(consoleErrors).toEqual([]);
 });
 
-test("the search autocomplete picks a champion by mouse and by keyboard", async ({ page }) => {
-  await openChamps(page);
+test("a search autocomplete picks a champion by mouse and by keyboard", async ({ page }) => {
+  await openChampsDetails(page);
   const input = page.locator("#rec-champ");
   await expect(input).toHaveAttribute("role", "combobox");
   await expect(input).toHaveAttribute("aria-expanded", "false");
@@ -312,7 +405,7 @@ test("the search autocomplete picks a champion by mouse and by keyboard", async 
 });
 
 test("a typed champion name resolves on blur without a dropdown pick", async ({ page }) => {
-  await openChamps(page);
+  await openChampsDetails(page);
   await page.locator("#rec-champ").fill("Jinx");
   await page.locator("#rec-champ").press("Tab");
   await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
@@ -325,7 +418,7 @@ test("a typed champion name resolves on blur without a dropdown pick", async ({ 
 });
 
 test("the position tabs choose the scope", async ({ page }) => {
-  await openChamps(page);
+  await openChampsDetails(page);
   await expect(page.locator("#pos-tabs .pos-tab")).toHaveCount(8);
   await expect(page.locator('.pos-tab[data-pos="AUTO"]')).toHaveClass(/active/);
   await page.locator('.pos-tab[data-pos="JUNGLE"]').click();
@@ -362,6 +455,7 @@ test("the rank dropdown is an icon combobox that stores recTier_v1", async ({ pa
   await expect(button).toHaveAttribute("aria-expanded", "false");
   await expect(button).toBeFocused();
   expect(await storageWrites(page, "recTier_v1")).toEqual(["diamond"]);
+  await expect.poll(async () => (await callsOf(page, "fetch_tier_list")).at(-1)).toEqual({ queue: "SR", role: "ALL", tier: "diamond", region: "GLOBAL" });
   // Keyboard: ArrowDown opens on the selected option, Home/End jump, Enter chooses.
   await button.press("ArrowDown");
   await expect(page.locator("#rec-tier-list .dd-opt.active .dd-opt-label")).toHaveText("Diamond+");
@@ -370,10 +464,13 @@ test("the rank dropdown is an icon combobox that stores recTier_v1", async ({ pa
   await expect(button.locator(".dd-btn-label")).toHaveText("All ranks");
   await button.press("Escape");
   expect(await storageWrites(page, "recTier_v1")).toEqual(["diamond", "all"]);
+  await expect.poll(async () => (await callsOf(page, "fetch_tier_list")).at(-1)).toEqual({ queue: "SR", role: "ALL", tier: "all", region: "GLOBAL" });
+  await showDetails(page);
+  await expect(button.locator(".dd-btn-label")).toHaveText("All ranks");
 });
 
 test("the quick pick shows tiles, stars favorites and expands to all champions", async ({ page }) => {
-  await openChamps(page);
+  await openChampsDetails(page);
   const panel = page.locator("#quick-pick");
   await expect(panel).toBeVisible();
   const tiles = page.locator("#qp-grid .qp-tile");
@@ -411,7 +508,7 @@ test("the quick pick shows tiles, stars favorites and expands to all champions",
 });
 
 test("the quick pick stays hidden without a client profile or favorites", async ({ page }) => {
-  await openChamps(page, "disconnected");
+  await openChampsDetails(page, "disconnected");
   await expect(page.locator("#quick-pick")).toBeHidden();
 });
 
@@ -423,7 +520,7 @@ test.describe("under a Danish browser locale", () => {
   test.use({ locale: "da-DK" });
 
   test("the autocomplete and the expanded quick pick follow the browser's collation", async ({ page }) => {
-    await openChamps(page);
+    await openChampsDetails(page);
     expect(await page.evaluate(() => new Intl.Collator().resolvedOptions().locale)).toBe("da-DK");
 
     // The WebView's order reaches the model shortly after the catalog loads;
@@ -437,6 +534,8 @@ test.describe("under a Danish browser locale", () => {
         return (await names.allTextContents()).slice(0, 4);
       })
       .toEqual(["Ahri", "Akali", "Ashe", "Aatrox"]);
+    await input.press("Escape");
+    await expect(input).toHaveAttribute("aria-expanded", "false");
 
     const toggle = page.locator("#qp-toggle");
     await toggle.click();
@@ -447,7 +546,7 @@ test.describe("under a Danish browser locale", () => {
 });
 
 test("the customize switches store the section flags", async ({ page }) => {
-  await openChamps(page);
+  await openChampsDetails(page);
   const button = page.locator("#champs-customize-btn");
   await expect(page.locator("#rec-toggles")).toBeHidden();
   await button.click();
@@ -708,6 +807,7 @@ test("a search during a running fetch draws the list on screen, not the loading 
   // The answer for ARAM replaces it (the search no longer hides its one row).
   await page.locator("#tier-search").fill("");
   await expect(page.locator("#tier-list-container .tier-table-row")).toHaveCount(20);
+  expect(await page.evaluate(() => window.__held.length)).toBe(1);
   await page.evaluate(() => window.__held[0].resolve({ queue: "ARAM", position: null, patch: "16.17", champions: [{ championId: 266, tier: "A", winRate: 0.5, pickRate: 0.05 }] }));
   await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
 });
@@ -1005,10 +1105,11 @@ test("a language switch retranslates the column and keeps the data", async ({ pa
   await expect(page.locator("#champion-overview-panel")).toHaveAttribute("aria-label", "Overview");
   await page.evaluate(() => window.previewRuntime.emit("app-storage-changed", { key: "uiLang_v1", value: "de", sourceId: "backend" }));
   await expect(page.locator("#champion-overview-panel")).toHaveAttribute("aria-label", "Übersicht");
-  await expect(page.locator("#qp-toggle .qp-toggle-label")).toHaveText("Alle Champions");
-  await expect(page.locator("#quick-pick .qp-title")).toHaveText("Schnellauswahl");
   await expect(page.locator("#tier-search")).toHaveAttribute("placeholder", "Champion suchen…");
   await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
+  await showDetails(page);
+  await expect(page.locator("#qp-toggle .qp-toggle-label")).toHaveText("Alle Champions");
+  await expect(page.locator("#quick-pick .qp-title")).toHaveText("Schnellauswahl");
   await expect(page.locator("#rec-champ")).toHaveAttribute("placeholder", "Champion suchen…");
 });
 

@@ -266,7 +266,7 @@ fn the_selection_identity_carries_queue_role_rank_and_region() {
     let selection = TierSelection::new(TierQueue::Sr, TierRole::Top, Some("diamond"), Some("EUW"));
     assert_eq!(selection.cache_key(), "SR:TOP:diamond:EUW");
     let default = TierSelection::new(TierQueue::Aram, TierRole::Mid, None, Some(""));
-    assert_eq!(default.cache_key(), "ARAM:ALL:emerald:GLOBAL");
+    assert_eq!(default.cache_key(), "ARAM:ALL:all:GLOBAL");
     assert_eq!(
         rec_tier(Some("")),
         "emerald",
@@ -276,11 +276,11 @@ fn the_selection_identity_carries_queue_role_rank_and_region() {
 }
 
 #[test]
-fn the_queue_follows_the_mode_and_mayhem_has_none() {
+fn the_queue_follows_the_mode_including_mayhem() {
     assert_eq!(TierQueue::for_mode(Mode::Rift), Some(TierQueue::Sr));
     assert_eq!(TierQueue::for_mode(Mode::Aram), Some(TierQueue::Aram));
+    assert_eq!(TierQueue::for_mode(Mode::Mayhem), Some(TierQueue::Mayhem));
     assert_eq!(TierQueue::for_mode(Mode::Arena), Some(TierQueue::Arena));
-    assert_eq!(TierQueue::for_mode(Mode::Mayhem), None);
     for queue in TierQueue::ALL {
         assert_eq!(TierQueue::from_wire(queue.as_str()), Some(queue));
     }
@@ -322,6 +322,7 @@ fn opening_a_tier_row_selects_its_role_or_the_queue() {
     assert_eq!(tier_open_position(Some("SR"), Some("")), "AUTO");
     assert_eq!(tier_open_position(Some("ARAM"), Some("MID")), "ARAM");
     assert_eq!(tier_open_position(Some("ARENA"), None), "ARENA");
+    assert_eq!(tier_open_position(Some("MAYHEM"), Some("MID")), "MAYHEM");
 }
 
 fn rows(count: usize) -> Vec<TierRow> {
@@ -329,10 +330,44 @@ fn rows(count: usize) -> Vec<TierRow> {
         .map(|index| TierRow {
             champion_id: index as i64 + 1,
             tier: Some("S".to_owned()),
+            rank: Some(index as i64 + 1),
             win_rate: Some(0.5),
             pick_rate: Some(0.1),
+            ..TierRow::default()
         })
         .collect()
+}
+
+#[test]
+fn tier_sort_keeps_missing_last_and_ties_stable() {
+    use companion_core::champs_model::{sort_tier_rows, TierSort};
+    let mut rows = vec![
+        TierRow {
+            champion_id: 1,
+            win_rate: Some(0.5),
+            ..TierRow::default()
+        },
+        TierRow {
+            champion_id: 2,
+            win_rate: None,
+            ..TierRow::default()
+        },
+        TierRow {
+            champion_id: 3,
+            win_rate: Some(0.5),
+            ..TierRow::default()
+        },
+    ];
+    sort_tier_rows(&mut rows, TierSort::WinRate, true);
+    assert_eq!(
+        rows.iter().map(|row| row.champion_id).collect::<Vec<_>>(),
+        vec![1, 3, 2]
+    );
+    sort_tier_rows(&mut rows, TierSort::WinRate, false);
+    assert_eq!(
+        rows.iter().map(|row| row.champion_id).collect::<Vec<_>>(),
+        vec![1, 3, 2]
+    );
 }
 
 #[test]

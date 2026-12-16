@@ -13,6 +13,18 @@ use crate::remount::Remount;
 
 #[component]
 pub(crate) fn PowerCard(panel: Rc<PanelView>, lang: Lang) -> Element {
+    let active_game_alternate = try_use_context::<crate::state::AppState>().is_some_and(|state| {
+        let facts = state.overlay.facts();
+        crate::live::alternate::panel_matches_active_game(
+            &panel,
+            state.in_game(),
+            facts.match_context.as_ref().map(|context| context.mode),
+            facts
+                .match_context
+                .as_ref()
+                .and_then(|context| context.champion_id),
+        )
+    });
     rsx! {
         h2 {
             span { "data-i18n": "live.powerSpikes", {i18n_ctx::tr(lang, "live.powerSpikes").as_ref()} }
@@ -30,7 +42,7 @@ pub(crate) fn PowerCard(panel: Rc<PanelView>, lang: Lang) -> Element {
                 }
             }
         }
-        div { id: "live-variants", hidden: panel.variants_hidden,
+        div { id: "live-variants", hidden: active_game_alternate || panel.variants_hidden,
             div { id: "live-variants-list", class: "build-variant-list",
                 Remount { epoch: panel.variants_renders,
                     for card in &panel.variants {
@@ -49,7 +61,7 @@ pub(crate) fn PowerCard(panel: Rc<PanelView>, lang: Lang) -> Element {
         }
         // The accepted offer is the Mayhem card. This node is the old
         // champion-tier list (`renderLiveAugmentList`), not a second one.
-        div { id: "live-augments", hidden: panel.augments_hidden,
+        div { id: "live-augments", hidden: active_game_alternate || panel.augments_hidden,
             div { id: "live-augments-list", class: "live-augment-list",
                 if let Some(kind) = panel.augment_state {
                     crate::state_card::StateCard {

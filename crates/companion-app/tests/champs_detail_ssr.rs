@@ -1,8 +1,5 @@
-//! SSR oracle for the right column of the Champs tab. The ids, classes, roles
-//! and aria attributes are the contract with `.champs-right` of ui/index.html
-//! (the Playwright specs and the old handlers key on them). The seeded cases
-//! drive the page through the load chain (`begin`, meta, answer, items) with
-//! the preview catalogs and render the column the way the renderers mount it.
+//! SSR oracle for the shared champion detail column. Builds owns recommendations;
+//! Champs owns matchups, trends and notes. Both use the same provider load chain.
 
 #[path = "common/dom_lines.rs"]
 mod dom_lines;
@@ -17,6 +14,7 @@ use companion_core::assets_url::{parse_item_db, StaticMeta};
 use companion_core::i18n::{t, Lang};
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::rec_model::{AfterItems, AfterMeta, AfterRec};
+use companion_core::shell::TabId;
 use companion_ipc::payloads::ProBuildsResponse;
 use dioxus::prelude::*;
 use dom_lines::{attr_of, count, html_escaped};
@@ -24,25 +22,23 @@ use serde_json::{json, Value};
 use ssr_render::render_without_style as render;
 
 const VERSION: &str = "16.18.1";
-/// The ids the old `ui/index.html` gave the right column, in document order
-/// and with the duplicates the page had, frozen when the old page was deleted.
-/// The column must still carry every one exactly once.
-const OLD_IDS: [&str; 38] = [
+const SHARED_IDS: &[&str] = &[
     "rec-champion-head",
     "rec-champion-icon",
     "rec-champion-name",
     "rec-champion-context",
-    "rec-act-save",
     "rec-act-live",
     "champion-detail-tabs",
     "champion-view-build",
-    "champion-view-runes",
-    "champion-view-matchups",
-    "champion-view-trends",
     "rec-empty",
     "rec-content",
     "rec-action-row",
     "rec-action-meta",
+];
+
+const BUILDS_IDS: &[&str] = &[
+    "rec-act-save",
+    "champion-view-runes",
     "btn-auto-import",
     "rec-act-overlay",
     "champion-build-panel",
@@ -59,6 +55,12 @@ const OLD_IDS: [&str; 38] = [
     "rec-skills",
     "rec-probuilds",
     "rec-probuilds-toggle",
+];
+
+const CHAMPS_IDS: &[&str] = &[
+    "champion-view-matchups",
+    "champion-view-trends",
+    "champion-matchups-panel",
     "sec-matchups",
     "rec-matchup-meta",
     "rec-col-favored",
@@ -96,9 +98,15 @@ fn is_hidden(html: &str, id: &str) -> bool {
     tag.contains(" hidden") && !tag.contains(r#"hidden="false""#)
 }
 
-/// The ids the old markup gave the right column.
-fn old_ids() -> Vec<String> {
-    OLD_IDS.iter().map(|id| (*id).to_owned()).collect()
+fn assert_detail_ids(builds: &str, champs: &str) {
+    for (ids, in_builds, in_champs) in [(SHARED_IDS, 1, 1), (BUILDS_IDS, 1, 0), (CHAMPS_IDS, 0, 1)]
+    {
+        for id in ids {
+            let marker = format!(r#"id="{id}""#);
+            assert_eq!(count(builds, &marker), in_builds, "#{id} on Builds");
+            assert_eq!(count(champs, &marker), in_champs, "#{id} on Champs");
+        }
+    }
 }
 
 /// The `get_static_meta` answer the preview mock builds for Ahri, Jinx and
@@ -224,13 +232,6 @@ enum Answer {
 
 /// Seeds the catalogs, the language and the mode, and runs one load of Ahri
 /// through the chain.
-fn seed(state: &AppState, lang: &str, mode: &str, answer: Answer) {
-    seed_with(state, lang, mode, answer, None, None);
-}
-
-/// [`seed`] plus the two stored/answer extras the notebook and the source
-/// comparison read: the `championNotes_v1` document and the `sources` rows
-/// of the rendered answer.
 fn seed_with(
     state: &AppState,
     lang: &str,
@@ -329,21 +330,14 @@ fn seed_with(
     }
 }
 
-fn seeded(lang: &'static str, mode: &'static str, answer: Answer) -> String {
-    render(move || {
-        let state = use_hook(AppState::new);
-        use_context_provider(|| state.clone());
-        use_hook({
-            let state = state.clone();
-            move || seed(&state, lang, mode, answer)
-        });
-        rsx! { DetailColumn {} }
-    })
+fn seeded(tab: TabId, lang: &'static str, mode: &'static str, answer: Answer) -> String {
+    seeded_with(tab, lang, mode, answer, None, None)
 }
 
 /// [`seeded`] with a stored notebook document and/or `sources` rows on the
 /// rendered answer.
 fn seeded_with(
+    tab: TabId,
     lang: &'static str,
     mode: &'static str,
     answer: Answer,
@@ -356,86 +350,95 @@ fn seeded_with(
         use_hook({
             let state = state.clone();
             let sources = sources.clone();
-            move || seed_with(&state, lang, mode, answer, notes, sources)
+            move || {
+                let mut active = state.active_tab;
+                active.set(tab);
+                seed_with(&state, lang, mode, answer, notes, sources);
+            }
         });
-        rsx! { DetailColumn {} }
+        rsx! { DetailColumn { builds: tab == TabId::Builds } }
     })
 }
 
 #[test]
-fn ssr_renders_every_id_of_the_old_right_column_once() {
-    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
-    let ids = old_ids();
-    for id in ids {
-        assert_eq!(
-            count(&html, &format!(r#"id="{id}""#)),
-            1,
-            "#{id} must exist exactly once"
-        );
-    }
+fn ssr_mounts_each_detail_section_only_on_its_own_tab() {
+    let builds = ssr_render::render_tab(TabId::Builds);
+    let champs = ssr_render::render_tab(TabId::Recs);
+    assert_detail_ids(&builds, &champs);
 }
 
 #[test]
 fn ssr_renders_the_empty_column_like_the_old_start() {
-    let html = ssr_render::render_tab(companion_core::shell::TabId::Recs);
-    assert!(is_hidden(&html, "rec-champion-head"));
-    assert!(is_hidden(&html, "rec-content"));
-    assert!(!is_hidden(&html, "rec-empty"));
-    assert!(tag(&html, "rec-empty").contains("rec-empty rec-empty-hero"));
-    assert!(html.contains(r#"class="rec-empty-title""#));
-    // The detail tabs: Build is current, Trends is a disclosure.
-    let nav = tag(&html, "champion-detail-tabs");
-    assert_eq!(attr_of(nav, "aria-label"), Some("Champion detail sections"));
-    assert_eq!(attr_of(nav, "data-i18n-aria"), Some("champions.detailNav"));
-    let build = tag(&html, "champion-view-build");
+    let builds = ssr_render::render_tab(TabId::Builds);
+    let champs = ssr_render::render_tab(TabId::Recs);
+    for html in [&builds, &champs] {
+        assert!(is_hidden(html, "rec-champion-head"));
+        assert!(is_hidden(html, "rec-content"));
+        assert!(!is_hidden(html, "rec-empty"));
+        assert!(tag(html, "rec-empty").contains("rec-empty rec-empty-hero"));
+        assert!(html.contains(r#"class="rec-empty-title""#));
+        assert!(!html.contains(r#"id="champion-notes""#));
+        let nav = tag(html, "champion-detail-tabs");
+        assert_eq!(attr_of(nav, "aria-label"), Some("Champion detail sections"));
+        assert_eq!(attr_of(nav, "data-i18n-aria"), Some("champions.detailNav"));
+    }
+
+    let build = tag(&builds, "champion-view-build");
     assert_eq!(attr_of(build, "aria-current"), Some("page"));
     assert_eq!(
         attr_of(build, "aria-controls"),
         Some("champion-build-panel")
     );
     assert_eq!(
-        attr_of(tag(&html, "champion-view-runes"), "aria-controls"),
+        attr_of(tag(&builds, "champion-view-runes"), "aria-controls"),
         Some("sec-runes")
     );
-    assert_eq!(
-        attr_of(tag(&html, "champion-view-matchups"), "aria-controls"),
-        Some("sec-matchups")
-    );
-    let trends = tag(&html, "champion-view-trends");
+    let toggle = tag(&builds, "rec-probuilds-toggle");
+    assert!(is_hidden(&builds, "rec-probuilds-toggle"));
+    assert_eq!(attr_of(toggle, "aria-controls"), Some("rec-probuilds"));
+    assert_eq!(attr_of(toggle, "aria-expanded"), Some("false"));
+    assert_eq!(count(&builds, r#"class="card-hide-btn""#), 7);
+    assert!(is_hidden(&builds, "rec-act-save"));
+    assert!(is_hidden(&builds, "rec-adopt"));
+
+    let link = tag(&champs, "champion-view-build");
+    assert_eq!(attr_of(link, "aria-current"), None);
+    assert_eq!(attr_of(link, "aria-controls"), Some("tab-builds"));
+    let matchups = tag(&champs, "champion-view-matchups");
+    assert_eq!(attr_of(matchups, "aria-current"), Some("page"));
+    assert_eq!(attr_of(matchups, "aria-controls"), Some("sec-matchups"));
+    let trends = tag(&champs, "champion-view-trends");
     assert_eq!(attr_of(trends, "aria-expanded"), Some("false"));
     assert_eq!(
         attr_of(trends, "aria-controls"),
         Some("champion-trends-panel")
     );
-    let panel = tag(&html, "champion-trends-panel");
+    let panel = tag(&champs, "champion-trends-panel");
     assert_eq!(attr_of(panel, "role"), Some("region"));
     assert_eq!(
         attr_of(panel, "aria-labelledby"),
         Some("champion-view-trends")
     );
-    assert!(is_hidden(&html, "champion-trends-panel"));
-    assert!(!html.contains(r#"id="champion-trends-content""#));
-    // The matchups wait for data; the list toggle waits for a long list.
-    assert!(is_hidden(&html, "sec-matchups"));
-    let toggle = tag(&html, "rec-probuilds-toggle");
-    assert!(is_hidden(&html, "rec-probuilds-toggle"));
-    assert_eq!(attr_of(toggle, "aria-controls"), Some("rec-probuilds"));
-    assert_eq!(attr_of(toggle, "aria-expanded"), Some("false"));
-    // Each section carries its hide button; the save buttons start hidden.
-    assert_eq!(count(&html, r#"class="card-hide-btn""#), 8);
-    assert!(is_hidden(&html, "rec-act-save"));
-    assert!(is_hidden(&html, "rec-adopt"));
+    assert!(is_hidden(&champs, "champion-trends-panel"));
+    assert!(!champs.contains(r#"id="champion-trends-content""#));
+    assert!(is_hidden(&champs, "sec-matchups"));
+    assert_eq!(count(&champs, r#"class="card-hide-btn""#), 1);
 }
 
 #[test]
 fn ssr_renders_a_loaded_page_from_the_chain() {
-    let html = seeded("en", "rift", Answer::Rendered);
-    assert!(!is_hidden(&html, "rec-champion-head"), "{html}");
-    assert!(html.contains(r#"<strong id="rec-champion-name">Ahri</strong>"#));
-    assert!(attr_of(tag(&html, "rec-champion-icon"), "src")
-        .is_some_and(|src| src.ends_with("/img/champion/Ahri.png")));
-    assert!(!is_hidden(&html, "rec-content"));
-    assert!(is_hidden(&html, "rec-empty"));
+    let html = seeded(TabId::Builds, "en", "rift", Answer::Rendered);
+    let champs = seeded(TabId::Recs, "en", "rift", Answer::Rendered);
+    assert_detail_ids(&html, &champs);
+    for column in [&html, &champs] {
+        assert!(!is_hidden(column, "rec-champion-head"), "{column}");
+        assert!(column.contains(r#"<strong id="rec-champion-name">Ahri</strong>"#));
+        assert!(attr_of(tag(column, "rec-champion-icon"), "src")
+            .is_some_and(|src| src.ends_with("/img/champion/Ahri.png")));
+        assert!(!is_hidden(column, "rec-content"));
+        assert!(is_hidden(column, "rec-empty"));
+        assert!(!column.contains(r#"src="""#));
+    }
     assert!(!is_hidden(&html, "rec-act-save"));
     // Two variants, the first chosen.
     let variants = between(&html, r#"id="rec-variants-list""#, r#"data-elem="spells""#);
@@ -464,21 +467,29 @@ fn ssr_renders_a_loaded_page_from_the_chain() {
     assert_eq!(count(&html, r#"<div class="pb-row"#), 15, "{html}");
     assert!(!is_hidden(&html, "rec-probuilds-toggle"));
     // The matchups of the lane.
-    assert!(!is_hidden(&html, "sec-matchups"));
-    assert!(html.contains("Garen") && html.contains("Katarina"));
-    // Every image has a source.
-    assert!(!html.contains(r#"src="""#));
+    assert!(!is_hidden(&champs, "champion-matchups-panel"));
+    assert!(!is_hidden(&champs, "sec-matchups"));
+    assert!(between(&champs, r#"id="rec-favored""#, r#"id="rec-col-ctr""#).contains("Garen"));
+    assert!(between(
+        &champs,
+        r#"id="rec-counters""#,
+        r#"id="champion-trends-panel""#
+    )
+    .contains("Katarina"));
 }
 
 #[test]
 fn ssr_the_alternate_modes_swap_the_runes_for_the_variants() {
-    let html = seeded("en", "aram", Answer::Rendered);
+    let html = seeded(TabId::Builds, "en", "aram", Answer::Rendered);
+    let champs = seeded(TabId::Recs, "en", "aram", Answer::Rendered);
+    assert_detail_ids(&html, &champs);
     assert!(is_hidden(&html, "sec-runes"), "{html}");
     assert_eq!(count(&html, r#"class="build-variant-name""#), 4);
     let runes = tag(&html, "champion-view-runes");
     assert_eq!(attr_of(runes, "aria-controls"), Some("rec-variants-sec"));
     assert_eq!(attr_of(runes, "data-i18n"), Some("champions.view.variants"));
-    assert!(is_hidden(&html, "champion-view-matchups"));
+    assert!(is_hidden(&champs, "champion-view-matchups"));
+    assert!(is_hidden(&champs, "sec-matchups"));
     let at = html
         .find(r#"data-elem="probuilds""#)
         .expect("the pro section");
@@ -489,25 +500,29 @@ fn ssr_the_alternate_modes_swap_the_runes_for_the_variants() {
 
 #[test]
 fn ssr_a_failed_answer_shows_the_error_card_with_its_diagnostic() {
-    let html = seeded("en", "rift", Answer::Failed);
-    assert!(is_hidden(&html, "rec-content"));
-    let empty = &html[html.find(r#"id="rec-empty""#).unwrap()..];
-    assert!(empty.contains("state-card state-card--error"), "{empty}");
-    assert!(empty.contains(r#"role="alert""#));
-    assert!(empty.contains(r#"<pre class="provider-diagnostic">provider down</pre>"#));
-    assert!(empty.contains(r#"data-i18n="state.retry""#));
+    for tab in [TabId::Builds, TabId::Recs] {
+        let html = seeded(tab, "en", "rift", Answer::Failed);
+        assert!(is_hidden(&html, "rec-content"));
+        let empty = &html[html.find(r#"id="rec-empty""#).unwrap()..];
+        assert!(empty.contains("state-card state-card--error"), "{empty}");
+        assert!(empty.contains(r#"role="alert""#));
+        assert!(empty.contains(r#"<pre class="provider-diagnostic">provider down</pre>"#));
+        assert!(empty.contains(r#"data-i18n="state.retry""#));
+    }
 }
 
 #[test]
 fn ssr_rejected_candidates_show_the_unavailable_card() {
-    let html = seeded("de", "rift", Answer::Unavailable);
-    let empty = &html[html.find(r#"id="rec-empty""#).unwrap()..];
-    assert!(
-        empty.contains("state-card state-card--unavailable"),
-        "{empty}"
-    );
-    assert!(empty.contains(&html_escaped(&t("rec.noCompatibleSource", Lang::De))));
-    assert!(!empty.contains(r#"<details class="data-provenance" open"#));
+    for tab in [TabId::Builds, TabId::Recs] {
+        let html = seeded(tab, "de", "rift", Answer::Unavailable);
+        let empty = &html[html.find(r#"id="rec-empty""#).unwrap()..];
+        assert!(
+            empty.contains("state-card state-card--unavailable"),
+            "{empty}"
+        );
+        assert!(empty.contains(&html_escaped(&t("rec.noCompatibleSource", Lang::De))));
+        assert!(!empty.contains(r#"<details class="data-provenance" open"#));
+    }
 }
 
 /// Every text and attribute the old i18n pass translates carries the text of
@@ -521,37 +536,39 @@ fn ssr_translates_every_i18n_marked_text_and_attribute_for_each_language() {
         ("ko", Lang::Ko),
         ("fr", Lang::Fr),
     ] {
-        let html = seeded(code, "rift", Answer::Rendered);
-        let mut checked = 0;
-        for piece in html.split('<').skip(1) {
-            let (tag, rest) = piece.split_once('>').unwrap_or((piece, ""));
-            for (marker, attribute) in [
-                ("data-i18n-aria", "aria-label"),
-                ("data-i18n-title", "title"),
-            ] {
-                if let Some(key) = attr_of(tag, marker) {
-                    let expected = html_escaped(&t(key, lang));
-                    assert_eq!(
-                        attr_of(tag, attribute),
-                        Some(expected.as_str()),
-                        "{marker}=\"{key}\" in {lang:?}: <{tag}>"
-                    );
-                    checked += 1;
+        for (tab, minimum) in [(TabId::Builds, 30), (TabId::Recs, 16)] {
+            let html = seeded(tab, code, "rift", Answer::Rendered);
+            let mut checked = 0;
+            for piece in html.split('<').skip(1) {
+                let (tag, rest) = piece.split_once('>').unwrap_or((piece, ""));
+                for (marker, attribute) in [
+                    ("data-i18n-aria", "aria-label"),
+                    ("data-i18n-title", "title"),
+                ] {
+                    if let Some(key) = attr_of(tag, marker) {
+                        let expected = html_escaped(&t(key, lang));
+                        assert_eq!(
+                            attr_of(tag, attribute),
+                            Some(expected.as_str()),
+                            "{marker}=\"{key}\" in {lang:?}: <{tag}>"
+                        );
+                        checked += 1;
+                    }
+                }
+                // A text marker translates the element's own text.
+                if let Some(key) = attr_of(tag, "data-i18n") {
+                    if !rest.is_empty() {
+                        let expected = html_escaped(&t(key, lang));
+                        assert_eq!(rest, expected, "data-i18n=\"{key}\" in {lang:?}: <{tag}>");
+                        checked += 1;
+                    }
                 }
             }
-            // A text marker translates the element's own text.
-            if let Some(key) = attr_of(tag, "data-i18n") {
-                if !rest.is_empty() {
-                    let expected = html_escaped(&t(key, lang));
-                    assert_eq!(rest, expected, "data-i18n=\"{key}\" in {lang:?}: <{tag}>");
-                    checked += 1;
-                }
-            }
-        }
-        assert!(
-            checked >= 30,
-            "the column carries many markers, found {checked}"
+            assert!(
+            checked >= minimum,
+            "{tab:?} in {lang:?}: expected at least {minimum} translated markers, found {checked}"
         );
+        }
     }
 }
 
@@ -636,7 +653,11 @@ const AHRI_NOTES: &str =
 #[test]
 fn ssr_notebook_mounts_at_the_head_outside_the_recommendation_branches() {
     for answer in [Answer::Rendered, Answer::Failed, Answer::Unavailable] {
-        let html = seeded_with("en", "rift", answer, Some(AHRI_NOTES), None);
+        let html = seeded_with(TabId::Recs, "en", "rift", answer, Some(AHRI_NOTES), None);
+        let builds = seeded_with(TabId::Builds, "en", "rift", answer, Some(AHRI_NOTES), None);
+        assert!(!builds.contains(r#"id="champion-notes""#), "{answer:?}");
+        assert!(!builds.contains("Ludens first"), "{answer:?}");
+        assert_eq!(is_hidden(&html, "rec-content"), answer != Answer::Rendered);
         assert!(
             html.contains(r#"id="champion-notes""#),
             "{answer:?}: the notebook is mounted: {html}"
@@ -654,26 +675,20 @@ fn ssr_notebook_mounts_at_the_head_outside_the_recommendation_branches() {
             .expect("the detail tabs");
         assert!(notes_at < tabs_at, "{answer:?}: notes before the tabs");
     }
-
-    // A failed answer still hides the recommendation content; the notebook
-    // does not depend on it.
-    let failed = seeded_with("en", "rift", Answer::Failed, Some(AHRI_NOTES), None);
-    assert!(is_hidden(&failed, "rec-content"), "{failed}");
-    assert!(failed.contains("champion-notes"), "{failed}");
-
-    // Without a champion in view there is no notebook at all.
-    let empty = ssr_render::render_tab(companion_core::shell::TabId::Recs);
-    assert!(
-        !empty.contains(r#"id="champion-notes""#),
-        "no champion, no notebook: {empty}"
-    );
 }
 
 /// A malformed stored notebook fails closed in the mounted column: the
 /// warning stands, no form is offered, and the stored value is untouched.
 #[test]
 fn ssr_a_malformed_notebook_offers_no_form_in_the_column() {
-    let html = seeded_with("en", "rift", Answer::Rendered, Some("not json"), None);
+    let html = seeded_with(
+        TabId::Recs,
+        "en",
+        "rift",
+        Answer::Rendered,
+        Some("not json"),
+        None,
+    );
     assert!(html.contains("notes-malformed"), "{html}");
     assert!(html.contains(r#"id="champion-notes""#), "{html}");
     assert!(!html.contains("<textarea"), "{html}");
@@ -697,7 +712,23 @@ fn ssr_the_source_comparison_discloses_from_the_held_answer() {
             "patch": VERSION, "stale": false, "core": [6653, 3020, 3003],
         },
     ]);
-    let html = seeded_with("en", "rift", Answer::Rendered, None, Some(sources));
+    let champs = seeded_with(
+        TabId::Recs,
+        "en",
+        "rift",
+        Answer::Rendered,
+        None,
+        Some(sources.clone()),
+    );
+    assert!(!champs.contains(r#"id="rec-source-comparison""#));
+    let html = seeded_with(
+        TabId::Builds,
+        "en",
+        "rift",
+        Answer::Rendered,
+        None,
+        Some(sources),
+    );
     assert!(
         html.contains(r#"id="rec-source-comparison""#),
         "the disclosure is mounted: {html}"
@@ -711,7 +742,7 @@ fn ssr_the_source_comparison_discloses_from_the_held_answer() {
         !html.contains("op.gg \u{b7} lolalytics"),
         "the summary is not a join of provider names: {html}"
     );
-    assert!(html.contains("src-cmp-chip"), "one chip per source: {html}");
+    assert_eq!(count(&html, r#"class="src-cmp-chip""#), 2, "{html}");
     assert!(html.contains("op.gg"), "the chip names its source: {html}");
     assert!(html.contains("lolalytics"), "the second chip: {html}");
     assert!(html.contains("EUW"), "the row's own region: {html}");

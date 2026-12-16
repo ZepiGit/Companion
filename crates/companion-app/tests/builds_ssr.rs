@@ -74,6 +74,8 @@ fn render_tab(setup: Setup) -> String {
 }
 
 fn prepare(state: &AppState, setup: &Setup) {
+    let mut view = state.data.builds_view;
+    view.set(companion_app::builds::BuildsView::Editor);
     let mut prefs = state.prefs();
     {
         let mut store = prefs.write();

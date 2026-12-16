@@ -486,9 +486,27 @@ impl TierListPayload {
             .iter()
             .map(|entry| companion_core::champs_model::TierRow {
                 champion_id: entry.champion_id,
+                position: entry
+                    .extra
+                    .get("position")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                rank: entry
+                    .extra
+                    .get("rank")
+                    .and_then(Value::as_i64)
+                    .filter(|rank| *rank > 0),
                 tier: entry.tier.clone(),
+                games: entry.extra.get("games").and_then(Value::as_i64),
                 win_rate: entry.win_rate.copied(),
                 pick_rate: entry.pick_rate.copied(),
+                ban_rate: entry.extra.get("banRate").and_then(Value::as_f64),
+                lane_win_rate: entry.extra.get("laneWinRate").and_then(Value::as_f64),
+                win_rate_change: entry.extra.get("winRateChange").and_then(Value::as_f64),
+                avg_placement: entry.extra.get("avgPlacement").and_then(Value::as_f64),
+                first_place_rate: entry.extra.get("firstPlaceRate").and_then(Value::as_f64),
+                top4_rate: entry.extra.get("top4Rate").and_then(Value::as_f64),
+                appearances: entry.extra.get("appearances").and_then(Value::as_i64),
             })
             .collect()
     }

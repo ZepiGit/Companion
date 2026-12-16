@@ -6,11 +6,11 @@
 
 use companion_core::assets_url::Assets;
 use companion_core::champs_model::{
-    replace_tokens, tier_meta_keys, tier_open_position, tier_role_disabled, tier_source_note,
-    tier_table, TierQueue, TierRole, TierShown,
+    replace_tokens, tier_meta_keys, tier_role_disabled, tier_source_note, tier_table_sorted,
+    TierQueue, TierRole, TierShown, TierSort,
 };
 use companion_core::i18n::Lang;
-use companion_core::shell::{roving_next, Mode, RovingKey, TabId};
+use companion_core::shell::{roving_next, RovingKey, TabId};
 use dioxus::html::Key;
 use dioxus::prelude::*;
 
@@ -19,15 +19,35 @@ use crate::i18n_ctx;
 use crate::state::AppState;
 use crate::state_card::StateCard;
 
+fn queue_mode(queue: TierQueue) -> companion_core::shell::Mode {
+    use companion_core::shell::Mode;
+    match queue {
+        TierQueue::Sr => Mode::Rift,
+        TierQueue::Aram => Mode::Aram,
+        TierQueue::Mayhem => Mode::Mayhem,
+        TierQueue::Arena => Mode::Arena,
+    }
+}
+
 /// One drawn row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RowProps {
     pub champion_id: i64,
+    pub position: String,
     pub tier: String,
     pub name: String,
     pub icon: Option<String>,
+    pub rank: String,
+    pub games: String,
     pub win_rate: String,
     pub pick_rate: String,
+    pub ban_rate: String,
+    pub lane_win_rate: String,
+    pub win_rate_change: String,
+    pub avg_placement: String,
+    pub first_place_rate: String,
+    pub top4_rate: String,
+    pub appearances: String,
     pub title: String,
 }
 
@@ -43,8 +63,10 @@ pub struct TableProps {
     pub note: Option<String>,
     pub rows: Vec<RowProps>,
     pub toggle: Option<ToggleProps>,
-    /// The position a click on a row selects (`tier_open_position`).
-    pub open_position: String,
+    pub sort: TierSort,
+    pub best_first: bool,
+    pub queue: TierQueue,
+    pub arena_columns: bool,
 }
 
 /// What the list container shows.
@@ -67,6 +89,8 @@ fn screen_of(
     ctx: &ChampsCtx,
     query: &str,
     lang: Lang,
+    sort: TierSort,
+    best_first: bool,
 ) -> TierScreen {
     // Whether the attempt loads, failed or succeeded is the state's business:
     // it holds the meta half of the attempt itself, so a meta result of another
@@ -81,7 +105,22 @@ fn screen_of(
     // meta load leaves in place while it runs and after it failed
     // (`LolData.champs`, renderTierList).
     let name_of = |id: i64| catalog_name(assets, id).map(str::to_owned);
-    let table = tier_table(&payload.to_rows(), query, &name_of, state.expanded());
+    let mut rows = payload.to_rows();
+    // Some sources specify the role once per list. Resolve it before sorting
+    // so the column, its order and the detail link all use the same role.
+    if payload.queue.as_deref() == Some("SR") {
+        let role = payload
+            .position
+            .as_deref()
+            .filter(|role| !role.is_empty())
+            .unwrap_or(TierRole::All.as_str());
+        for row in &mut rows {
+            if row.position.as_deref().is_none_or(str::is_empty) {
+                row.position = Some(role.to_owned());
+            }
+        }
+    }
+    let table = tier_table_sorted(&rows, query, &name_of, state.expanded(), sort, best_first);
     if table.total == 0 {
         return TierScreen::Empty;
     }
@@ -106,11 +145,21 @@ fn screen_of(
         .iter()
         .map(|row| RowProps {
             champion_id: row.champion_id,
+            position: row.position.clone(),
             tier: row.tier.clone(),
             name: row.name.clone(),
             icon: ctx.icon_of(row.champion_id),
+            rank: row.rank.clone(),
+            games: row.games.clone(),
             win_rate: row.win_rate.clone(),
             pick_rate: row.pick_rate.clone(),
+            ban_rate: row.ban_rate.clone(),
+            lane_win_rate: row.lane_win_rate.clone(),
+            win_rate_change: row.win_rate_change.clone(),
+            avg_placement: row.avg_placement.clone(),
+            first_place_rate: row.first_place_rate.clone(),
+            top4_rate: row.top4_rate.clone(),
+            appearances: row.appearances.clone(),
             title: replace_tokens(&open_title, &[("champion", row.name.as_str())]),
         })
         .collect();
@@ -125,12 +174,21 @@ fn screen_of(
             expanded: state.expanded(),
         }
     });
+    let queue = match payload.queue.as_deref() {
+        Some("ARAM") => TierQueue::Aram,
+        Some("MAYHEM") => TierQueue::Mayhem,
+        Some("ARENA") => TierQueue::Arena,
+        _ => TierQueue::Sr,
+    };
     TierScreen::Table(TableProps {
         meta,
         note,
         rows,
         toggle,
-        open_position: tier_open_position(payload.queue.as_deref(), payload.position.as_deref()),
+        sort,
+        best_first,
+        queue,
+        arena_columns: queue == TierQueue::Arena,
     })
 }
 
@@ -140,22 +198,27 @@ pub(crate) fn TierLists() -> Element {
     let ctx = use_context::<ChampsCtx>();
     let champs = state.data.champs.clone();
     let lang = state.lang();
-    let mode = state.mode();
 
     let queue = *champs.tier_queue.read();
     let role = *champs.tier_role.read();
     let search = champs.tier_search.read().clone();
+    let sort = use_signal(|| TierSort::Original);
+    let best_first = use_signal(|| true);
     let screen = {
         let tier = champs.tier.read();
         let assets = ctx.assets.read();
-        screen_of(&tier, &assets.0, &ctx, &search, lang)
+        screen_of(&tier, &assets.0, &ctx, &search, lang, sort(), best_first())
     };
 
     let queue_options: Vec<SegOption> = TierQueue::ALL
         .iter()
         .map(|queue| SegOption {
             value: queue.as_str(),
-            label_key: queue.label_key(),
+            label_key: if *queue == TierQueue::Sr {
+                "queue.solo"
+            } else {
+                queue.label_key()
+            },
             icon: Some(*queue),
         })
         .collect();
@@ -178,7 +241,6 @@ pub(crate) fn TierLists() -> Element {
     )
     .into_owned();
 
-    let queue_champs = champs.clone();
     let queue_state = state.clone();
     let role_champs = champs.clone();
     let role_state = state.clone();
@@ -186,11 +248,24 @@ pub(crate) fn TierLists() -> Element {
     let retry_state = state.clone();
     let toggle_champs = champs.clone();
     let search_champs = champs.clone();
+    let mut sort_state = sort;
+    let mut best_first_state = best_first;
+    let on_sort = move |next: TierSort| {
+        if sort_state() != next {
+            sort_state.set(next);
+            best_first_state.set(true);
+        } else if best_first_state() {
+            best_first_state.set(false);
+        } else {
+            sort_state.set(TierSort::Original);
+            best_first_state.set(true);
+        }
+    };
     let open_state = state.clone();
     let open_ctx = ctx;
     let mut open_pos = champs.rec_pos;
     rsx! {
-        div { id: "ov-tiers-host", hidden: mode == Mode::Mayhem,
+        div { id: "ov-tiers-host", hidden: false,
             div { class: "rec-head",
                 h2 { "data-i18n": "tiers.title", {i18n_ctx::tr(lang, "tiers.title").as_ref()} }
             }
@@ -207,9 +282,8 @@ pub(crate) fn TierLists() -> Element {
                     lang,
                     on_select: move |value: String| {
                         let Some(next) = TierQueue::from_wire(&value) else { return };
-                        let mut tier_queue = queue_champs.tier_queue;
-                        tier_queue.set(next);
-                        queue_champs.load_tier_list(&queue_state, false);
+                        // The overview effect selects and loads the queue for every mode change.
+                        queue_state.set_mode(queue_mode(next));
                     },
                 }
                 SegRow {
@@ -253,6 +327,7 @@ pub(crate) fn TierLists() -> Element {
             TierListBody {
                 screen,
                 lang,
+                on_sort,
                 // `loadTierList(true)`: the list again and the meta with it. A
                 // failed meta load starts over only once its lock is over.
                 on_retry: move |_| retry_champs.load_tier_list(&retry_state, true),
@@ -261,8 +336,10 @@ pub(crate) fn TierLists() -> Element {
                     tier.write().toggle_expanded();
                     focus_selector("#tier-list-container .tier-list-toggle");
                 },
-                on_open: move |(id, position): (i64, String)| {
-                    // `setRecPos(pos, false)`, `selectChampion`, `switchTab`.
+                on_open: move |(id, queue, position): (i64, TierQueue, String)| {
+                    // Keep the detail recommendation context aligned with the
+                    // table whose row was clicked, including non-Rift queues.
+                    open_state.set_mode(queue_mode(queue));
                     open_pos.set(position);
                     if let Some(champion) = open_ctx.champ_ref(id) {
                         select_champion(&open_state, &champion);
@@ -281,9 +358,10 @@ pub(crate) fn TierLists() -> Element {
 pub fn TierListBody(
     screen: TierScreen,
     lang: Lang,
+    on_sort: EventHandler<TierSort>,
     on_retry: EventHandler<()>,
     on_toggle: EventHandler<()>,
-    on_open: EventHandler<(i64, String)>,
+    on_open: EventHandler<(i64, TierQueue, String)>,
 ) -> Element {
     let (role, label) = match &screen {
         TierScreen::Idle => (Some("status"), None),
@@ -319,7 +397,7 @@ pub fn TierListBody(
                     StateCard { kind: "nodata".to_owned(), title_key: "state.nodata".to_owned(), body_key: Some("tiers.empty".to_owned()), lang }
                 },
                 TierScreen::Table(table) => rsx! {
-                    TierTableView { table, lang, on_toggle, on_open }
+                    TierTableView { table, lang, on_sort, on_toggle, on_open }
                 },
             }
         }
@@ -330,15 +408,19 @@ pub fn TierListBody(
 fn TierTableView(
     table: TableProps,
     lang: Lang,
+    on_sort: EventHandler<TierSort>,
     on_toggle: EventHandler<()>,
-    on_open: EventHandler<(i64, String)>,
+    on_open: EventHandler<(i64, TierQueue, String)>,
 ) -> Element {
     let TableProps {
         meta,
         note,
         rows,
         toggle,
-        open_position,
+        sort,
+        best_first,
+        queue,
+        arena_columns,
     } = table;
     rsx! {
         div { class: "tier-list-meta",
@@ -350,39 +432,58 @@ fn TierTableView(
         table { class: "tier-table",
             thead {
                 tr {
-                    th { {i18n_ctx::tr(lang, "tiers.col.tier").as_ref()} }
-                    th { {i18n_ctx::tr(lang, "tiers.col.champion").as_ref()} }
-                    th { class: "tier-table-num", {i18n_ctx::tr(lang, "tiers.col.wr").as_ref()} }
-                    th { class: "tier-table-num", {i18n_ctx::tr(lang, "tiers.col.pick").as_ref()} }
+                    TierHeader { label_key: "tiers.col.rank", column: TierSort::Rank, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.position", column: TierSort::Position, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.champion", column: TierSort::Original, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.tier", column: TierSort::Tier, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.wr", column: TierSort::WinRate, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.delta", column: TierSort::WinRateChange, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.ban", column: TierSort::BanRate, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.pick", column: TierSort::PickRate, sort, best_first, lang, on_sort }
+                    TierHeader { label_key: "tiers.col.laneWin", column: TierSort::LaneWinRate, sort, best_first, lang, on_sort }
+                    if arena_columns {
+                        TierHeader { label_key: "tiers.col.avgPlacement", column: TierSort::AvgPlacement, sort, best_first, lang, on_sort }
+                        TierHeader { label_key: "tiers.col.firstPlace", column: TierSort::FirstPlaceRate, sort, best_first, lang, on_sort }
+                        TierHeader { label_key: "tiers.col.top4", column: TierSort::Top4Rate, sort, best_first, lang, on_sort }
+                        TierHeader { label_key: "tiers.col.appearances", column: TierSort::Appearances, sort, best_first, lang, on_sort }
+                    } else {
+                        TierHeader { label_key: "tiers.col.games", column: TierSort::Games, sort, best_first, lang, on_sort }
+                    }
                 }
             }
             tbody {
                 for row in rows {
                     {
                         let id = row.champion_id;
-                        let (click_pos, key_pos) = (open_position.clone(), open_position.clone());
+                        let click_pos = companion_core::champs_model::tier_open_position(Some(queue.as_str()), Some(&row.position));
                         rsx! {
                             tr {
-                                key: "{row.champion_id}",
+                                key: "{row.champion_id}-{row.position}",
                                 class: "tier-table-row",
-                                tabindex: 0,
-                                role: "button",
-                                title: "{row.title}",
-                                onclick: move |_| on_open.call((id, click_pos.clone())),
-                                onkeydown: move |event| {
-                                    let key = event.key();
-                                    if key == Key::Enter || key == Key::Character(" ".to_owned()) {
-                                        event.prevent_default();
-                                        on_open.call((id, key_pos.clone()));
+                                "data-champion-id": "{row.champion_id}",
+                                tabindex: "-1",
+                                td { class: "tier-table-num", "data-column": "rank", "{row.rank}" }
+                                td { class: "tier-table-num", "data-column": "position", "{row.position}" }
+                                td { "data-column": "champion",
+                                    button { class: "tier-open", type: "button", aria_label: "{row.title}", title: "{row.title}", onclick: move |_| on_open.call((id, queue, click_pos.clone())),
+                                        GameImg { url: row.icon.clone(), class: "tier-table-icon".to_owned(), title: Some(row.name.clone()) }
+                                        span { class: "tier-table-name", "{row.name}" }
                                     }
-                                },
-                                td { class: "tier-label tier-{row.tier}", "{row.tier}" }
-                                td {
-                                    GameImg { url: row.icon.clone(), class: "tier-table-icon".to_owned(), title: Some(row.name.clone()) }
-                                    span { class: "tier-table-name", "{row.name}" }
                                 }
-                                td { class: "tier-table-num", "{row.win_rate}" }
-                                td { class: "tier-table-num", "{row.pick_rate}" }
+                                td { class: "tier-label tier-{row.tier}", "data-column": "tier", "{row.tier}" }
+                                td { class: "tier-table-num", "data-column": "winRate", "{row.win_rate}" }
+                                td { class: "tier-table-num", "data-column": "winRateChange", "{row.win_rate_change}" }
+                                td { class: "tier-table-num", "data-column": "banRate", "{row.ban_rate}" }
+                                td { class: "tier-table-num", "data-column": "pickRate", "{row.pick_rate}" }
+                                td { class: "tier-table-num", "data-column": "laneWinRate", "{row.lane_win_rate}" }
+                                if arena_columns {
+                                    td { class: "tier-table-num", "data-column": "avgPlacement", "{row.avg_placement}" }
+                                    td { class: "tier-table-num", "data-column": "firstPlaceRate", "{row.first_place_rate}" }
+                                    td { class: "tier-table-num", "data-column": "top4Rate", "{row.top4_rate}" }
+                                    td { class: "tier-table-num", "data-column": "appearances", "{row.appearances}" }
+                                } else {
+                                    td { class: "tier-table-num", "data-column": "games", "{row.games}" }
+                                }
                             }
                         }
                     }
@@ -397,6 +498,54 @@ fn TierTableView(
                 aria_controls: "tier-list-container",
                 onclick: move |_| on_toggle.call(()),
                 "{toggle.label}"
+            }
+        }
+    }
+}
+
+#[component]
+fn TierHeader(
+    label_key: &'static str,
+    column: TierSort,
+    sort: TierSort,
+    best_first: bool,
+    lang: Lang,
+    on_sort: EventHandler<TierSort>,
+) -> Element {
+    let field = match column {
+        TierSort::Original => "champion",
+        TierSort::Rank => "rank",
+        TierSort::Position => "position",
+        TierSort::Tier => "tier",
+        TierSort::WinRate => "winRate",
+        TierSort::WinRateChange => "winRateChange",
+        TierSort::BanRate => "banRate",
+        TierSort::PickRate => "pickRate",
+        TierSort::LaneWinRate => "laneWinRate",
+        TierSort::Games => "games",
+        TierSort::AvgPlacement => "avgPlacement",
+        TierSort::FirstPlaceRate => "firstPlaceRate",
+        TierSort::Top4Rate => "top4Rate",
+        TierSort::Appearances => "appearances",
+    };
+    let active = column != TierSort::Original && sort == column;
+    let ascending_first = matches!(
+        column,
+        TierSort::Rank | TierSort::Position | TierSort::Tier | TierSort::AvgPlacement
+    );
+    let aria_sort = active.then_some(if best_first == ascending_first {
+        "ascending"
+    } else {
+        "descending"
+    });
+    rsx! {
+        th { class: if matches!(column, TierSort::Rank | TierSort::Tier | TierSort::Position) { "" } else { "tier-table-num" }, "data-column": "{field}", aria_sort: aria_sort,
+            if column == TierSort::Original {
+                {i18n_ctx::tr(lang, label_key).as_ref()}
+            } else {
+                button { class: "tier-sort", type: "button", aria_label: "{i18n_ctx::tr(lang, label_key)}", onclick: move |_| on_sort.call(column),
+                    {i18n_ctx::tr(lang, label_key).as_ref()}
+                }
             }
         }
     }
@@ -435,6 +584,7 @@ pub fn SegRow(
         div {
             id: "{id}",
             role: "radiogroup",
+            hidden: disabled,
             aria_label: "{i18n_ctx::tr(lang, &aria_label_key)}",
             "data-i18n-aria": "{aria_label_key}",
             class: "seg-icon-row",
@@ -519,6 +669,11 @@ fn QueueIcon(queue: TierQueue) -> Element {
                 circle { cx: "12", cy: "9", r: "2.1", fill: "currentColor" }
                 circle { cx: "17", cy: "9", r: "2.1", fill: "currentColor" }
                 path { d: "M4 16 Q12 20 20 16", stroke: "currentColor", stroke_width: "2", fill: "none", stroke_linecap: "round" }
+            }
+        },
+        TierQueue::Mayhem => rsx! {
+            svg { view_box: "0 0 24 24", width: "22", height: "22", "aria-hidden": "true",
+                path { d: "M5 18 L9 6 L13 14 L18 5 L20 18", stroke: "currentColor", stroke_width: "2", fill: "none", stroke_linecap: "round", stroke_linejoin: "round" }
             }
         },
         TierQueue::Arena => rsx! {

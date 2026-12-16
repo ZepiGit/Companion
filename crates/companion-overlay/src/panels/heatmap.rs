@@ -1,37 +1,10 @@
-//! The probability layer `#jungler-heatmap` over the minimap: the canvas of
-//! blobs, the tag that says they are an estimate and the respawn chip.
-//! Ported from the DOM side of `createHeatmapView` in `ui/jungle-tracker.js`
-//! and the rules of `ui/jungle-tracker.css`.
-//!
-//! What shows, where and when its canvas changes is
-//! `companion_core::overlay::jungler_page`'s [`Layer`] and [`Canvas`], pinned
-//! to the running page by its golden file. A canvas is composed from its blobs
-//! like the browser composes it and shown through a texture; the layer is
-//! click-through and hidden from assistive technology, so nothing here takes
-//! input or has an accessible name. Only probability cells are drawn, never a
-//! point.
+//! The click-through minimap shows only the estimated probability cells.
+//! Death status and the estimate explanation belong to the separate card.
 
-use companion_core::overlay::jungler_page::{Canvas, Layer, LayerBody};
-use egui::{Color32, ColorImage, FontId, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
+use companion_core::overlay::jungler_page::{Canvas, Layer};
+use egui::{Color32, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 
-use super::text::lay_out;
-use super::PanelCtx;
-use crate::theme::css_mono;
-
-/// `.ov-jungler-heatmap__canvas { opacity: 0.55 }`.
 pub const CANVAS_OPACITY: f32 = 0.55;
-/// `.ov-jungler-heatmap__tag`: left and bottom `2px`, padding `1px 4px`, 9 px,
-/// uppercase, `0.06em`.
-const TAG_OFFSET: f32 = 2.0;
-const TAG_PADDING: Vec2 = Vec2::new(4.0, 1.0);
-const TAG_FONT: f32 = 9.0;
-const TAG_SPACING: f32 = 0.06 * TAG_FONT;
-/// `.ov-jungler-heatmap__respawn-chip`: padding `5px 10px`, radius 2 px, 11 px,
-/// `0.04em`.
-const CHIP_PADDING: Vec2 = Vec2::new(10.0, 5.0);
-const CHIP_RADIUS: f32 = 2.0;
-const CHIP_FONT: f32 = 11.0;
-const CHIP_SPACING: f32 = 0.04 * CHIP_FONT;
 
 /// The canvas composed at `scale` pixels per CSS pixel: its size and every
 /// pixel as premultiplied RGBA in `[0, 1]`, the blobs drawn one over the next
@@ -127,75 +100,18 @@ impl HeatTexture {
     }
 }
 
-fn text(
-    ui: &egui::Ui,
-    text: &str,
-    font: f32,
-    color: Color32,
-    spacing: f32,
-) -> std::sync::Arc<egui::Galley> {
-    lay_out(
-        ui,
-        text,
-        FontId::new(font, css_mono(ui.ctx())),
-        color,
-        f32::INFINITY,
-        false,
-        spacing,
-    )
-}
-
-/// Paints the layer in the window's coordinates: the canvas over the minimap
-/// and the tag at its lower left, or the respawn chip in its middle.
-pub fn paint(
-    ui: &mut egui::Ui,
-    layer: &Layer,
-    texture: Option<&TextureHandle>,
-    ctx: &PanelCtx<'_>,
-) {
-    let palette = &ctx.theme.jungler;
+pub fn paint(ui: &mut egui::Ui, layer: &Layer, texture: Option<&TextureHandle>) {
+    let Some(texture) = texture else {
+        return;
+    };
     let rect = Rect::from_min_size(
         Pos2::new(layer.rect.left as f32, layer.rect.top as f32),
         Vec2::new(layer.rect.width as f32, layer.rect.height as f32),
     );
-    match &layer.body {
-        LayerBody::Cells { tag } => {
-            if let Some(texture) = texture {
-                ui.painter().image(
-                    texture.id(),
-                    rect,
-                    Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            }
-            let galley = text(
-                ui,
-                &tag.to_uppercase(),
-                TAG_FONT,
-                palette.heat_tag,
-                TAG_SPACING,
-            );
-            let size = galley.size() + TAG_PADDING * 2.0;
-            let min = Pos2::new(
-                rect.left() + TAG_OFFSET,
-                rect.bottom() - TAG_OFFSET - size.y,
-            );
-            ui.painter()
-                .rect_filled(Rect::from_min_size(min, size), 0.0, palette.heat_tag_fill);
-            ui.painter()
-                .galley(min + TAG_PADDING, galley, Color32::WHITE);
-        }
-        LayerBody::Respawn { chip } => {
-            let galley = text(ui, chip, CHIP_FONT, palette.heat_chip, CHIP_SPACING);
-            let size = galley.size() + CHIP_PADDING * 2.0;
-            let min = rect.center() - size / 2.0;
-            ui.painter().rect_filled(
-                Rect::from_min_size(min, size),
-                CHIP_RADIUS,
-                palette.heat_chip_fill,
-            );
-            ui.painter()
-                .galley(min + CHIP_PADDING, galley, Color32::WHITE);
-        }
-    }
+    ui.painter().image(
+        texture.id(),
+        rect,
+        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
 }

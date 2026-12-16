@@ -503,8 +503,8 @@ impl OverlayApp {
         };
         TimelineKey {
             revision: self.state.revision(),
-            timers_open: open(Panel::Timers),
-            inhibitors_open: open(Panel::Inhibitors),
+            timers_open: !self.state.mayhem_minimap() && open(Panel::Timers),
+            inhibitors_open: !self.state.mayhem_minimap() && open(Panel::Inhibitors),
             view_height: view_height.to_bits(),
         }
     }
@@ -740,7 +740,7 @@ impl OverlayApp {
         if self.state.minimap_layers_needed() {
             let view = crate::minimap::layer_view(&self.state, now, origin);
             panels::minimap_layer::paint(ui, &view, &ctx);
-            if !view.markers.is_empty() {
+            if !view.markers.is_empty() || !view.respawns.is_empty() {
                 self.painted.insert("minimap-timers");
             }
             if view
@@ -757,6 +757,24 @@ impl OverlayApp {
             {
                 self.painted.insert("aram-heal-timers");
             }
+            if self.state.mayhem_minimap()
+                && gate::visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
+            {
+                if let Some(host) = view.minimap {
+                    let plates = augment_badges::minimap_plates(
+                        &self.state,
+                        ui.ctx(),
+                        self.last_view,
+                        now,
+                        &self.augment_window,
+                        host,
+                    );
+                    augment_badges::paint(ui, &plates, &ctx);
+                    if !plates.is_empty() {
+                        self.painted.insert("augment-minimap-badges");
+                    }
+                }
+            }
         }
         // The probability layer is a click-through layer of its own above the
         // observed ones and under the route's path (z-index 15, ui/jungle-tracker.css).
@@ -771,7 +789,7 @@ impl OverlayApp {
                 let texture =
                     self.heat_texture
                         .get(ui.ctx(), page.canvas(), page.canvas_generation());
-                heatmap::paint(ui, &layer, texture, &ctx);
+                heatmap::paint(ui, &layer, texture);
                 self.painted.insert("jungler-heatmap");
             }
         }
@@ -992,9 +1010,14 @@ pub(crate) fn gate_input_for(state: &OverlayState, panel: Panel, now: Duration) 
             None
         },
         now,
-        // The plates have no hold row: `renderAugmentBadges` never reads
-        // `overlayHold_v1`, so a missing entry must not default them to Tab.
-        hold_mode: if panel == Panel::Augments {
+        // Augment plates have no hold row. Mayhem countdown layers are always-on
+        // so they remain on the minimap instead of waiting for Tab.
+        hold_mode: if panel == Panel::Augments
+            || (state.mayhem_minimap()
+                && matches!(
+                    panel,
+                    Panel::Timers | Panel::Minimap | Panel::Inhibitors | Panel::Relics
+                )) {
             HoldMode::Always
         } else {
             config.mode
@@ -1637,7 +1660,10 @@ impl eframe::App for OverlayApp {
         let ctx = Self::panel_ctx(&self.theme, &language);
         // The augment plates sit over the game's cards, at the coordinates the
         // controller's snapshot gives them.
-        if augments && gate::visible(Panel::Augments, &self.gate_input(Panel::Augments, now)) {
+        if augments
+            && !self.state.mayhem_minimap()
+            && gate::visible(Panel::Augments, &self.gate_input(Panel::Augments, now))
+        {
             let plates =
                 augment_badges::plates(&self.state, ui.ctx(), view_size, now, &self.augment_window);
             augment_badges::paint(ui, &plates, &ctx);

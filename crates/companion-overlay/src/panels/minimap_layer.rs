@@ -36,6 +36,26 @@ pub fn paint(ui: &mut egui::Ui, view: &LayerView, ctx: &PanelCtx<'_>) {
     for badge in &view.markers {
         paint_marker(ui, badge, ctx.theme);
     }
+    for badge in &view.respawns {
+        use companion_core::overlay::timeline::Tone;
+        let color = match badge.tone {
+            Tone::Ally => ctx.theme.ok,
+            Tone::Enemy => ctx.theme.accent,
+            _ => ctx.theme.plate_text,
+        };
+        let text = text_galley(
+            ui,
+            &badge.text,
+            FontId::new(MARKER_FONT, css_mono_bold(ui.ctx())),
+            color,
+        );
+        let at = egui::pos2(badge.left as f32 + 3.0, badge.top as f32 + 1.0);
+        let rect = Rect::from_min_size(at, text.size()).expand2(egui::vec2(3.0, 1.0));
+        ui.painter()
+            .rect_filled(rect, 0.0, ctx.theme.minimap.marker_fill);
+        ui.painter().galley(at, text, color);
+        label(ui, ("respawn", badge.id.as_str()), rect, &badge.text);
+    }
     if let Some(layer) = &view.inhibitors {
         for span in &layer.spans {
             paint_inhibitor(ui, &layer.host, span, ctx.theme);

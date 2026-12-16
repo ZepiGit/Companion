@@ -1605,7 +1605,10 @@ impl OverlayState {
                 || self.moving()
                 || self.panel_demand(Panel::Minimap)
                 || self.panel_demand(Panel::Inhibitors)
-                || self.panel_demand(Panel::Relics))
+                || self.panel_demand(Panel::Relics)
+                // Mayhem augment tiers share the minimap surface even when
+                // the generic timer switch is off.
+                || (self.mayhem_minimap() && self.panel_demand(Panel::Augments)))
     }
 
     pub fn minimap_expiry(&self) -> Option<Duration> {
@@ -1781,6 +1784,11 @@ impl OverlayState {
     /// session, so the payload is no evidence for the inhibitor rows.
     pub fn live_clock_backwards(&self) -> bool {
         self.live_clock_backwards
+    }
+
+    /// Mayhem's observed countdowns live on the minimap, not behind the Tab hold.
+    pub(crate) fn mayhem_minimap(&self) -> bool {
+        self.mode == "MAYHEM"
     }
 
     pub fn locale(&self) -> Option<&Received<Parsed<LocalePayload>>> {

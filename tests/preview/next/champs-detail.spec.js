@@ -81,12 +81,22 @@ async function settle(page, command, match = {}, { fail = null, patch = null } =
 const stored = (page, key) =>
   page.evaluate(async (name) => (await window.__TAURI__.core.invoke("storage_initialize", {}))[name] ?? null, key);
 
-async function openChamps(page, scenario = "champ-select-ahri") {
+async function openRecommendations(page, scenario = "champ-select-ahri") {
   // The pet is an ambient overlay on every page; keeping it out makes these
   // snapshots about the champion page and stable when its pose loop lands.
   await bootedApp(page, `${scenario}&pet=off`);
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#build-view-recommendations")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#build-recommendations")).toBeVisible();
+}
+
+async function showChampionDetails(page) {
   await page.locator('.tab[data-tab="recs"]').click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champs-view-details")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
 }
 
 async function pick(page, name) {
@@ -96,7 +106,7 @@ async function pick(page, name) {
 }
 
 async function openPage(page, name = "Ahri", scenario) {
-  await openChamps(page, scenario);
+  await openRecommendations(page, scenario);
   await pick(page, name);
   await expect(page.locator("#rec-content")).toBeVisible();
 }
@@ -117,45 +127,49 @@ test("the champion page is one continuous page; the anchors scroll and only Tren
   // screenshot at the end needs the scroll to have arrived, not a frame of it.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openPage(page);
-  for (const selector of ["#sec-runes", "#rec-spells", "#rec-variants-sec", "#rec-starter", "#rec-completed", "#rec-probuilds", "#sec-matchups"]) {
+  for (const selector of ["#sec-runes", "#rec-spells", "#rec-variants-sec", "#rec-starter", "#rec-completed", "#rec-probuilds"]) {
     await expect(page.locator(selector)).toBeVisible();
   }
-  const [runesY, probuildsY, matchupsY] = await page.evaluate(() =>
-    ["sec-runes", "rec-probuilds", "sec-matchups"].map((id) => document.getElementById(id).getBoundingClientRect().y)
+  const [runesY, probuildsY] = await page.evaluate(() =>
+    ["sec-runes", "rec-probuilds"].map((id) => document.getElementById(id).getBoundingClientRect().y)
   );
   expect(runesY).toBeLessThan(probuildsY);
-  expect(probuildsY).toBeLessThan(matchupsY);
+  await expect(page.locator("#sec-matchups")).toHaveCount(0);
   const nav = page.locator("#champion-detail-tabs");
   await expect(nav).toHaveAttribute("aria-label", "Champion detail sections");
-  await expect(nav.locator(".inner-tab")).toHaveText(["Builds", "Runes", "Matchups", "Trends"]);
-
-  await page.locator("#champion-view-matchups").click();
-  await expectInViewport(page, "#sec-matchups");
-  await expect(page.locator("#champion-view-matchups")).toHaveAttribute("aria-current", "page");
-  await expect(page.locator("#champion-view-build")).not.toHaveAttribute("aria-current", "page");
+  await expect(nav.locator(".inner-tab")).toHaveText(["Builds", "Runes"]);
   await page.locator("#champion-view-runes").click();
   await expectInViewport(page, "#sec-runes");
   await expect(page.locator("#champion-view-runes")).toHaveAttribute("aria-controls", "sec-runes");
   await page.locator("#champion-view-build").click();
   await expectInViewport(page, "#champion-build-panel");
 
+  await showChampionDetails(page);
+  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
+  await expect(nav.locator(".inner-tab")).toHaveText(["Builds", "Matchups", "Trends"]);
+  await expect(page.locator("#sec-runes")).toHaveCount(0);
+  await page.locator("#champion-view-matchups").click();
+  await expectInViewport(page, "#sec-matchups");
+  await expect(page.locator("#champion-view-matchups")).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("#champion-view-build")).not.toHaveAttribute("aria-current", "page");
   await page.locator("#champion-view-trends").click();
-  await expect(page.locator("#champion-build-panel")).toBeHidden();
-  // The preview mock has no trend series, so the panel says so; the charts are
-  // the cases of next/trends.spec.js. Here the swap is checked.
+  await expect(page.locator("#champion-matchups-panel")).toBeHidden();
+  // The preview mock has no trend series; next/trends.spec.js covers charts.
   await expect(page.locator("#champion-trends-panel")).not.toHaveAttribute("hidden");
   await expect(page.locator("#champion-trends-content .trends-state.unavailable")).toBeVisible();
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "true");
   await page.locator("#champion-view-matchups").click();
   await expectInViewport(page, "#sec-matchups");
-  await page.locator("#champion-view-trends").click();
-  await expect(page.locator("#champion-build-panel")).toBeHidden();
-  await page.locator("#champion-view-build").click();
-  await expect(page.locator("#champion-build-panel")).toBeVisible();
+  await expect(page.locator("#champion-matchups-panel")).toBeVisible();
   await expect(page.locator("#champion-trends-panel")).toHaveAttribute("hidden");
   await expect(page.locator("#champion-view-trends")).toHaveAttribute("aria-expanded", "false");
+  await page.locator("#champion-view-trends").click();
+  await expect(page.locator("#champion-matchups-panel")).toBeHidden();
+  await page.locator("#champion-view-build").click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
+  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
+  await expect(page.locator("#champion-build-panel")).toBeVisible();
   await expect(page.locator("#sec-runes")).toBeVisible();
-  await expect(page.locator("#sec-matchups")).toBeVisible();
 
   await expectStableScreenshot(page, "champs-continuous-ahri.png");
 });
@@ -187,10 +201,13 @@ test("ARAM, Mayhem and Arena show what their sources carry and hide the rest", a
   await expect(variants).toHaveCount(4);
   await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["Build 1", "Build 2", "Build 3", "Build 4"]);
   await expect(page.locator("#rec-variants-list .arrow")).not.toHaveCount(0);
-  await expect(page.locator("#champion-view-matchups")).toBeHidden();
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#champion-view-runes")).toHaveText("Variants");
   await expect(page.locator("#champion-view-runes")).toHaveAttribute("aria-controls", "rec-variants-sec");
+  await showChampionDetails(page);
+  await expect(page.locator("#champion-view-matchups")).toBeHidden();
+  await page.locator("#champion-view-build").click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
 
   await setMode(page, "mayhem");
   await expect(variants).toHaveCount(0);
@@ -233,9 +250,24 @@ test("Nautilus' skill order shows the four ability icons of the manifest", async
     ]);
 });
 
+test("the shared champion chain asks recommendation and ProBuilds once", async ({ page }) => {
+  await holdCommands(page, ["fetch_recommendations", "fetch_probuilds"]);
+  // No live pick: count the shared browse chain, not a simultaneous live request.
+  await openRecommendations(page, "disconnected");
+  await pick(page, "Ahri");
+  await expect.poll(() => heldCount(page, "fetch_recommendations", { championId: 103 })).toBe(1);
+  await settle(page, "fetch_recommendations", { championId: 103 });
+  await expect.poll(() => heldCount(page, "fetch_probuilds", { championId: 103 })).toBe(1);
+  await expect(page.locator("#rec-probuilds .state-card--loading")).toBeVisible();
+  await settle(page, "fetch_probuilds", { championId: 103 });
+  await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(15);
+  expect((await callsOf(page, "fetch_recommendations")).filter((args) => args.championId === 103)).toHaveLength(1);
+  expect((await callsOf(page, "fetch_probuilds")).filter((args) => args.championId === 103)).toHaveLength(1);
+});
+
 test("a late answer of an earlier champion never replaces the shown one, whether it succeeds or fails", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await pick(page, "Ahri");
   await expect.poll(() => heldCount(page, "fetch_recommendations", { championId: 103 })).toBeGreaterThan(0);
   await pick(page, "Jinx");
@@ -260,7 +292,7 @@ test("a late answer of an earlier champion never replaces the shown one, whether
 
 test("a mode switch drops the running answer and shows the new mode's", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await pick(page, "Ahri");
   await expect.poll(() => heldCount(page, "fetch_recommendations", { position: "AUTO" })).toBeGreaterThan(0);
   await setMode(page, "aram");
@@ -284,7 +316,7 @@ test("a mode switch drops the running answer and shows the new mode's", async ({
 
 test("all rejected provider candidates show the localized unavailable card, and its retry asks again", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await pick(page, "Ahri");
   await settle(page, "fetch_recommendations", { championId: 103 }, {
     patch: (rec) => ({
@@ -315,7 +347,7 @@ test("all rejected provider candidates show the localized unavailable card, and 
 
 test("a failing recommendation shows the error card, and its retry loads the page", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await pick(page, "Ahri");
   await settle(page, "fetch_recommendations", { championId: 103 }, { fail: "provider down" });
   const card = page.locator("#rec-empty .state-card--error");
@@ -334,7 +366,8 @@ test("a champion restored before the first names load resolves loads its page on
   await holdCommands(page, ["get_static_meta"], { lastChamp_v1: JSON.stringify({ id: 103, name: "Ahri" }) });
   await page.goto("/?preview=disconnected");
   await expect(page.locator("#app-loading-screen")).toHaveCount(0);
-  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await expect.poll(() => heldCount(page, "get_static_meta")).toBeGreaterThan(0);
   await expect(page.locator("#rec-empty .state-card--loading")).toBeVisible();
   await page.waitForTimeout(300);
@@ -371,7 +404,7 @@ test("a load that starts while the names load again does not leave the page load
 
 test("a mode switch while the item table loads cannot publish the previous Rift build", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await pick(page, "Ahri");
   await expect.poll(() => heldCount(page, "fetch_recommendations", { championId: 103 })).toBeGreaterThan(0);
   // A locale switch of the client reloads the item table, which stays held.
@@ -391,7 +424,7 @@ test("a mode switch while the item table loads cannot publish the previous Rift 
 
 test("a region synchronized while the item table loads rejects the obsolete provider answer", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await pick(page, "Ahri");
   await expect.poll(() => heldCount(page, "fetch_recommendations", { region: "GLOBAL" })).toBeGreaterThan(0);
   await setHeld(page, ["fetch_recommendations", "get_item_db"]);
@@ -432,7 +465,10 @@ test("late ProBuilds cannot publish after a region change or a champion switch",
 
 test("late synergies cannot publish after a region change", async ({ page }) => {
   await holdCommands(page, ["fetch_synergies"]);
-  await openPage(page);
+  await bootedApp(page, "champ-select-ahri&pet=off");
+  await showChampionDetails(page);
+  await pick(page, "Ahri");
+  await expect(page.locator("#rec-content")).toBeVisible();
   await expect.poll(() => heldCount(page, "fetch_synergies")).toBeGreaterThan(0);
   await syncRegionFromOtherWindow(page);
   await settle(page, "fetch_synergies", {}, {
@@ -487,7 +523,7 @@ test("Auto-Import writes to the client only on the click and reports through the
 // The recommendation of the load, changed by `patch` on its way.
 async function openPatchedPage(page, patch, mode) {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   if (mode) await setMode(page, mode);
   await pick(page, "Ahri");
   await settle(page, "fetch_recommendations", { championId: 103 }, { patch });
@@ -529,7 +565,7 @@ test("Auto-Import says when the rune page is incomplete and only the spells went
 
 test("Auto-Import says when there is nothing to import", async ({ page }) => {
   await holdCommands(page, ["fetch_recommendations"]);
-  await openChamps(page);
+  await openRecommendations(page);
   await setMode(page, "aram");
   await pick(page, "Ahri");
   await settle(page, "fetch_recommendations", { championId: 103 }, { patch: (rec) => ({ ...rec, runePages: [], spells: [] }) });
@@ -542,6 +578,8 @@ test("save as build stores the chosen variant for the champion and opens the bui
   await page.locator("#rec-variants-list .build-variant").nth(1).click();
   await page.locator("#rec-act-save").click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#build-view-editor")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#build-editor")).toBeVisible();
   await expect(page.locator("#dashboard-toast")).toHaveText("Build saved \u2014 active for this champion");
   await expect(page.locator("#build-champ-pill-name")).toHaveText("Ahri");
   await expect
@@ -555,9 +593,11 @@ test("save as build stores the chosen variant for the champion and opens the bui
       build: { name: "Meta MID", items: [1052, 3003, 3020, 3089, 6653], off: [], src: "Preview", patch: "16.18.1" },
     });
   // A second save of the same name replaces the build instead of adding one.
-  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#build-view-recommendations").click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await page.locator("#rec-act-save").click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#build-editor")).toBeVisible();
   await expect
     .poll(async () => JSON.parse(await stored(page, "builds_v2")).perChamp["103"].builds.map((build) => build.name))
     .toEqual(["Build 1", "Meta MID"]);
@@ -567,7 +607,12 @@ test("Use in Live opens the live tab and the overlay action the overlay settings
   await openPage(page);
   await page.locator("#rec-act-live").click();
   await expect(page.locator("#tab-live")).toHaveClass(/active/);
-  await page.locator('.tab[data-tab="recs"]').click();
+  await showChampionDetails(page);
+  await page.locator("#rec-act-live").click();
+  await expect(page.locator("#tab-live")).toHaveClass(/active/);
+  await page.locator('.tab[data-tab="builds"]').click();
+  await page.locator("#build-view-recommendations").click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await page.locator("#rec-act-overlay").click();
   await expect(page.locator("#tab-settings")).toHaveClass(/active/);
   await expect(page.locator('#settings-subtabs .subtab[data-subtab="overlay"]')).toHaveAttribute("aria-selected", "true");
@@ -597,7 +642,9 @@ test("the hide buttons act only in the edit mode and the switches bring the sect
 });
 
 test("the matchup card lists favored picks and counters of the lane", async ({ page }) => {
-  await openPage(page);
+  await bootedApp(page, "champ-select-ahri&pet=off");
+  await showChampionDetails(page);
+  await pick(page, "Ahri");
   await expect(page.locator("#rec-favored .live-matchup-name")).toHaveText(["Garen", "Lee Sin", "Yasuo", "Sivir"]);
   await expect(page.locator("#rec-counters .live-matchup-name")).not.toHaveCount(0);
   await expect(page.locator("#sec-matchups")).toBeVisible();
@@ -626,26 +673,27 @@ test("a pro row opens as an accordion and Escape closes it on the champion page"
 
 test("Escape closes only the visible pro row and preserves the other tab's selection", async ({ page }) => {
   await openPage(page);
-  const champsOpen = page.locator("#rec-probuilds .pb-row.open");
-  const buildsOpen = page.locator("#builds-probuilds .pb-row.open");
+  const recommendationsOpen = page.locator("#rec-probuilds .pb-row.open");
+  const editorOpen = page.locator("#builds-probuilds .pb-row.open");
   const openBoth = async () => {
-    await page.locator('.tab[data-tab="recs"]').click();
+    await expect(page.locator("#build-recommendations")).toBeVisible();
     await page.locator("#rec-probuilds .pb-head").first().click();
-    await expect(champsOpen).toHaveCount(1);
-    await page.locator('.tab[data-tab="builds"]').click();
+    await expect(recommendationsOpen).toHaveCount(1);
+    await page.locator("#build-view-editor").click();
+    await expect(page.locator("#build-editor")).toBeVisible();
     await expect(page.locator("#rec-probuilds")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => !!window.__companionProRowEscape)).toBe(false);
     await page.locator("#builds-probuilds .pb-head").first().click();
-    await expect(buildsOpen).toHaveCount(1);
+    await expect(editorOpen).toHaveCount(1);
   };
 
   const escapeInOrder = async () => {
     await page.keyboard.press("Escape");
-    await expect(buildsOpen).toHaveCount(0);
-    await page.locator('.tab[data-tab="recs"]').click();
-    await expect(champsOpen).toHaveCount(1);
+    await expect(editorOpen).toHaveCount(0);
+    await page.locator("#build-view-recommendations").click();
+    await expect(recommendationsOpen).toHaveCount(1);
     await page.keyboard.press("Escape");
-    await expect(champsOpen).toHaveCount(0);
+    await expect(recommendationsOpen).toHaveCount(0);
   };
 
   // From a field of the shell.
@@ -671,10 +719,10 @@ test("a load that empties the pro list leaves no open row behind", async ({ page
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(0);
 
-  // Back in Rift only the active Builds tab asks for rows. The champion
-  // page must not start a parallel load until we return to it.
+  // Only the active editor asks for rows until we return to recommendations.
   await setHeld(page, ["fetch_probuilds"]);
-  await page.locator('.tab[data-tab="builds"]').click();
+  await page.locator("#build-view-editor").click();
+  await expect(page.locator("#build-editor")).toBeVisible();
   await setMode(page, "rift");
   await expect.poll(() => heldCount(page, "fetch_probuilds", { championId: 103 })).toBe(1);
   await settle(page, "fetch_probuilds", { championId: 103 });
@@ -687,7 +735,7 @@ test("a load that empties the pro list leaves no open row behind", async ({ page
 
   // Back on the champion page the new list has no open row.
   expect(await heldCount(page, "fetch_probuilds", { championId: 103 })).toBe(0);
-  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#build-view-recommendations").click();
   await settle(page, "fetch_probuilds", { championId: 103 });
   await expect(page.locator("#rec-probuilds .pb-row")).toHaveCount(15);
   await expect(page.locator("#rec-probuilds .pb-row.open")).toHaveCount(0);

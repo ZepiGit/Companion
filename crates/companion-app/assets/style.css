@@ -351,15 +351,34 @@ h2 {
 .rail-avatar { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1.5px var(--accent); }
 .rail-avatar-wrap .rail-avatar-fallback { width: 18px; height: 18px; }
 .rail-avatar-wrap img:not([hidden]) ~ .rail-avatar-fallback { display: none; }
-/* The game mode picks the left champions content. Mayhem shows the augment hub, and every other mode shows the tier list. The left column stays visible regardless of the right champion detail. */
-body[data-mode="mayhem"] #ov-tiers-host { display: none; }
+/* The statistics table stays available alongside the Mayhem augment hub. */
 body:not([data-mode="mayhem"]) #ov-mayhem-host { display: none; }
 body:not([data-mode="rift"]) #rec-tier { display: none; }
 body[data-mode="rift"] .pos-tab.mode { display: none; }
 body:not([data-mode="rift"]) .pos-tab:not(.mode):not([data-pos="AUTO"]) { display: none; }
 body[data-mode="arena"] #pos-tabs { display: none; }
 
-/* Champions reference: the tier list stays on the left, the detail view on the right. */
+/* Overview is full width; details and recommendations share one picker. */
+.browse-nav { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; border-bottom: 1px solid var(--line); }
+.browse-nav .subtab { min-height: 32px; font-size: var(--fs-sm); }
+.browse-nav .subtab[aria-pressed="true"] { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.browse-search-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.champs-picker .rec-controls { margin: 0; gap: var(--s-2); }
+.champs-picker .quick-pick { margin-top: var(--s-3); }
+.champs-picker.overview-filter .rec-controls > :not(#rec-tier),
+body:not([data-mode="rift"]) .champs-picker.overview-filter { display: none; }
+#champion-overview-panel, #champion-details-panel, #build-recommendations, #build-editor { min-width: 0; }
+#ov-mayhem-host { margin-top: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+#build-recommendations { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+#build-recommendations .champion-loadout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); align-items: start; }
+#build-recommendations .champion-loadout:not(:has(.champion-loadout-left > :not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
+#build-recommendations .champion-loadout-left:not(:has(> :not([hidden]))) { display: none; }
+#champion-details-panel .champs-left:not(:has(.quick-pick:not([hidden]))) { display: none; }
+#champion-details-panel:not(:has(.quick-pick:not([hidden]))) .champs-right { grid-column: 1 / -1; }
+@media (max-width: 900px) {
+  #build-recommendations .champion-loadout { grid-template-columns: minmax(0, 1fr); }
+}
+
 .champs-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -977,7 +996,7 @@ button.mini:hover { filter: none; border-color: var(--accent); }
 .mode-row input[type="radio"] { accent-color: var(--accent); margin: 0; }
 
 /* The champion search in the builds header is exactly 184px. The wrapper carries the width, so the absolutely positioned popover (left/right:0) sits right under the field, not across the whole card. */
-#tab-builds .champ-search { flex: 0 0 var(--builds-search-w); width: var(--builds-search-w); min-width: 0; }
+#build-editor .champ-search { flex: 0 0 var(--builds-search-w); width: var(--builds-search-w); min-width: 0; }
 .build-drag-handle {
   color: var(--off);
   cursor: grab;
@@ -1893,13 +1912,13 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   .loadout-split > .rec-section:nth-child(3),
   .loadout-split > .rec-section { grid-column: 1; grid-row: auto; }
 }
-/* The champion detail is only about 482px wide at 1080px, even though the
-   viewport is above the 900px breakpoint. A container query instead of a
-   viewport query keeps the rune minimum from overflowing into the item column. */
+/* The skill matrix shares the loadout with items, so it must measure its
+   own column rather than the full detail page. */
+.champion-loadout-left, .alt-live-build { container-type: inline-size; }
 @container (max-width: 619px) {
-  .champs-right .loadout-skill { grid-template-columns: minmax(0, 1fr); }
-  .champs-right .loadout-skill-lv,
-  .champs-right .loadout-skill-grid .rsm-cell { flex: 1 1 0; min-width: 0; }
+  :is(.champs-right, .alt-live-build) .loadout-skill { grid-template-columns: minmax(0, 1fr); }
+  :is(.champs-right, .alt-live-build) .loadout-skill-lv,
+  :is(.champs-right, .alt-live-build) .loadout-skill-grid .rsm-cell { flex: 1 1 0; min-width: 0; }
 }
 
 /* Spells + Skills */

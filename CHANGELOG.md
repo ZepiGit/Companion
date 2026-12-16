@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – ARAM, Mayhem und Arena
+
+- **Live:** Companion erkennt den Spielmodus und zeigt verfügbare Itembuilds, Varianten, ProBuilds und Augments. Liefert eine Quelle nur Item-Tiers, stehen diese statt einer erfundenen Kaufreihenfolge da. In ARAM und Mayhem zeigt die Schadensleiste für beide Teams, welche Anteile gemessen, geschätzt oder unbekannt sind.
+- **Championwahl:** Gewählte und wählbare Champions erscheinen mit ihrem Tier im aktuellen Modus. S-Tier hat einen roten Rahmen.
+- **Champs und Builds:** Die Statistik für Ranked Solo/Duo, ARAM, Mayhem und Arena lässt sich je Spalte in beide Richtungen und zurück zur Ausgangsreihenfolge sortieren. Empfehlungen, Runen und Zauber stehen unter Builds neben dem Item-Progress-Editor.
+- **Spielende:** Die Auswertung öffnet sich automatisch mit Splash-Art, KDA, Schaden, Items und verfügbaren Augments.
+- **Overlay:** Mayhem-Countdowns erscheinen auf der Minimap ohne Tab. Der Jungle-Tracker zeigt dort weder den Todestimer noch „Estimate“.
+
+
 ## [Unveröffentlicht] – Bedarfsgesteuertes Laden
 
 - **App und Overlay:** Nicht benötigte Ansichten und abgeschaltete Module starten keine eigenen Hintergrundabfragen. Das Overlay startet erst bei Bedarf statt beim App-Start. Die Titelleiste folgt Sprache und Spielmodus auch außerhalb des Live-Tabs.

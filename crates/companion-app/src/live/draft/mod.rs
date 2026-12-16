@@ -42,6 +42,7 @@ use crate::state::{AppBackend, AppState};
 
 mod bans;
 pub mod bridges;
+mod choices;
 mod comp;
 mod lane;
 mod lobby_scout;
@@ -54,6 +55,7 @@ mod teams;
 mod chain_tests;
 
 use bans::{Bans, Spells};
+use choices::{Choices, ChoicesState};
 use comp::Comp;
 use lane::{Enemies, Lane};
 use lobby_scout::LobbyScout;
@@ -321,6 +323,7 @@ pub struct DraftHandle {
     #[cfg_attr(test, allow(dead_code))]
     backend: Rc<AppBackend>,
     pub session: Signal<DraftSession>,
+    pub(super) choices: Signal<ChoicesState>,
     waits: Signal<Waits>,
     log: Rc<Cell<Option<DiagLog>>>,
     /// Whether the one-second clock runs.
@@ -348,6 +351,7 @@ impl DraftHandle {
         Self {
             backend,
             session: Signal::new(DraftSession::new()),
+            choices: Signal::new(ChoicesState::default()),
             waits: Signal::new(Waits::default()),
             log: Rc::new(Cell::new(None)),
             #[cfg(not(test))]
@@ -439,6 +443,8 @@ impl DraftHandle {
 
     /// The `champ-select` event, already checked against the typed snapshot.
     pub fn champ_select(&self, state: &AppState, payload: &Value) {
+        let mut choices = self.choices;
+        choices.write().update(payload);
         self.call(state, |session, env| session.champ_select(payload, env));
     }
 
@@ -835,6 +841,7 @@ fn render_draft(state: &AppState, draft: &DraftHandle) -> Element {
             }
         }
         DraftBoard { view, lang, on_pick: pick }
+        Choices { lang }
     }
 }
 

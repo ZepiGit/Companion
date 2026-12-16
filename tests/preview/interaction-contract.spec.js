@@ -50,15 +50,20 @@ test("every shipped main-window touchpoint is classified", async ({ page }) => {
   await expect(page.locator("#customize-drawer")).toBeHidden();
 
   await openTab("recs");
-  await expect(page.locator("#qp-grid .qp-star").first()).toBeVisible();
   await expect(page.locator("#tier-list-container .tier-table-row").first()).toBeVisible();
   const rank = page.locator("#rec-tier .dd-btn");
   await rank.click();
   await expect(rank).toHaveAttribute("aria-expanded", "true");
   await scan("recs");
   await rank.press("Escape");
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#qp-grid .qp-star").first()).toBeVisible();
+  await scan("recs/details");
 
   await openTab("builds");
+  await expect(page.locator("#build-recommendations #qp-grid .qp-star").first()).toBeVisible();
+  await scan("builds/recommendations");
+  await page.locator("#build-view-editor").click();
   await expect(page.locator("#build-empty")).toBeVisible();
   await scan("builds");
   await openTab("patch");

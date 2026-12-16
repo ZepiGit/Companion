@@ -11,6 +11,7 @@
 use std::time::Duration;
 
 use companion_core::overlay::augments::{badges, Badge, Env, Origin, PickRateColor, Source, TIERS};
+use companion_core::overlay::minimap_layer::LayerHost;
 use companion_core::prefs::keys;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -243,8 +244,18 @@ pub fn plates(
     now: Duration,
     watch: &WindowWatch,
 ) -> Vec<Badge> {
+    badges(state.augments(), &plate_env(state, ctx, view, now, watch))
+}
+
+fn plate_env(
+    state: &OverlayState,
+    ctx: &egui::Context,
+    view: (f64, f64),
+    now: Duration,
+    watch: &WindowWatch,
+) -> Env {
     let origin = origin_of(ctx);
-    let env = Env {
+    Env {
         overlays_allowed: state.overlays_allowed(),
         window_hidden: !state.window_visible(),
         moving: state.moving(),
@@ -257,14 +268,27 @@ pub fn plates(
             .map_or_else(|| state.wall_now_ms(), |draw| draw.wall_ms)
             / 1000.0,
         lang: state.language_lang(),
-    };
-    badges(state.augments(), &env)
+    }
 }
 
-/// Paints the plates, in slot order. The plates are positioned by the
-/// coordinates in the badges, in the points of the overlay window. They are
-/// decorative and take no input (`pointer-events: none`): no text can be
-/// selected and nothing answers a pointer.
+/// The Mayhem offer belongs to the minimap surface, not the captured card
+/// geometry. The host is the resolved minimap bounds; compact plates are kept
+/// inside its top edge so observed countdown labels remain unobscured.
+pub fn minimap_plates(
+    state: &OverlayState,
+    ctx: &egui::Context,
+    view: (f64, f64),
+    now: Duration,
+    watch: &WindowWatch,
+    host: LayerHost,
+) -> Vec<Badge> {
+    companion_core::overlay::augments::minimap_badges(
+        state.augments(),
+        &plate_env(state, ctx, view, now, watch),
+        host,
+    )
+}
+
 pub fn paint(ui: &mut egui::Ui, badges: &[Badge], ctx: &PanelCtx<'_>) {
     // One font lookup for the whole frame, not one per plate.
     let colors = Colors::from_theme(ctx.theme);

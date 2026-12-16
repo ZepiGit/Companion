@@ -285,7 +285,8 @@ where
             setup(&state);
             slot.replace(Some(state.clone()));
         });
-        rsx! { DetailColumn {} }
+        crate::champs::detail::use_detail(&state);
+        rsx! { DetailColumn { builds: false } }
     })
 }
 

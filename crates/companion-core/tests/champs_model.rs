@@ -134,6 +134,7 @@ fn tier_rows_of(data: &Value) -> Vec<TierRow> {
                     tier: row["tier"].as_str().map(str::to_owned),
                     win_rate: number_of(&row["winRate"]),
                     pick_rate: number_of(&row["pickRate"]),
+                    ..TierRow::default()
                 })
                 .collect()
         })

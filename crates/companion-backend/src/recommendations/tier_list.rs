@@ -15,7 +15,7 @@ fn tier_source_key(
     region: &str,
 ) -> String {
     format!(
-        "{AUTO_EPOCH}:tier-source:{source}:{queue}:{}:{tier}:{region}",
+        "{AUTO_EPOCH}:tier-source:v2:{source}:{queue}:{}:{tier}:{region}",
         role.unwrap_or("ALL")
     )
 }
@@ -93,23 +93,53 @@ fn cache_opgg_sibling_roles(
 
 /// Tier lists keep the full population. No row from another region or patch
 /// bucket is mixed in.
+fn patch_is_stale(value: &Value, current: Option<(u32, u32)>) -> bool {
+    patch_number(value["patch"].as_str().unwrap_or(""))
+        .zip(current)
+        .is_some_and(|(source, current)| source.0 == current.0 && source.1 < current.1)
+}
+
+struct TierRequest<'a> {
+    queue: &'a str,
+    role: Option<&'a str>,
+    tier: &'a str,
+    region: &'a str,
+    current: Option<(u32, u32)>,
+}
+
 async fn tier_candidate(
     cache: &RecCache,
     source: &str,
-    queue: &str,
-    role: Option<&str>,
-    tier: &str,
-    region: &str,
+    request: &TierRequest<'_>,
     champions: &HashMap<i64, crate::data_dragon::ChampInfo>,
 ) -> Option<Value> {
+    let TierRequest {
+        queue,
+        role,
+        tier,
+        region,
+        current,
+    } = *request;
     let key = tier_source_key(source, queue, role, tier, region);
     if let Some(value) = cache_get(cache, &key) {
-        if candidate_fresh(&value) {
+        if candidate_fresh(&value) && !patch_is_stale(&value, current) {
             return Some(value);
         }
     }
     let fetch = async {
         match source {
+            "aramkit" if queue == "MAYHEM" && tier == "all" && region == "GLOBAL" => {
+                let html = get_text("https://aramkit.com/en-US/champions").await?;
+                let (patch, path) = aramkit_version(&html)
+                    .ok_or_else(|| anyhow::anyhow!("schema: ARAMKit Mayhem release"))?;
+                let url =
+                    format!("https://data.aramkit.com/{path}/stats/all/champion-rankings.json");
+                normalize_aramkit(&get_json(&url).await?, patch)
+            }
+            "blitz" => {
+                let raw = get_json(&blitz_tier_url(queue, tier, region)?).await?;
+                normalize_blitz_tier_list(&raw, queue, role, tier, region)
+            }
             "mobalytics" => {
                 crate::mobalytics_direct::tier_list(queue, role, tier, region, champions).await
             }
@@ -161,38 +191,81 @@ pub(crate) async fn fetch_tier_list(
     } else {
         None
     };
-    let tier = trends_tier(tier.as_deref());
-    let reg = normalize_region(&region);
+    let tier = if matches!(queue, "ARAM" | "MAYHEM" | "ARENA") {
+        "all"
+    } else {
+        trends_tier(tier.as_deref())
+    };
+    let reg = if queue == "SR" {
+        normalize_region(&region)
+    } else {
+        "GLOBAL"
+    };
     let requested = json!({"queue":queue,"position":role,"tier":tier,"region":reg});
     let key = format!(
-        "{AUTO_EPOCH}:tier:{queue}:{}:{tier}:{reg}",
+        "{AUTO_EPOCH}:tier:v2:{queue}:{}:{tier}:{reg}",
         role.unwrap_or("ALL")
     );
     // Single-flight before the auto_cached check: waiters re-check the cache
     // inside the lock instead of fetching again.
     let request_lock = source_lock(&key);
     let _guard = request_lock.lock().await;
-    if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::TierList) {
+    let current = current_patch(cache).await;
+    if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::TierList)
+        .filter(|value| !patch_is_stale(value, current))
+    {
         return Ok(value);
     }
-    crate::data_dragon::ensure(backend).await;
-    let map = backend.champions.read_recover().clone();
-    let (opgg, lola) = futures_util::join!(
-        tier_candidate(cache, "opgg", queue, role, tier, reg, &map),
-        tier_candidate(cache, "lolalytics", queue, role, tier, reg, &map)
-    );
-    let mut candidates: Vec<Value> = opgg.into_iter().chain(lola).collect();
-    if !candidates.iter().any(|value| {
+    let request = TierRequest {
+        queue,
+        role,
+        tier,
+        region: reg,
+        current,
+    };
+    let empty = HashMap::new();
+    let mut candidates = Vec::new();
+    if queue == "MAYHEM" {
+        candidates.extend(tier_candidate(cache, "aramkit", &request, &empty).await);
+    }
+    if candidates.is_empty() {
+        candidates.extend(tier_candidate(cache, "blitz", &request, &empty).await);
+    }
+    let complete = |value: &Value| {
         candidate_fresh(value)
             && value["context"]["region"] == reg
             && value["context"]["tier"] == tier
             && value["champions"]
                 .as_array()
                 .is_some_and(|rows| rows.len() >= 20)
-    }) {
-        candidates.extend(tier_candidate(cache, "mobalytics", queue, role, tier, reg, &map).await);
+    };
+    // Blitz exposes lane and patch data and actual top-four counts. Other
+    // providers remain fallbacks, never donors for a different population.
+    if queue != "MAYHEM"
+        && !candidates.iter().any(|value| {
+            complete(value)
+                && current.is_none_or(|patch| {
+                    patch_number(value["patch"].as_str().unwrap_or("")) == Some(patch)
+                })
+        })
+    {
+        crate::data_dragon::ensure(backend).await;
+        let map = backend.champions.read_recover().clone();
+        let (opgg, lola) = futures_util::join!(
+            async {
+                if queue == "ARENA" {
+                    None
+                } else {
+                    tier_candidate(cache, "opgg", &request, &map).await
+                }
+            },
+            tier_candidate(cache, "lolalytics", &request, &map)
+        );
+        candidates.extend(opgg.into_iter().chain(lola));
+        if !candidates.iter().any(complete) {
+            candidates.extend(tier_candidate(cache, "mobalytics", &request, &map).await);
+        }
     }
-    let current = current_patch(cache).await;
     let mut result = choose_candidate(candidates, &requested, CandidateKind::TierList, current)
         .ok_or_else(|| {
             "Keine kompatible Tier-Liste verfügbar (alle Quellen fehlgeschlagen)".to_string()
@@ -208,6 +281,7 @@ fn tier_queue(queue: &str) -> anyhow::Result<&'static str> {
     match queue.trim().to_ascii_uppercase().as_str() {
         "SR" | "RANKED" => Ok("SR"),
         "ARAM" => Ok("ARAM"),
+        "MAYHEM" | "ARAM-MAYHEM" | "ARAM_MAYHEM" => Ok("MAYHEM"),
         "ARENA" => Ok("ARENA"),
         _ => anyhow::bail!("unbekannte Queue: {queue}"),
     }
@@ -229,6 +303,10 @@ fn tier_letter(stats: &Value) -> Option<&'static str> {
     let tier = stats["tier_data"]["tier"]
         .as_u64()
         .or_else(|| stats["tier"].as_u64())?;
+    tier_code(tier)
+}
+
+fn tier_code(tier: u64) -> Option<&'static str> {
     match tier {
         1 => Some("S"),
         2 => Some("A"),
@@ -237,6 +315,272 @@ fn tier_letter(stats: &Value) -> Option<&'static str> {
         5 => Some("D"),
         _ => None,
     }
+}
+
+fn blitz_query(queue: &str) -> anyhow::Result<&'static str> {
+    match queue {
+        "MAYHEM" => Ok("aram_mayhem_champions"),
+        "ARENA" => Ok("arena_champions"),
+        "SR" | "ARAM" => Ok("champion_postmatch_stats"),
+        _ => anyhow::bail!("unsupported Blitz queue"),
+    }
+}
+
+fn blitz_region(region: &str) -> &str {
+    if region == "GLOBAL" {
+        "WORLD"
+    } else {
+        region
+    }
+}
+
+fn blitz_tier_url(queue: &str, tier: &str, region: &str) -> anyhow::Result<String> {
+    let mut url = reqwest::Url::parse(&format!(
+        "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/{}",
+        blitz_query(queue)?
+    ))?;
+    if matches!(queue, "SR" | "ARAM") {
+        let mut query = url.query_pairs_mut();
+        if queue == "SR" {
+            anyhow::ensure!(
+                matches!(tier, "platinum" | "emerald" | "diamond" | "master"),
+                "unsupported Blitz tier"
+            );
+            query
+                .append_pair("queue_id", "RANKED_SOLO_5X5")
+                .append_pair("tier", blitz_tier(tier));
+        } else {
+            anyhow::ensure!(tier == "all", "unsupported Blitz ARAM tier");
+            query.append_pair("queue_id", "HOWLING_ABYSS_ARAM");
+        }
+        query.append_pair("region", blitz_region(region)).append_pair(
+            "columns",
+            "champion_id,individual_position,games,previous_patch_stats,patch,champion_ban_rate,lane_win_rate,pick_rate,win_rate,champion_role_tier_filtered,region,tier,queue_id",
+        );
+    } else if queue == "ARENA" {
+        anyhow::ensure!(
+            tier == "all" && region == "GLOBAL",
+            "unsupported Blitz Arena filters"
+        );
+    }
+    Ok(url.into())
+}
+
+// The all-skill roster is published under a versioned path in the Mayhem page.
+fn aramkit_version(html: &str) -> Option<(&str, &str)> {
+    if !html.contains("ARAM Mayhem") {
+        return None;
+    }
+    let (_, versions) = html.split_once(r#"aramKitDataVersions:{latest:""#)?;
+    let (patch, versions) = versions.split_once('"')?;
+    patch_number(patch)?;
+    let versions = versions.strip_prefix(r#",versions:[{version:""#)?;
+    let (version, versions) = versions.split_once(r#"",dataPath:""#)?;
+    let (path, _) = versions.split_once('"')?;
+    let suffix = path
+        .strip_prefix("data/")?
+        .strip_prefix(patch)?
+        .strip_prefix('-')?;
+    (version == patch
+        && !suffix.is_empty()
+        && suffix.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'))
+    .then_some((patch, path))
+}
+
+fn normalize_aramkit(raw: &Value, patch: &str) -> anyhow::Result<Value> {
+    let rows = raw["rows"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("schema: ARAMKit roster"))?;
+    let mut champions = Vec::with_capacity(rows.len());
+    for row in rows {
+        let Some(id) = row["id"].as_i64().filter(|id| *id > 0) else {
+            continue;
+        };
+        let Some(games) = row["sampleCount"].as_u64().filter(|n| *n > 0) else {
+            continue;
+        };
+        let Some(tier) = row["tier"]
+            .as_str()
+            .filter(|t| matches!(*t, "S" | "A" | "B" | "C" | "D"))
+        else {
+            continue;
+        };
+        champions.push(json!({"championId":id, "tier":tier, "games":games,
+            "rank":row["rank"].as_u64().filter(|n| *n > 0), "winRate":fraction(&row["winRate"]),
+            "pickRate":fraction(&row["pickRate"])}));
+    }
+    anyhow::ensure!(!champions.is_empty(), "empty: ARAMKit Mayhem roster");
+    Ok(
+        json!({"source":"aramkit.com", "queue":"MAYHEM", "position":null, "patch":patch,
+        "champions":champions, "metadata":{"queue_actual":"MAYHEM", "tier_actual":"all", "region_actual":"GLOBAL"}}),
+    )
+}
+
+fn fraction(value: &Value) -> Option<f64> {
+    value.as_f64().filter(|v| (0.0..=1.0).contains(v))
+}
+
+fn optional_fraction(row: &Value, stats: &Value, names: &[&str]) -> Option<f64> {
+    names
+        .iter()
+        .find_map(|name| fraction(&stats[*name]).or_else(|| fraction(&row[*name])))
+}
+
+fn optional_count(row: &Value, stats: &Value, names: &[&str]) -> Option<u64> {
+    names.iter().find_map(|name| {
+        stats[*name]
+            .as_u64()
+            .or_else(|| row[*name].as_u64())
+            .or_else(|| {
+                stats[*name]
+                    .as_i64()
+                    .filter(|value| *value >= 0)
+                    .map(|value| value as u64)
+            })
+            .or_else(|| {
+                row[*name]
+                    .as_i64()
+                    .filter(|value| *value >= 0)
+                    .map(|value| value as u64)
+            })
+    })
+}
+
+fn add_optional_mayhem_stats(entry: &mut Value, row: &Value, stats: &Value) {
+    let Some(fields) = entry.as_object_mut() else {
+        return;
+    };
+    let fields_to_rates: [(&str, &[&str]); 4] = [
+        ("winRate", &["win_rate", "champion_win_rate"]),
+        ("pickRate", &["pick_rate"]),
+        ("banRate", &["champion_ban_rate", "ban_rate"]),
+        ("laneWinRate", &["lane_win_rate"]),
+    ];
+    for (name, source_names) in fields_to_rates {
+        if let Some(value) = optional_fraction(row, stats, source_names) {
+            fields.insert(name.to_owned(), json!(value));
+        }
+    }
+    if let Some(games) = optional_count(row, stats, &["games", "num_games"]) {
+        fields.insert("games".to_owned(), json!(games));
+    }
+}
+
+fn normalize_blitz_tier_list(
+    raw: &Value,
+    queue: &str,
+    role: Option<&str>,
+    tier: &str,
+    region: &str,
+) -> anyhow::Result<Value> {
+    anyhow::ensure!(
+        raw["meta"]["query"] == blitz_query(queue)? && raw["meta"]["game"] == "lol",
+        "context-mismatch: Blitz tier list"
+    );
+    let rows = raw["data"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("schema: Blitz roster"))?;
+    let patch = rows
+        .first()
+        .and_then(|row| row["patch"].as_str())
+        .filter(|patch| patch_number(patch).is_some())
+        .ok_or_else(|| anyhow::anyhow!("schema: Blitz patch"))?;
+    let mut entries = Vec::new();
+    for row in rows {
+        anyhow::ensure!(row["patch"] == patch, "context-mismatch: Blitz patch");
+        let Some(id) = row["champion_id"]
+            .as_i64()
+            .or_else(|| row["champion_id"].as_str().and_then(|id| id.parse().ok()))
+            .filter(|id| *id > 0)
+        else {
+            continue;
+        };
+        let stats = &row["stats"];
+        let entry = if matches!(queue, "ARENA" | "MAYHEM") {
+            let Some(letter) = tier_letter(stats) else {
+                continue;
+            };
+            if queue == "MAYHEM" {
+                // The current champion roster usually has tiers only. Preserve
+                // optional provider metrics when a response includes them; never
+                // turn missing statistics into zeroes.
+                let mut entry = json!({"championId":id, "tier":letter});
+                add_optional_mayhem_stats(&mut entry, row, stats);
+                entry
+            } else {
+                json!({"championId":id, "tier":letter,
+                    "avgPlacement":stats["avg_placement"].as_f64().filter(|v| *v >= 1.0),
+                    "firstPlaceRate":fraction(&stats["top_1_percent"]),
+                    "top4Rate":fraction(&stats["top_4_percent"]),
+                    "pickRate":fraction(&stats["pick_rate"]), "banRate":fraction(&stats["ban_rate"]),
+                    "appearances":stats["num_duos"].as_u64(), "games":stats["num_games"].as_u64()})
+            }
+        } else {
+            let ranked = queue == "SR";
+            anyhow::ensure!(
+                row["queue_id"] == (if ranked { 420 } else { 450 })
+                    && row["region"] == blitz_region(region)
+                    && row["tier"] == (if ranked { blitz_tier(tier) } else { "ALL" }),
+                "context-mismatch: Blitz population"
+            );
+            let position = match row["individual_position"].as_str() {
+                Some("ALL") if !ranked => None,
+                Some(pos) if ranked && pos != "ALL" => tier_role(Some(pos))?,
+                _ => continue,
+            };
+            if role.is_some() && role != position {
+                continue;
+            }
+            let Some(games) = row["games"].as_u64().filter(|n| *n > 0) else {
+                continue;
+            };
+            let Some(letter) = row["champion_role_tier_filtered"]
+                .as_u64()
+                .and_then(tier_code)
+            else {
+                continue;
+            };
+            let win = fraction(&row["win_rate"]);
+            let previous = &row["previous_patch_stats"];
+            let change = win
+                .zip(fraction(&previous["win_rate"]))
+                .filter(|_| {
+                    previous["games"].as_u64().is_some_and(|n| n > 0)
+                        && previous["patch"]
+                            .as_str()
+                            .and_then(patch_number)
+                            .is_some_and(|p| Some(p) < patch_number(patch))
+                })
+                .map(|(current, old)| current - old);
+            json!({"championId":id, "tier":letter, "position":position, "games":games,
+                "winRate":win, "pickRate":fraction(&row["pick_rate"]),
+                "banRate":fraction(&row["champion_ban_rate"]), "laneWinRate":fraction(&row["lane_win_rate"]),
+                "winRateChange":change})
+        };
+        entries.push(entry);
+    }
+    anyhow::ensure!(!entries.is_empty(), "empty: Blitz roster");
+    entries.sort_by(|a, b| {
+        let grade = |v: &Value| tier_rank(v["tier"].as_str().unwrap_or_default());
+        grade(a).cmp(&grade(b)).then_with(|| {
+            if queue == "ARENA" {
+                let placement = |v: &Value| v["avgPlacement"].as_f64().unwrap_or(f64::INFINITY);
+                placement(a).total_cmp(&placement(b))
+            } else {
+                b["winRate"]
+                    .as_f64()
+                    .partial_cmp(&a["winRate"].as_f64())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            }
+        })
+    });
+    let global = matches!(queue, "MAYHEM" | "ARENA");
+    Ok(
+        json!({"source":"blitz.gg", "queue":queue, "position":role, "patch":patch,
+        "updated":raw["meta"]["generated_at"], "champions":entries,
+        "metadata":{"queue_actual":queue, "tier_actual":if queue == "SR" { tier } else { "all" },
+            "region_actual":if global { "GLOBAL" } else { region }}}),
+    )
 }
 
 fn normalized_tier_entry(champion: &Value, stats: &Value, position: Option<&str>) -> Option<Value> {
@@ -366,10 +710,13 @@ mod tests {
         let value = tier_candidate(
             &cache,
             "opgg",
-            "SR",
-            Some("ADC"),
-            "emerald",
-            "EUW",
+            &TierRequest {
+                queue: "SR",
+                role: Some("ADC"),
+                tier: "emerald",
+                region: "EUW",
+                current: None,
+            },
             &HashMap::new(),
         )
         .await
@@ -461,6 +808,52 @@ mod tests {
     }
 
     #[test]
+    fn blitz_mayhem_tier_list_preserves_provider_statistics_when_present() {
+        let raw = json!({"data":[{"champion_id":"103","patch":"16.24","stats":{"tier":1,"win_rate":0.531,"pick_rate":0.021,"champion_ban_rate":0.004,"games":12345}}],"meta":{"game":"lol","query":"aram_mayhem_champions"}});
+        let out = normalize_blitz_tier_list(&raw, "MAYHEM", None, "all", "GLOBAL").unwrap();
+        let row = &out["champions"][0];
+        assert_eq!(row["championId"], 103);
+        assert_eq!(row["tier"], "S");
+        assert_eq!(row["winRate"], 0.531);
+        assert_eq!(row["pickRate"], 0.021);
+        assert_eq!(row["banRate"], 0.004);
+        assert_eq!(row["games"], 12345);
+    }
+
+    #[test]
+    fn blitz_mayhem_tier_list_does_not_synthesize_missing_statistics() {
+        let raw = json!({"data":[{"champion_id":"103","patch":"16.24","stats":{"tier":1}}],"meta":{"game":"lol","query":"aram_mayhem_champions"}});
+        let out = normalize_blitz_tier_list(&raw, "MAYHEM", None, "all", "GLOBAL").unwrap();
+        let row = &out["champions"][0];
+        assert_eq!(row["tier"], "S");
+        assert!(row.get("winRate").is_none());
+        assert!(row.get("pickRate").is_none());
+        assert!(row.get("banRate").is_none());
+        assert!(row.get("games").is_none());
+    }
+
+    #[test]
+    fn mayhem_patch_is_stale_when_current_patch_moves_forward() {
+        let value = json!({"patch":"16.23", "fetchedAt": now_secs(), "stale":false});
+        assert!(patch_is_stale(&value, Some((16, 24))));
+        assert!(!patch_is_stale(&value, Some((16, 23))));
+        assert!(!patch_is_stale(&value, None));
+    }
+
+    #[test]
+    fn blitz_arena_exposes_placement_and_appearance_metrics() {
+        let raw = json!({"data":[{"champion_id":"102","patch":"16.24","stats":{"tier":1,"avg_placement":3.22,"top_1_percent":0.23,"top_4_percent":0.716,"pick_rate":0.0074,"ban_rate":0.078,"num_duos":20666,"num_games":19270}}], "meta":{"game":"lol","query":"arena_champions"}});
+        let out = normalize_blitz_tier_list(&raw, "ARENA", None, "all", "GLOBAL").unwrap();
+        let row = &out["champions"][0];
+        assert_eq!(row["avgPlacement"], 3.22);
+        assert_eq!(row["firstPlaceRate"], 0.23);
+        assert_eq!(row["top4Rate"], 0.716);
+        assert_eq!(row["appearances"], 20666);
+        assert_eq!(row["games"], 19270);
+        assert!(row.get("winRate").is_none());
+    }
+
+    #[test]
     fn tier_list_arena_computes_rate_and_skips_retired_entries() {
         let raw = json!({
             "data": [
@@ -542,6 +935,7 @@ mod tests {
     fn tier_list_queue_and_role_inputs_are_whitelisted() {
         assert_eq!(tier_queue("ranked").unwrap(), "SR");
         assert_eq!(tier_queue("aram").unwrap(), "ARAM");
+        assert_eq!(tier_queue("aram-mayhem").unwrap(), "MAYHEM");
         assert_eq!(tier_role(Some("bottom")).unwrap(), Some("ADC"));
         assert_eq!(tier_role(Some("utility")).unwrap(), Some("SUPPORT"));
         assert!(tier_queue("custom-url").is_err());

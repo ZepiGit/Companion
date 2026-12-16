@@ -1034,15 +1034,12 @@ fn pick_rate_of(snapshot: &Value, rating: &Value) -> Option<f64> {
     .then_some(rate)
 }
 
-/// `renderBadge` for one card: `None` without a valid label, a rating or room.
-fn badge_of(
+fn badge_content(
     snapshot: &Value,
     controller: &Controller,
     slot: usize,
-    origin: [f64; 3],
-    viewport: (f64, f64),
     env: &Env,
-) -> Option<Badge> {
+) -> Option<(&'static str, String, String, Source)> {
     // The controller's validated label is the only rating source. Without a
     // valid S/A/B/C/D no plate is made and no placeholder is drawn.
     let tier = controller.rating(controller.choice(slot)?, env.wall_now_s)?;
@@ -1050,7 +1047,6 @@ fn badge_of(
     let rating = choice
         .get("rating")
         .filter(|rating| truthy_opt(Some(rating)))?;
-    let layout = layout_typed(snapshot, choice, origin, viewport)?;
     let t = |key: &str| crate::i18n::t(key, env.lang).into_owned();
     let champion = text(snapshot.get("championName")).map_or("", js_trim);
     let scope = if text(rating.get("scope")) == Some("mode") {
@@ -1071,10 +1067,30 @@ fn badge_of(
             },
         ),
     };
+    Some((
+        tier,
+        text(snapshot.get("mode"))?.to_owned(),
+        context,
+        source,
+    ))
+}
+
+/// `renderBadge` for one card: `None` without a valid label, a rating or room.
+fn badge_of(
+    snapshot: &Value,
+    controller: &Controller,
+    slot: usize,
+    origin: [f64; 3],
+    viewport: (f64, f64),
+    env: &Env,
+) -> Option<Badge> {
+    let (tier, mode, context, source) = badge_content(snapshot, controller, slot, env)?;
+    let choice = snapshot.get("choices")?.get(slot)?;
+    let layout = layout_typed(snapshot, choice, origin, viewport)?;
     Some(Badge {
         slot,
         tier,
-        mode: text(snapshot.get("mode"))?.to_owned(),
+        mode,
         compact: layout.compact,
         left: layout.left,
         top: layout.top,
@@ -1084,6 +1100,61 @@ fn badge_of(
         context,
         source,
     })
+}
+
+/// Keep the slots of unrated cards empty so a tier never labels a different choice.
+pub fn minimap_badges(
+    controller: &Controller,
+    env: &Env,
+    host: super::minimap_layer::LayerHost,
+) -> Vec<Badge> {
+    let Some(origin) = env.origin else {
+        return Vec::new();
+    };
+    if !env.overlays_allowed
+        || env.window_hidden
+        || env.moving
+        || !env.mayhem_enabled
+        || !controller.is_visible(env.now_ms)
+    {
+        return Vec::new();
+    }
+    let Some(snapshot) = controller.get(env.now_ms) else {
+        return Vec::new();
+    };
+    if snapshot["mode"] != "mayhem" {
+        return Vec::new();
+    }
+    let Some(client) = rect(snapshot["geometry"].get("gameClientRectPx")) else {
+        return Vec::new();
+    };
+    let mut metrics = scale_metrics(client, origin.scale);
+    metrics.icon = metrics.icon.min(24.0);
+    metrics.tier_font = metrics.icon;
+    metrics.padding = metrics.padding.min(6.0);
+    let height = metrics.icon + 2.0 * metrics.padding + 2.0;
+    let width = host.width / 3.0;
+    if width < height + 1.0 || host.height < height + 8.0 {
+        return Vec::new();
+    }
+    (0..3)
+        .filter_map(|slot| {
+            let tier = controller.rating(controller.choice(slot)?, env.wall_now_s)?;
+            Some(Badge {
+                slot,
+                tier,
+                mode: "mayhem".into(),
+                compact: true,
+                left: host.left + width * (slot as f64 + 0.5),
+                top: host.top + 8.0,
+                max_width: width,
+                height,
+                metrics,
+                context: String::new(),
+                source: Source::Blitz,
+            })
+        })
+        .collect()
 }
 
 /// The plates `renderAugmentBadges` of ui/overlay.js puts on screen: none

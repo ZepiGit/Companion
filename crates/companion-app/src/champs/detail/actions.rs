@@ -236,6 +236,8 @@ fn save_recommendation_as_build(state: &AppState, rec: &Value, core: &Value) {
     show_toast("builds.savedToast");
     // The tab change is the click's visible result. The gold pass follows:
     // the live card stays mounted, so the new target shows without another tick.
+    let mut view = state.data.builds_view;
+    view.set(crate::builds::BuildsView::Editor);
     state.switch_tab(TabId::Builds);
     state.board.refresh_gold(state);
 }

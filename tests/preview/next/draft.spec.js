@@ -294,6 +294,7 @@ test("Enter and Space on an advisor row select its champion once, other keys not
   await rows.nth(0).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#tab-recs")).toBeVisible();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
   await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
   await expect.poll(() => asked(103)).toBe(1);
   await expect.poll(advisorKeys).toBe(false);
@@ -305,6 +306,7 @@ test("Enter and Space on an advisor row select its champion once, other keys not
   await rows.nth(1).focus();
   await page.keyboard.press(" ");
   await expect(page.locator("#tab-recs")).toBeVisible();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
   await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
   await expect.poll(() => asked(222)).toBe(1);
   await page.waitForTimeout(300);

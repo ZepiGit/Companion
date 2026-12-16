@@ -591,6 +591,9 @@ pub(crate) fn parse_match_detail(game: &Value) -> Value {
                 if let Some(dmg) = stats["totalDamageDealtToChampions"].as_i64() {
                     e.insert("damageDealt".into(), json!(dmg));
                 }
+                if let Some(taken) = stats["totalDamageTaken"].as_i64() {
+                    e.insert("damageTaken".into(), json!(taken));
+                }
                 if let Some(l) = stats["champLevel"].as_i64() {
                     e.insert("level".into(), json!(l));
                 }

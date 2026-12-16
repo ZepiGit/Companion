@@ -6,7 +6,8 @@ import { VIEWPORTS, axeScan, expect, expectInViewport, expectStableScreenshot, i
 // Live detection does not fill the browse scope. The real search sets the
 // champion the same way a deliberate user selection does.
 async function browseChampion(page, name) {
-  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await page.locator("#rec-champ").fill(name);
   await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: name }).click();
   await expect(page.locator("#rec-champion-name")).toHaveText(name);
@@ -38,38 +39,40 @@ async function expectDistinctVariantItemSets(page, expected) {
 test("Champs-Detailseite ist eine durchgehende Seite mit Scroll-Shortcuts", async ({ page }) => {
   await openChampsDetail(page);
 
-  // All sections are visible at once. There is no exclusive view gate anymore.
-  for (const selector of ["#sec-runes", "#rec-spells", "#rec-variants-sec", "#rec-starter", "#rec-completed", "#rec-probuilds", "#sec-matchups"]) {
+  // The loadout and pro list share one scroll surface; matchups live in Champs.
+  for (const selector of ["#sec-runes", "#rec-spells", "#rec-variants-sec", "#rec-starter", "#rec-completed", "#rec-probuilds"]) {
     await expect(page.locator(selector)).toBeVisible();
   }
-
-  // Read all coordinates in one layout pass. Async detail navigation moves the
-  // cards together, and the reads must not mix two different layout states.
-  const [runesY, probuildsY, matchupsY] = await page.evaluate(() =>
-    ["sec-runes", "rec-probuilds", "sec-matchups"].map((id) =>
-      document.getElementById(id).getBoundingClientRect().y),
+  await expect(page.locator("#sec-matchups")).toHaveCount(0);
+  const [runesY, probuildsY] = await page.evaluate(() =>
+    ["sec-runes", "rec-probuilds"].map((id) => document.getElementById(id).getBoundingClientRect().y),
   );
   expect(runesY).toBeLessThan(probuildsY);
-  expect(probuildsY).toBeLessThan(matchupsY);
 
-  await page.locator("#champion-view-matchups").click();
-  await expectInViewport(page, "#sec-matchups");
-  await expect(page.locator("#champion-view-matchups")).toHaveAttribute("aria-current", "page");
   await page.locator("#champion-view-runes").click();
   await expectInViewport(page, "#sec-runes");
   await page.locator("#champion-view-build").click();
   await expectInViewport(page, "#champion-build-panel");
 
-  // Only Trends is still an exclusive view that swaps the panel.
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
+  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
+  await page.locator("#champion-view-matchups").click();
+  await expectInViewport(page, "#sec-matchups");
+  await expect(page.locator("#champion-view-matchups")).toHaveAttribute("aria-current", "page");
   await page.locator("#champion-view-trends").click();
-  await expect(page.locator("#champion-build-panel")).toBeHidden();
+  await expect(page.locator("#champion-matchups-panel")).toBeHidden();
   await expect(page.locator("#champion-trends-panel")).toBeVisible();
+  await page.locator("#champion-view-matchups").click();
+  await expect(page.locator("#champion-trends-panel")).toBeHidden();
+  await expect(page.locator("#sec-matchups")).toBeVisible();
 
   await page.locator("#champion-view-build").click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
+  await expect(page.locator("#rec-champion-name")).toHaveText("Ahri");
   await expect(page.locator("#champion-build-panel")).toBeVisible();
-  await expect(page.locator("#champion-trends-panel")).toBeHidden();
   await expect(page.locator("#sec-runes")).toBeVisible();
-  await expect(page.locator("#sec-matchups")).toBeVisible();
 
   await expectStableScreenshot(page, "champs-continuous-ahri.png");
 });
@@ -251,11 +254,17 @@ test("Mode-Selektor: Rift + Obergruppe, Untermodi erst nach Auswahl", async ({ p
   await expect(page.locator("body")).toHaveAttribute("data-mode", "aram");
   await expect(page.locator("#mode-alt-options")).toBeVisible();
   await expect(page.locator("#mode-alt-toggle")).toHaveAttribute("aria-expanded", "true");
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
   await expect(page.locator("#champion-view-matchups")).toBeHidden();
   await expect(page.locator("#sec-matchups")).toBeHidden();
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#rec-probuilds")).toBeEmpty();
 
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#champs-view-overview").click();
   await page.locator('.mode-btn[data-mode="mayhem"]').click();
   await expect(page.locator("body")).toHaveAttribute("data-mode", "mayhem");
   await expect(page.locator("#mode-alt-options")).toBeVisible();
@@ -289,15 +298,20 @@ test("Belegte Build-Varianten bleiben klickbar; Mayhem-Teildaten erfinden keine 
   await expect(page.locator("#rec-variants-list .build-variant-name")).toHaveText(["Build 1", "Build 2", "Build 3", "Build 4"]);
   await expectDistinctVariantItemSets(page, 4);
   await expect(page.locator("#rec-variants-list .arrow")).not.toHaveCount(0);
-  await expect(page.locator("#champion-view-matchups")).toBeHidden();
   await expect(page.locator('.rec-section[data-elem="probuilds"]')).toBeHidden();
   await expect(page.locator("#champion-view-runes")).toHaveText("Variants");
   await expect(page.locator("#champion-view-runes")).toHaveAttribute("aria-controls", "rec-variants-sec");
-  await expect(page.locator(".tier-list-meta")).toContainText("ARAM");
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
+  await expect(page.locator("#champion-view-matchups")).toBeHidden();
+  await page.locator("#champs-view-overview").click();
+  await expect(page.locator("#tier-list-container .tier-list-meta")).toContainText("ARAM");
   // Browsing ARAM does not change the detected Rift match.
   await page.locator('.tab[data-tab="live"]').click();
   await expect(page.locator("#live-runes-card")).toBeVisible();
-  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
 
   // Mayhem only provides item tiers here. There is no classic fallback and no
   // invented build order, while the populated subsection stays usable. Sections
@@ -357,9 +371,12 @@ for (const viewport of [
 
 test("Champs-Continuous-Seite bleibt frei von WCAG-Verstößen", async ({ page }) => {
   await openChampsDetail(page);
-  // Scoped to the champs panel. The live tab that was just left stays in the
-  // render tree for a moment during its display transition (allow-discrete),
-  // and would otherwise be scanned too.
+  // Scope each scan to the active panel, not the outgoing tab's transition.
+  expect(await axeScan(page, { selector: "#tab-builds" })).toEqual([]);
+  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#champs-view-details").click();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
+  await expect(page.locator("#sec-matchups")).toBeVisible();
   expect(await axeScan(page, { selector: "#tab-recs" })).toEqual([]);
 });
 
@@ -418,6 +435,7 @@ test("Pick-Advisor erscheint vor dem eigenen Pick und lädt den Klick-Champion",
 
   await rows.first().click();
   await expect(page.locator("#tab-recs")).toBeVisible();
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
   await expect(page.locator("#rec-champ")).toHaveValue("Ahri");
 
   // After our own pick (Ahri scenario), the advisor is hidden.

@@ -160,7 +160,14 @@
       inventory: items.map((id) => ({ id, count: 1 })),
       team: "ORDER",
       gameTime,
-      players: o.skipRoster ? [] : liveRoster({ champion, items, gameTime, rift: o.mode === "RIFT", meRole: o.meRole, spells: o.spells, mySpells: o.mySpells }),
+      players: o.skipRoster ? [] : liveRoster({ champion, items, gameTime, rift: o.mode === "RIFT", meRole: o.meRole, spells: o.spells, mySpells: o.mySpells }).map(player => {
+        if (o.mode === "ARAM" || o.mode === "MAYHEM") {
+          player.damageToChampions = player.team === "ORDER"
+            ? { physical: 1200, magic: 700, true: 100 }
+            : { physical: 400, magic: 1400, true: 200 };
+        }
+        return player;
+      }),
       // Scenarios with overlay screenshots keep `[]` on purpose, so their base images stay unchanged.
       events: o.events ? liveEvents(gameTime) : [],
       timerHistoryComplete: false,
@@ -707,6 +714,13 @@
         mapTerrain: "Default",
         hud: { gameClientRectPx: { ...JUNGLE_GEOMETRY.gameClientRectPx }, minimapScaleMilli: 1000, globalScaleMilli: 1000, flipMinimap: false } }],
       ["jungle-tracker", null],
+    ],
+    "ingame-aram": [
+      zeptarusIdentity(),
+      ["live", livePayload(103, "Ahri", 900, [], 360, {
+        mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12,
+        gameId: 900020, sessionKey: "preview-aram-1",
+      })],
     ],
     "ingame-aram-mayhem": [
       zeptarusIdentity(),

@@ -8,7 +8,8 @@ import { DICTIONARY, bootedApp, expect, invokeCalls, test } from "../live-suite.
 
 test("the source comparison disclosure unfolds both providers without a new fetch", async ({ page }) => {
   await bootedApp(page, "champ-select-ahri&pet=off");
-  await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await page.locator("#rec-champ").fill("Ahri");
   await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: "Ahri" }).first().click();
   await expect(page.locator("#rec-content")).toBeVisible();

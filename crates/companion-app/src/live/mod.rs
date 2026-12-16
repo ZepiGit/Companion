@@ -3,8 +3,10 @@
 //! the live board, without either the no-game hint; the loading view and the
 //! jungle card of a running game join it with their own surfaces.
 
+pub mod alternate;
 pub mod board;
 pub mod customize;
+pub mod damage;
 pub mod draft;
 pub mod jungle_card;
 pub mod loading;
@@ -70,6 +72,7 @@ pub fn LiveTab() -> Element {
         if shown {
             AdvisorBridge {}
             loading::LoadingHost {}
+            alternate::Alternate {}
         }
         if visited.get() {
             jungle_card::JungleCardHost {}

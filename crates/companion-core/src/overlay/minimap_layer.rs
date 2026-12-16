@@ -671,6 +671,16 @@ pub struct MarkerBadge {
     pub top: f64,
 }
 
+/// One Mayhem player respawn countdown on the minimap surface.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RespawnBadge {
+    pub id: String,
+    pub text: String,
+    pub tone: timeline::Tone,
+    pub left: f64,
+    pub top: f64,
+}
+
 /// A layer host placed on the game client in CSS pixels
 /// (`placeMinimapHost`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -699,7 +709,13 @@ pub struct HealLayer {
 /// label is hidden (`host.hidden = spans.length === 0`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LayerView {
+    /// The resolved minimap bounds in overlay CSS pixels. This is the same
+    /// geometry used by the observed layers, including the client origin.
+    pub minimap: Option<LayerHost>,
     pub markers: Vec<MarkerBadge>,
+    /// Mayhem player respawns, shown on the minimap surface instead of the
+    /// timeline. Empty unless the minimap geometry is resolved.
+    pub respawns: Vec<RespawnBadge>,
     pub inhibitors: Option<InhibitorLayer>,
     pub heals: Option<HealLayer>,
 }
@@ -720,15 +736,17 @@ pub struct LayerInput<'a> {
     pub clock_backwards: bool,
     /// The markers of the frame for this moment.
     pub frame: &'a MinimapFrame,
-    /// Master switch, `inhibitors_v1`, the inhibitors hold and fresh live
-    /// evidence (both halves, up to and including the TTL).
+    /// Master switch, `inhibitors_v1`, fresh live evidence and the mode's
+    /// hold policy (Mayhem shows observed map timers without a key).
     pub inhibitors_open: bool,
-    /// Master switch, the timers hold, and fresh live and relic evidence.
+    /// Mayhem player respawns use the timer switch and minimap geometry.
+    pub respawns_open: bool,
+    /// Master switch, the mode's hold policy and fresh live and relic evidence.
     pub heals_open: bool,
     pub lang: Lang,
 }
 
-/// `placeMinimapHost`: the host covers the game client, in CSS pixels.
+/// `placeMinimapHost`: the observed layers cover the game client, in CSS pixels.
 fn place_host(live: &Value, origin: &Origin) -> Option<LayerHost> {
     let client = client_rect(Some(live))?;
     Some(LayerHost {
@@ -739,20 +757,67 @@ fn place_host(live: &Value, origin: &Origin) -> Option<LayerHost> {
     })
 }
 
+/// The resolved minimap bounds in overlay CSS pixels. Unlike the observed
+/// layer host, this is the minimap itself and includes the client offset.
+fn minimap_host(
+    input: &LayerInput<'_>,
+    geometry: &OnceCell<Option<Geometry>>,
+) -> Option<LayerHost> {
+    let origin = input.origin.filter(Origin::valid)?;
+    let client = place_host(input.live?, &origin)?;
+    let map = layer_geometry(geometry, input, &origin)?.css;
+    Some(LayerHost {
+        left: client.left + map.x,
+        top: client.top + map.y,
+        width: map.width,
+        height: map.height,
+    })
+}
+
 impl LayerView {
     /// One frame of the layer (`render` of the marker view plus
     /// `renderObservedMinimapLayers`).
     pub fn build(input: &LayerInput<'_>) -> Self {
-        // Both observed layers place their labels on the geometry at the
-        // window's scale: it is resolved once, by the first layer that is
-        // open, and not at all while neither is.
         let geometry = OnceCell::new();
+        let minimap = minimap_host(input, &geometry);
         Self {
+            respawns: mayhem_respawns(input, minimap),
+            minimap,
             markers: marker_badges(input),
             inhibitors: inhibitor_layer(input, &geometry),
             heals: heal_layer(input, &geometry),
         }
     }
+}
+
+/// Mayhem keeps player respawns on the minimap surface. The live payload gives
+/// the countdown and champion identity, while the resolved minimap host gives
+/// the only placement geometry; absent geometry produces no row.
+fn mayhem_respawns(input: &LayerInput<'_>, host: Option<LayerHost>) -> Vec<RespawnBadge> {
+    let (Some(host), Some(live)) = (host, input.live) else {
+        return Vec::new();
+    };
+    if !input.respawns_open || base(input).is_none() {
+        return Vec::new();
+    }
+    let timer_live = timers::TimerLive::deserialize(live).unwrap_or_default();
+    timers::timer_rows_data(&timer_live, true)
+        .into_iter()
+        .filter_map(|row| match row {
+            timers::TimerRow::Death(row) => Some(row),
+            _ => None,
+        })
+        // The left edge stays clear of the bridge and the augment strip.
+        .take(((host.height - 60.0) / 18.0) as usize)
+        .enumerate()
+        .map(|(index, row)| RespawnBadge {
+            id: row.key,
+            text: format!("{} {}", row.lbl, row.val),
+            tone: timeline::Tone::of(row.cls),
+            left: host.left + 3.0,
+            top: host.top + 60.0 + index as f64 * 18.0,
+        })
+        .collect()
 }
 
 /// The geometry the observed layers share in one frame, at `origin.scale`.

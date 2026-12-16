@@ -1,4 +1,4 @@
-//! The left column of the Champs tab: champion search with rank and position
+//! The champion overview and shared picker: search with rank and position
 //! choice, the quick pick, the tier lists and the Mayhem augment hub, with the
 //! detail drawer of the hub. The decisions (filtering, windows, load states)
 //! live in `companion_core::champs_model`; the components here render them and
@@ -151,6 +151,7 @@ pub struct ChampsState {
     pub drawer: Signal<DrawerState>,
     /// The customize switch of the left controls (`champs-edit-mode`).
     pub editing: Signal<bool>,
+    pub show_details: Signal<bool>,
     /// The right column: the champion page and its load chain.
     pub detail: detail::DetailHandle,
     /// The trends view of the champion page.
@@ -175,6 +176,7 @@ impl ChampsState {
             name_ranks: Signal::new(NameRanks::default()),
             drawer: Signal::new(DrawerState::closed()),
             editing: Signal::new(false),
+            show_details: Signal::new(false),
             detail: detail::DetailHandle::new(backend.clone()),
             trends: trends::TrendsHandle::new(backend),
         }
@@ -203,13 +205,23 @@ impl ChampsState {
     /// latest selection when it is back on screen.
     pub fn choose_region(&self, state: &AppState, region: &str) {
         state.store_set(PrefKeys::REC_REGION_V1, region);
-        if *state.active_tab.peek() == TabId::Recs {
+        if self.browsing(state) {
             self.trends.sync(state);
             self.detail.reload(state);
         } else if self.detail.page.peek().champion.is_some() {
             self.detail
                 .waits
                 .with_state(|waits| waits.region_changed = true);
+        }
+    }
+
+    pub(crate) fn browsing(&self, state: &AppState) -> bool {
+        match *state.active_tab.read() {
+            TabId::Recs => true,
+            TabId::Builds => {
+                *state.data.builds_view.read() == crate::builds::BuildsView::Recommendations
+            }
+            _ => false,
         }
     }
 
@@ -240,8 +252,7 @@ impl ChampsState {
         }
     }
 
-    /// `renderChampionOverview`: the queue follows the mode and the list
-    /// loads; Mayhem shows the hub and has nothing to load here.
+    /// Keep the statistics queue in step with the mode chip.
     fn show_overview(&self, state: &AppState, mode: Mode) {
         let Some(queue) = TierQueue::for_mode(mode) else {
             return;
@@ -662,8 +673,63 @@ pub fn ChampsTab() -> Element {
     let champs = state.data.champs.clone();
 
     let visible = crate::data::tab_visible(&state);
-    detail::use_detail(&state);
+    use_picker_catalog(&state);
+    use_browse_effects(&state);
+    use_overview(&state);
+    if !visible {
+        return rsx! {};
+    }
+    let mut details = champs.show_details;
+    let expanded = *details.read() || *champs.detail.tab.read() == detail::DetailTab::Trends;
+    let lang = state.lang();
+    let overview_label = crate::i18n_ctx::tr(lang, "champions.view.overview").into_owned();
+    let details_label = crate::i18n_ctx::tr(lang, "champions.view.details").into_owned();
+    let mut tab = champs.detail.tab;
+    rsx! {
+        nav { class: "browse-nav", aria_label: crate::i18n_ctx::tr(lang, "tab.champs").into_owned(),
+            button { id: "champs-view-overview", class: if expanded { "subtab" } else { "subtab active" },
+                aria_pressed: (!expanded).to_string(), aria_controls: "champion-overview-panel",
+                onclick: move |_| {
+                    details.set(false);
+                    if *tab.peek() == detail::DetailTab::Trends {
+                        tab.set(detail::DetailTab::Matchups);
+                        champs.trends.show_build();
+                    }
+                }, "{overview_label}"
+            }
+            button { id: "champs-view-details", class: if expanded { "subtab active" } else { "subtab" },
+                aria_pressed: expanded.to_string(), aria_controls: "champion-details-panel",
+                onclick: move |_| details.set(true), "{details_label}"
+            }
+        }
+        div { class: if expanded { "champs-picker" } else { "champs-picker overview-filter" },
+            PickerControls {}
+        }
+        section { id: "champion-overview-panel", class: "card", role: "region", hidden: expanded,
+            aria_label: "{overview_label}", "data-i18n-aria": "champions.view.overview",
+            tier_lists::TierLists {}
+            mayhem_hub::MayhemHubHost {}
+        }
+        section { id: "champion-details-panel", class: "champs-split", hidden: !expanded,
+            aria_label: "{details_label}",
+            div { class: "champs-left card", quick_pick::QuickPick {} }
+            detail::DetailContent { builds: false }
+        }
+    }
+}
 
+#[component]
+pub(crate) fn PickerControls() -> Element {
+    let state = use_context::<AppState>();
+    let label = crate::i18n_ctx::tr(state.lang(), "champions.search").into_owned();
+    rsx! {
+        label { class: "browse-search-label", r#for: "rec-champ", "{label}" }
+        picker::RecControls {}
+    }
+}
+
+pub(crate) fn use_picker_catalog(state: &AppState) {
+    let champs = state.data.champs.clone();
     let catalogs = state.data.static_data.clone();
     let reader = state.clone();
     let assets = use_memo(move || {
@@ -712,7 +778,10 @@ pub fn ChampsTab() -> Element {
             champs.sort_names(names);
         });
     }
+}
 
+fn use_browse_effects(state: &AppState) {
+    let champs = state.data.champs.clone();
     // The text of the search box shows the selected champion, also after the
     // start restore (`selectChampion` sets the value).
     {
@@ -732,7 +801,7 @@ pub fn ChampsTab() -> Element {
         let state = state.clone();
         let previous = use_hook(|| Rc::new(RefCell::new(Mode::Rift)));
         use_effect(move || {
-            if !crate::data::tab_visible(&state) {
+            if !champs.browsing(&state) {
                 return;
             }
             let mode = state.mode();
@@ -758,13 +827,22 @@ pub fn ChampsTab() -> Element {
         });
     }
 
-    // The tier list: `renderChampionOverview` on a mode change and whenever
-    // the tab opens, a plain `loadTierList` on a region change. A rank change
-    // loads nothing by itself, like the old dropdown handler.
+    let started = use_hook(|| Rc::new(RefCell::new(false)));
+    let state = state.clone();
+    use_effect(move || {
+        if state.boot_ready() && champs.browsing(&state) && !*started.borrow() {
+            *started.borrow_mut() = true;
+            champs.load_profile();
+        }
+    });
+}
+
+fn use_overview(state: &AppState) {
+    let champs = state.data.champs.clone();
     {
         let champs = champs.clone();
         let state = state.clone();
-        let previous = use_hook(|| Rc::new(RefCell::new(None::<(Mode, String)>)));
+        let previous = use_hook(|| Rc::new(RefCell::new(None::<(Mode, String, String)>)));
         use_effect(move || {
             if !state.boot_ready() || *state.active_tab.read() != TabId::Recs {
                 previous.borrow_mut().take();
@@ -776,10 +854,13 @@ pub fn ChampsTab() -> Element {
                 let prefs = prefs.read();
                 rec_region(prefs.get(PrefKeys::REC_REGION_V1))
             };
-            let old = previous.borrow_mut().replace((mode, region.clone()));
+            let tier = current_rank(&state);
+            let old = previous
+                .borrow_mut()
+                .replace((mode, region.clone(), tier.clone()));
             match old {
-                Some((old_mode, old_region)) if old_mode == mode => {
-                    if old_region != region && mode != Mode::Mayhem {
+                Some((old_mode, old_region, old_tier)) if old_mode == mode => {
+                    if old_region != region || old_tier != tier {
                         champs.load_tier_list(&state, false);
                     }
                 }
@@ -806,7 +887,7 @@ pub fn ChampsTab() -> Element {
     // the tier list statement of `onI18nApply`. The first run is the mount.
     {
         let champs = champs.clone();
-        use_visible_language(&state, move |_| {
+        use_visible_language(state, move |_| {
             champs
                 .tier
                 .with_state(TierListState::redraw_after_language_switch);
@@ -840,50 +921,13 @@ pub fn ChampsTab() -> Element {
             champs.refresh_mayhem();
         });
     }
-
-    // The profile of the quick pick loads once, best effort.
-    {
-        let champs = champs.clone();
-        let state = state.clone();
-        let started = use_hook(|| Rc::new(RefCell::new(false)));
-        use_effect(move || {
-            if !state.boot_ready() || *state.active_tab.read() != TabId::Recs || *started.borrow() {
-                return;
-            }
-            *started.borrow_mut() = true;
-            champs.load_profile();
-        });
-    }
-
-    if !visible {
-        return rsx! {};
-    }
-    let overview_label = crate::i18n_ctx::tr(state.lang(), "champions.view.overview").into_owned();
-    rsx! {
-        section { class: "champs-split",
-            div { class: "champs-left card",
-                picker::RecControls {}
-                quick_pick::QuickPick {}
-                section {
-                    id: "champion-overview-panel",
-                    role: "region",
-                    aria_label: "{overview_label}",
-                    "data-i18n-aria": "champions.view.overview",
-                    tier_lists::TierLists {}
-                    mayhem_hub::MayhemHubHost {}
-                }
-            }
-            // The right column: champion head, detail tabs, champion page.
-            detail::DetailContent {}
-        }
-    }
 }
 
 fn use_visible_language(state: &AppState, redraw: impl Fn(&AppState) + 'static) {
     let state = state.clone();
     let last = use_hook(|| Rc::new(std::cell::Cell::new(None::<Lang>)));
     use_effect(move || {
-        if !crate::data::tab_visible(&state) {
+        if !state.data.champs.browsing(&state) && !crate::data::tab_visible(&state) {
             return;
         }
         let lang = state.lang();

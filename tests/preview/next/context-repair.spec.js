@@ -51,6 +51,8 @@ async function openBuilds(page, { cold = false } = {}) {
   await expect(page.locator("#app-loading-screen")).toHaveCount(0);
   await page.locator('.tab[data-tab="builds"]').click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await page.locator("#build-view-editor").click();
+  await expect(page.locator("#build-editor")).toBeVisible();
   if (!cold) await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
 }
 
@@ -143,6 +145,7 @@ test("late Diana and Olaf replies cannot overwrite Jinx quick picks or the brows
   await expect(page.locator("#build-champ-pill-name")).toHaveCount(0);
   await release(page, 131, [3089]);
   await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-view-editor")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#build-champ-pill-name")).toHaveText("Jinx");
   await expectQuickPicks(page, [3031]);
   await expect(page.locator('.mode-btn[data-mode="rift"]')).toHaveAttribute("aria-pressed", "true");

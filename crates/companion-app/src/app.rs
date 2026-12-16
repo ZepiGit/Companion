@@ -24,8 +24,7 @@ use crate::topbar::Topbar;
 /// scroll area. The rules describe the Dioxus mount, not the old UI's markup,
 /// which is why they live here instead of `assets/*.css`. Public so the SSR
 /// oracle can pin every declaration of the rule against the rendered output.
-pub const WRAPPER_CSS: &str =
-    "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; } \
+pub const WRAPPER_CSS: &str = "#dioxus-root, .companion-root { height: 100%; min-height: 0; display: flex; flex-direction: column; } \
      #pet-root, #pet-settings-card { position: absolute; inset: auto; } \
      #pet-settings-card { pointer-events: none; } \
      #pet-settings-card input, #pet-settings-card button, #pet-settings-card label { pointer-events: auto; }";
@@ -125,6 +124,9 @@ pub fn AppWithState(state: SharedState) -> Element {
 
     // The catalog loader shares demand across the shell and active tab.
     crate::data::static_data::use_catalog_loader(&state);
+    // Champs and Builds stay mounted together; the recommendation chain must
+    // be installed once, not once per tab surface.
+    crate::champs::detail::use_detail(&state);
 
     // The digit shortcuts listen on the document — the keydown target is
     // <body> whenever nothing inside the shell tree holds the focus, so the
@@ -141,6 +143,7 @@ pub fn AppWithState(state: SharedState) -> Element {
     // holds the focus. Both run on every renderer.
     let pro_row_open = crate::builds::provide_pro_row_open();
     let pro_rows = [state.data.champs.detail.pro_open, pro_row_open];
+    let builds_view = state.data.builds_view;
     let active_tab = state.active_tab;
 
     // Mount gate of the preview server (vite.next.config.mjs): the injected
@@ -203,7 +206,8 @@ pub fn AppWithState(state: SharedState) -> Element {
             class: SHELL_ROOT_CLASS,
             "data-theme": "terminal",
             onkeydown: move |event| {
-                crate::builds::escape::close_open_row_on_escape(pro_rows, &event.key(), *active_tab.peek());
+                let tab = crate::builds::escape::row_tab(*active_tab.peek(), *builds_view.peek());
+                crate::builds::escape::close_open_row_on_escape(pro_rows, &event.key(), tab);
             },
 
             style { dangerous_inner_html: "{SHELL_CSS}{WRAPPER_CSS}" }

@@ -255,7 +255,11 @@ fn tab_page() -> Page {
         use_context_provider(|| state.clone());
         use_hook({
             let state = state.clone();
-            move || seed_test_catalogs(&state, VERSION)
+            move || {
+                seed_test_catalogs(&state, VERSION);
+                let mut view = state.data.builds_view;
+                view.set(super::BuildsView::Editor);
+            }
         });
         rsx! { BuildsTab {} }
     })

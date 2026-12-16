@@ -61,12 +61,12 @@ pub(crate) struct Gates {
     /// (move mode opens it) and its evidence, fresh strictly below the TTL;
     /// `visible: !document.hidden` (ui/minimap-timers.js:308).
     pub frame: FrameGates,
-    /// The inhibitor layer: master, `inhibitors_v1`, the inhibitors hold and
-    /// fresh live evidence.
+    pub respawns_open: bool,
+    /// The inhibitor layer: master, `inhibitors_v1`, fresh live evidence
+    /// and, outside Mayhem, the inhibitors hold.
     pub inhibitors_open: bool,
-    /// The heal layer: master, the timers hold and fresh live and relic
-    /// evidence. It has no storage switch: the capture opt-in is the
-    /// backend's tracking status (ui/overlay.js:1081).
+    /// Heal relics require a tracking snapshot, fresh live and relic evidence
+    /// and, outside Mayhem, the timers hold. Capture opt-in is backend-owned.
     pub heals_open: bool,
 }
 
@@ -86,6 +86,7 @@ pub(crate) fn gates(state: &OverlayState, now: Duration) -> Gates {
     let relics = gate_input_for(state, Panel::Relics, now);
     Gates {
         frame,
+        respawns_open: state.mayhem_minimap() && gate::visible(Panel::Minimap, &minimap),
         inhibitors_open: gate::visible(Panel::Inhibitors, &inhibitors),
         // The hidden document is out of the observed layers' `base`
         // (ui/overlay.js:1073); the inhibitors' `visible` already says so.
@@ -111,6 +112,7 @@ pub fn layer_view(state: &OverlayState, now: Duration, origin: Option<Origin>) -
         clock_backwards: state.live_clock_backwards(),
         frame: &frame,
         inhibitors_open: gates.inhibitors_open,
+        respawns_open: gates.respawns_open,
         heals_open: gates.heals_open,
         lang: state.language_lang(),
     })

@@ -174,9 +174,9 @@ fn ssr_renders_the_two_hosts_for_the_selected_mode() {
         "{html}"
     );
     assert!(!html.contains(r#"id="ov-tiers-host" hidden=true"#));
-    // The tier toolbar: three queue buttons and six role buttons.
-    assert_eq!(count(&html, r#"role="radio""#), 9);
-    for queue in ["SR", "ARAM", "ARENA"] {
+    // The tier toolbar: four queue buttons and six role buttons.
+    assert_eq!(count(&html, r#"role="radio""#), 10);
+    for queue in ["SR", "ARAM", "MAYHEM", "ARENA"] {
         assert!(html.contains(&format!(r#"data-value="{queue}""#)));
     }
     for role in ["ALL", "TOP", "JUNGLE", "MID", "ADC", "SUPPORT"] {
@@ -191,11 +191,21 @@ fn ssr_renders_the_two_hosts_for_the_selected_mode() {
 fn row(id: i64, tier: &str, name: &str) -> RowProps {
     RowProps {
         champion_id: id,
+        position: "MID".to_owned(),
         tier: tier.to_owned(),
         name: name.to_owned(),
         icon: Some(icon_url(name)),
+        rank: "1".to_owned(),
+        games: "10,000".to_owned(),
         win_rate: "53.4%".to_owned(),
         pick_rate: "12.1%".to_owned(),
+        ban_rate: "–".to_owned(),
+        lane_win_rate: "–".to_owned(),
+        win_rate_change: "–".to_owned(),
+        avg_placement: "–".to_owned(),
+        first_place_rate: "–".to_owned(),
+        top4_rate: "–".to_owned(),
+        appearances: "–".to_owned(),
         title: format!("Open recommendations for {name}"),
     }
 }
@@ -206,7 +216,10 @@ fn table(rows: Vec<RowProps>, toggle: Option<ToggleProps>, note: Option<&str>) -
         note: note.map(str::to_owned),
         rows,
         toggle,
-        open_position: "MID".to_owned(),
+        sort: companion_core::champs_model::TierSort::Original,
+        best_first: true,
+        queue: companion_core::champs_model::TierQueue::Sr,
+        arena_columns: false,
     })
 }
 
@@ -214,7 +227,7 @@ fn tier_body(screen: TierScreen) -> String {
     render(move || {
         let screen = screen.clone();
         rsx! {
-            TierListBody { screen, lang: Lang::En, on_retry: |_| {}, on_toggle: |_| {}, on_open: |_| {} }
+            TierListBody { screen, lang: Lang::En, on_sort: |_| {}, on_retry: |_| {}, on_toggle: |_| {}, on_open: |_| {} }
         }
     })
 }
@@ -237,15 +250,11 @@ fn ssr_renders_the_tier_table_with_its_source_line_and_stale_marker() {
     );
     assert!(html.contains(r#"class="tier-table""#));
     for header in ["Tier", "Champion", "WR", "Pick"] {
-        assert!(html.contains(&format!(">{header}</th>")), "{header}");
+        assert!(html.contains(&format!(">{header}<")), "{header}");
     }
     assert_eq!(count(&html, r#"class="tier-table-row""#), 2);
-    assert_eq!(
-        count(&html, "tabindex=0"),
-        2,
-        "every row is a tab stop: {html}"
-    );
-    assert!(html.contains(r#"role="button""#));
+    assert_eq!(count(&html, r#"class="tier-open""#), 2);
+    assert!(!html.contains("aria-sort="));
     assert!(html.contains(r#"title="Open recommendations for Ahri""#));
     assert!(html.contains(r#"class="tier-label tier-S""#));
     assert!(html.contains(r#"class="tier-table-icon""#));
@@ -335,10 +344,16 @@ fn ssr_renders_the_segmented_row_as_a_roving_radiogroup() {
     assert!(html.contains(r#"role="radiogroup""#));
     assert!(html.contains(r#"class="seg-icon-row""#));
     assert!(html.contains(r#"aria-disabled="false""#));
-    assert_eq!(count(&html, r#"class="seg-icon-btn""#), 3);
+    for queue in TierQueue::ALL {
+        assert!(html.contains(&format!(r#"data-value="{}" role="radio""#, queue.as_str())));
+    }
     // Roving tabindex: exactly the selected radio is a tab stop.
     assert_eq!(count(&html, "tabindex=0"), 1, "{html}");
-    assert_eq!(count(&html, "tabindex=-1"), 2, "{html}");
+    assert_eq!(
+        count(&html, "tabindex=-1"),
+        TierQueue::ALL.len() - 1,
+        "{html}"
+    );
     assert!(
         html.contains(r#"data-value="ARAM" role="radio" aria-checked="true""#),
         "{html}"
@@ -346,7 +361,7 @@ fn ssr_renders_the_segmented_row_as_a_roving_radiogroup() {
     assert_eq!(count(&html, r#"aria-checked="true""#), 1);
     assert_eq!(
         count(&html, r#"class="seg-icon""#),
-        3,
+        TierQueue::ALL.len(),
         "the queue row has icons"
     );
     assert!(html.contains(r#"class="seg-label""#));
@@ -958,10 +973,9 @@ fn ssr_renders_the_whole_tab_from_a_seeded_state() {
     assert!(!html.contains(r#"id="quick-pick" hidden"#), "{html}");
     assert_eq!(count(&html, r#"class="qp-tile""#), 2);
     // Favorites first: the starred tile (Jinx) comes before the last pick.
-    assert!(
-        html.find("Jinx").unwrap() < html.find("Ahri").unwrap(),
-        "{html}"
-    );
+    let mut names = html.split(r#"class="qp-tile-name">"#).skip(1);
+    assert!(names.next().is_some_and(|s| s.starts_with("Jinx<")));
+    assert!(names.next().is_some_and(|s| s.starts_with("Ahri<")));
     assert_eq!(count(&html, r#"class="qp-star on""#), 1);
     // The tier table of the fixture with its source line (patch, region, rank).
     assert_eq!(
@@ -973,11 +987,8 @@ fn ssr_renders_the_whole_tab_from_a_seeded_state() {
     assert!(html.contains(">52.1%<"), "{html}");
     // A rate the provider leaves null (Syndra's pick rate, both of Amumu's)
     // draws the dash instead of a number.
-    assert_eq!(
-        count(&html, r#"<td class="tier-table-num">–</td>"#),
-        3,
-        "{html}"
-    );
+    assert_eq!(count(&html, r#"data-column="pickRate">–</td>"#), 2);
+    assert_eq!(count(&html, r#"data-column="winRate">–</td>"#), 1);
     assert!(html.contains("Summoner&#39;s Rift · Mid") || html.contains("Summoner's Rift · Mid"));
     // The tab does not draw the stale marker for a fresh list.
     assert!(!html.contains("Stale"));

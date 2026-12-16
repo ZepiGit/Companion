@@ -71,6 +71,120 @@ struct LivePoll {
     idle_streak: u32,
     end_failures: GameEndFailures,
     session: LiveSession,
+    damage: DamageCache,
+    damage_epoch: u64,
+}
+
+/// The poll owns the cache. Only public, validated champion slugs leave the
+/// process. A pending or failed request is never retried on the next live tick.
+#[derive(Default)]
+struct DamageCache {
+    mode: &'static str,
+    entries: HashMap<String, tokio::sync::oneshot::Receiver<Option<Value>>>,
+    ready: HashMap<String, Option<Value>>,
+}
+
+impl DamageCache {
+    fn enrich(&mut self, app: &Handle, mode: &str, players: &mut [Value]) {
+        let mode = match mode {
+            "ARAM" => "ARAM",
+            "MAYHEM" => "MAYHEM",
+            _ => return,
+        };
+        if self.mode != mode {
+            *self = Self {
+                mode,
+                ..Self::default()
+            };
+        }
+        if players.iter().all(|p| p["damageToChampions"].is_object()) {
+            return;
+        }
+        for player in players {
+            let Some(slug) = player["championKey"].as_str().filter(|s| {
+                !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric())
+            }) else {
+                continue;
+            };
+            if let Some(rx) = self.entries.get_mut(slug) {
+                match rx.try_recv() {
+                    Ok(result) => {
+                        self.ready.insert(slug.to_owned(), result);
+                    }
+                    Err(tokio::sync::oneshot::error::TryRecvError::Empty) => continue,
+                    Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
+                        self.ready.insert(slug.to_owned(), None);
+                    }
+                }
+                self.entries.remove(slug);
+            }
+            if let Some(result) = self.ready.get(slug) {
+                if let Some(damage) = result {
+                    player["damageEstimate"] = damage.clone();
+                }
+            } else if self.entries.len() < 3 && self.ready.len() + self.entries.len() < 10 {
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                self.entries.insert(slug.to_owned(), rx);
+                let slug = slug.to_ascii_lowercase();
+                app.runtime().spawn(async move {
+                    let _ = tx.send(fetch_damage(mode, &slug).await);
+                });
+            }
+        }
+    }
+}
+
+async fn fetch_damage(mode: &str, slug: &str) -> Option<Value> {
+    let url = if mode == "MAYHEM" {
+        format!("https://aramkit.com/en-US/champions/{slug}")
+    } else {
+        format!("https://www.murderbridge.com/champion/{slug}/stats/")
+    };
+    let response = crate::recommendations::http().get(&url).send().await.ok()?;
+    if !response.status().is_success() || response.url().as_str() != url {
+        return None;
+    }
+    let bytes = crate::http::read_bounded(response, 1024 * 1024)
+        .await
+        .ok()?;
+    parse_damage(mode, std::str::from_utf8(&bytes).ok()?)
+}
+
+fn parse_damage(mode: &str, html: &str) -> Option<Value> {
+    let mayhem = mode == "MAYHEM";
+    let title = html.split_once("<title>")?.1.split_once("</title>")?.0;
+    if !title.contains(if mayhem { "ARAM Mayhem" } else { "ARAM Stats" }) {
+        return None;
+    }
+    let read = |label: &str| {
+        let marker = if mayhem {
+            format!("<dt>{label} damage</dt><dd><strong class=\"performance-value\">")
+        } else {
+            format!("<div class=\"stat-table-label\">{label} Damage to Champions</div><div class=\"stat-table-data\"><span")
+        };
+        let tail = html.split_once(&marker)?.1;
+        let text = if mayhem {
+            tail
+        } else {
+            tail.split_once('>')?.1
+        };
+        let value = text
+            .split_once('<')?
+            .0
+            .replace(',', "")
+            .parse::<f64>()
+            .ok()?;
+        (value.is_finite() && value >= 0.0).then_some(value)
+    };
+    let physical = read("Physical")?;
+    let magic = read(if mayhem { "Magic" } else { "Magical" })?;
+    let true_damage = read("True")?;
+    (physical + magic + true_damage > 0.0).then(|| {
+        json!({
+            "physical": physical, "magic": magic, "true": true_damage,
+            "source": if mayhem { "ARAMKit" } else { "MurderBridge" }, "mode": mode
+        })
+    })
 }
 
 impl LivePoll {
@@ -197,7 +311,7 @@ impl LivePoll {
                 // position, level, respawn time left, and item gold (the sum of carried items,
                 // taken directly from the price fields). This feeds the death timers, the item
                 // value difference, and the compare-tab detection. respawn > 0 means dead.
-                let players: Vec<Value> = players
+                let mut players: Vec<Value> = players
                     .map(|ps| {
                         ps.iter()
                             .enumerate()
@@ -261,6 +375,12 @@ impl LivePoll {
                     "R": ab["R"]["abilityLevel"].as_i64().unwrap_or(0),
                     "level": active["level"].as_i64().unwrap_or(0),
                 });
+                // These are optional Live Client fields. A missing stat remains null;
+                // no champion base values are substituted for an unavailable reply.
+                let skin_id = me_player
+                    .and_then(|player| player["skinID"].as_i64())
+                    .filter(|id| *id >= 0);
+                let champion_stats = champion_stats(active);
                 let hud = (demand.tracker_hud || (foreground && demand.hud))
                     .then(|| app.minimap_hud())
                     .flatten();
@@ -325,6 +445,11 @@ impl LivePoll {
                     observed_at_unix_ms,
                     hud.as_ref(),
                 );
+                if self.damage_epoch != session.epoch {
+                    self.damage = DamageCache::default();
+                    self.damage_epoch = session.epoch;
+                }
+                self.damage.enrich(app, &mode, &mut players);
                 let payload = json!({
                     "inGame": true,
                     "gameTime": game_time,
@@ -340,6 +465,8 @@ impl LivePoll {
                     "contextGeneration": context["contextGeneration"],
                     "sessionKey": context["sessionKey"],
                     "championId": champion_id,
+                    "skinId": skin_id,
+                    "championStats": champion_stats,
                     "role": my_position,
                     "gold": gold,
                     "champion": champ,
@@ -390,6 +517,7 @@ impl LivePoll {
         self.session.observe_boundary(false);
         if self.end_failures.failed() && self.in_game {
             self.in_game = false;
+            self.damage = DamageCache::default();
             state.in_game.store(false, Ordering::Release);
             crate::data_dragon::refresh(app);
             app.backend().native_windows.live.send_replace(None);
@@ -899,12 +1027,42 @@ fn player_summary(p: &Value, mode: &str, index: usize, is_me: bool) -> Value {
         "key": key,
         "isMe": is_me,
         "championKey": champion_key,
+        "skinId": p["skinID"].as_i64().filter(|id| *id >= 0),
+        "damageToChampions": player_damage(p),
         "kills": p["scores"]["kills"].as_i64().unwrap_or(0),
         "deaths": p["scores"]["deaths"].as_i64().unwrap_or(0),
         "assists": p["scores"]["assists"].as_i64().unwrap_or(0),
         "wardScore": p["scores"]["wardScore"].as_f64(),
         "spells": [spell("summonerSpellOne"), spell("summonerSpellTwo")],
         "items": player_items(p),
+    })
+}
+
+/// Reads the Live Client's per-player champion-damage totals when all three types
+/// are present. A partial object stays null so consumers never mistake missing
+/// telemetry for zero damage.
+fn player_damage(player: &Value) -> Option<Value> {
+    let scores = &player["scores"];
+    let read = |key: &str| {
+        scores[key]
+            .as_f64()
+            .or_else(|| player[key].as_f64())
+            .filter(|value| value.is_finite() && *value >= 0.0)
+    };
+    let physical = read("physicalDamageDealtToChampions")?;
+    let magic = read("magicDamageDealtToChampions")?;
+    let true_damage = read("trueDamageDealtToChampions")?;
+    Some(json!({ "physical": physical, "magic": magic, "true": true_damage }))
+}
+
+/// Optional active-player combat stats from the Live Client. Missing values remain null.
+fn champion_stats(active: &Value) -> Value {
+    let stats = &active["championStats"];
+    json!({
+        "attackDamage": stats["attackDamage"].as_f64(),
+        "maxHealth": stats["maxHealth"].as_f64(),
+        "magicResist": stats["magicResist"].as_f64(),
+        "armor": stats["armor"].as_f64(),
     })
 }
 
@@ -1088,6 +1246,34 @@ mod tests {
         assert!(!minimap_history_complete(&data, 20.0));
         data["events"]["Events"] = json!([{ "EventName":"DragonKill", "EventTime":10.0 }]);
         assert!(!minimap_history_complete(&data, 20.0));
+    }
+
+    #[test]
+    fn public_damage_parser_rejects_wrong_mode_and_requires_three_types() {
+        let html = r#"<title>Jinx ARAM Stats 16.24.1</title>
+            <div class="stat-table-label">Physical Damage to Champions</div><div class="stat-table-data"><span>26,927.22</span>
+            <div class="stat-table-label">Magical Damage to Champions</div><div class="stat-table-data"><span>1,139.54</span>
+            <div class="stat-table-label">True Damage to Champions</div><div class="stat-table-data"><span>390.55</span>"#;
+        assert_eq!(parse_damage("ARAM", html).unwrap()["physical"], 26927.22);
+        assert!(parse_damage("MAYHEM", html).is_none());
+        assert!(
+            parse_damage("ARAM", html.replace("True Damage", "Other Damage").as_str()).is_none()
+        );
+    }
+
+    #[test]
+    fn player_damage_requires_all_nonnegative_finite_types() {
+        let complete = json!({"scores": {
+            "physicalDamageDealtToChampions": 120.0,
+            "magicDamageDealtToChampions": 30,
+            "trueDamageDealtToChampions": 5.0,
+        }});
+        assert_eq!(
+            player_damage(&complete),
+            Some(json!({"physical":120.0,"magic":30.0,"true":5.0}))
+        );
+        assert!(player_damage(&json!({"scores":{"physicalDamageDealtToChampions":120,"magicDamageDealtToChampions":30}})).is_none());
+        assert!(player_damage(&json!({"scores":{"physicalDamageDealtToChampions":-1,"magicDamageDealtToChampions":30,"trueDamageDealtToChampions":5}})).is_none());
     }
 
     #[test]

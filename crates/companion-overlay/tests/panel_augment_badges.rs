@@ -46,6 +46,29 @@ fn scenario_snapshot() -> Value {
         .expect("the scenario carries an offer")
 }
 
+fn mayhem_live() -> Value {
+    let path =
+        repo_root().join("crates/companion-core/tests/fixtures/scenarios/ingame-aram-mayhem.json");
+    let scenario: Vec<Value> =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("scenario exists"))
+            .expect("scenario is JSON");
+    scenario
+        .into_iter()
+        .find(|pair| pair[0] == "live")
+        .map(|pair| {
+            let mut live = pair[1].clone();
+            live["mapTerrain"] = json!("Default");
+            live["hud"] = json!({
+                "gameClientRectPx": {"x": 0, "y": 0, "width": 2560, "height": 1440},
+                "flipMinimap": false,
+                "minimapScaleMilli": 1470,
+                "globalScaleMilli": 550
+            });
+            live
+        })
+        .expect("the scenario carries live evidence")
+}
+
 /// The same offer as a later revision of one generation.
 fn revision(number: u64) -> Value {
     let mut snapshot = scenario_snapshot();
@@ -942,6 +965,10 @@ impl Rig {
         self.receive(EventName::AugmentSelection, payload);
     }
 
+    fn mayhem(&self) {
+        self.receive(EventName::Live, mayhem_live());
+    }
+
     /// The host shows or hides the overlay window.
     fn show_window(&self, visible: bool) {
         self.shared
@@ -1104,6 +1131,41 @@ fn mayhem_snapshot(number: u64) -> Value {
 }
 
 /// The shell paints S/B/A with two champion rows, one general row and no pick rate.
+#[test]
+fn mayhem_badges_use_minimap_surface_and_not_card_geometry() {
+    let mut rig = Rig::new(egui::vec2(2560.0, 1440.0), 1.0);
+    rig.mayhem();
+    rig.offer(mayhem_snapshot(3));
+    rig.frame();
+    assert_eq!(rig.harness.query_all_by_label("S").count(), 1);
+    assert_eq!(rig.harness.query_all_by_label("B").count(), 1);
+    assert_eq!(rig.harness.query_all_by_label("A").count(), 1);
+    // The card anchors are around y=621; Mayhem badges stay on the minimap
+    // surface instead of following those captured card coordinates.
+    for tier in ["S", "B", "A"] {
+        assert!(
+            rig.harness.get_by_label(tier).rect().top() > 1000.0,
+            "{tier}"
+        );
+    }
+}
+
+#[test]
+fn mayhem_badges_do_not_leave_card_position_badges() {
+    let mut rig = Rig::hd();
+    rig.mayhem();
+    rig.offer(mayhem_snapshot(3));
+    rig.frame();
+    assert_eq!(
+        rig.harness.query_all_by_label_contains("For Ahri").count(),
+        0
+    );
+    assert_eq!(
+        rig.harness.query_all_by_label_contains("General").count(),
+        0
+    );
+}
+
 #[test]
 fn mayhem_queue_3270_paints_s_b_a_from_two_champion_rows_and_one_general_row() {
     let snapshot = mayhem_snapshot(3);

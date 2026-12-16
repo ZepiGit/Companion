@@ -1,4 +1,4 @@
-//! The right column of the Champs tab: the champion head, the detail tabs
+//! Shared champion browsing for Champs and Builds: the champion head, detail tabs
 //! (jump anchors), the empty box and the champion page with its action row,
 //! build variants, spells, starting and completed items, the rune board, the
 //! skill order, the ProBuilds list and the matchup card.
@@ -399,7 +399,7 @@ impl DetailHandle {
                 || state.lang_peek(),
             )
             .await;
-            let active = *state.active_tab.peek() == companion_core::shell::TabId::Recs;
+            let active = state.data.champs.browsing(&state);
             match after {
                 AfterRec::WaitItems if !active => {
                     this.waits
@@ -565,16 +565,15 @@ impl DetailHandle {
 
 /// The right column: `.champs-right` of ui/index.html.
 #[component]
-pub fn DetailColumn() -> Element {
+pub fn DetailColumn(#[props(default = false)] builds: bool) -> Element {
     let state = use_context::<AppState>();
-    use_detail(&state);
     if !crate::data::tab_visible(&state) {
         return rsx! {};
     }
-    rsx! { DetailContent {} }
+    rsx! { DetailContent { builds } }
 }
 
-pub(super) fn use_detail(state: &AppState) {
+pub(crate) fn use_detail(state: &AppState) {
     let detail = state.data.champs.detail.clone();
     super::trends::use_route(state);
     use_context_provider(notes::Drafts::new);
@@ -586,7 +585,7 @@ pub(super) fn use_detail(state: &AppState) {
         let detail = detail.clone();
         let previous = use_hook(|| Rc::new(RefCell::new(0_u64)));
         use_effect(move || {
-            if *state.active_tab.read() != companion_core::shell::TabId::Recs {
+            if !state.data.champs.browsing(&state) {
                 return;
             }
             let (count, show_build) = *state.data.champion.picks.read();
@@ -597,6 +596,10 @@ pub(super) fn use_detail(state: &AppState) {
             let Some(pick) = state.data.champion.current.peek().clone() else {
                 return;
             };
+            if show_build && *state.active_tab.peek() == companion_core::shell::TabId::Recs {
+                let mut details = state.data.champs.show_details;
+                details.set(true);
+            }
             detail.select(&state, pick.id, show_build);
         });
     }
@@ -606,7 +609,9 @@ pub(super) fn use_detail(state: &AppState) {
         let state = state.clone();
         let detail = detail.clone();
         use_effect(move || {
-            if !crate::data::tab_visible(&state) {
+            // A hidden tab may finish its provider request, but it must not
+            // start catalog work until its recommendation surface is active.
+            if !state.data.champs.browsing(&state) {
                 return;
             }
             let waits = *detail.waits.read();
@@ -643,7 +648,7 @@ pub(super) fn use_detail(state: &AppState) {
 }
 
 #[component]
-pub(super) fn DetailContent() -> Element {
+pub(crate) fn DetailContent(builds: bool) -> Element {
     let state = use_context::<AppState>();
     let detail = state.data.champs.detail.clone();
     let lang = state.lang();
@@ -653,12 +658,17 @@ pub(super) fn DetailContent() -> Element {
     let content_hidden = page.content_hidden;
     let empty_hidden = page.empty_hidden;
     let empty = page.empty.clone();
-    let save_hidden = page.view.as_ref().is_none_or(|view| view.save_hidden);
+    let save_hidden = content_hidden || page.view.as_ref().is_none_or(|view| view.save_hidden);
     let meta = page.meta.clone();
     let head_gen = page.head_gen;
     let notes_champion = page.champion;
     drop(page);
-    let tab = *detail.tab.read();
+    let tab = match (builds, *detail.tab.read()) {
+        (true, DetailTab::Runes) => DetailTab::Runes,
+        (true, _) => DetailTab::Build,
+        (false, DetailTab::Trends) => DetailTab::Trends,
+        (false, _) => DetailTab::Matchups,
+    };
     let trends = tab == DetailTab::Trends;
     let busy = if state.data.champs.trends.page.read().busy {
         "true"
@@ -686,14 +696,16 @@ pub(super) fn DetailContent() -> Element {
                     span { id: "rec-champion-context", "{head.context}" }
                 }
                 div { class: "rec-champion-actions",
+                    if builds {
                     button {
                         id: "rec-act-save",
                         class: "adopt-primary",
                         hidden: save_hidden,
                         "data-i18n": "rec.adopt",
-                        title: "Save start + best core + boots + situational items as a build",
+                        title: i18n_ctx::tr(lang, "rec.adopt").into_owned(),
                         onclick: move |_| actions::save_as_build(&save_state),
                         {i18n_ctx::tr(lang, "rec.adopt").as_ref()}
+                    }
                     }
                     button {
                         id: "rec-act-live",
@@ -704,8 +716,8 @@ pub(super) fn DetailContent() -> Element {
                     }
                 }
             }
-            NotesSection { champion_id: notes_champion, lang }
-            DetailTabs { applied_runes_key: applied.runes_view_key, applied_runes_controls: applied.runes_view_controls, matchups_hidden: applied.matchups_view_hidden, tab, lang }
+            if !builds { NotesSection { champion_id: notes_champion, lang } }
+            DetailTabs { builds, applied_runes_key: applied.runes_view_key, applied_runes_controls: applied.runes_view_controls, matchups_hidden: applied.matchups_view_hidden, tab, lang }
             EmptyBoxView { empty, hidden: empty_hidden, lang }
             div { id: "rec-content", hidden: content_hidden,
                 div { class: "rec-action-row", id: "rec-action-row",
@@ -723,36 +735,37 @@ pub(super) fn DetailContent() -> Element {
                             }
                         }
                     }
-                    actions::ActionButtons { lang }
+                    if builds { actions::ActionButtons { lang } }
                 }
-                comparison::SourceComparison { lang }
-                div { id: "champion-build-panel", hidden: trends,
-                    if !trends {
-                    div { class: "loadout-split champion-loadout",
-                        div { class: "champion-loadout-right",
-                            variants::VariantsSection { lang }
-                            spells::SpellsSection { lang }
-                            items::StarterSection { lang }
-                            items::CompletedSection { lang }
+                if builds {
+                    comparison::SourceComparison { lang }
+                    div { id: "champion-build-panel",
+                        div { class: "loadout-split champion-loadout",
+                            div { class: "champion-loadout-right",
+                                variants::VariantsSection { lang }
+                                spells::SpellsSection { lang }
+                                items::StarterSection { lang }
+                                items::CompletedSection { lang }
+                            }
+                            div { class: "champion-loadout-left",
+                                runes::RunesSection { lang }
+                                skills::SkillsSection { lang }
+                            }
                         }
-                        div { class: "champion-loadout-left",
-                            runes::RunesSection { lang }
-                            skills::SkillsSection { lang }
-                        }
+                        probuilds::ProBuildsSection { lang }
                     }
-                    probuilds::ProBuildsSection { lang }
-                    matchups::MatchupsSection { lang }
+                } else {
+                    div { id: "champion-matchups-panel", hidden: trends,
+                        if !trends { matchups::MatchupsSection { lang } }
                     }
-                }
-                section {
-                    id: "champion-trends-panel",
-                    class: "champion-trends",
-                    role: "region",
-                    "aria-labelledby": "champion-view-trends",
-                    "aria-busy": "{busy}",
-                    hidden: !trends,
-                    if trends && !content_hidden {
-                        TrendsContent {}
+                    section {
+                        id: "champion-trends-panel",
+                        class: "champion-trends",
+                        role: "region",
+                        "aria-labelledby": "champion-view-trends",
+                        "aria-busy": "{busy}",
+                        hidden: !trends,
+                        if trends && !content_hidden { TrendsContent {} }
                     }
                 }
             }
@@ -838,6 +851,7 @@ fn NotesSection(champion_id: Option<i64>, lang: Lang) -> Element {
 /// Matchups scroll to their section; Trends swaps the panel.
 #[component]
 fn DetailTabs(
+    builds: bool,
     applied_runes_key: &'static str,
     applied_runes_controls: &'static str,
     matchups_hidden: bool,
@@ -861,12 +875,23 @@ fn DetailTabs(
                 "type": "button",
                 id: "{id}",
                 "aria-current": if active { Some("page") } else { None },
-                "aria-controls": if tab == DetailTab::Trends && view != DetailTab::Trends { None } else { Some(controls) },
+                "aria-controls": if !builds && view == DetailTab::Build { Some("tab-builds") } else if tab == DetailTab::Trends && view != DetailTab::Trends { None } else { Some(controls) },
                 "aria-expanded": if view == DetailTab::Trends { Some(if active { "true" } else { "false" }) } else { None },
                 "data-champion-view": match view { DetailTab::Build => "build", DetailTab::Runes => "runes", DetailTab::Matchups => "matchups", DetailTab::Trends => "trends" },
                 "data-i18n": "{key}",
                 hidden,
-                onclick: move |_| detail.show_tab(&state, view, controls),
+                onclick: move |_| {
+                    if !builds && view == DetailTab::Build {
+                        let mut surface = state.data.builds_view;
+                        surface.set(crate::builds::BuildsView::Recommendations);
+                        let mut selected = detail.tab;
+                        selected.set(DetailTab::Build);
+                        state.data.champs.trends.show_build();
+                        state.switch_tab(companion_core::shell::TabId::Builds);
+                    } else {
+                        detail.show_tab(&state, view, controls);
+                    }
+                },
                 {i18n_ctx::tr(lang, key).as_ref()}
             }
         }
@@ -878,9 +903,12 @@ fn DetailTabs(
             "aria-label": "{label}",
             "data-i18n-aria": "champions.detailNav",
             {button(DetailTab::Build, "champion-view-build", "champion-build-panel", "champions.view.build", false)}
-            {button(DetailTab::Runes, "champion-view-runes", applied_runes_controls, applied_runes_key, false)}
+            if builds {
+                {button(DetailTab::Runes, "champion-view-runes", applied_runes_controls, applied_runes_key, false)}
+            } else {
             {button(DetailTab::Matchups, "champion-view-matchups", "sec-matchups", "champions.view.matchups", matchups_hidden)}
-            {button(DetailTab::Trends, "champion-view-trends", "champion-trends-panel", "champions.view.trends", false)}
+                {button(DetailTab::Trends, "champion-view-trends", "champion-trends-panel", "champions.view.trends", false)}
+            }
         }
     }
 }

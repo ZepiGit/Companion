@@ -9,6 +9,7 @@ import { bootedApp, expect, test } from "../live-suite.fixture.js";
 async function openAhri(page) {
   await bootedApp(page, "champ-select-ahri&pet=off");
   await page.locator('.tab[data-tab="recs"]').click();
+  await page.locator("#champs-view-details").click();
   await page.locator("#rec-champ").fill("Ahri");
   await page.locator("#rec-champ-ac .champ-ac-opt").filter({ hasText: "Ahri" }).first().click();
   await expect(page.locator("#rec-content")).toBeVisible();
@@ -235,6 +236,8 @@ test("the draft board summarises the stored note and jumps into the editor", asy
   // The edit button jumps to the notebook editor of the own champion.
   await page.locator("#draft-notes-edit").click();
   await expect(page.locator("#tab-recs")).toHaveClass(/active/);
+  await expect(page.locator("#champs-view-details")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#champion-details-panel")).toBeVisible();
   await expect(page.locator("#champion-notes")).toBeVisible();
   await expect(page.locator("#champion-notes .notes-text").filter({ hasText: "Draft strategy text" })).toBeVisible();
 });

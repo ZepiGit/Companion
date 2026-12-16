@@ -200,21 +200,12 @@ pub struct HeatNode {
     pub hidden: bool,
     /// Its place, once a render has set one.
     pub rect: Option<Rect>,
-    /// The canvas.
-    pub canvas_hidden: bool,
-    /// The respawn chip and its text.
-    pub respawn_hidden: bool,
-    pub chip: String,
-    /// The tag that says the cells are an estimate.
-    pub tag_hidden: bool,
-    pub tag: String,
 }
 
-/// The layer over the minimap, as it shows.
+/// The probability canvas over the minimap, without any text overlays.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layer {
     pub rect: Rect,
-    pub body: LayerBody,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -223,14 +214,6 @@ pub struct Rect {
     pub top: f64,
     pub width: f64,
     pub height: f64,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum LayerBody {
-    /// The probability cells and the tag that says they are an estimate.
-    Cells { tag: String },
-    /// The jungler is dead: how long until it is back.
-    Respawn { chip: String },
 }
 
 /// A blob of the heatmap: a radial gradient from `alpha` at its centre to
@@ -1192,11 +1175,6 @@ impl Page {
             heat: HeatNode {
                 hidden: true,
                 rect: None,
-                canvas_hidden: false,
-                respawn_hidden: true,
-                chip: String::new(),
-                tag_hidden: true,
-                tag: String::new(),
             },
             fade: Fade::default(),
             timers: Timers::default(),
@@ -1381,7 +1359,6 @@ impl Page {
             None => {
                 self.heat.hidden = true;
                 self.fade.clear(now);
-                self.heat.respawn_hidden = true;
             }
             Some(css) => {
                 let number = |key: &str| css[key].as_f64().unwrap_or(0.0);
@@ -1391,26 +1368,11 @@ impl Page {
                     width: number("width"),
                     height: number("height"),
                 };
-                self.heat.hidden = false;
                 self.heat.rect = Some(rect);
-                if mode == "respawn" {
+                self.heat.hidden = mode != "cells";
+                if self.heat.hidden {
                     self.fade.clear(now);
-                    self.heat.canvas_hidden = true;
-                    self.heat.tag_hidden = true;
-                    self.heat.respawn_hidden = false;
-                    self.heat.chip = match plan["seconds"].as_f64() {
-                        None => tr(env.lang, "jungle.heatmap.respawningUnknown", &[]),
-                        Some(seconds) => tr(
-                            env.lang,
-                            "jungle.heatmap.respawning",
-                            &[("seconds", crate::format::js_number_string(seconds))],
-                        ),
-                    };
                 } else {
-                    self.heat.respawn_hidden = true;
-                    self.heat.canvas_hidden = false;
-                    self.heat.tag_hidden = false;
-                    self.heat.tag = tr(env.lang, "jungle.estimate.tag", &[]);
                     let dpr = env.origin.map_or(1.0, |origin| origin.scale);
                     self.fade.paint(
                         &plan["frame"],
@@ -1532,17 +1494,9 @@ impl Page {
         if self.heat.hidden {
             return None;
         }
-        let rect = self.heat.rect?;
-        let body = if !self.heat.respawn_hidden {
-            LayerBody::Respawn {
-                chip: self.heat.chip.clone(),
-            }
-        } else {
-            LayerBody::Cells {
-                tag: self.heat.tag.clone(),
-            }
-        };
-        Some(Layer { rect, body })
+        Some(Layer {
+            rect: self.heat.rect?,
+        })
     }
 
     /// The canvas content; `None` while it is clear.

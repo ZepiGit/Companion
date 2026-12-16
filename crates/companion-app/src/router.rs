@@ -4,6 +4,8 @@
 //! come from companion-core::shell; this module stays the thin renderer. Tab
 //! contents are the dedicated tab surfaces, mounted into their panels.
 
+pub(crate) mod postgame;
+
 use dioxus::prelude::*;
 
 use std::cell::RefCell;
@@ -284,6 +286,7 @@ pub(crate) fn TabPanels() -> Element {
                 TabPanel { key: "{tab.as_str()}", tab: tab, active: tab == active }
             }
         }
+        postgame::PostgameReview {}
     }
 }
 

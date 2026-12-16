@@ -89633,7 +89633,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -89670,7 +89670,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -89707,7 +89707,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -89877,7 +89877,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -89914,7 +89914,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -89951,7 +89951,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90139,7 +90139,7 @@
               "args": {
                 "queue": "ARENA",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90172,7 +90172,7 @@
               "args": {
                 "queue": "ARENA",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90209,7 +90209,7 @@
               "args": {
                 "queue": "ARENA",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90404,7 +90404,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90441,7 +90441,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90478,7 +90478,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90515,7 +90515,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90548,7 +90548,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             },
@@ -90956,7 +90956,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -90993,7 +90993,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -91026,7 +91026,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -91417,7 +91417,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -91455,7 +91455,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -91492,7 +91492,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -92514,7 +92514,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -94042,7 +94042,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -94098,7 +94098,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -96277,7 +96277,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -96310,7 +96310,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -96343,7 +96343,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -97148,7 +97148,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -98307,7 +98307,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -98340,7 +98340,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -98373,7 +98373,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -98410,7 +98410,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -98447,7 +98447,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -99813,7 +99813,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -99846,7 +99846,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -99883,7 +99883,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -103024,7 +103024,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -103048,7 +103048,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -103072,7 +103072,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -103100,7 +103100,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -103907,7 +103907,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -105083,7 +105083,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -108704,7 +108704,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -108732,7 +108732,7 @@
               "args": {
                 "queue": "ARAM",
                 "role": "ALL",
-                "tier": "emerald",
+                "tier": "all",
                 "region": "GLOBAL"
               }
             }
@@ -108741,7 +108741,7 @@
       ]
     },
     {
-      "id": "chain-overview-in-mayhem-keeps-the-queue-and-loads-nothing",
+      "id": "chain-overview-in-mayhem-loads-the-mayhem-queue",
       "fn": "Date.__champsModelOracle",
       "args": [
         "chain",
@@ -108796,15 +108796,26 @@
         {
           "step": "0:tier.overview",
           "tier": {
-            "state": "empty"
+            "state": "loading",
+            "body": "tiers.loading"
           },
           "hub": {
-            "state": "loading",
-            "body": "Loading augment tiers…",
+            "state": "empty",
+            "names": [],
             "note": null
           },
           "metaLoads": 0,
-          "invokes": []
+          "invokes": [
+            {
+              "command": "fetch_tier_list",
+              "args": {
+                "queue": "MAYHEM",
+                "role": "ALL",
+                "tier": "all",
+                "region": "GLOBAL"
+              }
+            }
+          ]
         }
       ]
     },

@@ -66,7 +66,7 @@ impl Tone {
         }
     }
 
-    fn of(class: &str) -> Self {
+    pub(crate) fn of(class: &str) -> Self {
         match class {
             "soon" => Self::Soon,
             "ally" => Self::Ally,

@@ -15,16 +15,16 @@ mod jungler_replay;
 use std::time::Duration;
 
 use common::{jungler_golden, GAME};
-use companion_core::overlay::jungler_page::{Layer, LayerBody, Rect};
+use companion_core::overlay::jungler_page::{Layer, Rect};
 use companion_overlay::panels::heatmap::{self, compose, HeatTexture, CANVAS_OPACITY};
-use companion_overlay::panels::PanelCtx;
+
 use companion_overlay::theme::{css_color, Theme};
 use egui_kittest::Harness;
 use jungler_replay::{assert_close, assert_draws, case, cases, install_test_fonts, Rig, Run};
 use serde_json::{json, Value};
 
 #[test]
-fn the_layer_reproduces_the_js_golden() {
+fn the_probability_canvas_reproduces_the_js_golden() {
     let mut checked = 0;
     let mut draws = 0;
     for case in cases() {
@@ -32,11 +32,15 @@ fn the_layer_reproduces_the_js_golden() {
         for (index, (op, expected)) in case.ops.iter().zip(&case.snapshots).enumerate() {
             let place = format!("{} op {index} ({})", case.id, op["op"]);
             run.apply(op);
-            assert_close(
-                &run.heat_json(),
-                &expected["heat"],
-                &format!("{place} heat"),
-            );
+            // The original page could leave the layer open for a respawn chip.
+            // Only its canvas is part of the native minimap now.
+            let heat = &expected["heat"];
+            let canvas = json!({
+                "hidden": heat["hidden"] == true || heat["canvasHidden"] == true,
+                "rect": heat["rect"],
+                "backing": heat["backing"],
+            });
+            assert_close(&run.heat_json(), &canvas, &format!("{place} heat"));
             let commands = run.draws_json();
             assert_draws(&commands, &expected["draws"], &format!("{place} draws"));
             draws += commands.as_array().map_or(0, Vec::len);
@@ -142,9 +146,8 @@ fn only_probability_cells_are_drawn_never_a_position() {
             "{blob:?}"
         );
     }
-    // The layer carries a tag for the estimate and nothing else.
     let layer = page.layer().expect("the layer shows");
-    assert!(matches!(layer.body, LayerBody::Cells { .. }));
+    assert_eq!((layer.rect.width, layer.rect.height), canvas.size);
     // Cells whose probability is zero or below draw nothing at all.
     let cells = 6;
     assert_eq!(canvas.blobs.len(), cells - 2);
@@ -325,8 +328,8 @@ fn the_shell_paints_the_canvas_over_the_minimap_and_nothing_elsewhere() {
     // Far from every cell the layer is clear; the window is transparent.
     assert_eq!(pixel(&mut rig, 4, 4)[3], 0);
     assert_eq!(pixel(&mut rig, 370, 4)[3], 0);
-    // The tag at the lower left says it is an estimate.
-    assert!(pixel(&mut rig, 6, 372)[3] > 100);
+    // The estimate explanation stays on the independent status card.
+    assert_eq!(pixel(&mut rig, 6, 372)[3], 0);
     // Outside the minimap nothing is painted (the window is click-through and
     // transparent): next to the layer.
     let image = rig.harness.render().expect("the frame renders");
@@ -351,15 +354,30 @@ fn the_layer_leaves_the_screen_in_move_mode_and_comes_back() {
 }
 
 #[test]
-fn the_respawn_chip_sits_in_the_middle_of_the_layer() {
-    let golden = case("a-respawn-chip-replaces-the-cells");
+fn death_clears_previous_cells_without_covering_the_map_and_reviving_restores_them() {
+    let golden = case("cells-draw-at-once-and-fade-out-3-5-seconds-after-arrival");
     let mut rig = Rig::new(&golden.setup, egui::vec2(1920.0, 1080.0));
-    rig.play(&golden.ops[0]);
-    // The chip's fill is `rgba(10, 11, 13, .55)`; a cell would be red.
-    let middle = pixel(&mut rig, 190, 190);
-    assert!(middle[3] > 60 && middle[0] < 60, "{middle:?}");
-    // No cells and no tag: a corner of the layer is clear.
-    assert_eq!(pixel(&mut rig, 6, 372)[3], 0);
+    let mut op = golden.ops[0].clone();
+    rig.play(&op);
+    assert!(pixel(&mut rig, 190, 190)[3] > 20);
+    for (revision, seconds) in [(2, Some(12)), (3, None)] {
+        let payload = &mut op["payload"];
+        payload["revision"] = json!(revision);
+        payload["jungler"]["isDead"] = json!(true);
+        payload["jungler"]["respawnSeconds"] = json!(seconds);
+        payload["probability"]["is_dead"] = json!(true);
+        payload["probability"]["respawn_in_s"] = json!(seconds);
+        rig.play(&op);
+        let painted = rig.harness.state().painted();
+        assert!(painted.contains("jungler"));
+        assert!(!painted.contains("jungler-heatmap"));
+        assert_eq!(pixel(&mut rig, 190, 190)[3], 0);
+        assert_eq!(pixel(&mut rig, 6, 372)[3], 0);
+    }
+    let mut revived = golden.ops[0].clone();
+    revived["payload"]["revision"] = json!(4);
+    rig.play(&revived);
+    assert!(pixel(&mut rig, 190, 190)[3] > 20);
 }
 
 #[test]
@@ -384,22 +402,17 @@ fn layer_snapshot(name: &str, id: &str, ops: usize, steps: usize) {
         run.apply(&json!({ "op": "advance", "ms": 17 }));
     }
     let page = run.state.jungler();
-    let layer = page.layer().expect("the layer shows");
-    let canvas = page.canvas().cloned();
-    let generation = page.canvas_generation();
-    let moved = Layer {
+    let rect = page.heat().rect.expect("the minimap is calibrated");
+    let layer = page.layer().map(|_| Layer {
         rect: Rect {
             left: 20.0,
             top: 20.0,
-            width: layer.rect.width,
-            height: layer.rect.height,
+            ..rect
         },
-        body: layer.body,
-    };
-    let size = egui::vec2(
-        (layer.rect.width + 40.0) as f32,
-        (layer.rect.height + 40.0) as f32,
-    );
+    });
+    let canvas = page.canvas().cloned();
+    let generation = page.canvas_generation();
+    let size = egui::vec2((rect.width + 40.0) as f32, (rect.height + 40.0) as f32);
     let theme = Theme::overlay();
     let mut texture = HeatTexture::default();
     let mut harness = Harness::builder()
@@ -409,19 +422,17 @@ fn layer_snapshot(name: &str, id: &str, ops: usize, steps: usize) {
             theme.apply(ui.ctx());
             ui.painter()
                 .rect_filled(ui.max_rect(), 0.0, css_color(GAME));
-            let ctx = PanelCtx {
-                theme: &theme,
-                language: "en",
-            };
-            let handle = texture.get(ui.ctx(), canvas.as_ref(), generation).cloned();
-            heatmap::paint(ui, &moved, handle.as_ref(), &ctx);
+            if let Some(layer) = &layer {
+                let handle = texture.get(ui.ctx(), canvas.as_ref(), generation);
+                heatmap::paint(ui, layer, handle);
+            }
         });
     harness.run();
     harness.snapshot(name);
 }
 
 #[test]
-fn the_layer_with_its_cells_and_tag() {
+fn the_layer_with_only_cells() {
     layer_snapshot(
         "heatmap_cells",
         "cells-draw-at-once-and-fade-out-3-5-seconds-after-arrival",
@@ -441,7 +452,7 @@ fn the_layer_half_way_through_a_fade() {
 }
 
 #[test]
-fn the_layer_with_its_respawn_chip() {
+fn the_map_is_clear_during_respawn() {
     layer_snapshot("heatmap_respawn", "a-respawn-chip-replaces-the-cells", 1, 0);
 }
 

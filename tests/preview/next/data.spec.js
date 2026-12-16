@@ -37,6 +37,7 @@ test("a language switch reloads both catalogs for the new locale", async ({ page
   await emit(page, "locale", { locale: "de_DE" });
   expect(await callsOf(page, "get_item_db")).toHaveLength(before);
   await page.locator('.tab[data-tab="builds"]').click();
+  await expect(page.locator("#build-recommendations")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
   const itemCalls = await callsOf(page, "get_item_db");
   const metaCalls = await callsOf(page, "get_static_meta");

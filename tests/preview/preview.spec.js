@@ -1,4 +1,4 @@
-import { expect, expectStableScreenshot, overrideCommands, test } from "./live-suite.fixture.js";
+import { expect, expectStableScreenshot, overrideCommands, setMode, test } from "./live-suite.fixture.js";
 
 // The tracker layer is held at full opacity for the baselines; every other
 // nondeterministic layer is hidden by the shared helper.
@@ -35,7 +35,7 @@ test("unknown preview scenarios use the disconnected fixture", async ({ page }) 
 for (const button of ["rec-act-overlay", "live-act-overlay"]) {
   test(`${button} opens the Overlay settings subtab with the mounted cards`, async ({ page }) => {
     await page.goto("/?preview=dashboard");
-    const tab = button === "rec-act-overlay" ? "recs" : "live";
+    const tab = button === "rec-act-overlay" ? "builds" : "live";
     await page.locator(`.tab[data-tab="${tab}"]`).click();
     await page.locator(`#${button}`).dispatchEvent("click");
     await expect(page.locator("#tab-settings")).toHaveClass(/active/);
@@ -94,16 +94,18 @@ test("browse champion and mode remain separate from the authoritative live pick"
   await page.goto("/?preview=champ-select-ahri&pet=off");
   await expect(page.locator("#champ")).toHaveText("Ahri");
   await expect(page.locator("#live-rec")).toBeVisible();
-  await page.locator('.tab[data-tab="recs"]').click();
-  await page.locator("#rec-champ").fill("Jinx");
-  await page.locator("#rec-champ").press("Tab");
-  await expect(page.locator("#rec-champion-name")).toHaveText("Jinx");
-  await expect(page.locator("#rec-content")).toBeVisible();
+  await page.locator('.tab[data-tab="builds"]').click();
+  const recommendations = page.locator("#build-recommendations");
+  const search = recommendations.locator("#rec-champ");
+  await search.fill("Jinx");
+  await search.press("Tab");
+  await expect(recommendations.locator("#rec-champion-name")).toHaveText("Jinx");
+  await expect(recommendations.locator("#rec-content")).toBeVisible();
   await expect(page.locator("#champ")).toHaveText("Ahri");
-  await page.locator("#mode-alt-toggle").click();
-  await page.locator('.mode-btn[data-mode="aram"]').click();
+  await setMode(page, "aram");
   await page.locator('.tab[data-tab="live"]').click();
   await expect(page.locator("#champ")).toHaveText("Ahri");
+  await expect(page.locator("#phase")).toHaveText("Mid");
   await expect(page.locator("#live-rec-meta")).toContainText("Ahri");
   await expect(page.locator("#live-runes .rune-page")).not.toHaveCount(0);
   await page.evaluate(() => {
@@ -112,9 +114,9 @@ test("browse champion and mode remain separate from the authoritative live pick"
     }
   });
   await expect(page.locator("#champ")).toHaveText("Nautilus");
-  await page.locator('.tab[data-tab="recs"]').click();
-  await expect(page.locator("#rec-champ")).toHaveValue("Jinx");
-  await expect(page.locator("#rec-champion-name")).toHaveText("Jinx");
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(search).toHaveValue("Jinx");
+  await expect(recommendations.locator("#rec-champion-name")).toHaveText("Jinx");
 });
 
 test("champion-select fixtures render Ahri and Jinx recommendations", async ({ page }) => {
@@ -321,8 +323,7 @@ test("EOG never substitutes a non-local player for the local Mayhem picks", asyn
 });
 
 test("every control-panel scenario boots its requested stable state", async ({ page }) => {
-  // Twenty scenarios run in one loop. The default 30 s budget is too short on the
-  // GitHub runner.
+  // All main-window scenarios boot in one loop, each with a fresh navigation.
   test.setTimeout(180_000);
   await page.goto("/dev-preview.html");
   const links = await page.locator('a[href*="preview="]').evaluateAll((anchors) => anchors.map((anchor) => ({
@@ -388,9 +389,16 @@ test("every control-panel scenario boots its requested stable state", async ({ p
       await expect(page.locator("#tier-list-container .tier-list-toggle")).toBeVisible();
     } else if (link.scenario === "ingame-jinx") {
       await expect(page.locator("#phase")).toContainText("Summoner's Rift");
-    } else if (link.scenario === "ingame-aram-mayhem") {
-      // The live event can arrive before this check runs, so the state is not fixed in time.
+    } else if (link.scenario === "ingame-aram" || link.scenario === "ingame-aram-mayhem") {
       await expect(page.locator("#phase")).toContainText("Howling Abyss");
+      // Both queues share the map, but only Mayhem offers augments.
+      if (link.scenario === "ingame-aram") {
+        await expect(page.locator("#live-aram .alt-champion")).toHaveText("Ahri");
+        await expect(page.locator("#live-mayhem")).toBeHidden();
+      } else {
+        await expect(page.locator("#live-mayhem")).toBeVisible();
+        await expect(page.locator("#live-mayhem .maug-name")).toHaveCount(3);
+      }
     } else {
       // MainMenu, Lobby and None are no longer shown as phase strings. Without a
       // role or whitelisted phase, the line shows the mode's map label, never a raw "None".

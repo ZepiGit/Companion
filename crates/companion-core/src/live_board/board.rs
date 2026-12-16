@@ -281,7 +281,11 @@ impl LiveBoard {
             self.set_runtime(store, id, false, out);
         }
         self.panel.variants_hidden = true;
-        self.panel.meta = String::new();
+        self.panel.items.clear();
+        self.panel.augments.clear();
+        self.panel.augments_hidden = true;
+        self.panel.augment_state = None;
+        self.panel.meta.clear();
         // The session dropped this recommendation. A click before the next
         // answer must not save the previous build.
         self.panel.rec = None;
@@ -324,12 +328,15 @@ impl LiveBoard {
         let (rec, champ) = match session.context() {
             Some(context) => {
                 let Some(rec) = session.live_recommendation() else {
+                    self.clear_recommendations(store, out);
                     return;
                 };
                 if !draft_board::recommendation_matches(rec, context) {
+                    self.clear_recommendations(store, out);
                     return;
                 }
                 let Some(champ) = env.champion(context.champion_id()) else {
+                    self.clear_recommendations(store, out);
                     return;
                 };
                 (rec.clone(), (context.champion_id(), champ))
@@ -658,7 +665,13 @@ impl LiveBoard {
         };
         match shown {
             Shown::Visible => self.set_runtime(store, MAYHEM_CARD, true, out),
-            Shown::Hidden => self.set_runtime(store, MAYHEM_CARD, false, out),
+            Shown::Hidden => {
+                // Visibility and rows are one decision. A closed or foreign
+                // offer must not leave its previous augment list available to
+                // the alternate surface after the card is hidden.
+                mayhem::clear(&mut self.mayhem);
+                self.set_runtime(store, MAYHEM_CARD, false, out);
+            }
             Shown::Keep => {}
         }
     }

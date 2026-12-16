@@ -348,6 +348,8 @@ pub struct Participant {
     #[serde(default, with = "num", skip_serializing_if = "Field::is_missing")]
     pub damage_dealt: Field<f64>,
     #[serde(default, with = "num", skip_serializing_if = "Field::is_missing")]
+    pub damage_taken: Field<f64>,
+    #[serde(default, with = "num", skip_serializing_if = "Field::is_missing")]
     pub level: Field<f64>,
     #[serde(default, with = "ids", skip_serializing_if = "Field::is_missing")]
     pub items: Field<Vec<i64>>,

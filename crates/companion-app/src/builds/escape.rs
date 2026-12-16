@@ -55,7 +55,15 @@ fn is_escape_message(message: &str) -> bool {
     message == ESCAPE_MESSAGE
 }
 
-/// The Champs and Builds accordions keep their own selection across navigation.
+/// Each Builds surface owns a separate accordion. Only the visible one handles Escape.
+pub(crate) fn row_tab(tab: TabId, view: super::BuildsView) -> TabId {
+    match (tab, view) {
+        (TabId::Builds, super::BuildsView::Recommendations) => TabId::Recs,
+        (TabId::Recs, _) => TabId::Live,
+        _ => tab,
+    }
+}
+
 pub(crate) type ProRows = [Signal<Option<usize>>; 2];
 
 /// Closes the open pro row on an Escape typed inside the shell. The shell calls
@@ -90,7 +98,7 @@ fn handle_message(rows: ProRows, message: &Value, tab: TabId) {
 #[component]
 pub(crate) fn ProRowEscape(rows: ProRows) -> Element {
     let state = use_context::<crate::state::AppState>();
-    let tab = *state.active_tab.read();
+    let tab = row_tab(*state.active_tab.read(), *state.data.builds_view.read());
     if active_row(rows, tab).is_some_and(|open| open.read().is_some()) {
         return rsx! { OpenRowKeys { rows } };
     }
@@ -99,9 +107,10 @@ pub(crate) fn ProRowEscape(rows: ProRows) -> Element {
 
 #[component]
 fn OpenRowKeys(rows: ProRows) -> Element {
-    let active = use_context::<crate::state::AppState>().active_tab;
+    let state = use_context::<crate::state::AppState>();
     use_bridge(SLOT, BRIDGE_BODY, move |message| {
-        handle_message(rows, message, *active.peek());
+        let tab = row_tab(*state.active_tab.peek(), *state.data.builds_view.peek());
+        handle_message(rows, message, tab);
     });
     rsx! {}
 }

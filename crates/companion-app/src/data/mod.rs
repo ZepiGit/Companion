@@ -34,6 +34,8 @@ pub struct DataLayer {
     /// Counts the manager redraws of the builds tab (`renderManager()` after a
     /// build-level action); each one rebuilds the memoized pro list.
     pub builds_redraws: dioxus::prelude::Signal<u64>,
+    /// The Builds tab's visible surface: recommendations or the saved-build editor.
+    pub builds_view: dioxus::prelude::Signal<crate::builds::BuildsView>,
 }
 
 impl DataLayer {
@@ -43,6 +45,7 @@ impl DataLayer {
             static_data: static_data::StaticData::new(backend),
             champion: champion::ChampionSelection::new(),
             builds_redraws: dioxus::prelude::Signal::new(0),
+            builds_view: dioxus::prelude::Signal::new(crate::builds::BuildsView::Recommendations),
         }
     }
 }

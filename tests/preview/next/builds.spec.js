@@ -11,6 +11,11 @@ async function openBuilds(page, scenario) {
   await bootedApp(page, scenario);
   await page.locator('.tab[data-tab="builds"]').click();
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await expect(page.locator("#build-view-recommendations")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#build-recommendations")).toBeVisible();
+  await page.locator("#build-view-editor").click();
+  await expect(page.locator("#build-view-editor")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#build-editor")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
 }
 
@@ -88,6 +93,11 @@ test("the builds tab shows the hint until a champion is chosen", async ({ page }
   await expect(page.locator("#build-source")).toHaveText("\u2013");
   // The pro card hides together with the manager.
   await expect(page.locator("#builds-probuilds-card")).toBeHidden();
+  await expect(page.locator("#build-recommendations")).toBeHidden();
+  await page.locator("#build-view-recommendations").click();
+  await expect(page.locator("#build-view-recommendations")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#build-recommendations #rec-champ")).toBeVisible();
+  await expect(page.locator("#build-editor")).toBeHidden();
 });
 
 test("the champion search suggests by keyboard and mouse and opens the manager", async ({ page }) => {
@@ -555,6 +565,8 @@ test("one Escape closes the first-start dialog and the open pro row together", a
   expect(await callsOf(page, "get_item_db")).toHaveLength(0);
   await page.locator('.tab[data-tab="builds"]').dispatchEvent("click");
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
+  await page.locator("#build-view-editor").dispatchEvent("click");
+  await expect(page.locator("#build-editor")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   await page.locator("#build-champ").fill("Ahri");
   await page.locator("#build-champ-ac .champ-ac-opt", { hasText: "Ahri" }).first().dispatchEvent("mousedown");
@@ -596,7 +608,9 @@ test("import top build replaces the items with the pro's known final build", asy
 
 test("the favorite button saves a pro match as a build and a second press clears it", async ({ page }) => {
   await withChampion(page);
-  await page.locator("#builds-probuilds .pb-row").nth(1).locator(".pb-fav").click();
+  const chovy = page.locator("#builds-probuilds .pb-row").nth(1);
+  await expect(chovy.locator(".pb-name")).toHaveText("Chovy");
+  await chovy.locator(".pb-fav").click();
   const chips = page.locator("#build-chips .chip");
   await expect(chips).toHaveCount(2);
   await expect(chips.nth(1).locator(".chip-name")).toHaveText("Pro: Chovy");
@@ -606,12 +620,13 @@ test("the favorite button saves a pro match as a build and a second press clears
   await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.length, 2);
   await expect.poll(async () => (await storedBuilds(page)).perChamp["103"].builds[1].fav).toBe(true);
   const saved = (await storedBuilds(page)).perChamp["103"].builds[1];
-  expect(saved).toMatchObject({ name: "Pro: Chovy", items: [6653, 3020, 3089], off: [], src: "ProBuild", fav: true });
+  expect(saved).toMatchObject({ name: "Pro: Chovy", items: [3003, 3020, 3089], off: [], src: "ProBuild", fav: true });
+  await expect(page.locator("#build-list li .item-name")).toHaveText(["Archangel's Staff", "Sorcerer's Shoes", "Rabadon's Deathcap"]);
   expect(Object.keys(saved.pro)).toEqual(["name", "runes", "spells", "skillOrder", "finalBuild"]);
-  expect(saved.pro.finalBuild).toEqual([6653, 3020, 3089, 3135, 4645, 3157, 3041]);
+  expect(saved.pro.finalBuild).toEqual([3003, 3020, 3089, 3135, 4645, 3157, 3041]);
   expect(saved.assetVersion).toMatch(/^\d+\.\d+\.\d+$/);
 
-  await page.locator("#builds-probuilds .pb-row").nth(1).locator(".pb-fav").click();
+  await chovy.locator(".pb-fav").click();
   await expect(chips.nth(1)).not.toHaveClass(/fav/);
   await expectStoredBuilds(page, (builds) => builds.perChamp["103"].builds.map((build) => build.fav), [false, false]);
 });

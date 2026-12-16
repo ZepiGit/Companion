@@ -491,15 +491,55 @@ pub(crate) fn focus_element(id: &'static str) {
     });
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BuildsView {
+    Recommendations,
+    Editor,
+}
+
 #[component]
 pub fn BuildsTab() -> Element {
     let state = use_context::<AppState>();
     let ctx = use_builds_ctx(&state);
     use_context_provider(|| ctx.clone());
+    crate::champs::use_picker_catalog(&state);
     if !crate::data::tab_visible(&state) {
         return rsx! {};
     }
-    rsx! { BuildsContent {} }
+    let mut view = state.data.builds_view;
+    let editor = *view.read() == BuildsView::Editor;
+    let lang = state.lang();
+    let label = i18n_ctx::tr(lang, "tab.builds").into_owned();
+    rsx! {
+        nav { class: "browse-nav", aria_label: "{label}",
+            button {
+                id: "build-view-recommendations",
+                class: if editor { "subtab" } else { "subtab active" },
+                aria_pressed: (!editor).to_string(), aria_controls: "build-recommendations",
+                onclick: move |_| view.set(BuildsView::Recommendations),
+                {i18n_ctx::tr(lang, "builds.view.recommendations").as_ref()}
+            }
+            button {
+                id: "build-view-editor",
+                class: if editor { "subtab active" } else { "subtab" },
+                aria_pressed: editor.to_string(), aria_controls: "build-editor",
+                onclick: move |_| view.set(BuildsView::Editor),
+                {i18n_ctx::tr(lang, "builds.view.editor").as_ref()}
+            }
+        }
+        section { id: "build-recommendations", aria_labelledby: "build-view-recommendations", hidden: editor,
+            if !editor {
+                div { class: "champs-picker",
+                    crate::champs::PickerControls {}
+                    crate::champs::quick_pick::QuickPick {}
+                }
+                crate::champs::detail::DetailContent { builds: true }
+            }
+        }
+        section { id: "build-editor", aria_labelledby: "build-view-editor", hidden: !editor,
+            if editor { BuildsContent {} }
+        }
+    }
 }
 
 #[component]
@@ -673,6 +713,7 @@ fn ChampionSearch() -> Element {
                 autocomplete: "off",
                 placeholder: "{placeholder}",
                 "data-i18n-ph": "builds.champSearch",
+                aria_label: "{placeholder}",
                 role: "combobox",
                 "aria-autocomplete": "list",
                 "aria-expanded": if list_open { "true" } else { "false" },

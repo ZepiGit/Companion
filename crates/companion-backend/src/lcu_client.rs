@@ -77,6 +77,12 @@ fn queue_context_for_owner(
 ) -> QueueModeState {
     let game = &session["gameData"];
     let queue = &game["queue"];
+    let raw_mode = queue["gameMode"]
+        .as_str()
+        .filter(|mode| !mode.is_empty())
+        .or_else(|| game["gameMode"].as_str())
+        .unwrap_or("");
+    let queue_id = queue["id"].as_i64().or_else(|| game["queueId"].as_i64());
     let own = own_puuid.filter(|id| !id.is_empty());
     let mut matches = ["teamOne", "teamTwo"]
         .into_iter()
@@ -93,8 +99,8 @@ fn queue_context_for_owner(
     );
     QueueModeState {
         generation,
-        mode: queue["gameMode"].as_str().unwrap_or("").to_string(),
-        queue_id: queue["id"].as_i64(),
+        mode: raw_mode.to_string(),
+        queue_id,
         map_id: game["mapId"]
             .as_i64()
             .or_else(|| queue["mapId"].as_i64())
@@ -549,7 +555,7 @@ async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<(
         fetch_queue_mode(app.clone(), lcu.clone(), generation).await;
         if let Some(session) = lcu_get(lcu, "/lol-champ-select/v1/session").await {
             let initial = json!([8,"OnJsonApiEvent_lol-champ-select_v1_session",{"data":session,"eventType":"Update"}]);
-            handle_lcu_event(app, lcu, &initial.to_string(), &mut select_state, champs);
+            handle_lcu_event(app, lcu, &initial.to_string(), &mut select_state, champs).await;
         }
     }
 
@@ -557,7 +563,7 @@ async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<(
         match msg? {
             // The LCU sends an empty message right after subscribe. Ignore it.
             Message::Text(txt) if !txt.is_empty() => {
-                handle_lcu_event(app, lcu, &txt, &mut select_state, champs)
+                handle_lcu_event(app, lcu, &txt, &mut select_state, champs).await
             }
             Message::Close(_) => break,
             _ => {}
@@ -573,30 +579,6 @@ async fn run_lcu(app: &Handle, lcu: &Lcu, champs: &ChampMap) -> anyhow::Result<(
 fn augment_picks_wanted(previous: &str, phase: &str, queue: &QueueModeState) -> bool {
     let running = |p: &str| matches!(p, "InProgress" | "GameStart" | "Reconnect");
     running(previous) && !running(phase) && matches!(current_select_mode(queue), "MAYHEM" | "ARENA")
-}
-
-fn spawn_augment_picks(app: &Handle, lcu: &Lcu) {
-    let app = app.clone();
-    let lcu = lcu.clone();
-    app.runtime().spawn(async move {
-        for path in [
-            "/lol-end-of-game/v1/eog-stats-block",
-            "/lol-end-of-game/v1/gameclient-eog-stats-block",
-        ] {
-            let Some(body) = lcu_get(&lcu, path).await else {
-                continue;
-            };
-            let Some(picks) = crate::augment_picks::picks_from_eog(&body) else {
-                continue;
-            };
-            let value = crate::augment_picks::with_catalog_names(picks.to_json()).await;
-            let _ = app
-                .backend()
-                .events
-                .publish_sync(EventName::AugmentPicks, value);
-            return;
-        }
-    });
 }
 
 /// Applies a gameflow phase. Returns the generation of the queue session a new
@@ -634,8 +616,13 @@ fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
             // Unknown or briefly empty phases do not prove that loading has ended.
             crate::loadscreen_manager::observe_loading_phase(app, lcu, phase);
             // Read the mode before the session invalidation below clears it.
-            let wants_augment_picks =
-                augment_picks_wanted(&previous, phase, &state.queue_mode.lock_recover());
+            let (wants_augment_picks, game_id) = {
+                let queue = state.queue_mode.lock_recover();
+                (
+                    augment_picks_wanted(&previous, phase, &queue),
+                    queue.game_id,
+                )
+            };
             let loading_bound = {
                 let loading = state.loading.lock_recover();
                 loading.active || loading.lifecycle == crate::state::LoadingLifecycle::Started
@@ -650,7 +637,7 @@ fn handle_phase(app: &Handle, lcu: &Lcu, phase: &str) -> Option<u64> {
             // one of the two EOG blocks only shortly after the match ends, and the
             // endpoint is empty later. Read it as soon as the match is left.
             if wants_augment_picks {
-                spawn_augment_picks(app, lcu);
+                app.spawn_augment_picks(lcu.clone(), game_id);
             }
             if phase == "EndOfGame" && previous != phase {
                 spawn_history_sync(app);
@@ -675,10 +662,20 @@ fn clear_champ_select(app: &Handle) {
 
 /// Full observable draft snapshot. No derived enemy hovers and no names in place
 /// of champion IDs. Unrevealed slots stay empty.
+#[cfg(test)]
 fn draft_snapshot(
     data: &Value,
     champs: &std::collections::HashMap<i64, crate::data_dragon::ChampInfo>,
     queue: &QueueModeState,
+) -> Value {
+    draft_snapshot_with_pickable(data, champs, queue, None)
+}
+
+fn draft_snapshot_with_pickable(
+    data: &Value,
+    champs: &std::collections::HashMap<i64, crate::data_dragon::ChampInfo>,
+    queue: &QueueModeState,
+    pickable: Option<&Value>,
 ) -> Value {
     let cell = data["localPlayerCellId"].as_i64().unwrap_or(-1);
     let actions: Vec<Value> = data["actions"]
@@ -773,14 +770,15 @@ fn draft_snapshot(
         "rawPosition":me.and_then(|p|p["rawAssignedPosition"].as_str()),
         "allies":allies,"enemies":enemies,"enemyPositions":positions,"myTeamCell":cell,
         "myTeam":my_team,"theirTeam":their_team,"actions":actions,"bans":data["bans"],
-        "timer":data["timer"],"benchEnabled":data["benchEnabled"],"benchChampions":data["benchChampions"]});
+        "timer":data["timer"],"benchEnabled":data["benchEnabled"],"benchChampions":data["benchChampions"],
+        "pickableChampionIds":pickable.cloned().unwrap_or_else(|| data["pickableChampionIds"].clone())});
     apply_draft_context(&mut snapshot, queue);
     snapshot
 }
 
 /// Timer changes are cheap snapshots. The UI decouples network queries through
 /// its own input signatures, so the pick clock does not freeze at 22 seconds.
-fn handle_lcu_event(
+async fn handle_lcu_event(
     app: &Handle,
     lcu: &Lcu,
     raw: &str,
@@ -822,10 +820,46 @@ fn handle_lcu_event(
             }
             crate::loadscreen_manager::arm_loading_draft(app, data);
             observe_draft_champion(app_state, data);
+            let initial_queue = app_state.queue_mode.lock_recover().clone();
+            let generation = initial_queue.generation;
+            if data["pickableChampionIds"].is_array() {
+                state.pickable_champion_ids = Some(data["pickableChampionIds"].clone());
+            }
+            if crate::game_context::mode_with_map(
+                initial_queue.queue_id,
+                &initial_queue.mode,
+                initial_queue.map_id,
+            ) == "ARENA"
+                && !data["pickableChampionIds"].is_array()
+                && !state.pickable_attempted
+            {
+                state.pickable_attempted = true;
+                state.pickable_champion_ids =
+                    lcu_get(lcu, "/lol-champ-select/v1/pickable-champion-ids").await;
+            }
+            let transport_current = app_state
+                .current_lcu
+                .lock_recover()
+                .as_ref()
+                .is_some_and(|current| current == lcu);
+            if !transport_current
+                || app_state.gameflow_phase.lock_recover().as_str() != "ChampSelect"
+                || app_state.queue_generation.load(Ordering::SeqCst) != generation
+            {
+                return;
+            }
             let queue = app_state.queue_mode.lock_recover().clone();
+            if queue.generation != generation {
+                return;
+            }
             let snapshot = {
                 let map = champs.read_recover();
-                draft_snapshot(data, &map, &queue)
+                draft_snapshot_with_pickable(
+                    data,
+                    &map,
+                    &queue,
+                    state.pickable_champion_ids.as_ref(),
+                )
             };
             if snapshot == state.snapshot {
                 return;
@@ -1065,6 +1099,8 @@ struct EnemyPos {
 #[derive(Debug, Default, PartialEq)]
 struct ChampSelectState {
     snapshot: Value,
+    pickable_champion_ids: Option<Value>,
+    pickable_attempted: bool,
 }
 
 /// Reads the opposing picks and their assigned lanes from a champ select session.
@@ -1125,6 +1161,38 @@ mod tests {
                 "{status} ist transient"
             );
         }
+    }
+
+    #[test]
+    fn queue_context_uses_game_data_mode_and_queue_id_when_queue_fields_are_missing() {
+        let session = json!({"phase":"ChampSelect","gameData":{
+            "gameMode":"CHERRY","queueId":1700,"mapId":30,
+            "queue":{},"teamOne":[],"teamTwo":[]
+        }});
+        let context = queue_context(&session, 4);
+        assert_eq!(context.mode, "CHERRY");
+        assert_eq!(context.queue_id, Some(1700));
+        assert_eq!(context.map_id, Some(30));
+    }
+
+    #[test]
+    fn draft_snapshot_uses_fetched_arena_pickable_ids_without_exposing_other_lcu_data() {
+        let champs = std::collections::HashMap::new();
+        let queue = QueueModeState {
+            mode: "CHERRY".into(),
+            queue_id: Some(1700),
+            map_id: Some(30),
+            ..Default::default()
+        };
+        let snapshot = draft_snapshot_with_pickable(
+            &json!({"localPlayerCellId":0,"myTeam":[],"theirTeam":[],"benchChampions":[]}),
+            &champs,
+            &queue,
+            Some(&json!([40, 41])),
+        );
+        assert_eq!(snapshot["mode"], "ARENA");
+        assert_eq!(snapshot["pickableChampionIds"], json!([40, 41]));
+        assert!(snapshot.get("puuid").is_none());
     }
 
     #[test]

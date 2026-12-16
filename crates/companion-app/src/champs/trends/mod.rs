@@ -266,7 +266,8 @@ impl TrendsHandle {
             "history.replaceState(null, \"\", {});",
             Value::String(route)
         );
-        spawn(async move {
+        // Switching to Builds unmounts the button that initiated this route change.
+        dioxus::core::spawn_forever(async move {
             let _ = dioxus::document::eval(&script).await;
         });
     }

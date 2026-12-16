@@ -1,3 +1,51 @@
+#postgame-review {
+  width: min(840px, 94%); max-height: 90%; overflow: auto; margin: auto; padding: 0;
+  color: var(--text); border: 1px solid var(--line-strong); background: var(--bg);
+  font: 13px/1.35 var(--font-sans); font-variant-numeric: tabular-nums;
+}
+#postgame-review::backdrop { background: color-mix(in srgb, var(--bg) 78%, transparent); }
+.postgame-hero { position: relative; isolation: isolate; overflow: hidden; padding: 22px 26px 16px; }
+.postgame-splash { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; object-fit: cover; object-position: 70% 30%; }
+.postgame-hero::after { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.postgame-hero::after {
+  content: ''; z-index: -1;
+  background: linear-gradient(90deg, var(--bg), transparent 78%), linear-gradient(0deg, var(--bg), transparent 60%);
+}
+.postgame-heading, .postgame-stats, .postgame-items { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.postgame-review { padding: 0; }
+.postgame-result { margin-left: 8px; }
+.postgame-duration { color: var(--muted); margin-left: 8px; }
+.postgame-damage-label, .postgame-kda { display: block; color: var(--muted); }
+.postgame-icon { width: 22px; height: 22px; display: block; }
+.postgame-item { width: 40px; height: 40px; display: block; }
+.postgame-player .postgame-bar { width: 100%; }
+.postgame-heading { width: fit-content; max-width: 76%; padding: 4px 8px; margin-left: -8px; background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.postgame-heading h2, .postgame-columns h3 { margin: 0; font-size: 15px; }
+#postgame-close { position: absolute; top: 16px; right: 20px; padding: 8px 14px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+#postgame-close:hover { border-color: var(--accent); }
+#postgame-close:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.postgame-win { color: var(--state-success); }
+.postgame-loss { color: var(--state-danger); }
+.postgame-damage { display: block; margin-top: 16px; font: 750 42px/1.15 var(--font-mono); }
+.postgame-stats { gap: 12px 26px; padding: 10px 26px 16px; margin: 0; border-bottom: 1px solid var(--line); }
+.postgame-stats dt, .postgame-team h4 { color: var(--muted); font-size: 12px; }
+.postgame-stats dd { margin: 2px 0 0; font: 700 16px/1.25 var(--font-mono); }
+.postgame-columns { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 26px; padding: 18px 26px 22px; }
+.postgame-team h4 { margin: 8px 0 3px; }
+.postgame-player { display: grid; grid-template-columns: 22px minmax(62px, 1fr) 1.5fr minmax(62px, auto); gap: 8px; align-items: center; min-height: 26px; }
+.postgame-player img { width: 21px; height: 21px; }
+.postgame-player .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.postgame-player strong { font-family: var(--font-mono); text-align: right; }
+.postgame-bar { height: 6px; background: var(--card-hi); }
+.postgame-bar i { display: block; height: 100%; background: var(--muted); }
+.postgame-team.mine .postgame-bar i { background: var(--state-success); }
+.postgame-player.me { color: var(--gold); }
+.postgame-team .postgame-player.me .postgame-bar i { background: var(--gold); }
+.postgame-items { gap: 6px; margin: 10px 0 20px; }
+.postgame-items img { display: block; width: 40px; height: 40px; border: 1px solid var(--line-strong); }
+.postgame-augments { margin: 8px 0 0; padding-left: 18px; line-height: 1.8; overflow-wrap: anywhere; }
+@media (max-width: 680px) { .postgame-columns { grid-template-columns: minmax(0, 1fr); } }
+
 /* Profile layout: sidebar and match column, subtabs, sparkline and badges.
    It lives in its own file, not style.css, so changes to style.css do not
    collide with it, and the profile block stays a unit. Colors and states come

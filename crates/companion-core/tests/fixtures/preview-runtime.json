@@ -665,6 +665,7 @@
         "revision": 0
       },
       "storage": {
+        "minimapCalibration_v1": "{\"12:Default:1920:1080:1470:550:0\":{\"rect\":{\"x\":1610,\"y\":770,\"width\":294,\"height\":294}}}",
         "mayhemTier_v1": "1",
         "onboarded_v1": "1"
       },
@@ -688,7 +689,7 @@
             "queueId": 2400,
             "mapId": 12,
             "mapNumber": 12,
-            "mapTerrain": null,
+            "mapTerrain": "Default",
             "gameId": 900022,
             "gamePatch": null,
             "modeVariant": null,
@@ -1039,7 +1040,13 @@
             },
             "observedAtUnixMs": null,
             "evidenceBinding": null,
-            "hud": null,
+            "hud": {
+              "gameForeground": true,
+              "flipMinimap": false,
+              "minimapScaleMilli": 1470,
+              "globalScaleMilli": 550,
+              "gameClientRectPx": { "x": 0, "y": 0, "width": 1920, "height": 1080 }
+            },
             "summonerSpells": [
               4,
               32
@@ -1217,7 +1224,7 @@
         ]
       ],
       "visible": [
-        "augment-badges"
+        "augment-minimap-badges"
       ]
     },
     "ingame-augment-choice": {

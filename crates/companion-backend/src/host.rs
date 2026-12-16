@@ -410,9 +410,81 @@ impl Handle {
         let _ = (game_mode, champion, raw_champion, context);
     }
 
+    pub(crate) fn spawn_augment_picks(&self, lcu: crate::state::Lcu, game_id: Option<i64>) {
+        let app = self.clone();
+        let account = self.backend().state.own_puuid.lock_recover().clone();
+        self.runtime.spawn(async move {
+            let state = app.backend().state;
+            let current = || {
+                state.current_lcu.lock_recover().as_ref() == Some(&lcu)
+                    && *state.own_puuid.lock_recover() == account
+                    && !matches!(
+                        state.gameflow_phase.lock_recover().as_str(),
+                        "ChampSelect" | "GameStart" | "InProgress" | "Reconnect"
+                    )
+            };
+            // WaitingForStats can precede both EOG blocks. Never accept a previous
+            // game's block while the current one is still being published.
+            for delay in [0, 750, 1500, 3000, 5000] {
+                if delay > 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                }
+                for path in [
+                    "/lol-end-of-game/v1/eog-stats-block",
+                    "/lol-end-of-game/v1/gameclient-eog-stats-block",
+                ] {
+                    if !current() {
+                        return;
+                    }
+                    let Some(mut body) = crate::lcu_client::lcu_get(&lcu, path).await else {
+                        continue;
+                    };
+                    if game_id.is_some() && body["gameId"].as_i64() != game_id {
+                        continue;
+                    }
+                    bind_arena_player(&mut body, account.as_deref());
+                    let Some(picks) = crate::augment_picks::picks_from_eog(&body) else {
+                        continue;
+                    };
+                    let value = crate::augment_picks::with_catalog_names(picks.to_json()).await;
+                    if current() {
+                        let _ = app
+                            .backend()
+                            .events
+                            .publish_sync(EventName::AugmentPicks, value);
+                    }
+                    return;
+                }
+            }
+        });
+    }
+
     pub(crate) fn augment_overlay_on_game_end(&self) {
         #[cfg(windows)]
         crate::augment_overlay::on_game_end(self);
+    }
+}
+
+fn bind_arena_player(body: &mut Value, account: Option<&str>) {
+    let Some(account) = account.filter(|id| !id.is_empty()) else {
+        return;
+    };
+    let Some(players) = body
+        .pointer_mut("/statsBlock/players")
+        .and_then(Value::as_array_mut)
+    else {
+        return;
+    };
+    if players.iter().any(|p| p["isLocalPlayer"] == true) {
+        return;
+    }
+    let matches: Vec<usize> = players
+        .iter()
+        .enumerate()
+        .filter_map(|(index, player)| (player["puuid"].as_str() == Some(account)).then_some(index))
+        .collect();
+    if let [index] = matches.as_slice() {
+        players[*index]["isLocalPlayer"] = json!(true);
     }
 }
 
@@ -803,6 +875,16 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::Duration;
+
+    #[test]
+    fn arena_local_requires_a_unique_account_not_a_champion_match() {
+        let mut body = json!({"statsBlock":{"players":[
+            {"championId": 42, "puuid":"enemy"}, {"championId":42, "puuid":"own"}
+        ]}});
+        super::bind_arena_player(&mut body, Some("own"));
+        assert_eq!(body["statsBlock"]["players"][1]["isLocalPlayer"], true);
+        assert!(body["statsBlock"]["players"][0]["isLocalPlayer"].is_null());
+    }
 
     /// A replay delivers the current state in order with the live events around
     /// it. The newer event published right after must reach the shell behind the

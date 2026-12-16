@@ -100,6 +100,19 @@ fn commit_rows(view: &mut MayhemView, rows: Vec<MayhemRow>) {
     }
 }
 
+/// Drop rows that no longer belong to the current live context.
+///
+/// The card's visibility and contents must be settled by the same render pass;
+/// otherwise a closed or foreign offer can leave the previous game's rows in
+/// the alternate surface after the card itself is hidden.
+pub(crate) fn clear(view: &mut MayhemView) {
+    if view.rows.is_empty() && view.mode == "\u{2013}" {
+        return;
+    }
+    commit_rows(view, Vec::new());
+    view.mode = "\u{2013}".to_owned();
+}
+
 /// A payload of the game `observed`: its `gameId` printed the way JS
 /// `String()` prints it equals the observed id. Nothing is the same game
 /// while no game was observed.

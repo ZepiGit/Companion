@@ -23,3 +23,13 @@
 .jungle-slider-row input[type="range"] { width: 100%; min-width: 0; }
 .jungle-proposal { display: grid; gap: var(--s-2, 8px); padding: var(--s-3, 12px); border: 1px solid var(--line, #25252f); border-left: 3px solid var(--state-warning, #f5c451); }
 .jungle-proposal .settings-actions { display: flex; flex-wrap: wrap; gap: var(--s-2, 8px); }
+
+.team-damage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s-4); }
+.team-damage-row { min-width: 0; display: grid; align-content: start; gap: var(--s-2); color: var(--text); font-size: var(--fs-md); }
+.team-damage-row small { font-size: var(--fs-sm); color: var(--muted); }
+.team-damage-bar { display: flex; height: var(--s-2); }
+.team-damage-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.team-damage-legend span::before { content: ""; display: inline-block; width: var(--s-2); height: var(--s-2); margin-right: var(--s-1); }
+.team-damage-bar span:first-child, .team-damage-legend span:first-child::before { background: var(--trend-ban); }
+.team-damage-bar span:nth-child(2), .team-damage-legend span:nth-child(2)::before { background: var(--trend-pick); }
+.team-damage-bar span:last-child, .team-damage-legend span:last-child::before { background: var(--text); }

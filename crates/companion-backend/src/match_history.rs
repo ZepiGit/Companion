@@ -1073,39 +1073,46 @@ fn stored_history(
     Ok(json!(out))
 }
 
+/// Reads participants of one game from the DB. A list-history row contains only
+/// the account's own participant; returning that row as a detail would make the
+/// frontend cache an incomplete fallback before the LCU/detail backfill fills it.
+fn stored_match_details(conn: &Connection, game_id: i64) -> Result<Value, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT * FROM match_participants WHERE game_id = ?1
+             ORDER BY team_id, participant_id",
+        )
+        .map_err(|e| e.to_string())?;
+    let parts: Vec<Value> = stmt
+        .query_map(params![game_id], participant_json)
+        .map_err(|e| e.to_string())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|e| e.to_string())?;
+    if parts.len() < 2 {
+        return Ok(Value::Null);
+    }
+    let mut detail = json!({ "gameId": game_id, "participants": parts });
+    if let Some((queue, mode, duration)) = conn.query_row(
+        "SELECT queue_id, game_mode, game_duration FROM matches WHERE game_id = ?1 ORDER BY created_at DESC LIMIT 1",
+        params![game_id], |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<i64>>(2)?)),
+    ).optional().map_err(|e| e.to_string())? {
+        if let Some(queue) = queue { detail["queueId"] = json!(queue); }
+        if let Some(mode) = mode { detail["gameMode"] = json!(mode); }
+        if let Some(duration) = duration { detail["durationSec"] = json!(duration); }
+    }
+    Ok(detail)
+}
+
 /// Command: participants of both teams for one game, from the DB. Returns
-/// `null` if nothing is stored for that gameId. The frontend then falls back to
-/// `get_match_detail` (LCU).
+/// `null` if nothing is stored or only the one-player list fallback is stored.
+/// The frontend then falls back to `get_match_detail` (LCU).
 pub(crate) async fn get_match_details(
     backend: &Backend<'_>,
     game_id: i64,
 ) -> Result<Value, String> {
-    backend.storage.with_connection(|conn| {
-        let mut stmt = conn
-            .prepare(
-                "SELECT * FROM match_participants WHERE game_id = ?1
-             ORDER BY team_id, participant_id",
-            )
-            .map_err(|e| e.to_string())?;
-        let parts: Vec<Value> = stmt
-            .query_map(params![game_id], participant_json)
-            .map_err(|e| e.to_string())?
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|e| e.to_string())?;
-        if parts.is_empty() {
-            return Ok(Value::Null);
-        }
-        let mut detail = json!({ "gameId": game_id, "participants": parts });
-        if let Some((queue, mode, duration)) = conn.query_row(
-            "SELECT queue_id, game_mode, game_duration FROM matches WHERE game_id = ?1 ORDER BY created_at DESC LIMIT 1",
-            params![game_id], |r| Ok((r.get::<_, Option<i64>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, Option<i64>>(2)?)),
-        ).optional().map_err(|e| e.to_string())? {
-            if let Some(queue) = queue { detail["queueId"] = json!(queue); }
-            if let Some(mode) = mode { detail["gameMode"] = json!(mode); }
-            if let Some(duration) = duration { detail["durationSec"] = json!(duration); }
-        }
-        Ok(detail)
-    })
+    backend
+        .storage
+        .with_connection(|conn| stored_match_details(conn, game_id))
 }
 
 // Profile aggregates. Each of the four sections is one SQL aggregation over
@@ -2859,6 +2866,18 @@ mod tests {
             |r| r.get(0),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn one_player_list_fallback_is_not_accepted_as_match_detail() {
+        let conn = open();
+        write_page_transaction(&conn, "me", &[list_game_only_self(4998, "me")]).unwrap();
+
+        assert_eq!(stored_match_details(&conn, 4998).unwrap(), Value::Null);
+
+        write_page_transaction(&conn, "me", &[detail_game(4998, "me", "buddy")]).unwrap();
+        let detail = stored_match_details(&conn, 4998).unwrap();
+        assert_eq!(detail["participants"].as_array().map(Vec::len), Some(10));
     }
 
     #[test]
