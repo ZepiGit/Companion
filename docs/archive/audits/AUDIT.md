@@ -4,7 +4,7 @@
 
 **Datum:** 2026-09-24 · **Audit-Umfang:** statische Vollanalyse Backend + Frontend + Mess-Lücken
 **Stand:** `main` @ `e859d4d` („fix: restore item data and consolidate profile statistics“), remote `origin = https://github.com/ZepiGit/Companion.git`
-**Lokale Änderungen (unverändert gelassen):** untracked `archive/repair-evidence/` (Reparatur-Logs/HTML-Proben vom 23.09.), untracked `src-tauri/src/fixtures/provider-blitz-mayhem-source-context.json` (wird von **keinem** Test/Code referenziert — reines Überbleibsel). Keine modifizierten tracked Dateien. Nichts überschrieben, nichts committet, nichts gepusht.
+**Lokale Änderungen (unverändert gelassen):** untracked Reparatur-Logs und HTML-Proben vom 23.09. sowie ein Provider-Fixture ohne Test- oder Codeverwendung — reine Überbleibsel. Keine modifizierten tracked Dateien. Nichts überschrieben, nichts committet, nichts gepusht.
 
 **Auftrag:** minimaler CPU-/GPU-/RAM-Verbrauch, wenig Komplexität, maximale Stabilität — ohne Änderung von Funktionen, UI, Interaktionen, Datenqualität oder Aktualität. Nur Audit, keine Implementierung.
 

@@ -2761,8 +2761,7 @@ mod tests {
 
     #[test]
     fn arena_control_fraction_survives_catalog_join_rating_and_snapshot() {
-        // Shortened control sample from docs/research/overlays/2026-10-16/
-        // spec-augments.md §4.1. The catalog is test-local only.
+        // Shortened control sample. The catalog is test-local only.
         let fixtures: Value =
             serde_json::from_str(include_str!("fixtures/blitz-json-regressions.json")).unwrap();
         let body = &fixtures["aatroxArenaPickRate"];

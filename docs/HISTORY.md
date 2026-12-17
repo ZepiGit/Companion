@@ -76,7 +76,7 @@ konfiguriert (Fable 5, Opus 5, Sonnet 5, Luna, Terra, Sol, Kimi K3); Profil-TDZ-
 behoben (PR #19); Fullscreen-Backend `game_config.rs` mit Registry-Lookup und Borderless-Umschaltung
 (PR #20); Customize-Fix (PR #21); Quick Wins 8/8 (thiserror, tracing, async I/O, Tests,
 Registry, Cache, Tooltips, Fokus-Stile) und Phase 1 4/6 (WCAG-Runde, 15 Tests) als PR #22;
-`TECHNICAL_DEBT_AUDIT.md`, `ACCESSIBILITY_AUDIT.md` (~65 % AA), `TESTING_STRATEGY.md`,
+`TECHNICAL_DEBT_AUDIT.md`, `ACCESSIBILITY_AUDIT.md` (~65 % AA) and the earlier test strategy,
 `UX_OPPORTUNITIES.md`. 2026-08-06/07: Orca-Watcher, ops/agent-vm (Mock-LCU-Server, CI-Watcher),
 Stabilisierung von Profil-Historie und Customize-Drawer (PR #287, #288). Builds 147–162.
 

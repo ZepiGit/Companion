@@ -310,7 +310,7 @@ tools/preview/              Browser-Mock (Fixtures, mock-bootstrap, dev-preview.
 tools/standalone/           Preview-Backend der einen Standalone-HTML-Datei
 tests/preview/              Playwright-Familien "app" und "standalone", node --test-Verträge
 scripts/                    dev, next-build, next-test, build-standalone, live-build, gates, launch-latest
-docs/                       HISTORY, DECISIONS, DEVELOPMENT, LIVE_SUITE, APP_TESTS, OVERLAY_TESTS, mapping/, reference/
+docs/                       README, DECISIONS, DEVELOPMENT, FEATURE_DEMAND, HISTORY, LIVE_SUITE, MEASURING, RESEARCH-SUMMARY, APP_TESTS, OVERLAY_TESTS, adr/, agents/, architecture/, archive/, mapping/, reference/, research/
 ```
 
 Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): `AGENTS.md`.
@@ -715,47 +715,7 @@ sichtbar) ist bis zu einem neuen Probe-Wrapper nicht verfügbar. Die seit Build 
 Minimapebene verwendet den vermessenen Map12-Bezug oder eine ausdrücklich
 gespeicherte Kalibrierung; `game.cfg` allein liefert kein Inhaltsrechteck.
 
-## Abnahme und Grenzen dieses Overlay-Auftrags
-
-Die historische [T4.1-Integrationsmatrix](docs/research/overlays/2026-10-16/tickets/T4.1.md)
-(Planungsticket von 2026-10-16; die dort referenzierte JS-Testmatrix existiert
-nicht mehr) ordnete Featurefälle den damals vorhandenen Tests zu; der
-[VERIFY-LOG](docs/research/overlays/2026-10-16/VERIFY-LOG.md) hält die realen
-Vorwellen-PASS bis T3.5 und Gate B GO ohne Produktfindings fest. Das ist weder
-ein Gesamtgate dieses Endstands noch eine neue native oder Live-Abnahme.
-Alle folgenden Previewdaten sind synthetisch, kein Beleg echter Erkennung.
-
-| Feature → Vorlage (historisch, Pfade der gelöschten JS-UI) | Datenquelle / reale Previewroute | Automatischer Nachweis / verbleibende Grenze |
-|---|---|---|
-| Grid → Terminal-Karten | Dashboard-Vorschau (`/?preview=dashboard`), 11 Module/12 Kinder/8 Holdzeilen/11 Disclosures | `tests/preview/settings-previews.spec.js`, `tests/preview/interaction-contract.spec.js`; en/de/es/ko, Keyboard/Pointer, 1080×720 und 1568×1029. Win32-Effekte nicht bewiesen |
-| Inventar → Blitz-Komposition | Live-Items×DD, Overlay-Szenario `overlay-w2-items` (nativer Preview-Lauf: `cargo run -p companion-overlay -- --preview overlay-w2-items`) | `crates/companion-overlay/tests/panel_item_diff.rs`, `crates/companion-core/tests/overlay_item_diff_view.rs` (Golden), `crates/companion-overlay/tests/scenarios.rs` (`overlay_w2_items`); kein aktuelles Teamgold |
-| Wards → OP.GG | Live-Inventarrückgang 2055, Overlay-Szenario `overlay-w2-wards` | `crates/companion-overlay/tests/panel_wards.rs`, `crates/companion-overlay/tests/scenarios.rs` (`overlay_w2_wards`); keine Platzierungs-/Historiegarantie |
-| Inhib → OP.GG | Riot-Events, Overlay-Szenarien `overlay-w2-inhib-sr`, `overlay-w2-inhib-aram` | `crates/companion-overlay/tests/panel_timers.rs`, `crates/companion-overlay/tests/panel_minimap_layer.rs`, `crates/companion-overlay/tests/scenarios.rs` (`overlay_w2_inhib_sr`, `overlay_w2_inhib_aram`); InhibRespawned-Auslieferung und Pixelparität offen |
-| Heal → Blitz-Legacy | Sichtbare WGC-Icons, synthetisch Overlay-Szenarien `overlay-w2-relic`, `overlay-w2-relic-unknown`, `overlay-w2-relic-stale` | `crates/companion-overlay/tests/panel_minimap_layer.rs` (Heal-Golden), `crates/companion-overlay/tests/scenarios.rs` (`overlay_w2_relic`, `overlay_w2_relic_unknown`, `overlay_w2_relic_stale`); echte Aufnahme/Klassifikation, Map12-Anker und 2.5-s-Annahme live offen |
-| Augments → Quellen-PR | Öffentliche Blitz-Championstatistik + sichtbare WGC/OCR, Szenarien `ingame-augment-choice` (Arena), `ingame-aram-mayhem` (Mayhem) | `crates/companion-overlay/tests/panel_augment_badges.rs`, `crates/companion-core/tests/overlay_augment_selection.rs` (Golden); 9.59%, PR-null, unbewertet ohne Badge; reale Reroll-Latenz offen |
-| Loading → Design unverändert | LCU/Live, Szenarien `loadscreen`, `loading-roster`, `loading-live`, `loading-ended` | `crates/companion-overlay/tests/panel_loadscreen.rs`, `crates/companion-core/tests/loadscreen.rs` (Golden); synthetische Szenarien beweisen kein LCU-/Z-Order-/NoActivate-Timing |
-| Eigene Route → Blitz-Legacy | Öffentlicher statischer GET, Overlay-Szenarien `ingame-jungle-route`, `ingame-jungle-route-red` | `crates/companion-overlay/tests/panel_jungle_route.rs`, `crates/companion-overlay/tests/scenarios.rs` (`ingame_jungle_route`, `ingame_jungle_route_red`); echte Route im Spiel offen; kein Campfortschritt. Gegnertracker (Szenario `ingame-jungler`) bleibt separat |
-| Fullscreen → Fenster + Hinweis | Dashboard-Vorschau (`/?preview=dashboard`) → Overlay → Fullscreeninfo | `tests/preview/fullscreen-card.spec.js`, `crates/companion-app/tests/overlay_ssr.rs` (Fullscreen-Karte); nur explizite bestehende Proxies, kein League-Fullscreen-PASS |
-| Ult → nur Planung | [proposed D-69](docs/research/overlays/2026-10-16/ult-memory-read-plan.md) | Kein Produkt, kein Command, kein Schalter, kein Memory-Read oder WGC-Ersatz in diesem Auftrag |
-
-**Endstand-Gates:** npm-/Playwright-Ergebnisse werden im unveröffentlichten
-Auftragseintrag des CHANGELOG getrennt von den Vorwellenbelegen protokolliert.
-`runtime-contract.spec.js` führt beide Mockdispatcher funktional aus (Relic,
-Route, Loading/Live-Shapes, Idle-Selection). Das ersetzt keinen Smoke der
-**generierten** Standalone-HTMLs. Keine Snapshotregeneration durch T4.1.
-
-
-**Live weiterhin offen:** WGC-Aufnahme/-Klassifikation über HUD/Fog/Colorblind,
-Map12-Ankerpixel, 2.5-s-Annahme, parsebare InhibRespawned-Events, Anbieter-
-Pixelparität, Win32-/Loadscreen-Timing, Augment-Reroll-Latenz und echte Route.
-Historische Harness-/Custom-Befunde oben sind keine neue Auftragsevidenz.
-T4.1 führt weder League-Start/-Fokus/-Input noch Memory/Injection/Bypass aus.
-
 ## Manueller Test (mit LoL, Trainingsmodus reicht)
-
-Die folgende Nutzeranleitung ist **keine Agentfreigabe**, League zu starten oder
-zu fokussieren. Die automatisierten Auftragstests verwenden synthetische Daten
-ohne League; ein neuer nativer Auftragssmoke ist noch nicht erfolgt.
 
 1. App starten, LoL-Client starten → Badge "Client" grün
 2. Empfehlungen-Tab: Champion suchen → Runen/Skills/Items/ProBuilds laden
@@ -764,14 +724,6 @@ ohne League; ein neuer nativer Auftragssmoke ist noch nicht erfolgt.
    danach Gold-Overlay ("Itemname — noch X G")
 5. Gold farmen → "kaufbar!", nach Kauf springt die Anzeige weiter
 6. Spiel verlassen → Overlays verschwinden
-
-## Roadmap
-
-- [x] Phase 0–2: Spike, Event-Pipeline, Gold-Overlay, Builds pro Champion
-- [x] Build-Empfehlungen (4 Provider) + ProBuilds + Synergien
-- [x] Loadingscreen-Overlay mit Beschwörer-Stats
-- [x] SQLite statt localStorage (inkl. einmaliger Altwert-Migration)
-- [ ] Phase 4: Code-Signing (Auto-Update per Entscheidung D-05 nicht geplant; NSIS-Installer über `dx bundle` vorhanden)
 
 ## Mitmachen
 

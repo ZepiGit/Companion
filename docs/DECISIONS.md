@@ -5,11 +5,9 @@ abgenommenen Arbeitsstand für lokalen Build 16; maßgeblicher Gate-Status im
 CHANGELOG. D-66–D-68 und D-70 dokumentieren den aktuellen Overlay-Auftragsumfang,
 keine neue native/live Abnahme; D-69 bleibt ausschließlich proposed im Ult-Plan.
 D-71 dokumentiert den beschlossenen Rust-Rewrite (Details: ADR 0001 in `docs/adr/`).
-Kompakte ADR-Sammlung, konsolidiert aus `docs/REFACTOR-ENTSCHEIDUNGEN.md`,
-`docs/UEBERGABE-REFACTORING.md`, `docs/FULLSCREEN_OVERLAY_SOLUTION.md`,
-`docs/DIRECTX_OVERLAY_IMPLEMENTATION.md`, `docs/TECHNICAL_DEBT_AUDIT.md`, `docs/archive/audits/AUDIT.md`, `REVIEW.md`,
-`docs/TESTING_STRATEGY.md`, `docs/LIVE_SUITE.md`, `docs/ACCESSIBILITY_AUDIT.md`, README, CLAUDE.md,
-den Agent-Handoffs ab 2026-08-14 und `.agents/TASKS.md`. Jede Entscheidung: Kontext / Entscheidung /
+Kompakte ADR-Sammlung, konsolidiert aus früheren Architektur-, Test- und
+Accessibility-Notizen sowie `docs/archive/audits/AUDIT.md`, `docs/LIVE_SUITE.md`,
+README, `AGENTS.md` und den damaligen Agent-Handoffs. Jede Entscheidung:
 Grund / Datum. Wo Code und Dokument auseinanderlaufen, steht „Widerspruch".
 
 ## A. Produktgrenze
@@ -623,29 +621,3 @@ Die amtliche Quelle bleibt die einzige Quelle — dafür ist sie auch die einzig
 Anlaufstelle bei Formatänderungen; private Notizen können nie versehentlich
 per Backup geteilt oder fremd überschrieben werden, und ein Gerätewechsel
 kopiert sie bewusst nicht mit.
-
-## D. Offene Punkte
-
-### Aus `.agents/TASKS.md` (Abschnitt „Open", Stand 2026-09-02)
-
-| # | Punkt | Scope |
-|---|---|---|
-| 1 | Asset-/Datenquellen-Härtung: alle API-, Datei- und Bildpfade auditieren; fehlende Mitspieler-/Skill-Icons; Runenwahl symmetrisch; Item-Icon-Überlagerungen (beansprucht 2026-09-02, Arbeitsbaum enthält uncommittete Änderungen) | data_dragon, match_history, profile_parser, recommendations, ui |
-| 2 | op.gg-Summoner-Lookup ohne LCU-Kontext als Rückfall der Profil-Suche (Parse.bot-Pfad entfallen, D-50; das Saison-Archiv D-53 liest dieselbe Seite) | season_archive.rs, profile-view.js, Fixtures |
-| 3 | dpm.lol / League of Graphs bleiben ohne verifizierten keylosen Zugang aus (Handoff 2026-09-06) — erneut prüfen, sobald ein öffentlicher Endpunkt belegt ist | recommendations.rs |
-| 4 | Match-V5-Backfill: `rejected` zählen, Early-Stop nicht bei verworfener Seite, `truncated`-Flag bei 200er-Deckel, `needs_damage_backfill` begrenzen | match_history.rs, riot_api.rs |
-| 5 | Riot-Web-API: 403/429 als Fehler durchreichen; Pacing gegen Dev-Key-Limit (100 req/120 s) | riot_api.rs |
-| 6 | Beobachtung: op.gg liefert für Mayhem alte Patch-Generation (16.15) mit winziger Stichprobe — Mindeststichprobe oder Patch-Kennzeichnung erst nach Beleg | recommendations.rs, main.js |
-| 7 | Mayhem-Tier-Zuordnung der letzten Karte läuft bis `html.len()` — erst mit Live-Abgriff belegen | mayhem.rs |
-
-### Aus TECHNICAL_DEBT_AUDIT (2026-08-05) und REVIEW (2026-08-01), soweit nicht erledigt
-
-- ~290 `unwrap()`-Aufrufe im Rust-Code (Audit zählte 149; heute mehr), keine zentrale Fehlerstrategie (A-1).
-- Netzwerkabhängige Provider-Tests statt Fixtures (TD-13); keine Frontend-Coverage-Messung (TD-12).
-- Gemischte Kommentarsprache Deutsch/Englisch (TD-15); README-Event-Doku periodisch veraltet (TD-14).
-- `rebuild_history.ps1`/`rerun_actions.ps1` (REVIEW CR-09/CR-10: destruktive Skripte ohne Guards), `db_dump.txt`, `agent_memory.json`, `extract.py`, `fix_imports.py` — beim Neuaufbau des Arbeitsordners am 2026-09-03 aus dem Repo entfernt (erledigt).
-- Riot-Root-Zertifikat pinnen (D-30).
-- Entscheidung zu den Schreibpfaden `import_runes`/`import_spells`/`set_borderless_windowed` (D-01).
-- Riot-Key-Eingabe nach Entfernung der Settings-Karte (D-06) — unklar.
-- Roadmap-Punkt „Phase 4: Auto-Update, Code-Signing, NSIS-Installer" im README offen (Auto-Update per D-05 bewusst verschoben).
-- Recherche-Gaps ohne Umsetzung: Vision/KP- und CS/min-Overlay, Rollenverteilung (siehe RESEARCH-SUMMARY.md §4.2).

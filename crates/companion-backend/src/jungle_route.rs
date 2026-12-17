@@ -11,9 +11,8 @@
 //! times, and the source fetch time. It does not claim the route is optimal or
 //! current for the patch.
 //!
-//! Deviation from the reference: Blitz throttles fetches to 30 seconds (spec
-//! `spec-jungle-route.md:62-71,197`). This module keeps the response in process
-//! RAM for 30 minutes (`CACHE_TTL_MS`). There is no disk cache, no `RecCache`,
+//! Deviation from the historical reference: Blitz throttles fetches to 30 seconds.
+//! This module keeps the response in process RAM for 30 minutes (`CACHE_TTL_MS`). There is no disk cache, no `RecCache`,
 //! and no retry or `source_lock` system. After a failed fetch, the last
 //! successfully read root stays in use (stale-on-error), and its original source
 //! time remains visible.

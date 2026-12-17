@@ -1,13 +1,11 @@
 # Overlay-Auftrag 2026-10-16 — gemeinsamer Arbeitskontext
 
-Dieser Ordner enthält Specs (`spec-<feature>.md`), Companion-Ist-Analysen (`ist-<feature>.md`),
-Tickets (`tickets/`) und das Entscheidungslog (`DECISION-LOG.md`) für den Auftrag
-„Blitz.GG-/OP.GG-Overlays analysieren und in LoL Companion umsetzen“.
+Dieser Ordner bewahrt das Entscheidungslog, den Verifikationsbericht und ausgewählte
+Belege zum Auftrag „Blitz.GG-/OP.GG-Overlays analysieren und in LoL Companion umsetzen“.
 
-**Status: abgeschlossen (2026-10-16/17).** Specs, Tickets und der VERIFY-LOG sind
-der historische Arbeitsstand dieses Auftrags, kein aktiver Plan mehr. Ausnahme:
-`ult-memory-read-plan.md` bleibt als referenziertes Planungsdokument bestehen
-(verlinkt aus `README.md` und D-69 in `docs/DECISIONS.md`).
+**Status: abgeschlossen (2026-10-16/17).** Die damaligen Analysen und Arbeitstickets
+waren ein historischer Arbeitsstand, kein aktiver Plan. `ult-memory-read-plan.md`
+bleibt als Planungsdokument zu D-69 erhalten.
 
 ## Quellen (read-only)
 
@@ -56,33 +54,4 @@ Diff 3.0.7 → 3.0.9: `…\2026-10-16\Blitz\reports\diff-vs-3.0.7.txt` (24 nativ
 geändert, u. a. `blitz_league.dll`, `blitz-overlay.dll`, `game-shim.exe`, `flutter/app.so`;
 912 formatierte Dateien in `readable/` geändert).
 
-## Spec-Template (`spec-<slug>.md`, Autor: re-analyst)
 
-1. Zusammenfassung + Empfehlung Blitz vs. OP.GG (mit Begründung: Genauigkeit, Datenquelle erlaubt,
-   Aufwand, UX-Nähe zur Vorgabe)
-2. Blitz-Verhalten · 3. OP.GG-Verhalten
-4. Datenquellen und Auslöser — je Quelle Einstufung-Vorschlag `erlaubt | erlaubt-mit-D-65 | verboten`
-   gegen D-01/D-04/D-65 mit Begründung
-5. Zustandsautomat (Zustände, Übergänge, Bedingungen; Mermaid oder Tabelle)
-6. Konstanten/Timings (Wert + Quelle Pfad:Zeile bzw. Binär-Offset)
-7. Geometrie (Minimap-Koordinaten, Normierung, Skalierung nach Auflösung/Minimap-Größe/-Seite/HUD-Scale)
-8. Assets (Pfad, Format; was kopierbar ist)
-9. UI/Animation (Darstellung, Ein-/Ausblenden, Interaktion)
-10. Übernehmbare Code-Stellen (Pfad:Zeile im extrahierten/readable Code bzw. REA-Evidence-ID, wörtlich
-    zitiert, wo sinnvoll)
-11. Erlaubte Alternativen, falls die Fremd-App eine verbotene Quelle nutzt (mit Evidenz)
-12. Beobachtung / [INFERENCE] / Unbekannt strikt getrennt
-13. Offene Fragen an den Orchestrator
-
-## Ist-Template (`ist-<slug>.md`, Autor: plan-analyst)
-
-1. Ist-Stand bestätigt (per flash-scout, mit Pfad:Zeile)
-2. Betroffene Dateien/Funktionen (Pfad:Zeile), Events (`app.emit`-Namen + Payload), Commands
-   (`#[tauri::command]` + Registrierung `main.rs`), Settings-Keys (`settings.rs`/`AppState`/
-   `OverlayPos`/AppStorage), i18n-Keys, CSS
-3. Tests (`ui/tests/*.test.mjs`, `tests/preview/*.spec.js`, Rust-Tests), Interaktionsmanifest-Einträge,
-   Preview-Fixtures (`tools/preview/fixtures.js`, `mock-bootstrap.js`, `tools/standalone/backend.js`)
-4. Gemeinsam genutzte Dateien, die ein Feature-Ticket anfassen müsste (Konfliktliste)
-5. Was beim Ersetzen/Erweitern wegfällt (Clean Cutover) und was erhalten bleiben muss
-6. Risiken (Lock-/State-Regeln, Regressionen, Tests, die brechen werden)
-7. Ticketentwurf-Skizze (Schritte grob; Endfassung schreibt der Orchestrator nach Synthese)

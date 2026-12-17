@@ -21,9 +21,6 @@ test-results/
 
 # Generierte Standalone-Kopien der App (npm run standalone)
 lolcompanion_app.html
-lolcompanion_overlay.html
-lolcompanion_loadscreen.html
-LoL Companion standalone.html
 
 # design-sync: generierter Bundle-Output (reproduzierbar via .design-sync/build.mjs)
 ds-bundle/
@@ -42,11 +39,4 @@ graphify-out.lnk
 .obsidian/
 .playwright-mcp/
 
-# Lokale Arbeitsartefakte (Sitzungsreste)
-/eval
-/read
-write_payload.json
 
-# Local-only archive of old builds and evidence
-/archive/
-build.log

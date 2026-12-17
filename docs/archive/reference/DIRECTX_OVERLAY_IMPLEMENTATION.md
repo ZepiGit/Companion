@@ -1,7 +1,7 @@
 ---
 type: SPEC
 status: rejected
-superseded_by: src-tauri/src/win_overlay.rs, docs/INGAME_OVERLAYS.md
+superseded_by: crates/companion-win/src/win_overlay.rs, docs/reference/INGAME_OVERLAYS.md
 ---
 
 > Archived 2026-10-19. Paths and commands in this document describe an older repository layout.

@@ -12,7 +12,7 @@ Damit ist die **Absicht einer künftigen projektspezifischen Ausnahme für verb�
 
 ## 2. Was Blitz technisch tut — Architekturebene
 
-Grundlage: [spec-ult-timers.md, §2 / B1–B6, N1–N5 und F1](spec-ult-timers.md). Die ursprüngliche Untersuchung betraf den vorhandenen Blitz-3.0.9-Snapshot, nicht eine während dieses Planauftrags ausgeführte App. Die dortigen Quellenbelege bleiben die technische Referenz; ihre Adressen werden hier nicht reproduziert.
+Grundlage: die damalige technische Spezifikation zu Ult-Timern. Die ursprüngliche Untersuchung betraf den vorhandenen Blitz-3.0.9-Snapshot, nicht eine während dieses Planauftrags ausgeführte App. Die dortigen Quellenbelege bleiben die technische Referenz; ihre Adressen werden hier nicht reproduziert.
 
 ### 2.1 Beobachteter Datenweg
 
@@ -37,7 +37,7 @@ Flutter-Modelle, Cooldownprovider und Ultimate-Timer-Widgets
 - **Spell-Slot-/Objektzugriff:** Der native Snapshot folgt Slot-Pointern, liest rangbezogene Werte und serialisiert `baseCooldown` sowie `expireCooldown`. Gettermember werden über dynamisch nachgeschlagene Positionen aufgelöst. Das ist keine Live-Client-REST-Antwort und keine Bildschirmerkennung. [Spec N1/N2.]
 - **Teilnehmerkontext:** Die Snapshotlogik iteriert Objekte und transportiert unter anderem Team und Spellslot. Ein breiter Snapshot ist **nicht** bereits der Nachweis, dass die UI gegnerische Ults anzeigt. [Spec N3.]
 - **HUD und Darstellung:** Native Logik sucht den Teamframe-Ultindikator im HUD-Objektbaum, prüft Sichtbarkeit und erstellt ID-/Rechteckdaten. Ein aktiviertes Feature veröffentlicht diese Daten an die nachgelagerte Darstellung. Auch diese Geometrie stammt aus Objektspeicher, nicht WGC. [Spec N4/N5.]
-- **Hook-/Injection-Kette:** Die JS-Injektionsauswahl bindet das native Spielmodul in die Overlay-/Spielintegration ein; Hook-/Renderintegration und Spieldatenabgriff sind dabei **getrennte Funktionen**. Die vorliegenden Stellen beweisen keinen bestimmten Spell-Cast-Hook. Nicht aus der Existenz eines DirectX-Hooks auf eine konkrete Cooldown-Erhebungsmethode schließen. [Spec B5/B6, N1–N5; ergänzend [spec-fullscreen.md](spec-fullscreen.md), §§3/9.]
+- **Hook-/Injection-Kette:** Die JS-Injektionsauswahl bindet das native Spielmodul in die Overlay-/Spielintegration ein; Hook-/Renderintegration und Spieldatenabgriff sind dabei **getrennte Funktionen**. Die vorliegenden Stellen beweisen keinen bestimmten Spell-Cast-Hook. Nicht aus der Existenz eines DirectX-Hooks auf eine konkrete Cooldown-Erhebungsmethode schließen. [damalige technische Prüfung zu Integration und Fullscreen.]
 - **Flutter:** Snapshot-, Ult-Cooldownprovider- und Timerwidgetnamen sind im AOT-Paket belegt. Der vollständige Dart-Datenfluss, der genaue Ally-Filter, Rundung, Sonderfälle und Surrender-Verhalten wurden nicht rekonstruiert. [Spec F1.]
 
 **[INFERENCE]:** Blitzs beobachteter Integrationsweg kann echte Spielobjektwerte und deren HUD-Anker zusammenführen und ist deshalb semantisch etwas anderes als ein aus Basis-CD und angenommenem Cast berechneter Timer. Dass Daten unmittelbar gelesen werden, garantiert aber weder Vollständigkeit noch aktuelle Gültigkeit oder eine erlaubte Erhebung.
@@ -88,7 +88,7 @@ Auf die Frage nach einer Allowlist:
 2. **Erhebung:** Darf Companion es über Spielspeicher statt der vorgesehenen Schnittstellen beziehen?
 3. **Verarbeitung:** Fügt eine exakte Zahl, Fortschreibung oder Sonderfallauswertung unbekannte Informationen hinzu?
 
-R1 begrenzt die Methode; R3 begrenzt Inhalt und Vorteil. Michels Zustimmung kann nur die **interne Projektregel** betreffen. Gegnerische Ult-Timer bleiben auch nach einer etwaigen Ally-Ausnahme ausgeschlossen, automatisch wie manuell; siehe [spec-ult-timers.md §4 / P1–P3](spec-ult-timers.md).
+R1 begrenzt die Methode; R3 begrenzt Inhalt und Vorteil. Michels Zustimmung kann nur die **interne Projektregel** betreffen. Gegnerische Ult-Timer bleiben auch nach einer etwaigen Ally-Ausnahme ausgeschlossen, automatisch wie manuell; siehe die damalige Sicherheits- und Inhaltsprüfung.
 
 ### 3.4 Third-Party-Richtlinien und Account-Risiko
 
@@ -182,7 +182,7 @@ Eine rein interne Annahme von A würde **nur** die Projektregel ändern, nicht R
 | `docs/DECISIONS.md`, neuer D-69-Eintrag | Erst nach ausdrücklicher Entscheidung aus dem Entwurf einen angenommenen oder abgelehnten ADR machen, Bedingungen und Datum dokumentieren. D-04s Ehrlichkeitsregel bleibt bestehen. |
 | `README.md:783-786`, Sicherheits-/Overlayhinweise | Öffentliches „Speicher lesen wird abgelehnt“ mit tatsächlichem Umfang vereinbaren; bei einer Änderung verbleibende Risiken und keine Riot-/Vanguard-Garantie offenlegen. |
 | `docs/research/overlays/2026-10-16/DECISION-LOG.md`, L-12/L-15 und spätere Entscheidung | Planungszustimmung nicht mit Implementierungsfreigabe vermischen. Einen neuen Folgeentscheid ergänzen statt L-15 rückwirkend als Implementierungsauftrag umzudeuten. |
-| `spec-ult-timers.md` und spätere Umsetzungstickets | Eine spätere Änderung des **Projektstatus** klar ergänzen; Binärbefunde und Riot-Regeln dadurch nicht verändern. Kein Code-/UI-Ticket aus diesem Planauftrag ableiten. |
+| Die damalige Ult-Timer-Spezifikation und mögliche spätere Umsetzung | Eine spätere Änderung des **Projektstatus** klar ergänzen; Binärbefunde und Riot-Regeln dadurch nicht verändern. Kein Code-/UI-Ticket aus diesem Planauftrag ableiten. |
 
 **Diese Liste ist eine Auswirkungsanalyse, keine Erlaubnis, diese Dateien jetzt zu ändern.** Ausführbare Code-/Dateischnittstellen werden absichtlich nicht entworfen.
 

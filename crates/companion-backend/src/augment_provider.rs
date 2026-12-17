@@ -840,8 +840,7 @@ mod tests {
 
     #[test]
     fn arena_pick_rate_preserves_fraction_boundaries_and_rejects_invalid_values() {
-        // Trimmed fixture, reconstructed from docs/research/overlays/2026-10-16/
-        // spec-augments.md §4.1. It is not a new full network fetch.
+        // Trimmed fixture, reconstructed from a captured sample. It is not a new full network fetch.
         let body = fixture()["aatroxArenaPickRate"].clone();
         let now = generated_at(body["meta"]["generated_at"].as_str().unwrap()).unwrap() + 1;
         let original = normalize_sample(&body, 266, "arena", now).unwrap();

@@ -194,7 +194,7 @@ pub const OPGG_ARAM_HEAL_ANCHORS_280: &[(&str, OpggHealAnchor)] = &[
 /// default / HUD profile (2560x1440, MinimapScale 1.47, GlobalScale 0.55,
 /// right side). The rect is client-local, physical and deliberately not
 /// square; the anchors are point centres normalised to that rect. heal:1..4
-/// are not mapped to blue/red/front/back (still open in ist-aram-heal.md).
+/// are not mapped to blue/red/front/back (still unresolved).
 const fn at(a: f64, b: f64) -> Point {
     Point {
         x: (a - 44.0) / 381.0,

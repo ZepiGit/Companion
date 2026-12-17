@@ -631,7 +631,7 @@
     return { schemaVersion: 1, sessionKey: null, revision: 0, status: "off", reason: null, relics, observedAtUnixMs: null };
   }
   // get_jungle_route answers keyed exactly by championKey and side (Rust camelCase shape).
-  // Steps are the public Blitz junglePaths example (spec-jungle-route.md:58-95).
+  // Steps are the public Blitz junglePaths example.
   // fetchedAtUnixMs is an explicitly SYNTHETIC fixture time, not proof of a run, patch, or
   // freshness. The mock makes no real HTTP request.
   const JUNGLE_ROUTE_FETCHED_AT_UNIX_MS = 1792108800000;

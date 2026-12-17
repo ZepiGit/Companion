@@ -45,7 +45,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 // Absolute timestamps, not the cumulative 150 + 400 ms of the external sources
-// (OP.GG 3.1.4 main.js:54575-54601; Blitz liveClient.js:168-176, Spec spec-loadscreen.md).
+// (OP.GG 3.1.4 main.js:54575-54601; Blitz liveClient.js:168-176).
 const LOADSCREEN_TOPMOST_PULSE_MS: [u64; 2] = [150, 400];
 const PLAYER_JOB_LIMIT: usize = 4;
 /// Pause between two roster, identity and stats passes while something is pending.

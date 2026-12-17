@@ -8,7 +8,7 @@
 //! `layout` is the arithmetic half of `render` (centre points, font size,
 //! outline), and the renderer turns it into elements.
 //!
-//! Blitz legacy number style (spec-aram-heal.md 7/9): ceil, plain seconds
+//! Blitz legacy number style: ceil, plain seconds
 //! under 60, four diagonal physical 1 px shadows.
 
 use super::{

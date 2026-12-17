@@ -41,15 +41,9 @@ getrennten englischen Moduskataloge gab es keine doppelten exakten Namen.
 Alle 216 Mayhem-Providernamen konnten nach der bestehenden Tier-Normalisierung
 einem Mayhem-Katalognamen zugeordnet werden.
 
-Lokale Diagnoseartefakte liegen unter
-`archive/repair-evidence/augment-provider-diagnosis/`:
-
-- `run-probe.cjs` und `results.jsonl`: Provider- und Runtime-Vertragsprüfung.
-- `build-offline-probe.cjs` und `offline-augment-probe.exe`: Bildprüfung mit
-  aktuellen Produktionsmodulen und dem bestehenden `augment_probe.rs`.
-- `fixture-results.json`: Ergebnis des unveränderten Repository-Fixturechecks.
-- `arena-mode.html`, `mayhem-mode.html`, `jinx-arena.html`, `jinx-mayhem.html`,
-  `cherry-en.json` und `cherry-de.json`: die öffentlichen Antworten.
+Die damaligen lokalen Diagnoseartefakte deckten Provider- und Runtime-Verträge,
+eine Bildprüfung mit den Produktionsmodulen sowie öffentliche Modusantworten ab.
+Diese lokalen Artefakte sind nicht mehr Teil des Projekts.
 
 `run-probe.cjs` extrahiert `TierIndex`, `load_tiers`, den Ausdruck für
 `tier_supported` sowie `Context` und `envelope` direkt aus den aktuellen
@@ -59,17 +53,8 @@ Netzwerkcache sind im isolierten Lader-Replay durch eine bereits geparste frisch
 öffentliche Modusantwort ersetzt. Der Replay behauptet keine echte
 LCU-Sitzung, OCR-Beobachtung oder geladene native App.
 
-Reproduktion aus der Repository-Wurzel:
-
-```powershell
-node archive/repair-evidence/augment-provider-diagnosis/run-probe.cjs
-node archive/repair-evidence/augment-provider-diagnosis/build-offline-probe.cjs
-node tools/augment-probe/check-fixtures.mjs `
-  'C:\Users\miche\Desktop\arena-capture-2026-09-23' `
-  'archive/repair-evidence/augment-provider-diagnosis/cherry-en.json' `
-  'archive/repair-evidence/augment-provider-diagnosis/offline-augment-probe.exe' `
-  tools/augment-probe/fixtures-2026-09-23.json
-```
+Die damaligen Probe-Skripte und lokalen Bildartefakte wurden nicht in das
+aktuelle Projekt übernommen.
 
 Die Diagnose wurde mit der bereits installierten GNU-Rust-Toolchain und deren
 vorhandenen gelockten Abhängigkeiten kompiliert. Der normale Cargo-Example-Build
