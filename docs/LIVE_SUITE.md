@@ -167,4 +167,4 @@ that does not exist.
 
 - Exact commands, scenario URLs, and troubleshooting: `docs/DEVELOPMENT.md`.
 - Old cases → current tests: `docs/APP_TESTS.md`, `docs/OVERLAY_TESTS.md`.
-- Verification rules and gates: `CLAUDE.md` (section „Verifikation").
+- Verification rules and gates: `AGENTS.md` (sections "Gates" and "Verification rules").

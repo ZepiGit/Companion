@@ -49,7 +49,7 @@ its forward-only migrations. It owns the event stream (`host.rs`) and the in-pro
 the desktop shell mounts (`inproc.rs`).
 
 It must not render anything and must not know the app's view models. The read-only rule of
-`CLAUDE.md` applies to its client modules in full.
+`AGENTS.md` applies to its client modules in full.
 
 ## companion-app
 

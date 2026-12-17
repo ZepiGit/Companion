@@ -313,7 +313,7 @@ scripts/                    dev, next-build, next-test, build-standalone, live-b
 docs/                       HISTORY, DECISIONS, DEVELOPMENT, LIVE_SUITE, APP_TESTS, OVERLAY_TESTS, mapping/, reference/
 ```
 
-Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): `CLAUDE.md`.
+Entwickler-Leitfaden (Befehle, Architektur, Konventionen, Verifikationsregeln): `AGENTS.md`.
 
 ## Backend-Events → Frontend
 

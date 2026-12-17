@@ -1,6 +1,6 @@
 // Ticket 64, step 3: the desktop build carries no preview or mock file, and
-// the shell's navigation rules stay the ones ticket 62 shipped. CLAUDE.md,
-// Verifikationsregel 4: the mock client exists for preview and tests only.
+// the shell's navigation rules stay the ones ticket 62 shipped. AGENTS.md,
+// verification rule 5: the mock client exists for preview and tests only.
 //
 // The checks are static (sources and include paths); the behaviour behind the
 // navigation rule is asserted by the Rust tests of the desktop shell

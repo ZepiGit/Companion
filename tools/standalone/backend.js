@@ -8,7 +8,7 @@
 // game the page starts with.
 //
 // This file only ever runs in the standalone/preview artifact, never in the
-// product (Mock-Client rules of CLAUDE.md, Verifikationsregel 4).
+// product (AGENTS.md, verification rule 5).
 (function standaloneBackend() {
   "use strict";
 
