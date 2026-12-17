@@ -477,7 +477,7 @@ Wiederholungen ersetzen den alten endlosen Item-Retry alle 15 Sekunden.
 | `fetch_champion_trends` | Modusgeprüfte Champion-Trends: Rift/ARAM OP.GG, Arena Lolalytics-Tagesreihe; Mayhem ausdrücklich nicht verfügbar. `championId` ist Pflicht: ohne sie (oder mit ungültiger ID) antwortet das Backend mit einem Fehler, bevor ein Provider-Abruf startet; einen HTML-Seiten-Fallback gibt es nicht |
 | `fetch_tier_list` | Tier-Liste je Modus (Rift/ARAM/Arena), Quelle automatisch (op.gg, Mobalytics, Lolalytics) mit Herkunftsangabe |
 | `get_season_ranks(puuid?)` | Saison-Endstände: LCU (aktuell/Vorjahr) + öffentliches Archiv aller früheren Saisons + lokale Snapshots |
-| `fetch_probuilds(slug, championId)` | letzte Profi-Matches (probuildstats) |
+| `fetch_probuilds(slug, championId)` | letzte Profi-Matches (probuildstats); die Quelle wird über die Champion-ID abgefragt, `slug` bleibt nur als Teil der Argumentform |
 | `fetch_mayhem_augments` / `get_mayhem_tiers` | Bestehender Mayhem-Hub-Abruf bzw. dessen allgemeine Modus-Tiers aus Blitz-HTML; `get_mayhem_tiers` lädt die Pools bei Bedarf (24 h Cache) und wird erst ab dem ersten Nebenmodus gerufen. Die Auswahl-Badges nutzen den getrennten JSON-Datenweg; keine Win-/Pick-Raten |
 | `get_jungle_tracker_snapshot()` / `set_jungle_tracker_config(config)` | Revisionierten Jungle-Zustand lesen bzw. Opt-in, Heatmap, lokale Ansagen und Lost-after-Zeit (Backend 10–300 s, UI 10–30 s) persistent setzen; Aus verwirft Aufnahme und alte Positionsbelege |
 | `get_relic_timers_snapshot()` | Aktuellen `RelicTimersSnapshot` direkt lesen, kein Envelope |

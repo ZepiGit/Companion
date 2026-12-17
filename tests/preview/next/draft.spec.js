@@ -57,8 +57,12 @@ async function settle(page, command, { fail = null, index = null } = {}) {
   );
 }
 
+// Finish both initial emissions before replacing the draft with a manual event.
 const scenarioEvents = (page, name) =>
-  page.evaluate((scenario) => window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios[scenario], name);
+  page.evaluate(async (scenario) => {
+    await window.previewRuntime.replaySettled();
+    return window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios[scenario];
+  }, name);
 
 test("the draft board condenses champ select into one surface of the live tab", async ({ page }) => {
   await page.goto("/?preview=champ-select-prepick");

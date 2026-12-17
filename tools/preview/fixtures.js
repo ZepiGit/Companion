@@ -650,6 +650,109 @@
     relicDefault: w2RelicDefault,
   });
 
+  // Caitlyn's Arena picks in the backend's `arenaBuild` shape (display order, pick rate
+  // 0..1), modelled on a recorded blitz.gg Arena build page. Preview data for the Builds
+  // tab and the live Arena board only; it makes no claim about a current patch.
+  const arenaItem = (id, name, tier, pickRate) => Object.freeze({
+    id, name, tier, pickRate, icon: `https://blitz-cdn.blitz.gg/blitz/lol/item/${id}.webp`,
+  });
+  const arenaAugment = (id, name, tier, pickRate, file) => Object.freeze({
+    id, name, tier, pickRate, icon: `https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/${file}_large.webp`,
+  });
+  const arenaBuildCaitlyn = Object.freeze({
+    prismatics: Object.freeze([
+      arenaItem(443069, "Hamstringer", "A", 0.293051),
+      arenaItem(443060, "Sword of the Divine", "A", 0.16646),
+      arenaItem(220012, "Shardblade", "A", 0.069715),
+      arenaItem(447106, "Dragonheart", "A", 0.033074),
+      arenaItem(447120, "Diamond-Tipped Spear", "B", 0.228104),
+      arenaItem(446671, "Galeforce", "B", 0.214927),
+      arenaItem(443090, "Reaper's Toll", "B", 0.20464),
+      arenaItem(443055, "Fulmination", "B", 0.113977),
+      arenaItem(443054, "Darksteel Talons", "B", 0.044112),
+      arenaItem(443081, "Hexbolt Companion", "C", 0.106544),
+      arenaItem(447101, "Gambler's Blade", "D", 0.053497),
+    ]),
+    common: Object.freeze([
+      arenaItem(223026, "Guardian Angel", "S", 0.039944),
+      arenaItem(223036, "Lord Dominik's Regards", "A", 0.336262),
+      arenaItem(223072, "Bloodthirster", "A", 0.162781),
+      arenaItem(223033, "Mortal Reminder", "A", 0.160641),
+      arenaItem(223153, "Blade of The Ruined King", "A", 0.151556),
+      arenaItem(223124, "Guinsoo's Rageblade", "A", 0.032661),
+      arenaItem(223031, "Infinity Edge", "B", 0.726283),
+      arenaItem(226676, "The Collector", "B", 0.348688),
+      arenaItem(222523, "Hexoptics C44", "B", 0.145625),
+      arenaItem(226672, "Kraken Slayer", "B", 0.115891),
+      arenaItem(223094, "Rapid Firecannon", "B", 0.091151),
+      arenaItem(223085, "Runaan's Hurricane", "B", 0.066862),
+      arenaItem(226673, "Immortal Shieldbow", "B", 0.049705),
+      arenaItem(223032, "Yun Tal Wildarrows", "B", 0.048617),
+      arenaItem(223095, "Stormrazor", "B", 0.041784),
+      arenaItem(223046, "Phantom Dancer", "B", 0.035177),
+    ]),
+    starting: Object.freeze([
+      arenaItem(223006, "Berserker's Greaves", "D", 0.529789),
+    ]),
+    augments: Object.freeze([
+      arenaAugment(225, "Dual Wield", "S", 0.26283, "dualwield"),
+      arenaAugment(220, "Fan the Hammer", "S", 0.197545, "fanthehammer"),
+      arenaAugment(115, "Scopiest Weapons", "S", 0.182265, "scopiestweapons"),
+      arenaAugment(81, "Tap Dancer", "S", 0.138229, "tapdancer"),
+      arenaAugment(79, "Symphony of War", "S", 0.107069, "symphonyofwar"),
+      arenaAugment(195, "Giant Slayer", "S", 0.081879, "giantslayer"),
+      arenaAugment(86, "Trueshot Prodigy", "S", 0.055787, "trueshotprodigy"),
+      arenaAugment(323, "Cerberus", "S", 0.053384, "cerberus"),
+      arenaAugment(134, "Draw Your Sword", "S", 0.046589, "drawyoursword"),
+      arenaAugment(1328, "Critical Rhythm", "S", 0.312798, "criticalrhythm"),
+      arenaAugment(52, "Lightning Strikes", "S", 0.171228, "lightningstrikes"),
+      arenaAugment(36, "Firebrand", "S", 0.109922, "firebrand"),
+      arenaAugment(107, "Twice Thrice", "S", 0.093554, "twicethrice"),
+      arenaAugment(336, "Aim for the Head", "S", 0.062244, "aim_for_the_head"),
+      arenaAugment(74, "Shrink Ray", "S", 0.057777, "shrinkray"),
+      arenaAugment(238, "Transmute: Prismatic", "S", 0.042985, "transmuteprismatic"),
+      arenaAugment(22, "Deft", "S", 0.181439, "deft"),
+      arenaAugment(1320, "Upgrade Collector", "S", 0.12325, "upgradecollector"),
+      arenaAugment(206, "escAPADe", "S", 0.079851, "escapade"),
+      arenaAugment(87, "Typhoon", "S", 0.076022, "typhoon"),
+      arenaAugment(51, "Light 'em Up!", "S", 0.074483, "lightemup"),
+      arenaAugment(138, "Goredrink", "S", 0.046064, "goredrink"),
+      arenaAugment(1325, "Glass Cannon", "A", 0.032286, "glasscannon"),
+      arenaAugment(234, "Gamba Anvil", "A", 0.030784, "thiefsgloves"),
+      arenaAugment(2010, "Double Tap", "A", 0.024552, "dualwield"),
+      arenaAugment(217, "Deathtouch", "A", 0.036228, "deathtouch"),
+      arenaAugment(38, "From Beginning to End", "A", 0.035439, "frombeginningtoend"),
+      arenaAugment(77, "Soul Siphon", "A", 0.032774, "soulsiphon"),
+      arenaAugment(92, "Vulnerability", "A", 0.032323, "vulnerability"),
+      arenaAugment(47, "It's Critical", "A", 0.03176, "itscritical"),
+      arenaAugment(1322, "Get Excited!", "A", 0.025153, "getexcited"),
+      arenaAugment(344, "Energetic", "A", 0.04032, "energetic"),
+      arenaAugment(305, "Leg Day", "A", 0.033074, "legday"),
+      arenaAugment(69, "Repulsor", "A", 0.032474, "repulsor"),
+      arenaAugment(322, "Augmented Power", "A", 0.024177, "augmented_power"),
+      arenaAugment(324, "Bravest of the Brave", "B", 0.022638, "bravestofthebrave"),
+    ]),
+  });
+
+  // A small sample of Ahri's Arena page for the live offer scenario.
+  const arenaBuildAhri = Object.freeze({
+    prismatics: [arenaItem(444636, "Night Harvester", "A", 0.198), arenaItem(447104, "Innervating Locket", "A", 0.121)],
+    common: [arenaItem(223135, "Void Staff", "A", 0.248), arenaItem(223165, "Morellonomicon", "A", 0.135)],
+    starting: [arenaItem(223020, "Sorcerer's Shoes", "D", 0.415), arenaItem(223158, "Ionian Boots of Lucidity", "D", 0.127)],
+    augments: [arenaAugment(48, "Jeweled Gauntlet", "S", 0.192, "jeweledgauntlet"), arenaAugment(135, "Spellwake", "S", 0.174, "spellwake")],
+  });
+
+  function arenaRecommendation(championId, liveArena) {
+    const arenaBuild = Number(championId) === 51 ? arenaBuildCaitlyn
+      : liveArena && Number(championId) === 103 ? arenaBuildAhri : null;
+    if (!arenaBuild) return {};
+    // Blitz rates individual picks; no generic purchase sequence accompanies them.
+    return {
+      arenaBuild, core: [], starter: [], boots: [], late: [], prism: [], itemPopularity: [], runePages: [], spells: [],
+      skills: { priority: ["Q", "W", "E"], order: [..."QWEQQRQQWRWWWEEREE"] },
+    };
+  }
+
   // Lobby phases share one prelude; only the gameflow phase (and the own identity) differs.
   const bareScenario = (state, phase) => [
     ["status", { source: "lcu", state }],
@@ -1182,6 +1285,10 @@
     augmentSelectionSnapshot,
     // Relic default snapshot and arena pick rate for the mock and the overlay specs.
     w2,
+    // The Arena picks of a Caitlyn ARENA recommendation (Builds tab and live Arena board).
+    arenaBuildCaitlyn,
+    arenaBuildAhri,
+    arenaRecommendation,
     holdAlways: HOLD_ALWAYS,
     // Jungle route: get_jungle_route answers per championKey and side.
     jungleRouteResponses,

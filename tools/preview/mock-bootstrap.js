@@ -322,6 +322,7 @@
       boots: [{ ids: [jinx ? 3006 : 3020], winRate: 0.52, games: 6000 }],
       prism: pos === "ARENA" ? [{ ids: [447100], winRate: 0.56, games: 1200 }] : [],
       late: jinx ? [3032, 3031, 3085] : [6653, 3089],
+      ...(pos === "ARENA" ? fixtureCatalog.arenaRecommendation(championId, scenarioName === "ingame-augment-choice") : {}),
       // Build-source comparison rows in the shape of sources.rs
       // `source_rows`: two fresh providers for the champ-select-ahri
       // scenario only, agreeing except on the third core item.

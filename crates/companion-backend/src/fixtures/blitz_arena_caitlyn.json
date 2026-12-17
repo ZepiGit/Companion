@@ -1,0 +1,567 @@
+{
+  "arenaChampion": {
+    "data": [
+      {
+        "champion_id": "51",
+        "dt": "2026-12-15",
+        "patch": "16.24",
+        "data": {
+          "items": {
+            "223006": {
+              "num_games": 13629,
+              "pick_rate": 0.5297893906971506,
+              "tier": 5,
+              "tier_filtered": 5,
+              "avg_placement": 4.034226190476191,
+              "top_1_percent": 0.09339569160997732,
+              "top_4_percent": 0.5483985260770975
+            },
+            "443069": {
+              "num_games": 7655,
+              "pick_rate": 0.29305101925892557,
+              "tier": 2,
+              "tier_filtered": 3,
+              "avg_placement": 3.189469638739431,
+              "top_1_percent": 0.19280040994107098,
+              "top_4_percent": 0.7450678964898796
+            },
+            "220012": {
+              "num_games": 1847,
+              "pick_rate": 0.06971505800202725,
+              "tier": 2,
+              "tier_filtered": 2,
+              "avg_placement": 3.1685514270328485,
+              "top_1_percent": 0.2455573505654281,
+              "top_4_percent": 0.7291330102315563
+            },
+            "447106": {
+              "num_games": 879,
+              "pick_rate": 0.03307429515335811,
+              "tier": 2,
+              "tier_filtered": 2,
+              "avg_placement": 3.0419977298524405,
+              "top_1_percent": 0.2576617480136209,
+              "top_4_percent": 0.771850170261067
+            },
+            "447120": {
+              "num_games": 5990,
+              "pick_rate": 0.22810376543905095,
+              "tier": 3,
+              "tier_filtered": 3,
+              "avg_placement": 3.2824226464779462,
+              "top_1_percent": 0.18054641211323239,
+              "top_4_percent": 0.72761685319289
+            },
+            "223026": {
+              "num_games": 1064,
+              "pick_rate": 0.039944438187483576,
+              "tier": 1,
+              "tier_filtered": 1,
+              "avg_placement": 2.6203007518796992,
+              "top_1_percent": 0.2725563909774436,
+              "top_4_percent": 0.8825187969924813
+            },
+            "223036": {
+              "num_games": 8748,
+              "pick_rate": 0.33626159102000974,
+              "tier": 2,
+              "tier_filtered": 2,
+              "avg_placement": 3.1484872167020206,
+              "top_1_percent": 0.1855531986156079,
+              "top_4_percent": 0.7665513006587027
+            },
+            "223031": {
+              "num_games": 18470,
+              "pick_rate": 0.7262829898261817,
+              "tier": 3,
+              "tier_filtered": 3,
+              "avg_placement": 3.3680864261346013,
+              "top_1_percent": 0.1663392949446914,
+              "top_4_percent": 0.7109479995864778
+            },
+            "3348": {
+              "num_games": 25024,
+              "pick_rate": 1.0,
+              "tier": 4,
+              "tier_filtered": 4,
+              "avg_placement": 3.568832826519503,
+              "top_1_percent": 0.15418402973307804,
+              "top_4_percent": 0.6523632541202087
+            },
+            "0": {
+              "num_games": 9893,
+              "pick_rate": 0.3812366257461426,
+              "tier": 5,
+              "tier_filtered": 5,
+              "avg_placement": 4.807188577055638,
+              "top_1_percent": 0.048645987198424424,
+              "top_4_percent": 0.3170851797144264
+            },
+            "223009": {
+              "num_games": 313,
+              "pick_rate": 0.011750572511919511,
+              "tier": 5,
+              "tier_filtered": 5,
+              "avg_placement": 4.134185303514377,
+              "top_1_percent": 0.09584664536741214,
+              "top_4_percent": 0.4952076677316294
+            },
+            "447114": {
+              "num_games": 770,
+              "pick_rate": 0.02894470097984007,
+              "tier": 2,
+              "tier_filtered": 2,
+              "avg_placement": 3.1089494163424125,
+              "top_1_percent": 0.24124513618677043,
+              "top_4_percent": 0.74189364461738
+            }
+          },
+          "augments": {
+            "225": {
+              "num_games": 6886,
+              "pick_rate": 0.2628298982618163,
+              "tier": 1,
+              "avg_placement": 3.0061419797171833,
+              "top_1_percent": 0.23625196400514212,
+              "top_4_percent": 0.7746036280531353
+            },
+            "220": {
+              "num_games": 5200,
+              "pick_rate": 0.19754476855501746,
+              "tier": 1,
+              "avg_placement": 3.1092740402888634,
+              "top_1_percent": 0.2103762827822121,
+              "top_4_percent": 0.7592170277461041
+            },
+            "1328": {
+              "num_games": 8214,
+              "pick_rate": 0.31279798776138457,
+              "tier": 1,
+              "avg_placement": 3.448631781084974,
+              "top_1_percent": 0.15746519443110898,
+              "top_4_percent": 0.6949111857897263
+            },
+            "22": {
+              "num_games": 4790,
+              "pick_rate": 0.1814393512782971,
+              "tier": 1,
+              "avg_placement": 3.4067866749430995,
+              "top_1_percent": 0.16263190564866542,
+              "top_4_percent": 0.6999793089178564
+            },
+            "1325": {
+              "num_games": 858,
+              "pick_rate": 0.032285918083868305,
+              "tier": 2,
+              "avg_placement": 3.227906976744186,
+              "top_1_percent": 0.17093023255813952,
+              "top_4_percent": 0.7465116279069768
+            },
+            "217": {
+              "num_games": 964,
+              "pick_rate": 0.03622780343131734,
+              "tier": 2,
+              "avg_placement": 3.8518134715025907,
+              "top_1_percent": 0.11709844559585492,
+              "top_4_percent": 0.5875647668393782
+            },
+            "344": {
+              "num_games": 1071,
+              "pick_rate": 0.04031985583962158,
+              "tier": 2,
+              "avg_placement": 3.633147113594041,
+              "top_1_percent": 0.13594040968342644,
+              "top_4_percent": 0.659217877094972
+            },
+            "228": {
+              "num_games": 426,
+              "pick_rate": 0.01599279198107895,
+              "tier": 2,
+              "avg_placement": 3.3450704225352115,
+              "top_1_percent": 0.22065727699530516,
+              "top_4_percent": 0.687793427230047
+            },
+            "1322": {
+              "num_games": 670,
+              "pick_rate": 0.025152982693246236,
+              "tier": 2,
+              "avg_placement": 3.346268656716418,
+              "top_1_percent": 0.1701492537313433,
+              "top_4_percent": 0.7134328358208956
+            }
+          },
+          "skill_orders": [
+            {
+              "num_games": 6208,
+              "pick_rate": 0.23673837143822501,
+              "skill_order": [
+                1,
+                2,
+                3,
+                1,
+                1,
+                4,
+                1,
+                1,
+                2,
+                4,
+                2,
+                2,
+                2,
+                3,
+                3,
+                4,
+                3,
+                3
+              ],
+              "skill_order_rank": 1,
+              "tier": 1,
+              "avg_placement": 1.9544877894069141
+            },
+            {
+              "num_games": 2105,
+              "pick_rate": 0.07928820813154634,
+              "skill_order": [
+                1,
+                2,
+                3,
+                1,
+                1,
+                4,
+                1,
+                1,
+                2,
+                4,
+                2,
+                2,
+                2,
+                3,
+                3
+              ],
+              "skill_order_rank": 2,
+              "tier": 4,
+              "avg_placement": 4.801609848484849
+            }
+          ],
+          "tier": 4,
+          "pick_rate": 0.007863418527993557
+        }
+      }
+    ],
+    "meta": {
+      "count": 1,
+      "query": "arena_champion",
+      "game": "lol",
+      "generated_at": "2026-12-16T20:17:32.283227Z"
+    }
+  },
+  "augmentCatalog": {
+    "225": {
+      "id": 225,
+      "displayName": "Dual Wield",
+      "iconLarge": "dualwield_large.png",
+      "iconSmall": "dualwield_small.png",
+      "rarity": 2,
+      "enabled": true,
+      "name": "DualWield"
+    },
+    "220": {
+      "id": 220,
+      "displayName": "Fan the Hammer",
+      "iconLarge": "fanthehammer_large.png",
+      "iconSmall": "fanthehammer_small.png",
+      "rarity": 2,
+      "enabled": true,
+      "name": "FanTheHammer"
+    },
+    "1328": {
+      "id": 1328,
+      "displayName": "Critical Rhythm",
+      "iconLarge": "criticalrhythm_large.png",
+      "iconSmall": "criticalrhythm_small.png",
+      "rarity": 1,
+      "enabled": true,
+      "name": "CriticalRhythm"
+    },
+    "22": {
+      "id": 22,
+      "displayName": "Deft",
+      "iconLarge": "deft_large.png",
+      "iconSmall": "deft_small.png",
+      "rarity": 0,
+      "enabled": true,
+      "name": "Deft"
+    },
+    "1325": {
+      "id": 1325,
+      "displayName": "Glass Cannon",
+      "iconLarge": "glasscannon_large.png",
+      "iconSmall": "glasscannon_small.png",
+      "rarity": 2,
+      "enabled": true,
+      "name": "GlassCannon"
+    },
+    "217": {
+      "id": 217,
+      "displayName": "Deathtouch",
+      "iconLarge": "deathtouch_large.png",
+      "iconSmall": "deathtouch_small.png",
+      "rarity": 1,
+      "enabled": true,
+      "name": "Deathtouch"
+    },
+    "344": {
+      "id": 344,
+      "displayName": "Energetic",
+      "iconLarge": "energetic_large.png",
+      "iconSmall": "energetic_small.png",
+      "rarity": 0,
+      "enabled": true,
+      "name": "Energetic"
+    },
+    "228": {
+      "id": 228,
+      "displayName": "Stats on Stats on Stats!",
+      "iconLarge": "statsonstatsonstats_large.png",
+      "iconSmall": "statsonstatsonstats_small.png",
+      "rarity": 2,
+      "enabled": true,
+      "name": "StatsOnStatsOnStats"
+    }
+  },
+  "itemData": {
+    "type": "item",
+    "version": "16.24.1",
+    "data": {
+      "223006": {
+        "name": "Berserker's Greaves",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 500,
+          "sell": 350
+        },
+        "tags": [
+          "AttackSpeed",
+          "Boots"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "443069": {
+        "name": "Hamstringer",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "tags": [
+          "Damage",
+          "CriticalStrike",
+          "AttackSpeed"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "220012": {
+        "name": "Shardblade",
+        "gold": {
+          "base": 2500,
+          "purchasable": false,
+          "total": 2500,
+          "sell": 0
+        },
+        "tags": [],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "447106": {
+        "name": "Dragonheart",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "tags": [
+          "Health",
+          "HealthRegen",
+          "Armor",
+          "Damage",
+          "AttackSpeed",
+          "MagicResist",
+          "AbilityHaste"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "447120": {
+        "name": "Diamond-Tipped Spear",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "tags": [
+          "Damage",
+          "AttackSpeed"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "223026": {
+        "name": "Guardian Angel",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "tags": [
+          "Armor",
+          "Damage"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "223036": {
+        "name": "Lord Dominik's Regards",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "tags": [
+          "Damage",
+          "CriticalStrike",
+          "ArmorPenetration"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "223031": {
+        "name": "Infinity Edge",
+        "gold": {
+          "base": 2500,
+          "purchasable": true,
+          "total": 2500,
+          "sell": 1250
+        },
+        "tags": [
+          "CriticalStrike",
+          "Damage"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "3348": {
+        "name": "Arcane Sweeper",
+        "gold": {
+          "base": 0,
+          "purchasable": false,
+          "total": 0,
+          "sell": 0
+        },
+        "tags": [
+          "Active",
+          "Jungle",
+          "Lane",
+          "Trinket",
+          "Vision"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "223009": {
+        "name": "Boots of Swiftness",
+        "gold": {
+          "base": 500,
+          "purchasable": true,
+          "total": 500,
+          "sell": 350
+        },
+        "tags": [
+          "Boots"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      },
+      "447114": {
+        "name": "Reverberation",
+        "gold": {
+          "base": 2750,
+          "purchasable": true,
+          "total": 2750,
+          "sell": 1100
+        },
+        "tags": [
+          "Health",
+          "Armor",
+          "AttackSpeed",
+          "OnHit",
+          "MagicResist"
+        ],
+        "maps": {
+          "11": false,
+          "12": false,
+          "22": false,
+          "30": true,
+          "453": false
+        }
+      }
+    }
+  }
+}

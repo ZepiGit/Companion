@@ -193,38 +193,44 @@ fn champion_tier_matches(data: &Value, context: &Value, now: f64) -> bool {
 /// `renderLiveAugmentList`: the champion-mode rows, or the hidden list when
 /// the source does not prove the current context.
 fn settle_champion_tiers(panel: &mut PanelView, data: &Value, context: &Value, now: f64) {
+    // A response is usable only as a whole. Keeping rows from an expired or
+    // mismatched envelope would make the current game look supported while
+    // silently showing another patch/champion's tiers.
+    if !champion_tier_matches(data, context, now) {
+        panel.augments.clear();
+        panel.augment_state = None;
+        panel.augments_hidden = true;
+        return;
+    }
     let rows: Vec<LiveAugment> = data
         .get("augments")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter(|entry| {
-            entry
-                .get("name")
-                .and_then(Value::as_str)
-                .is_some_and(|name| !name.is_empty())
+        .filter_map(|entry| {
+            let name = entry.get("name").and_then(Value::as_str)?.trim();
+            if name.is_empty() {
+                return None;
+            }
+            if entry
+                .get("id")
+                .and_then(Value::as_i64)
+                .is_none_or(|id| id <= 0)
+            {
+                return None;
+            }
+            let tier = augment_source::tier_label(entry, data, context, now);
+            Some(LiveAugment {
+                name: name.to_owned(),
+                tier,
+                scope_key: "overlay.augments.championTierShort",
+            })
         })
         .take(9)
-        .map(|entry| LiveAugment {
-            name: entry["name"].as_str().unwrap_or("").to_owned(),
-            tier: augment_source::tier_label(entry, data, context, now),
-            scope_key: if data["sourcePopulation"] == "champion-mode" {
-                "overlay.augments.championTierShort"
-            } else {
-                "overlay.augments.modeTierShort"
-            },
-        })
         .collect();
-    let matches = champion_tier_matches(data, context, now);
     panel.augments = rows;
-    if !matches {
-        panel.augment_state = Some("unavailable");
-    } else if panel.augments.is_empty() {
-        panel.augment_state = Some("nodata");
-    } else {
-        panel.augment_state = None;
-    }
-    panel.augments_hidden = false;
+    panel.augment_state = None;
+    panel.augments_hidden = panel.augments.is_empty();
 }
 
 /// What a reader of the draft session paints. A tick that only stores the
@@ -581,15 +587,16 @@ impl LiveBoardHandle {
         });
     }
 
-    /// The request failed. The 60 s set at ask time stays. The list shows the
-    /// error card instead of hiding.
+    /// A failed source has no rows to show. Keep the retry deadline, but do
+    /// not render an error or stale list as if it were current data.
     pub(crate) fn champion_tiers_failed(&self, state: &AppState, seq: u64) {
         if seq != self.augment_seq.get() {
             return;
         }
         self.call(state, |board, _, _, _| {
-            board.panel.augment_state = Some("error");
-            board.panel.augments_hidden = false;
+            board.panel.augments.clear();
+            board.panel.augment_state = None;
+            board.panel.augments_hidden = true;
             Outcome::default()
         });
     }
@@ -614,8 +621,7 @@ impl LiveBoardHandle {
             return;
         }
         let key = champion_context_key(&context);
-        // The same context waits out its deadline. A failure clears it, so
-        // the next tick of this match asks again.
+        // A failed refresh also waits out its deadline.
         if key == *self.augment_key.borrow() && self.now_ms() < self.augment_retry_at.get() {
             return;
         }
@@ -624,6 +630,8 @@ impl LiveBoardHandle {
         let seq = self.augment_seq.get() + 1;
         self.augment_seq.set(seq);
         self.call(state, |board, _, _, _| {
+            board.panel.augments.clear();
+            board.panel.augment_state = None;
             board.panel.augments_hidden = true;
             Outcome::default()
         });

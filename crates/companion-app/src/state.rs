@@ -700,9 +700,9 @@ impl AppState {
                         // Without a client the profile based quick pick tiles
                         // fall back to favorites and the last pick.
                         // Connection and identity are independent: the local
-                        // profiles survive the logout, the pending requests do not.
+                        // profiles survive the logout; postgame work is suspended until identity returns.
                         if !connected {
-                            self.postgame.summoner("");
+                            self.postgame.summoner(self, "");
                             self.data.champs.reset_profile();
                             crate::profile::handle_disconnect(self);
                         }
@@ -771,7 +771,7 @@ impl AppState {
             }
             EventName::Summoner => {
                 if let Ok(payload) = serde_json::from_str::<SummonerPayload>(payload) {
-                    self.postgame.summoner(&payload.puuid);
+                    self.postgame.summoner(self, &payload.puuid);
                     crate::profile::handle_summoner(self, &payload);
                 }
             }

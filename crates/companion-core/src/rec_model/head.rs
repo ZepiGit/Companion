@@ -2,6 +2,8 @@
 //! data line of the action row with its provenance disclosure
 //! (`updateRecActionMeta`, `renderRecommendationProvenance`).
 
+#[cfg(test)]
+use serde_json::json;
 use serde_json::Value;
 
 use super::chain::PageInputs;
@@ -139,7 +141,7 @@ fn patch_text(rec: &Value, lang: Lang) -> Option<String> {
     truthy(patch).then(|| t("rec.metaPatch", lang).replacen("{patch}", &js_text(patch), 1))
 }
 
-const PROVENANCE_LABELS: [(&str, &str); 9] = [
+const PROVENANCE_LABELS: [(&str, &str); 10] = [
     ("runePages", "rec.runes"),
     ("spells", "rec.spells"),
     ("skills", "rec.skills"),
@@ -149,6 +151,7 @@ const PROVENANCE_LABELS: [(&str, &str); 9] = [
     ("late", "items.completed"),
     ("itemRecommendations", "rec.itemTiers"),
     ("itemPopularity", "builds.itemPopularity"),
+    ("arenaBuild", "rec.arena.picks"),
 ];
 
 /// `updateRecActionMeta(rec)` without the head: the data line and its
@@ -242,5 +245,32 @@ pub(super) fn meta_view(rec: &Value, hidden: &HiddenSections, lang: Lang) -> Met
             summary: t("rec.sources", lang).into_owned(),
             rows,
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arena_build_has_truthful_provenance_row() {
+        let rec = json!({
+            "patch": "16.25",
+            "position": "ARENA",
+            "context": {"mode": "ARENA", "queue": "ARENA", "region": "GLOBAL", "tier": "all"},
+            "patchStatus": "current",
+            "arenaBuild": {"starting": [{"id": 1}]},
+            "provenance": {"arenaBuild": {"provider": "blitz.gg", "patch": "16.25", "stale": false}}
+        });
+        let meta = meta_view(&rec, &HiddenSections::default(), Lang::En);
+        let arena = meta
+            .provenance
+            .expect("provenance")
+            .rows
+            .into_iter()
+            .find(|(label, _)| label == "Arena items and augments")
+            .expect("Arena provenance");
+        assert!(arena.1.contains("blitz.gg"));
+        assert!(arena.1.contains("16.25"));
     }
 }

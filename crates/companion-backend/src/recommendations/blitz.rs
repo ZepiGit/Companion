@@ -3,6 +3,7 @@
 use super::*;
 use crate::backend::Backend;
 use crate::mobalytics_direct::BOOTS_IDS;
+use companion_core::items::ItemDb;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -145,9 +146,8 @@ pub(super) fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::R
         .ok_or_else(|| anyhow::anyhow!("context-mismatch: Blitz champion"))?;
     let mut items: Vec<Value> = row["data"]["items"].as_object().into_iter().flatten().filter_map(|(id, item)| {
         let id = id.parse::<i64>().ok().filter(|id| *id > 0)?;
-        // Public TierIcon (nIXzKzVX2.js): [s,a,b,c,d,none][tier-1].
         let code = item["tier"].as_u64()?;
-        let tier = code.checked_sub(1).and_then(|index| ["S","A","B","C","D"].get(index as usize)).copied()?;
+        let tier = blitz_tier_letter(code)?;
         Some(json!({"id":id,"tier":tier,"sourceTier":code,"metric":"provider-tier",
             "source":"blitz:aram_mayhem_champion","patch":row["patch"],"championId":champion_id,"mode":"MAYHEM"}))
     }).collect();
@@ -166,6 +166,395 @@ pub(super) fn blitz_mayhem_normalize(raw: &Value, champion_id: i64) -> anyhow::R
 pub(super) async fn blitz_mayhem(champion_id: i64) -> anyhow::Result<Value> {
     let url = format!("https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/aram_mayhem_champion?champion_id={champion_id}");
     blitz_mayhem_normalize(&get_json(&url).await?, champion_id)
+}
+
+/// Public TierIcon (nIXzKzVX2.js): [s,a,b,c,d,none][tier-1]. Codes outside
+/// 1..=5 stay unrated instead of becoming D.
+fn blitz_tier_letter(code: u64) -> Option<&'static str> {
+    const LETTERS: [&str; 5] = ["S", "A", "B", "C", "D"];
+    let index = usize::try_from(code.checked_sub(1)?).ok()?;
+    LETTERS.get(index).copied()
+}
+
+/// The order in which the basic skills (not R) reach their fifth point.
+/// Skills without a fifth point (short games) follow by observed points,
+/// descending, not in a fixed Q/W/E sequence.
+fn skill_priority(order: &[i64]) -> Vec<&'static str> {
+    let mut counts: HashMap<i64, i64> = HashMap::new();
+    let mut priority = Vec::new();
+    for &n in order {
+        if n == 4 {
+            continue;
+        }
+        let c = counts.entry(n).or_insert(0);
+        *c += 1;
+        if *c == 5 {
+            priority.push(skill_letter(n));
+        }
+    }
+    let mut rest: Vec<i64> = [1, 2, 3]
+        .into_iter()
+        .filter(|&n| !priority.contains(&skill_letter(n)))
+        .collect();
+    rest.sort_by_key(|n| -counts.get(n).copied().unwrap_or(0));
+    for n in rest {
+        priority.push(skill_letter(n));
+    }
+    priority
+}
+
+// blitz.gg/lol/champions/{slug}/arena renders the public `arena_champion`
+// model: per-item and per-augment tiers and pick rates plus the skill orders.
+// The page itself only groups and filters them; the thresholds below
+// reproduce its lists exactly for caitlyn, ahri, darius, lulu, yasuo and zed
+// on patch 16.24 (jinx and leona show one or two augments fewer there).
+
+/// Item rows below this pick rate are not listed on the page.
+const ARENA_ITEM_MIN_PICK_RATE: f64 = 0.03;
+/// Augment rows below this pick rate are not listed on the page.
+const ARENA_AUGMENT_MIN_PICK_RATE: f64 = 0.02;
+/// Gold total Data Dragon gives every Arena prismatic item.
+const ARENA_PRISMATIC_GOLD: i64 = 2750;
+/// Arena-only prismatics priced like common items (220012 Shardblade).
+const ARENA_PRISMATIC_IDS: std::ops::Range<i64> = 220_000..220_100;
+/// The CDN paths the page loads its icons from.
+const ARENA_ITEM_ICON: &str = "https://blitz-cdn.blitz.gg/blitz/lol/item/";
+const ARENA_AUGMENT_ICON: &str = "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/";
+
+/// One rated entry of the `items` or `augments` model. `key` is the id as
+/// the model spells it, which is also the key of the augment catalog.
+struct ArenaRating<'a> {
+    key: &'a str,
+    id: i64,
+    tier_code: u64,
+    tier: &'static str,
+    pick_rate: f64,
+}
+
+impl ArenaRating<'_> {
+    fn pick(self, name: String, icon: String, rarity: u64) -> ArenaPick {
+        ArenaPick {
+            id: self.id,
+            name,
+            icon,
+            tier_code: self.tier_code,
+            tier: self.tier,
+            rarity,
+            pick_rate: self.pick_rate,
+        }
+    }
+}
+
+/// One Arena pick before it becomes a wire row: display fields and sort keys.
+struct ArenaPick {
+    id: i64,
+    name: String,
+    icon: String,
+    tier_code: u64,
+    tier: &'static str,
+    rarity: u64,
+    pick_rate: f64,
+}
+
+/// The rated entries of one model with a pick rate of at least
+/// `min_pick_rate`. The page lists `tier`, not `tier_filtered`; an entry
+/// without a valid tier or rate is not a pick.
+fn arena_ratings(model: &Value, min_pick_rate: f64) -> impl Iterator<Item = ArenaRating<'_>> {
+    model
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(move |(key, stats)| {
+            let id = key.parse::<i64>().ok().filter(|id| *id > 0)?;
+            let tier_code = stats["tier"].as_u64()?;
+            let tier = blitz_tier_letter(tier_code)?;
+            let pick_rate = stats["pick_rate"]
+                .as_f64()
+                .filter(|rate| rate.is_finite() && (min_pick_rate..=1.0).contains(rate))?;
+            Some(ArenaRating {
+                key: key.as_str(),
+                id,
+                tier_code,
+                tier,
+                pick_rate,
+            })
+        })
+}
+
+/// The page order: tier first (S..D), then rarity (prismatic augments first;
+/// items carry none), then pick rate. The id breaks exact ties, so the order
+/// does not depend on the JSON map order.
+fn arena_rows(mut picks: Vec<ArenaPick>) -> Value {
+    picks.sort_by(|a, b| {
+        a.tier_code
+            .cmp(&b.tier_code)
+            .then(b.rarity.cmp(&a.rarity))
+            .then(b.pick_rate.total_cmp(&a.pick_rate))
+            .then(a.id.cmp(&b.id))
+    });
+    Value::Array(
+        picks
+            .into_iter()
+            .map(|pick| {
+                json!({"id":pick.id,"name":pick.name,"icon":pick.icon,"tier":pick.tier,"pickRate":pick.pick_rate})
+            })
+            .collect(),
+    )
+}
+
+/// The rank-1 skill order (1..4 = Q..R) in the shared `skills` shape. An
+/// order with any other entry is unusable, not partially read.
+fn arena_skills(orders: &Value) -> Value {
+    orders
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["skill_order_rank"].as_i64() == Some(1))
+        .find_map(|row| {
+            let order = row["skill_order"]
+                .as_array()?
+                .iter()
+                .map(Value::as_i64)
+                .collect::<Option<Vec<i64>>>()
+                .filter(|order| valid_arena_skill_order(order))?;
+            let letters: Vec<&str> = order.iter().map(|&n| skill_letter(n)).collect();
+            let pick_rate = row["pick_rate"]
+                .as_f64()
+                .filter(|rate| rate.is_finite() && (0.0..=1.0).contains(rate));
+            Some(json!({"priority":skill_priority(&order),"order":letters,"pickRate":pick_rate}))
+        })
+        .unwrap_or(Value::Null)
+}
+
+/// Arena publishes a complete level-by-level order. A truncated order is not
+/// evidence for the next point: accepting it would make the UI invent levels
+/// and could overwrite a verified skill section from another source.
+fn valid_arena_skill_order(order: &[i64]) -> bool {
+    if order.len() != 18 || !order.iter().all(|point| (1..=4).contains(point)) {
+        return false;
+    }
+    let mut counts = [0usize; 4];
+    for &point in order {
+        counts[point as usize - 1] += 1;
+    }
+    // Arena pages use either the Arena cadence (6/10/16) or the ordinary
+    // cadence (6/11/16), while every basic skill still caps at five points.
+    let ultimate_levels: Vec<usize> = order
+        .iter()
+        .enumerate()
+        .filter_map(|(index, point)| (*point == 4).then_some(index))
+        .collect();
+    counts[..3] == [5, 5, 5]
+        && counts[3] == 3
+        && matches!(ultimate_levels.as_slice(), [5, 9, 15] | [5, 10, 15])
+}
+
+/// The champion's row of an `arena_champion` answer and its patch.
+fn arena_row(raw: &Value, champion_id: i64) -> anyhow::Result<(&Value, &str)> {
+    anyhow::ensure!(
+        raw["meta"]["game"] == "lol" && raw["meta"]["query"] == "arena_champion",
+        "context-mismatch: Blitz mode"
+    );
+    let row = raw["data"]
+        .as_array()
+        .and_then(|rows| {
+            rows.iter()
+                .find(|row| blitz_champion_id(row) == Some(champion_id))
+        })
+        .ok_or_else(|| anyhow::anyhow!("context-mismatch: Blitz champion"))?;
+    let patch = row["patch"]
+        .as_str()
+        .filter(|patch| crate::augment_catalog::valid_patch(patch))
+        .ok_or_else(|| anyhow::anyhow!("schema: Blitz Arena patch"))?;
+    Ok((row, patch))
+}
+
+/// The augment catalog (`augments_{locale}`) reduced to what a row shows:
+/// id → `{name, icon, rarity}` (rarity 0 silver, 1 gold, 2 prismatic). Only
+/// a plain file name becomes an icon path, so the catalog cannot point the
+/// page anywhere but the augment folder of the CDN.
+fn arena_augment_catalog(entries: &[crate::augment_catalog::CatalogEntry]) -> Value {
+    let rows = entries
+        .iter()
+        .filter_map(|entry| {
+            let stem = entry.icon.as_deref()?;
+            Some((
+                entry.id.to_string(),
+                json!({"name":entry.name,"icon":format!("{ARENA_AUGMENT_ICON}{stem}.webp"),
+                    "rarity":entry.rarity}),
+            ))
+        })
+        .collect::<serde_json::Map<_, _>>();
+    Value::Object(rows)
+}
+
+/// [`arena_augment_catalog`] over a recorded `augments_{locale}` body.
+#[cfg(test)]
+fn arena_augment_catalog_from_json(raw: &Value) -> Value {
+    let entries = crate::augment_catalog::parse_mode_metadata(raw).expect("augment catalog");
+    arena_augment_catalog(&entries)
+}
+
+/// Groups an `arena_champion` answer the way blitz.gg's champion Arena page
+/// does. Pure (no network), so the fixture tests pin it. `items` names,
+/// prices and tags the items (Data Dragon); `catalog` is the reduced
+/// augment catalog of [`arena_augment_catalog`].
+///
+/// Items keep a priced, non-trinket, non-consumable Data Dragon entry: boots
+/// are the starting picks, the 2750-gold items and the 2200xx Arena items
+/// the prismatics, the rest the common items. Augments keep a catalog entry.
+pub(super) fn blitz_arena_normalize(
+    raw: &Value,
+    champion_id: i64,
+    items: &ItemDb,
+    catalog: &Value,
+) -> anyhow::Result<Value> {
+    let (row, patch) = arena_row(raw, champion_id)?;
+    let model = &row["data"];
+    let (mut prismatics, mut common, mut starting) = (Vec::new(), Vec::new(), Vec::new());
+    for rating in arena_ratings(&model["items"], ARENA_ITEM_MIN_PICK_RATE) {
+        let Some(item) = items
+            .item(rating.id)
+            .filter(|item| item.gold > 0 && !item.name.trim().is_empty())
+        else {
+            continue;
+        };
+        let tagged = |tag: &str| item.tags.iter().any(|own| own == tag);
+        if tagged("Trinket") || tagged("Consumable") {
+            continue;
+        }
+        let group = if tagged("Boots") {
+            &mut starting
+        } else if item.gold == ARENA_PRISMATIC_GOLD || ARENA_PRISMATIC_IDS.contains(&rating.id) {
+            &mut prismatics
+        } else {
+            &mut common
+        };
+        let icon = format!("{ARENA_ITEM_ICON}{}.webp", rating.id);
+        group.push(rating.pick(item.name.trim().to_owned(), icon, 0));
+    }
+    let augments: Vec<ArenaPick> = arena_ratings(&model["augments"], ARENA_AUGMENT_MIN_PICK_RATE)
+        .filter_map(|rating| {
+            let entry = catalog.get(rating.key)?;
+            let name = entry["name"].as_str()?.to_owned();
+            let icon = entry["icon"].as_str()?.to_owned();
+            let rarity = entry["rarity"].as_u64().unwrap_or(0);
+            Some(rating.pick(name, icon, rarity))
+        })
+        .collect();
+    anyhow::ensure!(
+        [&prismatics, &common, &starting, &augments]
+            .iter()
+            .any(|group| !group.is_empty()),
+        "empty: Blitz Arena build"
+    );
+    // The shared build sections stay empty: the page publishes single picks,
+    // not purchase sequences, so nothing here is a core or starter row.
+    Ok(json!({
+        "provider": "blitz.gg",
+        "championId": champion_id,
+        "patch": patch,
+        "position": "ARENA",
+        "positions": ["ARENA"],
+        "core": [], "starter": [], "boots": [], "late": [], "runePages": [], "spells": [],
+        "itemPopularity": [],
+        "arenaBuild": {
+            "prismatics": arena_rows(prismatics),
+            "common": arena_rows(common),
+            "starting": arena_rows(starting),
+            "augments": arena_rows(augments),
+        },
+        "skills": arena_skills(&model["skill_orders"]),
+        "metadata": {"queue_actual":"ARENA","modeVariant":null,"region_actual":"GLOBAL","tier_actual":"all",
+            "sourceDate":row["dt"],
+            "endpoint":crate::augment_selection::source_url(crate::augment_selection::Mode::Arena, Some(champion_id))},
+    }))
+}
+
+/// The augment names, icons and rarities of one patch and locale. The
+/// download and its cache are the shared augment catalog's, which every Arena
+/// consumer reads, so the ~230 KB file is fetched once per patch and locale.
+async fn arena_augment_catalog_for(patch: &str, locale: &str) -> anyhow::Result<Value> {
+    let entries = crate::augment_catalog::mode_entries("arena", patch, Some(locale))
+        .await
+        .ok_or_else(|| anyhow::anyhow!("unavailable: Blitz Arena augment catalog"))?;
+    let catalog = arena_augment_catalog(&entries);
+    anyhow::ensure!(
+        catalog
+            .as_object()
+            .is_some_and(|entries| !entries.is_empty()),
+        "empty: Blitz Arena augment catalog"
+    );
+    Ok(catalog)
+}
+
+/// The app's own Data Dragon item table, through the loader behind
+/// `get_item_db`: it reads the versioned disk cache the item table already
+/// filled and fetches only on a cold cache. The desktop host keeps that cache
+/// in `paths::data_dir()`, its config directory; `Backend` does not carry
+/// the path.
+async fn arena_item_db(locale: &str) -> anyhow::Result<ItemDb> {
+    // One client for every call, like the catalog commands keep theirs.
+    static FETCH: std::sync::LazyLock<Result<crate::fetch::ReqwestFetch, String>> =
+        std::sync::LazyLock::new(|| {
+            crate::fetch::ReqwestFetch::new().map_err(|error| error.to_string())
+        });
+    let fetch = FETCH
+        .as_ref()
+        .map_err(|error| anyhow::anyhow!("transport: {error}"))?;
+    let data_dir = crate::paths::data_dir().map_err(anyhow::Error::msg)?;
+    crate::static_data::item_db_load_with(
+        fetch,
+        &data_dir,
+        locale,
+        std::time::Instant::now,
+        true,
+        None,
+    )
+    .await
+    .map(|load| load.db)
+    .map_err(|failure| failure.error)
+}
+
+/// blitz.gg's champion Arena page data: the grouped picks (`arenaBuild`)
+/// and the rank-1 skill order. `locale` is a Data Dragon locale
+/// (`static_data::map_locale`); item and augment names follow it. The source
+/// URL and the 48 h freshness rule are the champion augment tiers' own
+/// (`augment_selection::source_url`, `augment_provider::generated_at`).
+pub(super) async fn blitz_arena(champion_id: i64, locale: &str) -> anyhow::Result<Value> {
+    let url = crate::augment_selection::source_url(
+        crate::augment_selection::Mode::Arena,
+        Some(champion_id),
+    );
+    let raw = get_json(&url).await?;
+    let now = now_secs();
+    let generated = raw["meta"]["generated_at"]
+        .as_str()
+        .and_then(crate::augment_provider::generated_at);
+    anyhow::ensure!(
+        generated.is_some_and(|at| at <= now && now - at < crate::augment_provider::SOURCE_MAX_AGE),
+        "source-context-unverified: Blitz Arena generation time"
+    );
+    let (_, patch) = arena_row(&raw, champion_id)?;
+    let (catalog, items) = futures_util::join!(
+        arena_augment_catalog_for(patch, locale),
+        arena_item_db(locale)
+    );
+    blitz_arena_normalize(&raw, champion_id, &items?, &catalog?)
+}
+
+/// The recorded caitlyn page data (`fixtures/blitz_arena_caitlyn.json`)
+/// normalized against its own item and augment excerpts. Shared with the
+/// resolver tests.
+#[cfg(test)]
+pub(super) fn caitlyn_arena_fixture() -> Value {
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/blitz_arena_caitlyn.json"))
+        .expect("fixture JSON");
+    let items = ItemDb::from_data_dragon(&fixture["itemData"], None, "16.24.1", "en_US")
+        .expect("fixture item data");
+    let catalog = arena_augment_catalog_from_json(&fixture["augmentCatalog"]);
+    blitz_arena_normalize(&fixture["arenaChampion"], 51, &items, &catalog)
+        .expect("fixture normalizes")
 }
 
 fn blitz_pos(p: &str) -> &str {
@@ -384,30 +773,8 @@ fn blitz_normalize(v: &Value, pos: &str) -> anyhow::Result<Value> {
         .map(|s| {
             let order: Vec<i64> = ids_vec(&s["skillOrder"]);
             let letters: Vec<&str> = order.iter().map(|&n| skill_letter(n)).collect();
-            let mut counts: HashMap<i64, i64> = HashMap::new();
-            let mut priority = Vec::new();
-            for &n in &order {
-                if n == 4 {
-                    continue;
-                }
-                let c = counts.entry(n).or_insert(0);
-                *c += 1;
-                if *c == 5 {
-                    priority.push(skill_letter(n));
-                }
-            }
-            // Backfill for skills without a fifth point (short games): ordered by
-            // observed points, descending, not in a fixed Q/W/E sequence.
-            let mut rest: Vec<i64> = [1, 2, 3]
-                .into_iter()
-                .filter(|&n| !priority.contains(&skill_letter(n)))
-                .collect();
-            rest.sort_by_key(|n| -counts.get(n).copied().unwrap_or(0));
-            for n in rest {
-                priority.push(skill_letter(n));
-            }
             json!({
-                "priority": priority,
+                "priority": skill_priority(&order),
                 "order": letters,
                 "pickRate": rate_value(&s["pick_rate"]),
                 "winRate": rate_value(&s["win_rate"]),
@@ -729,6 +1096,238 @@ mod tests {
             .map(|a| tier_rank(a["tier"].as_str().unwrap_or("")))
             .collect();
         assert!(ranks.windows(2).all(|w| w[0] <= w[1]), "{ranks:?}");
+    }
+
+    fn ids(rows: &Value) -> Vec<i64> {
+        rows.as_array()
+            .expect("group is a list")
+            .iter()
+            .map(|row| row["id"].as_i64().expect("row id"))
+            .collect()
+    }
+
+    /// The recorded caitlyn page data groups exactly like blitz.gg shows it:
+    /// boots start, 2750-gold and 2200xx items are prismatics, the rest
+    /// common; each group by tier, then pick rate. The trinket (3348), the
+    /// empty slot (id 0) and rows under the page's pick-rate floor (223009,
+    /// 447114 for items; 228 for augments) are not listed, and an augment
+    /// the catalog does not name (1322) has no row.
+    #[test]
+    fn arena_fixture_groups_like_the_blitz_page() {
+        let out = caitlyn_arena_fixture();
+        let build = &out["arenaBuild"];
+        assert_eq!(ids(&build["prismatics"]), [443069, 220012, 447106, 447120]);
+        assert_eq!(ids(&build["common"]), [223026, 223036, 223031]);
+        assert_eq!(ids(&build["starting"]), [223006]);
+        assert_eq!(
+            ids(&build["augments"]),
+            [225, 220, 1328, 22, 1325, 217, 344]
+        );
+        let tiers = |group: &str| -> Vec<String> {
+            build[group]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|row| row["tier"].as_str().unwrap_or_default().to_owned())
+                .collect()
+        };
+        assert_eq!(tiers("prismatics"), ["A", "A", "A", "B"]);
+        assert_eq!(tiers("common"), ["S", "A", "B"]);
+        assert_eq!(tiers("starting"), ["D"]);
+        assert_eq!(tiers("augments"), ["S", "S", "S", "S", "A", "A", "A"]);
+        assert_eq!(build["prismatics"][0]["name"], "Hamstringer");
+        assert_eq!(build["prismatics"][1]["name"], "Shardblade");
+        assert_eq!(build["augments"][0]["name"], "Dual Wield");
+    }
+
+    /// Every row carries the fields the view reads, with the icon on the CDN
+    /// path the page itself loads, and no outcome statistics.
+    #[test]
+    fn arena_fixture_rows_match_the_view_contract() {
+        let out = caitlyn_arena_fixture();
+        let build = &out["arenaBuild"];
+        assert_eq!(
+            build["starting"][0]["icon"],
+            "https://blitz-cdn.blitz.gg/blitz/lol/item/223006.webp"
+        );
+        assert_eq!(
+            build["augments"][0]["icon"],
+            "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/dualwield_large.webp"
+        );
+        let rate = build["common"][2]["pickRate"].as_f64().expect("pick rate");
+        assert!((rate - 0.7263).abs() < 1e-3, "{rate}");
+        for group in ["prismatics", "common", "starting", "augments"] {
+            for row in build[group].as_array().expect("group") {
+                assert!(row["id"].as_u64().is_some_and(|id| id > 0), "{row}");
+                assert!(
+                    row["name"].as_str().is_some_and(|name| !name.is_empty()),
+                    "{row}"
+                );
+                assert!(
+                    row["icon"]
+                        .as_str()
+                        .is_some_and(|icon| icon.starts_with("https://blitz-cdn.blitz.gg/")),
+                    "{row}"
+                );
+                assert!(
+                    matches!(row["tier"].as_str(), Some("S" | "A" | "B" | "C" | "D")),
+                    "{row}"
+                );
+                assert!(
+                    row["pickRate"]
+                        .as_f64()
+                        .is_some_and(|rate| (0.0..=1.0).contains(&rate)),
+                    "{row}"
+                );
+                assert_eq!(row.as_object().map(serde_json::Map::len), Some(5), "{row}");
+            }
+        }
+    }
+
+    /// The skill order is the rank-1 order (the fixture also holds rank 2),
+    /// in the shared `skills` shape.
+    #[test]
+    fn arena_fixture_takes_the_rank_one_skill_order() {
+        let out = caitlyn_arena_fixture();
+        assert_eq!(out["skills"]["priority"], json!(["Q", "W", "E"]));
+        assert_eq!(
+            out["skills"]["order"],
+            json!([
+                "Q", "W", "E", "Q", "Q", "R", "Q", "Q", "W", "R", "W", "W", "W", "E", "E", "R",
+                "E", "E"
+            ])
+        );
+        assert!(section_present(&out, "skills"));
+    }
+
+    /// Another champion's row, another model or a row without any listable
+    /// pick is never page data for the request.
+    #[test]
+    fn arena_normalize_rejects_foreign_rows_and_empty_models() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../fixtures/blitz_arena_caitlyn.json")).unwrap();
+        let items =
+            ItemDb::from_data_dragon(&fixture["itemData"], None, "16.24.1", "en_US").unwrap();
+        let catalog = arena_augment_catalog_from_json(&fixture["augmentCatalog"]);
+        let raw = &fixture["arenaChampion"];
+        assert!(blitz_arena_normalize(raw, 222, &items, &catalog).is_err());
+        let mut mayhem = raw.clone();
+        mayhem["meta"]["query"] = json!("aram_mayhem_champion");
+        assert!(blitz_arena_normalize(&mayhem, 51, &items, &catalog).is_err());
+        let mut empty = raw.clone();
+        empty["data"][0]["data"]["items"] = json!({"3348": {"tier": 1, "pick_rate": 1.0}});
+        empty["data"][0]["data"]["augments"] = json!({});
+        assert!(blitz_arena_normalize(&empty, 51, &items, &catalog).is_err());
+    }
+
+    /// Tier codes outside 1..=5 and pick rates outside 0..=1 are unrated,
+    /// never a D or a clamped rate.
+    #[test]
+    fn arena_skills_reject_partial_or_invalid_rank_one_orders() {
+        let partial = json!([{
+            "skill_order_rank": 1,
+            "skill_order": [1, 2, 3, 1, 1, 4, 1, 1, 2, 4, 2, 2, 2, 3, 3, 4, 3],
+            "pick_rate": 0.2
+        }]);
+        assert_eq!(arena_skills(&partial), Value::Null);
+
+        let invalid = json!([{
+            "skill_order_rank": 1,
+            "skill_order": [1, 2, 3, 1, 1, 4, 1, 1, 2, 4, 2, 2, 2, 3, 3, 4, 3, 0],
+            "pick_rate": 0.2
+        }]);
+        assert_eq!(arena_skills(&invalid), Value::Null);
+    }
+
+    #[test]
+    fn arena_skills_keeps_the_exact_eighteen_entry_order() {
+        let order = [1, 2, 3, 1, 1, 4, 1, 1, 2, 4, 2, 2, 2, 3, 3, 4, 3, 3];
+        let out = arena_skills(&json!([{
+            "skill_order_rank": 1,
+            "skill_order": order,
+            "pick_rate": 0.2
+        }]));
+        assert_eq!(
+            out["order"],
+            json!([
+                "Q", "W", "E", "Q", "Q", "R", "Q", "Q", "W", "R", "W", "W", "W", "E", "E", "R",
+                "E", "E"
+            ])
+        );
+    }
+
+    #[test]
+    fn arena_ratings_drop_invalid_tiers_and_rates() {
+        let model = json!({
+            "1": {"tier": 0, "pick_rate": 0.5},
+            "2": {"tier": 6, "pick_rate": 0.5},
+            "3": {"tier": 2, "pick_rate": 1.5},
+            "4": {"tier": "1", "pick_rate": 0.5},
+            "5": {"tier": 5, "pick_rate": 0.5},
+        });
+        let kept: Vec<(i64, &str)> = arena_ratings(&model, 0.0)
+            .map(|rating| (rating.id, rating.tier))
+            .collect();
+        assert_eq!(kept, [(5, "D")]);
+    }
+
+    /// A catalog icon that is not a plain `.png` file name gets no row: the
+    /// icon must stay inside the CDN's augment folder.
+    #[test]
+    fn arena_catalog_keeps_only_plain_icon_file_names() {
+        let catalog = arena_augment_catalog_from_json(&json!({
+            "1": {"id": 1, "displayName": "Kept", "iconLarge": "kept_large.png", "rarity": 2},
+            "2": {"id": 2, "displayName": "Escapes", "iconLarge": "../x.png", "rarity": 2},
+            "3": {"id": 3, "displayName": "Remote", "iconLarge": "https://evil/x.png", "rarity": 2},
+        }));
+        assert_eq!(
+            catalog,
+            json!({"1": {"name": "Kept", "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/kept_large.webp", "rarity": 2}})
+        );
+    }
+
+    /// The live caitlyn page on 2026-12-16 listed 11 prismatics, 16 common
+    /// items, 1 starting item and 36 augments; a later patch may shift each
+    /// count a little.
+    #[ignore = "hits live Blitz"]
+    #[tokio::test]
+    async fn live_caitlyn_arena_build() {
+        let out = blitz_arena(51, "en_US")
+            .await
+            .expect("live Blitz Arena data");
+        // `--nocapture` prints the groups for a side-by-side look at the page.
+        println!("patch {} skills {}", out["patch"], out["skills"]["order"]);
+        for (group, expected) in [
+            ("prismatics", 11),
+            ("common", 16),
+            ("starting", 1),
+            ("augments", 36),
+        ] {
+            let rows = out["arenaBuild"][group]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            let listed: Vec<String> = rows
+                .iter()
+                .map(|row| {
+                    format!(
+                        "{}:{}:{}:{:.3}",
+                        row["id"],
+                        row["name"],
+                        row["tier"],
+                        row["pickRate"].as_f64().unwrap_or(f64::NAN)
+                    )
+                })
+                .collect();
+            println!("{group} ({}): {}", rows.len(), listed.join(" | "));
+            assert!(!rows.is_empty(), "{group} is empty");
+            assert!(
+                rows.len().abs_diff(expected) <= 3,
+                "{group}: {}, page showed {expected}",
+                rows.len()
+            );
+        }
+        assert!(section_present(&out, "skills"), "{}", out["skills"]);
     }
 
     #[test]

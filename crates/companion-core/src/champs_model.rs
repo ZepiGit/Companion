@@ -750,6 +750,15 @@ fn tier_order(tier: Option<&str>) -> u8 {
     }
 }
 
+/// Apply the sample cutoff only to Champs, not to the draft's tier lookup.
+/// A source that supplies only grades has no measured sample to compare.
+pub fn qualify_tier_rows(rows: &mut Vec<TierRow>) {
+    rows.retain(|row| row.games.is_none_or(|games| games >= 100));
+    for (index, row) in rows.iter_mut().enumerate() {
+        row.rank = Some(index as i64 + 1);
+    }
+}
+
 /// The tier list window: the rows to draw and the size of the filtered list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TierTable {
@@ -783,7 +792,15 @@ pub fn tier_table(
     name_of: &dyn Fn(i64) -> Option<String>,
     expanded: bool,
 ) -> TierTable {
-    tier_table_sorted(rows, query, name_of, expanded, TierSort::Original, false)
+    tier_table_sorted(
+        rows,
+        query,
+        name_of,
+        expanded,
+        TierSort::Original,
+        false,
+        crate::i18n::Lang::En,
+    )
 }
 
 pub fn tier_table_sorted(
@@ -792,14 +809,15 @@ pub fn tier_table_sorted(
     name_of: &dyn Fn(i64) -> Option<String>,
     expanded: bool,
     sort: TierSort,
-    descending: bool,
+    best_first: bool,
+    lang: crate::i18n::Lang,
 ) -> TierTable {
     let query = normalize(query);
     // Sort an index view instead of cloning every provider row. This matters
     // for the expanded table, where the provider can return hundreds of rows.
     let mut order: Vec<usize> = (0..rows.len()).collect();
     if sort != TierSort::Original {
-        order.sort_by(|&a, &b| compare_tier_rows(&rows[a], &rows[b], sort, descending));
+        order.sort_by(|&a, &b| compare_tier_rows(&rows[a], &rows[b], sort, best_first));
     }
     // With a search active the name is looked up here and kept for its view;
     // without one it is looked up only for the rows inside the window, as
@@ -820,7 +838,7 @@ pub fn tier_table_sorted(
             filtered.push((row, name));
         }
     }
-    let window = if expanded {
+    let window = if expanded || sort != TierSort::Original {
         filtered.len()
     } else {
         TIER_COLLAPSED_ROWS.min(filtered.len())
@@ -840,22 +858,27 @@ pub fn tier_table_sorted(
                     .map_or_else(|| "–".to_owned(), |value| value.to_string()),
                 tier: row.tier.clone().unwrap_or_default().to_uppercase(),
                 name,
-                games: row
-                    .games
-                    .map_or_else(|| "–".to_owned(), |value| value.to_string()),
+                games: row.games.map_or_else(
+                    || "–".to_owned(),
+                    |value| crate::builds_model::grouped_number(value, lang),
+                ),
                 win_rate: rate_text(row.win_rate),
                 pick_rate: rate_text(row.pick_rate),
                 ban_rate: rate_text(row.ban_rate),
                 lane_win_rate: rate_text(row.lane_win_rate),
-                win_rate_change: rate_text(row.win_rate_change),
+                win_rate_change: match row.win_rate_change {
+                    Some(change) if change > 0.0 => format!("+{}", crate::format::pct(change)),
+                    change => rate_text(change),
+                },
                 avg_placement: row
                     .avg_placement
                     .map_or_else(|| "–".to_owned(), |value| crate::format::js_fixed(value, 1)),
                 first_place_rate: rate_text(row.first_place_rate),
                 top4_rate: rate_text(row.top4_rate),
-                appearances: row
-                    .appearances
-                    .map_or_else(|| "–".to_owned(), |value| value.to_string()),
+                appearances: row.appearances.map_or_else(
+                    || "–".to_owned(),
+                    |value| crate::builds_model::grouped_number(value, lang),
+                ),
             })
         })
         .collect();

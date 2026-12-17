@@ -5,7 +5,6 @@
 mod augments;
 mod items;
 
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use companion_core::items::ItemMode;
@@ -15,6 +14,7 @@ use dioxus::prelude::*;
 use serde_json::json;
 
 use crate::builds::probuilds_card::SkillMatrix;
+use crate::champs::detail::arena::{arena_data, has_picks, ArenaGroups};
 use crate::champs::detail::fetch_probuilds;
 use crate::champs::detail::items::{IconRow, StatPaint};
 use crate::i18n_ctx;
@@ -77,12 +77,26 @@ pub(crate) fn panel_matches_active_game(
     champion.is_some_and(|champion| panel_matches(panel, mode, champion))
 }
 
-#[derive(Clone, PartialEq)]
-enum ProLoad {
+#[derive(Default)]
+pub(super) enum ProLoad {
+    #[default]
     Idle,
     Loading,
     Ready(Vec<ProMatch>),
     Error,
+}
+
+fn pro_match_key(pro: &ProMatch) -> String {
+    pro.match_id
+        .as_ref()
+        .filter(|value| !value.is_null())
+        .map_or_else(
+            || {
+                serde_json::to_string(&(pro.timestamp, &pro.name, &pro.team, &pro.final_build))
+                    .unwrap_or_default()
+            },
+            |value| value.to_string(),
+        )
 }
 
 fn item_name(assets: &companion_core::assets_url::Assets, id: i64) -> String {
@@ -99,81 +113,57 @@ fn item_name(assets: &companion_core::assets_url::Assets, id: i64) -> String {
 fn ProSelection(
     champion_id: i64,
     champion_name: String,
-    context_key: String,
     assets: Rc<companion_core::assets_url::Assets>,
     lang: companion_core::i18n::Lang,
 ) -> Element {
-    let load = use_signal(|| ProLoad::Idle);
-    let selected = use_signal(|| 0usize);
-    let sequence = use_hook(|| Rc::new(Cell::new(0u64)));
-    let expected_key = use_hook(|| Rc::new(RefCell::new(context_key.clone())));
-    {
-        let expected_key = expected_key.clone();
-        let sequence = sequence.clone();
-        let mut load = load;
-        let mut selected = selected;
-        let next_key = context_key.clone();
-        use_effect(move || {
-            if *expected_key.borrow() != next_key {
-                *expected_key.borrow_mut() = next_key.clone();
-                sequence.set(sequence.get().wrapping_add(1));
-                selected.set(0);
-                load.set(ProLoad::Idle);
-            }
-        });
-    }
-
+    let state = use_context::<AppState>();
+    let mut choices = state.live.live_choices;
     let start = {
-        let backend = use_context::<AppState>().backend();
-        let sequence_for_click = sequence.clone();
-        let sequence_for_request = sequence.clone();
-        let expected_key_for_click = expected_key.clone();
-        let expected_key_for_request = expected_key.clone();
+        let backend = state.backend();
         let request_assets = assets.clone();
-        let mut load = load;
         move |_| {
-            if matches!(&*load.peek(), ProLoad::Loading) {
+            if matches!(choices.peek().pro, ProLoad::Loading) {
                 return;
             }
-            let Some(slug) = request_assets
+            // The backend keys the feed on the champion ID; the slug only
+            // keeps the command's argument shape.
+            let slug = request_assets
                 .champ_by_id(champion_id)
                 .map(|champ| champ.slug.clone())
-            else {
-                load.set(ProLoad::Error);
-                return;
-            };
-            let seq = sequence_for_click.get().wrapping_add(1);
-            sequence_for_click.set(seq);
-            let key = expected_key_for_click.borrow().clone();
-            load.set(ProLoad::Loading);
+                .unwrap_or_default();
+            let key = choices.peek().context.clone();
+            choices.write().pro = ProLoad::Loading;
             let backend = backend.clone();
-            let expected_key = expected_key_for_request.clone();
-            let sequence = sequence_for_request.clone();
-            spawn(async move {
+            // A tab switch unmounts this component, but not the match's request.
+            dioxus::core::spawn_forever(async move {
                 let result = fetch_probuilds(
                     backend.as_ref(),
                     json!({ "slug": slug, "championId": champion_id }),
                 )
                 .await;
-                if sequence.get() != seq || *expected_key.borrow() != key {
+                if choices.peek().context != key {
                     return;
                 }
-                load.set(match result {
-                    Ok(response) if !response.matches.is_empty() => {
-                        ProLoad::Ready(response.matches)
-                    }
-                    Ok(_) => ProLoad::Ready(Vec::new()),
+                choices.write().pro = match result {
+                    Ok(response) => ProLoad::Ready(response.matches),
                     Err(_) => ProLoad::Error,
-                });
+                };
             });
         }
     };
 
-    let current = match load.read().clone() {
-        ProLoad::Ready(matches) => matches,
-        _ => Vec::new(),
+    let selection = choices.read();
+    let loading = matches!(selection.pro, ProLoad::Loading);
+    let current = match &selection.pro {
+        ProLoad::Ready(matches) => matches.as_slice(),
+        _ => &[],
     };
-    let chosen = current.get(*selected.read()).cloned();
+    let selected = selection
+        .pro_match
+        .as_deref()
+        .and_then(|key| current.iter().position(|pro| pro_match_key(pro) == key))
+        .unwrap_or(0);
+    let chosen = current.get(selected);
     let pro_label = i18n_ctx::tr(lang, "rec.probuilds").into_owned();
     let build_label = i18n_ctx::tr(lang, "live.activeBuild").into_owned();
     rsx! {
@@ -184,28 +174,28 @@ fn ProSelection(
                 id: "live-alt-pro-load",
                 class: "mini",
                 "type": "button",
-                disabled: matches!(load.read().clone(), ProLoad::Loading),
+                disabled: loading,
                 onclick: start,
-                if matches!(load.read().clone(), ProLoad::Loading) {
+                if loading {
                     {i18n_ctx::tr(lang, "rec.probuildsLoading").as_ref()}
                 } else {
                     {i18n_ctx::tr(lang, "rec.probuilds").as_ref()}
                 }
             }
-            if matches!(load.read().clone(), ProLoad::Error) {
+            if matches!(selection.pro, ProLoad::Error) {
                 p { class: "settings-hint alt-pro-error", "data-i18n": "state.error", {i18n_ctx::tr(lang, "state.error").as_ref()} }
             }
             if !current.is_empty() {
                 div { class: "alt-pro-choices", role: "listbox", "aria-label": "{pro_label}",
                     for (index, pro) in current.iter().enumerate() {
                         button {
-                            class: if index == *selected.read() { "alt-pro-choice selected" } else { "alt-pro-choice" },
+                            class: if index == selected { "alt-pro-choice selected" } else { "alt-pro-choice" },
                             "type": "button",
                             role: "option",
-                            "aria-selected": if index == *selected.read() { "true" } else { "false" },
+                            "aria-selected": if index == selected { "true" } else { "false" },
                             onclick: {
-                                let mut selected = selected;
-                                move |_| selected.set(index)
+                                let key = pro_match_key(pro);
+                                move |_| choices.write().pro_match = Some(key.clone())
                             },
                             span { class: "alt-pro-who", "{pro.name.clone().unwrap_or_else(|| champion_name.clone())}" }
                             span { class: "alt-pro-team", "{pro.team.clone().unwrap_or_default()}" }
@@ -217,6 +207,9 @@ fn ProSelection(
                         }
                     }
                 }
+            }
+            if matches!(&selection.pro, ProLoad::Ready(matches) if matches.is_empty()) {
+                div { class: "rec-empty", "data-i18n": "builds.proEmpty", {i18n_ctx::tr(lang, "builds.proEmpty").as_ref()} }
             }
             if let Some(pro) = chosen {
                 div { class: "alt-pro-detail", id: "live-alt-pro-detail",
@@ -243,7 +236,7 @@ fn ProSelection(
 #[component]
 pub(crate) fn Alternate() -> Element {
     let state = use_context::<AppState>();
-    let mut selected = use_signal(|| None);
+    let mut choices = state.live.live_choices;
     let facts = state.overlay.facts();
     let Some((mode, label)) = mode_of(
         state.in_game(),
@@ -253,10 +246,8 @@ pub(crate) fn Alternate() -> Element {
     };
     let lang = state.lang();
     let assets = state.data.static_data.read_assets();
-    let panel = {
-        let board = state.board.board.read();
-        board.panel.clone()
-    };
+    let board = state.board.board.read();
+    let panel = &board.panel;
     let Some(context) = facts.match_context.clone() else {
         return rsx! {};
     };
@@ -266,19 +257,52 @@ pub(crate) fn Alternate() -> Element {
         .map(|champ| champ.name.clone())
         .or(facts.live_champion)
         .unwrap_or_default();
-    let panel_current = panel_matches(&panel, context.mode, champion_id);
-    let context_key = format!(
-        "{:?}|{:?}|{:?}|{:?}",
-        context.mode, context.map_id, context.mode_variant, context.champion_id
-    );
-    let key = (context.mode, champion_id);
-    let selected_index = selected
+    let panel_current = panel_matches(panel, context.mode, champion_id);
+    let selected_index = choices
         .read()
+        .variant_ids
         .as_ref()
-        .filter(|(owner, index)| *owner == key && *index < panel.variants.len())
-        .map_or(0, |(_, index)| *index);
-    let choose = Callback::new(move |index: usize| selected.set(Some((key, index))));
+        .and_then(|ids| {
+            panel
+                .rec
+                .as_ref()?
+                .get("core")?
+                .as_array()?
+                .iter()
+                .take(panel.variants.len())
+                .position(|core| core.get("ids") == Some(ids))
+        })
+        .unwrap_or(0);
+    let live_board = state.board.board;
+    let choose = Callback::new(move |index: usize| {
+        let board = live_board.peek();
+        choices.write().variant_ids = board
+            .panel
+            .rec
+            .as_ref()
+            .and_then(|rec| rec.get("core")?.get(index)?.get("ids"))
+            .cloned();
+    });
     let standard_label = i18n_ctx::tr(lang, "live.standardBuild").into_owned();
+    // The provider's Arena picks replace the generic purchase rows only when
+    // the board accepted the recommendation for this game; without them the
+    // generic list below stays the Arena fallback.
+    let arena = if mode == "arena" && panel_current {
+        panel.rec.as_ref().and_then(arena_data).cloned()
+    } else {
+        None
+    };
+    let skills = match &panel.skills {
+        companion_core::live_board::SkillsHost::Grid(skills) => Some(skills),
+        _ => None,
+    };
+    // The champion-tier list stays only where the Arena picks carry no augments.
+    let champion_augments = !panel.augments_hidden
+        && !panel.augments.is_empty()
+        && arena
+            .as_ref()
+            .is_none_or(|data| !has_picks(data, "augments"));
+    let arena_shown = arena.is_some();
     rsx! {
         section {
             id: match mode { "aram" => "live-aram", "mayhem" => "live-alt-mayhem", _ => "live-arena" },
@@ -291,8 +315,23 @@ pub(crate) fn Alternate() -> Element {
             }
             div { class: "alt-live-grid",
                 div { class: "alt-live-build",
-                    items::Items { panel: panel.clone(), lang, selected: selected_index, valid: panel_current }
-                    if panel_current && !panel.variants_hidden && !panel.variants.is_empty() {
+                    if let Some(data) = arena {
+                        section { class: "alt-items", id: "live-items-build",
+                            h3 { "data-i18n": "rec.arena.picks", {i18n_ctx::tr(lang, "rec.arena.picks").as_ref()} }
+                            ArenaGroups {
+                                data,
+                                skills: skills.cloned(),
+                                show_completed: true,
+                                show_starting: true,
+                                show_skills: true,
+                                builds: false,
+                                lang,
+                            }
+                        }
+                    } else {
+                        items::Items { panel: panel.clone(), lang, selected: selected_index, valid: panel_current }
+                    }
+                    if !arena_shown && panel_current && !panel.variants_hidden && !panel.variants.is_empty() {
                         section { class: "alt-variants", id: "live-alt-standard",
                             h3 { "data-i18n": "live.standardBuild", {i18n_ctx::tr(lang, "live.standardBuild").as_ref()} }
                             div { class: "alt-core-choices", role: "listbox", "aria-label": "{standard_label}",
@@ -313,22 +352,22 @@ pub(crate) fn Alternate() -> Element {
                             }
                         }
                     }
-                    if panel_current {
-                        if let companion_core::live_board::SkillsHost::Grid(skills) = &panel.skills {
+                    if panel_current && !arena_shown {
+                        if let Some(skills) = skills {
                             section { class: "alt-item-group",
                                 h3 { "data-i18n": "live.abilityOrder", {i18n_ctx::tr(lang, "live.abilityOrder").as_ref()} }
                                 crate::champs::detail::skills::SkillGrid { skills: skills.clone() }
                             }
                         }
-                        if !panel.augments_hidden && !panel.augments.is_empty() {
-                            augments::ChampionAugments { rows: panel.augments.clone(), champion: champion.clone(), lang }
-                        }
+                    }
+                    if champion_augments {
+                        augments::ChampionAugments { rows: panel.augments.clone(), champion: champion.clone(), lang }
                     }
                 }
                 div { class: "alt-live-side",
                     if mode == "aram" || mode == "mayhem" { crate::live::damage::TeamDamage {} }
-                    if panel_current {
-                        ProSelection { champion_id, champion_name: champion.clone(), context_key, assets: assets.clone(), lang }
+                    if champion_id > 0 {
+                        ProSelection { champion_id, champion_name: champion.clone(), assets: assets.clone(), lang }
                     }
                 }
             }
@@ -339,6 +378,22 @@ pub(crate) fn Alternate() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pro_rows_keep_identity_when_provider_reorders_them() {
+        let first: ProMatch =
+            serde_json::from_value(json!({ "matchId": 101, "name": "First" })).unwrap();
+        let second: ProMatch =
+            serde_json::from_value(json!({ "matchId": 202, "name": "Second" })).unwrap();
+        let selected = pro_match_key(&first);
+        let reordered = [second, first];
+        assert_eq!(
+            reordered
+                .iter()
+                .position(|row| pro_match_key(row) == selected),
+            Some(1)
+        );
+    }
 
     #[test]
     fn alternate_requires_a_running_game_and_verified_mode() {

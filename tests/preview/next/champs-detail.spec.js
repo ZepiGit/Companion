@@ -633,11 +633,13 @@ test("the hide buttons act only in the edit mode and the switches bring the sect
   await expect(page.locator("body")).toHaveClass(/champs-edit-mode/);
   await hide.click();
   await expect(runes).toBeHidden();
+  await expect(page.locator("#champion-view-runes")).toBeHidden();
   await expect.poll(() => stored(page, "recElem_runes_v1")).toBe("0");
   const toggle = page.locator('#rec-toggles input[data-elem="runes"]');
   await expect(toggle).not.toBeChecked();
   await toggle.check();
   await expect(runes).toBeVisible();
+  await expect(page.locator("#champion-view-runes")).toBeVisible();
   await expect.poll(() => stored(page, "recElem_runes_v1")).toBe("1");
 });
 

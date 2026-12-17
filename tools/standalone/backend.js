@@ -249,6 +249,7 @@
       },
       sample: { games: 1200, wins: 620 },
       picks: own,
+      ...(position === "ARENA" ? catalog.arenaRecommendation(championId, mode === "arena") : {}),
       // Build-source comparison rows in the shape of sources.rs
       // `source_rows`: two fresh providers for the Ahri (103) MID
       // recommendation, agreeing except on the third core item.

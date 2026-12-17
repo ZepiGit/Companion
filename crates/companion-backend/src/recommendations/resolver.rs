@@ -403,6 +403,174 @@ async fn build_candidate(
     }
 }
 
+/// The Data Dragon locale the Arena page data names its items and augments
+/// in: the chain the catalog commands use (`locale_v1`, then `uiLang_v1`,
+/// then English), so the names match the item table the app shows.
+fn arena_locale(backend: &Backend<'_>) -> &'static str {
+    let stored = backend
+        .storage
+        .read_app_state_string(companion_core::prefs::keys::LOCALE_V1)
+        .or_else(|| {
+            backend
+                .storage
+                .read_app_state_string(companion_core::prefs::keys::UI_LANG_V1)
+        });
+    crate::static_data::map_locale(stored.as_deref().unwrap_or("en_US"))
+}
+
+/// Cache key of the Blitz Arena page data of one champion. The locale is
+/// part of it because the rows carry display names.
+fn arena_build_key(champion_id: i64, locale: &str) -> String {
+    format!("{AUTO_EPOCH}:blitz-arena:v1:{champion_id}:{locale}")
+}
+
+/// Stamps a normalized Blitz Arena value with its context and fetch time and
+/// admits it only for the requested champion and population.
+fn admit_arena(mut value: Value, requested: &Value) -> anyhow::Result<Value> {
+    let tier = requested["tier"].as_str().unwrap_or("all");
+    let region = requested["region"].as_str().unwrap_or("GLOBAL");
+    value["context"] = source_context(&value, "blitz", "ARENA", tier, region);
+    anyhow::ensure!(
+        candidate_compatible(&value, requested, CandidateKind::Build),
+        "context-mismatch: Blitz Arena champion or mode"
+    );
+    value["fetchedAt"] = json!(now_secs());
+    value["stale"] = json!(false);
+    Ok(value)
+}
+
+/// The Blitz Arena page data (`arenaBuild` and the rank-1 skill order) under
+/// the same rules as a build source: single flight per key, the one-hour
+/// cache, a `:failure` cooldown, `SOURCE_TIMEOUT`, and the stale entry as
+/// the fallback of a failed fetch.
+async fn arena_candidate(
+    cache: &RecCache,
+    key: &str,
+    locale: &str,
+    requested: &Value,
+) -> Option<Value> {
+    let champion_id = requested["championId"].as_i64()?;
+    let source_lock = source_lock(key);
+    let _guard = source_lock.lock().await;
+    if let Some(value) = cache_get(cache, key) {
+        if candidate_fresh(&value) && candidate_compatible(&value, requested, CandidateKind::Build)
+        {
+            return Some(value);
+        }
+    }
+    let error_key = failure_key(key);
+    if cache_get_ttl(cache, &error_key, FAILURE_TTL_SECS).is_some() {
+        return stale_if_compatible(cache, key, requested);
+    }
+    let result = match tokio::time::timeout(SOURCE_TIMEOUT, blitz_arena(champion_id, locale)).await
+    {
+        Ok(result) => result,
+        Err(_) => Err(anyhow::anyhow!("timeout: source deadline")),
+    }
+    .and_then(|value| admit_arena(value, requested));
+    match result {
+        Ok(value) => {
+            cache_put(cache, key.to_owned(), value.clone());
+            Some(value)
+        }
+        Err(error) => {
+            cache_put(
+                cache,
+                error_key,
+                json!({"provider":"blitz-arena","status":"unavailable",
+                "reason":failure_reason(&error),"observedAt":now_secs()}),
+            );
+            stale_if_compatible(cache, key, requested)
+        }
+    }
+}
+
+/// Arena enrichment is only meaningful when it belongs to the same patch as
+/// the chosen build. The page has a separate cache and can lag the current
+/// provider, so attaching it without this check would mix two populations.
+fn arena_patch_matches_base(base: &Value, arena: &Value) -> bool {
+    let Some(base_patch) = base["patch"].as_str().and_then(patch_number) else {
+        return false;
+    };
+    let Some(arena_patch) = arena["patch"].as_str().and_then(patch_number) else {
+        return false;
+    };
+    base_patch == arena_patch
+}
+
+/// Puts the Blitz Arena page data on a resolved answer, whichever provider
+/// supplied the base. Its skill order replaces the base's: it is the order
+/// the reference page shows next to these picks. The answer ages with the
+/// page data like with a donor section, so the resolved cache cannot keep it
+/// beyond its own TTL.
+fn attach_arena_build(result: &mut Value, arena: &Value) {
+    result["arenaBuild"] = arena["arenaBuild"].clone();
+    let provenance = section_provenance(arena);
+    if section_present(arena, "skills") {
+        result["skills"] = arena["skills"].clone();
+        result["provenance"]["skills"] = provenance.clone();
+    }
+    result["provenance"]["arenaBuild"] = provenance;
+    if let (Some(base_at), Some(arena_at)) =
+        (result["fetchedAt"].as_u64(), arena["fetchedAt"].as_u64())
+    {
+        result["fetchedAt"] = json!(base_at.min(arena_at));
+    }
+    // A stale page copy (the fallback of a failed fetch) marks the whole
+    // answer stale, so it is labelled and never stored as resolved.
+    if arena["stale"] == true {
+        result["stale"] = json!(true);
+    }
+    result["partial"] = json!(!rec_complete(result));
+    describe_sections(result);
+}
+
+/// The answer of one resolution: the chosen candidate with its donors, the
+/// Blitz Arena page data alone when no build source was admitted, or the
+/// unavailable answer. Admitted page data rides on whichever base wins.
+fn resolve_answer(
+    candidates: Vec<Value>,
+    arena: Option<Value>,
+    requested: &Value,
+    current: Option<(u32, u32)>,
+) -> Value {
+    let arena = arena.filter(|arena| candidate_compatible(arena, requested, CandidateKind::Build));
+    // Without a build source the page data is the base itself: the page then
+    // shows the Arena picks instead of the no-source card, and the empty
+    // build sections are described as unavailable rather than hidden behind
+    // an "unavailable" answer.
+    let chosen =
+        choose_candidate(candidates, requested, CandidateKind::Build, current).or_else(|| {
+            let arena = arena.clone()?;
+            choose_candidate(vec![arena], requested, CandidateKind::Build, current)
+        });
+    let Some(mut result) = chosen else {
+        let mut value = json!({"championId":requested["championId"],"position":requested["position"],"context":requested,"requestedContext":requested,
+            "provider":null,"patch":null,"patchStatus":"unknown","status":"unavailable","partial":true,
+            "core":[],"starter":[],"boots":[],"spells":[],"runePages":[],"skills":null,"late":[],"itemPopularity":[]});
+        describe_sections(&mut value);
+        return value;
+    };
+    if let Some(arena) = &arena {
+        // A page from a different or unverified patch is not enrichment. The
+        // chosen base remains intact, including its already verified skills.
+        if arena_patch_matches_base(&result, arena) {
+            attach_arena_build(&mut result, arena);
+        } else {
+            result["arenaPatchMismatch"] = json!(true);
+        }
+    }
+    result
+}
+
+/// Whether a cached Arena answer can be reused as it is: it carries the page
+/// data, or it records that the page was fetched but belongs to another patch
+/// than the chosen base. Only an answer made while the page was unavailable
+/// is resolved again.
+fn arena_answer_settled(value: &Value) -> bool {
+    value.get("arenaBuild").is_some() || value["arenaPatchMismatch"] == true
+}
+
 /// Automatic selection by patch, completeness, real context and sample size.
 pub async fn fetch_recommendations(
     backend: &Backend<'_>,
@@ -424,11 +592,37 @@ pub async fn fetch_recommendations(
         return Err("context-mismatch: empty explicit mode variant".into());
     }
     let requested = json!({"championId":champion_id,"mode":rec_mode(&position),"modeVariant":mode_variant,"role":if rec_queue(&position)=="SR" { Some(position.as_str()) } else { None },"position":position,"queue":rec_queue(&position),"tier":tier,"region":reg});
-    let key = recommendation_cache_key(None, &requested);
-    if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::Build) {
+    // Arena also carries the Blitz page data (`arenaBuild`). The page has no
+    // variants, so a variant-qualified request gets none.
+    let arena_source = (position == "ARENA" && requested["modeVariant"].is_null()).then(|| {
+        let locale = arena_locale(backend);
+        (arena_build_key(champion_id, locale), locale)
+    });
+    // The page data names its picks in the locale, so the resolved answer
+    // that carries it is kept per locale as well.
+    let key = match &arena_source {
+        Some((_, locale)) => format!("{}:{locale}", recommendation_cache_key(None, &requested)),
+        None => recommendation_cache_key(None, &requested),
+    };
+    // An Arena answer without the page data (Blitz was down) is resolved
+    // again: the per-source entries and failure cooldowns keep that cheap,
+    // and a recovered page shows at once. A page that lags the base's patch
+    // is not an outage; that answer is reused until its own entry expires.
+    if let Some(value) = auto_cached(cache, &key, &requested, CandidateKind::Build)
+        .filter(|value| arena_source.is_none() || arena_answer_settled(value))
+    {
         return Ok(value);
     }
     let mut candidates = Vec::new();
+    // Fetched next to the first build sources, so the page data adds no
+    // round trip of its own.
+    let arena_page = async {
+        match &arena_source {
+            Some((key, locale)) => arena_candidate(cache, key, locale, &requested).await,
+            None => None,
+        }
+    };
+    let mut arena = None;
     // Mayhem sources are admitted only with explicit mode evidence. The
     // public page may fail admission while genuine item-tier sections survive.
     if position == "MAYHEM" {
@@ -439,12 +633,14 @@ pub async fn fetch_recommendations(
         candidates.extend(opgg);
         candidates.extend(blitz);
     } else {
-        let (opgg, lola) = futures_util::join!(
+        let (opgg, lola, page) = futures_util::join!(
             build_candidate(cache, "opgg", &slug, &requested),
-            build_candidate(cache, "lolalytics", &slug, &requested)
+            build_candidate(cache, "lolalytics", &slug, &requested),
+            arena_page
         );
         candidates.extend(opgg);
         candidates.extend(lola);
+        arena = page;
     }
     let sufficient = candidates.iter().any(|value| {
         candidate_fresh(value)
@@ -512,21 +708,11 @@ pub async fn fetch_recommendations(
     let current = current_patch(cache).await;
     let diagnostics: Vec<Value> = ["opgg", "lolalytics", "mobalytics", "deeplol", "blitz"]
         .iter()
-        .filter_map(|source| {
-            cache_get_ttl(
-                cache,
-                &failure_key(&recommendation_cache_key(Some(source), &requested)),
-                FAILURE_TTL_SECS,
-            )
-        })
+        .map(|source| failure_key(&recommendation_cache_key(Some(source), &requested)))
+        .chain(arena_source.iter().map(|(key, _)| failure_key(key)))
+        .filter_map(|key| cache_get_ttl(cache, &key, FAILURE_TTL_SECS))
         .collect();
-    let mut result = choose_candidate(candidates, &requested, CandidateKind::Build, current).unwrap_or_else(|| {
-        let mut value = json!({"championId":champion_id,"position":position,"context":requested,"requestedContext":requested,
-            "provider":null,"patch":null,"patchStatus":"unknown","status":"unavailable","partial":true,
-            "core":[],"starter":[],"boots":[],"spells":[],"runePages":[],"skills":null,"late":[],"itemPopularity":[]});
-        describe_sections(&mut value);
-        value
-    });
+    let mut result = resolve_answer(candidates, arena, &requested, current);
     result["diagnostics"] = json!(diagnostics);
     result["resolvedAt"] = json!(now_secs());
     if !sources.is_empty() {
@@ -977,6 +1163,180 @@ mod tests {
         assert!(build_candidate(&cache, "opgg", "diana", requested)
             .await
             .is_none());
+    }
+
+    fn arena_request() -> Value {
+        json!({"championId":51,"mode":"ARENA","modeVariant":null,"role":null,"position":"ARENA","queue":"ARENA","tier":"all","region":"GLOBAL"})
+    }
+
+    /// The recorded caitlyn page data as `arena_candidate` stores it.
+    fn arena_page() -> Value {
+        admit_arena(blitz::caitlyn_arena_fixture(), &arena_request()).expect("fixture admitted")
+    }
+
+    /// An op.gg-style Arena base for the same champion and patch.
+    fn arena_base() -> Value {
+        json!({
+            "provider": "op.gg", "championId": 51, "patch": "16.24", "position": "ARENA",
+            "context": {"championId":51,"mode":"ARENA","queue":"ARENA","position":null,"role":null,"region":"GLOBAL","tier":"all","patch":"16.24","modeVariant":null,"population":"ARENA"},
+            "fetchedAt": now_secs(),
+            "core": [{ "ids": [223031, 223036], "games": 4200, "pickRate": 0.2 }],
+            "starter": [{ "ids": [223006] }],
+            "skills": { "priority": ["W","Q","E"], "order": ["W","Q","E","R"] }
+        })
+    }
+
+    /// The page data rides on the base another provider supplied: the base
+    /// keeps its build rows, the answer gains `arenaBuild` and the page's
+    /// skill order, and both name Blitz as their source.
+    #[test]
+    fn arena_build_rides_on_another_providers_base() {
+        let out = resolve_answer(
+            vec![arena_base()],
+            Some(arena_page()),
+            &arena_request(),
+            Some((16, 24)),
+        );
+        assert_eq!(out["provider"], "op.gg");
+        assert_eq!(out["core"][0]["ids"], json!([223031, 223036]));
+        assert_eq!(out["arenaBuild"]["starting"][0]["id"], 223006);
+        assert_eq!(out["arenaBuild"]["prismatics"][1]["name"], "Shardblade");
+        assert_eq!(out["skills"]["priority"], json!(["Q", "W", "E"]));
+        assert_eq!(out["provenance"]["skills"]["provider"], "blitz.gg");
+        assert_eq!(out["provenance"]["arenaBuild"]["provider"], "blitz.gg");
+        assert_eq!(out["provenance"]["core"]["provider"], "op.gg");
+        assert_eq!(out["sections"]["skills"]["status"], "available");
+        assert!(out.get("status").is_none());
+    }
+
+    #[test]
+    fn arena_build_does_not_mix_previous_patch_with_current_base() {
+        let requested = arena_request();
+        let mut old_page = arena_page();
+        old_page["patch"] = json!("16.24");
+        let mut current = arena_base();
+        current["patch"] = json!("16.25");
+        let out = resolve_answer(vec![current], Some(old_page), &requested, Some((16, 25)));
+        assert!(out.get("arenaBuild").is_none());
+        assert_eq!(out["skills"]["priority"], json!(["W", "Q", "E"]));
+        // The page answered, so the answer is not re-resolved as an outage.
+        assert!(arena_answer_settled(&out));
+        let outage = resolve_answer(vec![arena_base()], None, &requested, Some((16, 24)));
+        assert!(!arena_answer_settled(&outage));
+    }
+
+    #[test]
+    fn arena_build_requires_verified_patch_on_both_sources() {
+        let requested = arena_request();
+        let mut page = arena_page();
+        page["patch"] = Value::Null;
+        let out = resolve_answer(vec![arena_base()], Some(page), &requested, Some((16, 24)));
+        assert!(out.get("arenaBuild").is_none());
+    }
+
+    /// A failed page fetch leaves the base answer as it was, without
+    /// `arenaBuild`, and a page for another champion is never attached.
+    #[test]
+    fn arena_build_is_omitted_when_blitz_fails_or_answers_another_champion() {
+        let requested = arena_request();
+        let plain = resolve_answer(vec![arena_base()], None, &requested, Some((16, 24)));
+        assert!(plain.get("arenaBuild").is_none());
+        assert_eq!(plain["provider"], "op.gg");
+        assert_eq!(plain["skills"]["priority"], json!(["W", "Q", "E"]));
+        let mut foreign = arena_page();
+        foreign["championId"] = json!(222);
+        foreign["context"]["championId"] = json!(222);
+        let out = resolve_answer(
+            vec![arena_base()],
+            Some(foreign),
+            &requested,
+            Some((16, 24)),
+        );
+        assert!(out.get("arenaBuild").is_none());
+        assert_eq!(out["skills"]["priority"], json!(["W", "Q", "E"]));
+    }
+
+    /// Without any build source the page data is the answer: it is not the
+    /// "unavailable" answer the page hides, and the build sections it lacks
+    /// are described honestly. Without the page data as well it is.
+    #[test]
+    fn arena_build_alone_is_an_answer_not_the_unavailable_card() {
+        let requested = arena_request();
+        let out = resolve_answer(Vec::new(), Some(arena_page()), &requested, Some((16, 24)));
+        assert_eq!(out["provider"], "blitz.gg");
+        assert!(out.get("status").is_none());
+        assert_eq!(out["championId"], 51);
+        assert_eq!(out["context"]["mode"], "ARENA");
+        assert_eq!(out["arenaBuild"]["augments"][0]["name"], "Dual Wield");
+        assert_eq!(out["sections"]["skills"]["status"], "available");
+        assert_eq!(out["sections"]["core"]["status"], "unavailable");
+        assert_eq!(out["sections"]["spells"]["status"], "not-applicable");
+        assert_eq!(out["partial"], true);
+        let none = resolve_answer(Vec::new(), None, &requested, Some((16, 24)));
+        assert_eq!(none["status"], "unavailable");
+        assert!(none.get("arenaBuild").is_none());
+    }
+
+    /// The stored page data and the resolved answer both keep `arenaBuild`
+    /// through the cache, so a cached answer still shows it; a stale page
+    /// copy marks the answer stale.
+    #[test]
+    fn arena_build_survives_the_resolved_cache_and_marks_stale_copies() {
+        let requested = arena_request();
+        let cache = RecCache::default();
+        let mut out = resolve_answer(
+            vec![arena_base()],
+            Some(arena_page()),
+            &requested,
+            Some((16, 24)),
+        );
+        out["resolvedAt"] = json!(now_secs());
+        cache_put_resolved(&cache, "arena-resolved".into(), out.clone());
+        let cached = auto_cached(&cache, "arena-resolved", &requested, CandidateKind::Build)
+            .expect("complete Arena answer is reused");
+        assert_eq!(cached["arenaBuild"], out["arenaBuild"]);
+        let mut stale = arena_page();
+        stale["stale"] = json!(true);
+        let out = resolve_answer(vec![arena_base()], Some(stale), &requested, Some((16, 24)));
+        assert_eq!(out["stale"], true);
+        assert!(out.get("arenaBuild").is_some());
+    }
+
+    /// The whole Arena resolution against the live sources: the page data
+    /// must reach the answer, not only parse on its own. `--nocapture` prints
+    /// the patches, so a patch split between the sources is visible.
+    #[tokio::test]
+    #[ignore = "live Arena providers; external network required"]
+    async fn live_caitlyn_arena_answer_carries_the_page_data() {
+        let cache = RecCache::default();
+        let requested = arena_request();
+        let page_key = arena_build_key(51, "en_US");
+        let (opgg, lola, page, current) = futures_util::join!(
+            build_candidate(&cache, "opgg", "caitlyn", &requested),
+            build_candidate(&cache, "lolalytics", "caitlyn", &requested),
+            arena_candidate(&cache, &page_key, "en_US", &requested),
+            current_patch(&cache)
+        );
+        let candidates: Vec<Value> = opgg.into_iter().chain(lola).collect();
+        println!(
+            "current {current:?} · page {} · bases {:?}",
+            page.as_ref().map_or(&Value::Null, |page| &page["patch"]),
+            candidates
+                .iter()
+                .map(|value| format!("{}@{}", value["provider"], value["patch"]))
+                .collect::<Vec<_>>()
+        );
+        let out = resolve_answer(candidates, page, &requested, current);
+        println!(
+            "answer {}@{} status {}",
+            out["provider"], out["patch"], out["patchStatus"]
+        );
+        assert!(
+            out["arenaBuild"]["augments"]
+                .as_array()
+                .is_some_and(|rows| !rows.is_empty()),
+            "the resolved Arena answer has no page data"
+        );
     }
 
     #[test]

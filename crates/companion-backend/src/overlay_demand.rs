@@ -150,7 +150,7 @@ impl Game {
                 demand.hud |= matches!(
                     module.id,
                     "itemdiff" | "timers" | "inhibitors" | "jungle-route"
-                );
+                ) || (module.id == "augments" && self.mode == "MAYHEM");
             }
             *storage.overlay_prefs.cached.lock_recover() = Some((self, demand));
             Ok(demand)
@@ -301,14 +301,26 @@ mod tests {
         );
         set(keys::MAYHEM_TIER_V1, "1");
         assert!(!app.wants_renderer(false));
-        assert!(
-            app.game_demand(Game {
-                mode: "ARENA",
-                map: Some(30),
-                ..RIFT
-            })
-            .renderer
+        let arena = app.game_demand(Game {
+            mode: "ARENA",
+            map: Some(30),
+            ..RIFT
+        });
+        assert!(arena.renderer && !arena.hud);
+        let mayhem = Game {
+            mode: "MAYHEM",
+            map: Some(12),
+            classic_rift: false,
+            manual_camps: false,
+            ..RIFT
+        };
+        let badges = app.game_demand(mayhem);
+        assert!(badges.renderer && badges.hud && !badges.tracker_hud);
+        set(
+            PROFILES_KEY,
+            r#"{"version":1,"automatic":true,"byContext":{"MAYHEM":{"hidden":["augments"]}}}"#,
         );
+        assert_eq!(app.game_demand(mayhem), Demand::default());
         set(keys::TIMERS_V1, "1");
         assert!(app.game_demand(RIFT).events);
         set(

@@ -36,6 +36,14 @@ test("regular ARAM opens Ahri's standard build and both teams' damage without an
   await aram.locator(".alt-pro-choice").nth(1).click();
   await expect(pro.locator("h4").first()).toHaveText("Chovy");
   await expect(pro.locator(".alt-pro-build img").first()).toHaveAttribute("src", /\/3003\.png$/);
+  await page.locator('.tab[data-tab="builds"]').click();
+  await expect(aram).toHaveCount(0);
+  await page.locator('.tab[data-tab="live"]').click();
+  await expect(choices.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(build.locator("#live-alt-selected-core img").last()).toHaveAttribute("src", /\/3065\.png$/);
+  await expect(aram.locator('.alt-pro-choice[aria-selected="true"] .alt-pro-who')).toHaveText("Chovy");
+  await expect(pro.locator("h4").first()).toHaveText("Chovy");
+  expect(await invokeCalls(page, "fetch_probuilds")).toHaveLength(1);
   const overflow = await aram.locator(".alt-live-build, .alt-live-side, .loadout-skill-grid").evaluateAll((nodes) =>
     nodes.filter((node) => node.scrollWidth > node.clientWidth + 2).map((node) => node.className));
   expect(overflow).toEqual([]);
@@ -50,12 +58,68 @@ test("ARAM Mayhem keeps the observed offer alongside team damage", async ({ page
   await expectTeamDamage(page);
 });
 
-test("Arena shows its prismatic item and keeps the current offer when an older revision arrives", async ({ page }) => {
+test("Live ProBuilds show the empty result message without stale rows", async ({ page }) => {
+  await overrideCommands(page, {
+    fetch_probuilds: `() => ({ matches: [], source: "probuildstats.com" })`,
+  });
+  await page.goto("/?preview=ingame-aram&pet=off");
+  const aram = page.locator("#live-aram");
+  await aram.locator("#live-alt-pro-load").click();
+  await expect(aram.locator(".rec-empty")).toHaveText(DICTIONARY["builds.proEmpty"].en);
+  await expect(aram.locator(".alt-pro-choice")).toHaveCount(0);
+  await expect(aram.locator("#live-alt-pro-detail")).toHaveCount(0);
+});
+
+test("Arena keeps the generic prismatic row without provider picks", async ({ page }) => {
+  // The fallback: a recommendation without `arenaBuild` keeps the generic Arena item rows.
+  await overrideCommands(page, { fetch_recommendations: `(answer) => { const { arenaBuild, ...rec } = answer; return { ...rec, prism: [{ ids: [447100], games: 1200 }] }; }` });
+  await page.goto("/?preview=ingame-augment-choice&pet=off");
+  const arena = page.locator("#live-arena");
+  await expect(arena.locator('#live-items-build img[src$="/447100.png"]')).toBeVisible();
+  await expect(arena.locator(".arena-build")).toHaveCount(0);
+  await expect(arena.locator(".loadout-skill-grid")).toBeVisible();
+});
+
+for (const viewport of [{ width: 1080, height: 720 }, { width: 1568, height: 1029 }]) {
+  test(`Arena shows the provider's picks in the Builds layout at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/?preview=ingame-augment-choice&pet=off");
+    const arena = page.locator("#live-arena");
+    const groups = arena.locator("#live-items-build .arena-build");
+    await expect(groups).toBeVisible();
+    await expect(arena).toHaveAttribute("data-champion", "Ahri");
+    await expect(groups.locator('[data-arena-group="prismatics"] .arena-pick').first()).toHaveAttribute("data-id", "444636");
+    const expected = await page.evaluate(() => window.__LOLCOMPANION_PREVIEW_FIXTURES__.arenaBuildAhri);
+    for (const group of ["prismatics", "common", "starting", "augments"]) {
+      const section = groups.locator(`[data-arena-group="${group}"]`);
+      await expect(section.locator("h3")).toHaveText(DICTIONARY[`rec.arena.${group}`].en);
+      await expect(section.locator(".arena-shield")).toHaveText(expected[group].map((row) => row.tier));
+      await expect(section.locator(".arena-rate")).toHaveText(expected[group].map((row) => `${(row.pickRate * 100).toFixed(1)}%`));
+    }
+    // The skill order joins the groups; the generic list, the variant picker and the
+    // separate grid stay out, and the Builds page keeps its own ids and hide buttons.
+    const skills = groups.locator('[data-arena-group="skills"] .arena-skills');
+    await expect(skills.locator('th[scope="col"]')).toHaveCount(18);
+    await expect(skills.locator('tr[data-key="R"] td.on')).toHaveText(["R", "R", "R"]);
+    // Ahri's catalog row carries all four ability files, so every ability row heads with its icon.
+    await expect(skills.locator("tr[data-key] .arena-skill-icon")).toHaveCount(4);
+    await expect(arena.locator('img[src$="/447100.png"]')).toHaveCount(0);
+    await expect(arena.locator(".alt-core-choice, .loadout-skill-grid, #rec-skills, .card-hide-btn")).toHaveCount(0);
+    await expect(arena.locator("#live-alt-pro-load")).toBeVisible();
+    const overflow = await page.evaluate(() => [
+      document.documentElement,
+      document.getElementById("main"),
+      ...document.querySelectorAll("#live-arena .alt-live-build, #live-arena .arena-build, #live-arena .arena-build section, #live-arena .arena-picks, #live-arena .arena-skills"),
+    ].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.id || node.className));
+    expect(overflow).toEqual([]);
+  });
+}
+
+test("Arena keeps the current offer when an older revision arrives", async ({ page }) => {
   await page.goto("/?preview=ingame-augment-choice&pet=off");
   const arena = page.locator("#live-arena");
   await expect(arena).toBeVisible();
   await expect(arena.locator(".alt-mode")).toHaveText(DICTIONARY["queue.arena"].en);
-  await expect(arena.locator('#live-items-build img[src$="/447100.png"]')).toBeVisible();
   await expect(page.locator("#team-damage")).toBeHidden();
   const offer = page.locator("#live-mayhem");
   await expect(offer).toBeVisible();

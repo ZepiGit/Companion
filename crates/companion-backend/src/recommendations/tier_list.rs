@@ -15,7 +15,7 @@ fn tier_source_key(
     region: &str,
 ) -> String {
     format!(
-        "{AUTO_EPOCH}:tier-source:v2:{source}:{queue}:{}:{tier}:{region}",
+        "{AUTO_EPOCH}:tier-source:v3:{source}:{queue}:{}:{tier}:{region}",
         role.unwrap_or("ALL")
     )
 }
@@ -203,7 +203,7 @@ pub(crate) async fn fetch_tier_list(
     };
     let requested = json!({"queue":queue,"position":role,"tier":tier,"region":reg});
     let key = format!(
-        "{AUTO_EPOCH}:tier:v2:{queue}:{}:{tier}:{reg}",
+        "{AUTO_EPOCH}:tier:v3:{queue}:{}:{tier}:{reg}",
         role.unwrap_or("ALL")
     );
     // Single-flight before the auto_cached check: waiters re-check the cache
@@ -334,6 +334,15 @@ fn blitz_region(region: &str) -> &str {
     }
 }
 
+fn blitz_rank_bucket(tier: &str) -> anyhow::Result<&'static str> {
+    match tier {
+        "platinum" | "emerald" | "diamond" | "master" => Ok(blitz_tier(tier)),
+        "grandmaster" => Ok("GRANDMASTER"),
+        "challenger" => Ok("CHALLENGER"),
+        _ => anyhow::bail!("unsupported Blitz tier"),
+    }
+}
+
 fn blitz_tier_url(queue: &str, tier: &str, region: &str) -> anyhow::Result<String> {
     let mut url = reqwest::Url::parse(&format!(
         "https://data.v2.iesdev.com/api/v1/query_objects/prod/lol/{}",
@@ -342,20 +351,16 @@ fn blitz_tier_url(queue: &str, tier: &str, region: &str) -> anyhow::Result<Strin
     if matches!(queue, "SR" | "ARAM") {
         let mut query = url.query_pairs_mut();
         if queue == "SR" {
-            anyhow::ensure!(
-                matches!(tier, "platinum" | "emerald" | "diamond" | "master"),
-                "unsupported Blitz tier"
-            );
             query
                 .append_pair("queue_id", "RANKED_SOLO_5X5")
-                .append_pair("tier", blitz_tier(tier));
+                .append_pair("tier", blitz_rank_bucket(tier)?);
         } else {
             anyhow::ensure!(tier == "all", "unsupported Blitz ARAM tier");
             query.append_pair("queue_id", "HOWLING_ABYSS_ARAM");
         }
         query.append_pair("region", blitz_region(region)).append_pair(
             "columns",
-            "champion_id,individual_position,games,previous_patch_stats,patch,champion_ban_rate,lane_win_rate,pick_rate,win_rate,champion_role_tier_filtered,region,tier,queue_id",
+            "champion_id,individual_position,role_pct_games,games,previous_patch_stats,patch,champion_ban_rate,lane_win_rate,pick_rate,win_rate,champion_role_tier_filtered,region,tier,queue_id",
         );
     } else if queue == "ARENA" {
         anyhow::ensure!(
@@ -520,7 +525,12 @@ fn normalize_blitz_tier_list(
             anyhow::ensure!(
                 row["queue_id"] == (if ranked { 420 } else { 450 })
                     && row["region"] == blitz_region(region)
-                    && row["tier"] == (if ranked { blitz_tier(tier) } else { "ALL" }),
+                    && row["tier"]
+                        == (if ranked {
+                            blitz_rank_bucket(tier)?
+                        } else {
+                            "ALL"
+                        }),
                 "context-mismatch: Blitz population"
             );
             let position = match row["individual_position"].as_str() {
@@ -528,6 +538,14 @@ fn normalize_blitz_tier_list(
                 Some(pos) if ranked && pos != "ALL" => tier_role(Some(pos))?,
                 _ => continue,
             };
+            // The all-role view compares established lanes, not every observed
+            // off-role pick. A lane filter explicitly asks for that lane instead.
+            if ranked
+                && role.is_none()
+                && !fraction(&row["role_pct_games"]).is_some_and(|p| p >= 0.1)
+            {
+                continue;
+            }
             if role.is_some() && role != position {
                 continue;
             }
@@ -574,6 +592,11 @@ fn normalize_blitz_tier_list(
             }
         })
     });
+    // Blitz supplies grades, not ordinal ranks. Keep the provider order stable
+    // when the user searches or sorts the table by another metric.
+    for (index, entry) in entries.iter_mut().enumerate() {
+        entry["rank"] = json!(index + 1);
+    }
     let global = matches!(queue, "MAYHEM" | "ARENA");
     Ok(
         json!({"source":"blitz.gg", "queue":queue, "position":role, "patch":patch,
@@ -586,7 +609,10 @@ fn normalize_blitz_tier_list(
 fn normalized_tier_entry(champion: &Value, stats: &Value, position: Option<&str>) -> Option<Value> {
     let champion_id = champion["id"].as_i64().filter(|id| *id > 0)?;
     let tier = tier_letter(stats)?;
-    let games = stats["play"].as_i64().unwrap_or(0).max(0);
+    // A missing counter stays `null`: the Champs sample cutoff keeps rows
+    // without a measured sample, but drops rows that really report few games.
+    let reported_games = stats["play"].as_i64().map(|play| play.max(0));
+    let games = reported_games.unwrap_or(0);
     let win_rate = stats["win_rate"].as_f64().unwrap_or_else(|| {
         let wins = rate_value(&stats["win"]);
         if games > 0 {
@@ -605,7 +631,7 @@ fn normalized_tier_entry(champion: &Value, stats: &Value, position: Option<&str>
         "tier": tier,
         "winRate": win_rate,
         "pickRate": rate_value(&stats["pick_rate"]),
-        "games": games,
+        "games": reported_games,
         "rank": rank,
         "position": position,
     }))
@@ -808,6 +834,88 @@ mod tests {
     }
 
     #[test]
+    fn blitz_ranked_keeps_role_samples_separate_and_excludes_incidental_lanes() {
+        let row = |position: &str, games: u64, share: f64, tier: u64| {
+            json!({"champion_id":22,"patch":"16.24","queue_id":420,"region":"EUW",
+                "tier":"DIAMOND+","individual_position":position,"role_pct_games":share,
+                "games":games,"champion_role_tier_filtered":tier})
+        };
+        let raw = json!({"meta":{"game":"lol","query":"champion_postmatch_stats"},
+            "data":[row("ALL",5731,1.0,3),row("JUNGLE",3,0.00052,5),
+                    row("UTILITY",531,0.09265,5),row("BOTTOM",5093,0.88868,2)]});
+        let list = |role| normalize_blitz_tier_list(&raw, "SR", role, "diamond", "EUW").unwrap();
+        let all = list(None);
+        assert_eq!(all["champions"].as_array().unwrap().len(), 1);
+        assert_eq!(all["champions"][0]["position"], "ADC");
+        assert_eq!(all["champions"][0]["games"], 5093);
+        assert_eq!(all["champions"][0]["rank"], 1);
+        assert_eq!(list(Some("SUPPORT"))["champions"][0]["games"], 531);
+    }
+
+    #[ignore = "uses the live Blitz statistics endpoints"]
+    #[tokio::test]
+    async fn live_blitz_tier_samples() {
+        for (queue, tier, region) in [
+            ("SR", "diamond", "EUW"),
+            ("SR", "emerald", "GLOBAL"),
+            ("ARAM", "all", "GLOBAL"),
+            ("ARENA", "all", "GLOBAL"),
+            ("MAYHEM", "all", "GLOBAL"),
+        ] {
+            let url = blitz_tier_url(queue, tier, region).unwrap();
+            let raw = get_json(&url).await.unwrap();
+            let list = normalize_blitz_tier_list(&raw, queue, None, tier, region).unwrap();
+            let rows = list["champions"].as_array().unwrap();
+            let ashe = rows
+                .iter()
+                .find(|r| r["championId"] == 22 && (queue != "SR" || r["position"] == "ADC"))
+                .unwrap();
+            assert_eq!(rows[0]["rank"], 1);
+            let sample = raw["data"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| {
+                    (r["champion_id"] == 22 || r["champion_id"] == "22")
+                        && (queue != "SR" || r["individual_position"] == "BOTTOM")
+                })
+                .unwrap();
+            if queue == "ARENA" {
+                assert_eq!(ashe["appearances"], sample["stats"]["num_duos"]);
+            } else if queue != "MAYHEM" {
+                assert_eq!(ashe["games"], sample["games"]);
+                assert_eq!(ashe["winRate"], sample["win_rate"]);
+            }
+            println!(
+                "{queue} {tier} {region} {} rows; first {}; Ashe {ashe}",
+                rows.len(),
+                rows[0]
+            );
+            if queue == "SR" {
+                use companion_core::champs_model::{qualify_tier_rows, tier_table};
+                let payload: companion_ipc::TierListPayload = serde_json::from_value(list).unwrap();
+                let mut roster = payload.to_rows();
+                qualify_tier_rows(&mut roster);
+                let table = tier_table(
+                    &roster,
+                    "Ashe",
+                    &|id| (id == 22).then(|| "Ashe".into()),
+                    false,
+                );
+                let adc = table.rows.iter().find(|row| row.position == "ADC").unwrap();
+                assert_eq!(adc.games.replace(',', ""), sample["games"].to_string());
+                let rank = adc.rank.parse::<usize>().unwrap();
+                assert_eq!(roster[rank - 1].champion_id, 22);
+                assert_eq!(roster[rank - 1].position.as_deref(), Some("ADC"));
+                println!(
+                    "Champs: #{} Ashe ADC · {} matches · {} WR",
+                    adc.rank, adc.games, adc.win_rate
+                );
+            }
+        }
+    }
+
+    #[test]
     fn blitz_mayhem_tier_list_preserves_provider_statistics_when_present() {
         let raw = json!({"data":[{"champion_id":"103","patch":"16.24","stats":{"tier":1,"win_rate":0.531,"pick_rate":0.021,"champion_ban_rate":0.004,"games":12345}}],"meta":{"game":"lol","query":"aram_mayhem_champions"}});
         let out = normalize_blitz_tier_list(&raw, "MAYHEM", None, "all", "GLOBAL").unwrap();
@@ -929,6 +1037,40 @@ mod tests {
         );
         assert!(entry["rank"].is_i64());
         assert!(entry["games"].is_i64());
+    }
+
+    /// A row without the provider's sample counter has no measured sample:
+    /// it stays in the Champs list, while a row that reports few games does
+    /// not.
+    #[test]
+    fn a_row_without_a_sample_counter_survives_the_champs_cutoff() {
+        use companion_core::champs_model::qualify_tier_rows;
+        let champion = |id: i64, rank: i64, play: Option<i64>| {
+            let mut stats = json!({
+                "win_rate": 0.53, "pick_rate": 0.12, "tier_data": { "tier": 1, "rank": rank }
+            });
+            if let Some(play) = play {
+                stats["play"] = json!(play);
+            }
+            json!({ "id": id, "average_stats": stats })
+        };
+        let raw = json!({
+            "data": [champion(22, 1, None), champion(51, 2, Some(40)), champion(81, 3, Some(800))],
+            "meta": { "version": "16.24" }
+        });
+        let out = normalize_tier_list(&raw, "ARAM", None).expect("tier list");
+        assert!(out["champions"][0]["games"].is_null());
+        let payload: companion_ipc::TierListPayload = serde_json::from_value(out).unwrap();
+        let mut roster = payload.to_rows();
+        assert_eq!(roster[0].games, None);
+        qualify_tier_rows(&mut roster);
+        assert_eq!(
+            roster
+                .iter()
+                .map(|row| (row.champion_id, row.rank))
+                .collect::<Vec<_>>(),
+            [(22, Some(1)), (81, Some(2))]
+        );
     }
 
     #[test]

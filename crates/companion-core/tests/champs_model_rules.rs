@@ -371,6 +371,44 @@ fn tier_sort_keeps_missing_last_and_ties_stable() {
 }
 
 #[test]
+fn ranking_excludes_small_samples_before_search_and_sorts_the_full_list() {
+    use companion_core::champs_model::{qualify_tier_rows, tier_table_sorted, TierSort};
+    use companion_core::i18n::Lang;
+    let mut roster = rows(25);
+    for row in &mut roster {
+        row.games = Some(100);
+    }
+    roster[0].games = Some(99);
+    roster[0].appearances = Some(120);
+    roster[1].games = Some(3);
+    roster[24].games = Some(5093);
+    qualify_tier_rows(&mut roster);
+    let name = |id| Some(format!("C{id}"));
+    let sorted = |query, best| {
+        tier_table_sorted(
+            &roster,
+            query,
+            &name,
+            false,
+            TierSort::Games,
+            best,
+            Lang::En,
+        )
+    };
+    let best = sorted("", true);
+    assert_eq!(best.rows.len(), 23);
+    assert_eq!(best.rows[0].champion_id, 25);
+    assert_eq!(best.rows[0].rank, "23");
+    assert_eq!(best.rows[0].games, "5,093");
+    let worst = sorted("", false);
+    assert_eq!(worst.rows[0].champion_id, 3);
+    assert_eq!(worst.rows[0].rank, "1");
+    assert_eq!(worst.rows[0].games, "100");
+    assert_eq!(sorted("C25", true).rows[0].rank, "23");
+    assert_eq!(sorted("C1", true).total, 10);
+}
+
+#[test]
 fn the_window_is_twenty_rows_and_the_toggle_starts_above_it() {
     let name_of = |id: i64| Some(format!("Champ {id}"));
     let at_twenty = tier_table(&rows(20), "", &name_of, false);

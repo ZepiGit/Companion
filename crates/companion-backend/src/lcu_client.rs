@@ -15,7 +15,7 @@ use futures_util::{SinkExt, StreamExt};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -831,9 +831,8 @@ async fn handle_lcu_event(
                 initial_queue.map_id,
             ) == "ARENA"
                 && !data["pickableChampionIds"].is_array()
-                && !state.pickable_attempted
+                && state.claim_pickable_attempt(Instant::now())
             {
-                state.pickable_attempted = true;
                 state.pickable_champion_ids =
                     lcu_get(lcu, "/lol-champ-select/v1/pickable-champion-ids").await;
             }
@@ -1100,7 +1099,34 @@ struct EnemyPos {
 struct ChampSelectState {
     snapshot: Value,
     pickable_champion_ids: Option<Value>,
-    pickable_attempted: bool,
+    pickable_attempts: u8,
+    last_pickable_attempt: Option<Instant>,
+}
+
+/// One failed LCU read must not empty the Arena pick pool for the whole champ
+/// select. Session events arrive on every timer tick, so the retries are
+/// spaced in time: the bound covers about `PICKABLE_ATTEMPTS` x
+/// `PICKABLE_RETRY_INTERVAL` and then stops polling a failing endpoint.
+const PICKABLE_ATTEMPTS: u8 = 10;
+const PICKABLE_RETRY_INTERVAL: Duration = Duration::from_secs(2);
+
+impl ChampSelectState {
+    /// Claims one of the bounded pick-pool reads while none has succeeded, at
+    /// most one per `PICKABLE_RETRY_INTERVAL`.
+    fn claim_pickable_attempt(&mut self, now: Instant) -> bool {
+        if self.pickable_champion_ids.is_some() || self.pickable_attempts >= PICKABLE_ATTEMPTS {
+            return false;
+        }
+        if self
+            .last_pickable_attempt
+            .is_some_and(|last| now.saturating_duration_since(last) < PICKABLE_RETRY_INTERVAL)
+        {
+            return false;
+        }
+        self.last_pickable_attempt = Some(now);
+        self.pickable_attempts += 1;
+        true
+    }
 }
 
 /// Reads the opposing picks and their assigned lanes from a champ select session.
@@ -1193,6 +1219,48 @@ mod tests {
         assert_eq!(snapshot["mode"], "ARENA");
         assert_eq!(snapshot["pickableChampionIds"], json!([40, 41]));
         assert!(snapshot.get("puuid").is_none());
+    }
+
+    #[test]
+    fn a_failed_pick_pool_read_is_retried_a_bounded_number_of_times() {
+        let start = Instant::now();
+        let tick = |n: u32| start + PICKABLE_RETRY_INTERVAL * n;
+        let mut state = ChampSelectState::default();
+        // Every read fails: the endpoint is asked again at its own pace, but
+        // not forever.
+        let claimed = (0..PICKABLE_ATTEMPTS as u32 + 5)
+            .filter(|n| state.claim_pickable_attempt(tick(*n)))
+            .count();
+        assert_eq!(claimed, usize::from(PICKABLE_ATTEMPTS));
+
+        let mut state = ChampSelectState::default();
+        assert!(state.claim_pickable_attempt(tick(0)));
+        assert!(
+            state.claim_pickable_attempt(tick(1)),
+            "the first failure retries"
+        );
+        state.pickable_champion_ids = Some(json!([40, 41]));
+        assert!(
+            !state.claim_pickable_attempt(tick(2)),
+            "a loaded pool is kept"
+        );
+    }
+
+    /// A burst of session events within one interval spends one read, not
+    /// the whole budget.
+    #[test]
+    fn pick_pool_retries_are_spaced_in_time() {
+        let start = Instant::now();
+        let mut state = ChampSelectState::default();
+        assert!(state.claim_pickable_attempt(start));
+        for millis in [0, 100, 500, 1_500] {
+            assert!(
+                !state.claim_pickable_attempt(start + Duration::from_millis(millis)),
+                "{millis} ms"
+            );
+        }
+        assert!(state.claim_pickable_attempt(start + PICKABLE_RETRY_INTERVAL));
+        assert_eq!(state.pickable_attempts, 2);
     }
 
     #[test]

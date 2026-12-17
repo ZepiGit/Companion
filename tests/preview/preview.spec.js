@@ -216,6 +216,7 @@ test("live augment offers require a positive matching current game identity", as
     // not from an accidentally expired TTL or mismatched champion or mode data.
     window.previewRuntime.emit("augment-selection", window.__LOLCOMPANION_PREVIEW_FIXTURES__.augmentSelectionSnapshot(revision));
   }, { gameId, revision });
+  await page.evaluate(() => window.previewRuntime.replaySettled());
   await sendLiveIdentity(null, 50);
   await expect(card).toBeHidden();
   await sendLiveIdentity(900099, 51);
@@ -230,6 +231,7 @@ test("live retains hidden augment choices until explicit resolution or game end"
   const card = page.locator("#live-mayhem");
   const names = card.locator(".maug-name");
   await expect(card).toBeVisible();
+  await page.evaluate(() => window.previewRuntime.replaySettled());
   await emitAugmentStage(page, 50, "reroll");
   await expect(names).toHaveText(["Preview rerolled augment", "Preview second augment", "Preview third augment"]);
   const observed = await names.allTextContents();
@@ -252,7 +254,9 @@ test("live retains hidden augment choices until explicit resolution or game end"
 });
 
 async function completeMayhemGame(page, gameId) {
-  await page.evaluate(gameId => {
+  await page.evaluate(async gameId => {
+    // The second startup replay would otherwise put the finished game back in progress.
+    await window.previewRuntime.replaySettled();
     const fixture = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-aram-mayhem"].find(([name]) => name === "live")[1];
     window.previewRuntime.emit("live", { ...fixture, gameId, sessionKey: "preview-game-" + gameId });
     window.previewRuntime.emit("live", { inGame: false });
@@ -296,7 +300,8 @@ test("continuous live connection cannot carry game A EOG into unidentified game 
   await page.goto("/?preview=ingame-aram-mayhem&pet=off");
   const card = page.locator("#live-mayhem");
   await expect(card).toBeVisible();
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await window.previewRuntime.replaySettled();
     const fixture = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["ingame-aram-mayhem"].find(([name]) => name === "live")[1];
     window.previewRuntime.emit("live", { ...fixture, gameId: 101, sessionKey: "s1", contextGeneration: 1, gameTime: 600 });
     // Game 2999 stays reachable: no inGame:false between the two observed local

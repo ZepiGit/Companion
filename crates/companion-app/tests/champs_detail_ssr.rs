@@ -389,10 +389,7 @@ fn ssr_renders_the_empty_column_like_the_old_start() {
         attr_of(build, "aria-controls"),
         Some("champion-build-panel")
     );
-    assert_eq!(
-        attr_of(tag(&builds, "champion-view-runes"), "aria-controls"),
-        Some("sec-runes")
-    );
+    assert!(is_hidden(&builds, "champion-view-runes"));
     let toggle = tag(&builds, "rec-probuilds-toggle");
     assert!(is_hidden(&builds, "rec-probuilds-toggle"));
     assert_eq!(attr_of(toggle, "aria-controls"), Some("rec-probuilds"));

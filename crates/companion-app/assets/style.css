@@ -24,7 +24,7 @@ body {
 
 /* App shell: rail and content column below the titlebar. */
 .app-shell { flex: 1 1 auto; min-height: 0; display: flex; }
-.app-content { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.app-content { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
 /* Links used to get only the UA default (blue, underlined), which looks out of place in the dark theme. */
 a { color: var(--accent2); text-decoration: none; }
@@ -417,7 +417,7 @@ body:not([data-mode="rift"]) .champs-picker.overview-filter { display: none; }
 .rec-champion-copy strong { color: var(--text); font-size: var(--fs-xl); }
 .rec-champion-copy span { color: var(--muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Continuous scroll: build, runes and matchups are scroll anchors on one continuous page, with no exclusive view gate. scroll-margin keeps the anchors clear of the edge on scrollIntoView. */
-#champion-build-panel, #sec-runes, #sec-matchups { scroll-margin-top: 12px; }
+#champion-build-panel, #sec-runes, #sec-matchups, #rec-variants-sec, #rec-completed { scroll-margin-top: 12px; }
 
 @media (max-width: 900px) {
   .champs-split { grid-template-columns: minmax(0, 1fr); }
@@ -2316,7 +2316,37 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   letter-spacing: 0.05em;
   border-bottom: 1px solid var(--line);
 }
-.tier-table .tier-table-num { text-align: right; font-variant-numeric: tabular-nums; }
+.tier-table .tier-table-num,
+.tier-table th:is([data-column="rank"], [data-column="position"]) { text-align: right; font-variant-numeric: tabular-nums; }
+.tier-table th[data-column="champion"] { text-align: left; }
+.tier-table th[data-column="tier"] { text-align: center; }
+#tier-list-container .tier-table button {
+  width: 100%;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: inherit;
+}
+.tier-table .tier-open { display: flex; align-items: center; white-space: nowrap; }
+.tier-table th[aria-sort] { color: var(--text); border-bottom-color: var(--accent); }
+.tier-table th[aria-sort] .tier-sort::after {
+  content: "";
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: middle;
+  border: 4px solid transparent;
+  border-top-color: var(--accent);
+  border-bottom: 0;
+}
+.tier-table th[aria-sort="ascending"] .tier-sort::after { transform: rotate(180deg); }
+#tier-list-container .tier-table button:hover { color: var(--accent); filter: none; }
+.tier-table button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tier-table td.tier-label {
   width: 28px;
   height: auto;
@@ -2334,10 +2364,8 @@ button.adopt-primary:hover { filter: brightness(1.1); }
   margin-right: 6px;
   border: 1px solid var(--line);
 }
-.tier-table-name { vertical-align: middle; }
-.tier-table-row { cursor: pointer; }
-.tier-table-row:hover { background: var(--hover); }
-.tier-table-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tier-table-row { border-bottom: 1px solid var(--line-soft); }
+.tier-table-row:is(:hover, :focus-within) { background: var(--hover); }
 
 /* Augment hub and detail drawer. */
 .augment-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s-3); }
@@ -3785,3 +3813,135 @@ button.recap-champ:hover { border-color: var(--accent); background: var(--card-h
    .rune-page.blitz block above. The base rules (.rune-row, .rune-tree, .rune-icon,
    .shard) stay on purpose, because ProBuild details and match details still use
    them. */
+
+/* Arena uses the provider's item and augment picks rather than build variants.
+   Layout of the reference: prismatic | common items, starting & boots | skill order,
+   augments across the full width. The container query keys the stacking on the
+   width the groups actually get (Builds page or the narrower live build column),
+   not on the window, so neither host scrolls sideways. */
+.arena-build { display: grid; gap: var(--s-4); min-width: 0; container: arena-build / inline-size; }
+.arena-build [data-arena-group] { min-width: 0; }
+.arena-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4) var(--s-5); align-items: start; }
+/* Common items and the skill order keep the right column even when their left
+   neighbour is hidden, so the rows stay aligned like the reference. */
+.arena-pair > [data-arena-group="common"],
+.arena-pair > [data-arena-group="skills"] { grid-column: 2; }
+@container arena-build (width < 760px) {
+  .arena-pair { grid-template-columns: minmax(0, 1fr); }
+  .arena-pair > [data-arena-group="common"],
+  .arena-pair > [data-arena-group="skills"] { grid-column: 1; }
+}
+.arena-build h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-2);
+  color: var(--text);
+  font-size: var(--fs-md);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.arena-build h3::after { content: ""; flex: 1 1 0; border-top: 1px solid var(--line); }
+.arena-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  gap: var(--s-3) var(--s-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arena-pick {
+  /* One tier color per pick feeds the shield and the augment frame. */
+  --arena-tier: var(--line-strong);
+  position: relative;
+  display: grid;
+  grid-template-rows: 48px auto auto;
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+  line-height: 1.15;
+  text-align: center;
+}
+.arena-pick[data-tier="S"] { --arena-tier: var(--tier-s); }
+.arena-pick[data-tier="A"] { --arena-tier: var(--tier-a); }
+.arena-pick[data-tier="B"] { --arena-tier: var(--tier-b); }
+.arena-pick[data-tier="C"] { --arena-tier: var(--tier-c); }
+.arena-pick[data-tier="D"] { --arena-tier: var(--tier-d); }
+.arena-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg2);
+}
+[data-arena-group="augments"] .arena-face { border: 2px solid var(--arena-tier); }
+.arena-icon { display: block; width: 100%; height: 100%; object-fit: cover; }
+.arena-icon[hidden] + .arena-icon-fallback { display: grid; }
+.arena-icon-fallback {
+  display: none;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 2px;
+  color: var(--muted);
+  font: 600 9px/1.1 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* The shield overlaps the bottom centre of the icon; the outer clip carries the
+   tier color as its rim, the inner one the page background behind the letter. */
+.arena-shield {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: -8px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 21px;
+  transform: translateX(-50%);
+  clip-path: polygon(50% 0, 100% 20%, 100% 72%, 50% 100%, 0 72%, 0 20%);
+  background: var(--arena-tier);
+  color: var(--arena-tier);
+  font: 700 10px/1 var(--font-mono);
+}
+.arena-shield::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px;
+  clip-path: inherit;
+  background: var(--bg);
+}
+.arena-rate { margin-top: 11px; white-space: nowrap; }
+.arena-pick abbr { color: var(--off); font-size: var(--fs-xs); font-weight: 600; text-decoration: none; }
+/* Skill order: the portrait over the ability icons in the first column, the 18
+   levels as columns, the ability letter in the ability's color where a level
+   takes it. Fixed layout shares the width, so 18 columns never push the row out. */
+.arena-skills { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.arena-skills th,
+.arena-skills td {
+  min-width: 0;
+  height: 22px;
+  padding: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font: 600 10px/1 var(--font-mono);
+  text-align: center;
+  white-space: nowrap;
+}
+.arena-skills th[scope="row"] { width: 28px; color: var(--text); }
+.arena-skills th[scope="col"] { color: var(--off); }
+.arena-skill-icon { display: block; width: 20px; height: 20px; margin: auto; object-fit: cover; }
+/* The letter stands in only while the ability icon is absent or failed. */
+.arena-skill-icon:not([hidden]) + .arena-skill-key { display: none; }
+.arena-skills td.on { font-size: var(--fs-sm); font-weight: 700; }
+.arena-skills tr[data-key="Q"] :is(td.on, .arena-skill-key) { color: var(--ability-q); }
+.arena-skills tr[data-key="W"] :is(td.on, .arena-skill-key) { color: var(--ability-w); }
+.arena-skills tr[data-key="E"] :is(td.on, .arena-skill-key) { color: var(--ability-e); }
+.arena-skills tr[data-key="R"] :is(td.on, .arena-skill-key) { color: var(--ability-r); }

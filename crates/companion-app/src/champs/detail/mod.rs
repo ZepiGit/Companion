@@ -13,6 +13,7 @@
 //! (`crate::remount::Remount` over the section's generation).
 
 pub mod actions;
+pub mod arena;
 pub mod comparison;
 pub mod items;
 pub mod matchups;
@@ -43,8 +44,8 @@ use companion_core::notes::{ChampionNotesDocument, NoteError, CHAMPION_NOTES_KEY
 use companion_core::prefs::keys as PrefKeys;
 use companion_core::rec_model::{
     browse_context, element_key, element_on, AfterItems, AfterMeta, AfterRec, BodyText,
-    BrowseContext, CardView, DetailPage, Diagnostic, EmptyBox, PageInputs, ProRequest, RecRequest,
-    SynRequest,
+    BrowseContext, CardView, DetailPage, Diagnostic, EmptyBox, HostView, PageInputs, ProRequest,
+    RecRequest, SynRequest,
 };
 use companion_ipc::backend::Backend;
 use companion_ipc::payloads::recommendations::{RecommendationsPayload, SynergiesPayload};
@@ -550,9 +551,13 @@ impl DetailHandle {
         state.board.matchups_input_changed(state);
     }
 
-    /// `onAppModeChange`: the visibility follows the mode at once and the
-    /// shown champion loads in the new mode.
+    /// `onAppModeChange`: reset alternate Build navigation, update section
+    /// visibility, and reload the shown champion in the new mode.
     pub(crate) fn mode_changed(&self, state: &AppState) {
+        if *state.active_tab.peek() == companion_core::shell::TabId::Builds {
+            let mut tab = self.tab;
+            tab.set(DetailTab::Build);
+        }
         self.reload(state);
         self.apply_visibility(state);
     }
@@ -658,13 +663,32 @@ pub(crate) fn DetailContent(builds: bool) -> Element {
     let content_hidden = page.content_hidden;
     let empty_hidden = page.empty_hidden;
     let empty = page.empty.clone();
-    let save_hidden = content_hidden || page.view.as_ref().is_none_or(|view| view.save_hidden);
+    let arena_build = arena::build(builds, &page).is_some();
+    let view = page.view.as_ref();
+    // The shortcut must point at a rendered section, including after
+    // customization, and its label names the section it scrolls to.
+    let shortcut = if content_hidden || arena_build {
+        None
+    } else if applied.runes_view_controls == "sec-runes" {
+        (!applied.is_hidden("runes")).then_some(("sec-runes", applied.runes_view_key))
+    } else if !applied.is_hidden("variants")
+        && matches!(view.map(|v| &v.variants), Some(HostView::Content(_)))
+    {
+        Some(("rec-variants-sec", applied.runes_view_key))
+    } else if !applied.is_hidden("completed")
+        && matches!(view.map(|v| &v.completed), Some(HostView::Content(items)) if items.tiers.is_some())
+    {
+        Some(("rec-completed", "items.completed"))
+    } else {
+        None
+    };
+    let save_hidden = content_hidden || arena_build || view.is_none_or(|view| view.save_hidden);
     let meta = page.meta.clone();
     let head_gen = page.head_gen;
     let notes_champion = page.champion;
     drop(page);
     let tab = match (builds, *detail.tab.read()) {
-        (true, DetailTab::Runes) => DetailTab::Runes,
+        (true, DetailTab::Runes) if shortcut.is_some() => DetailTab::Runes,
         (true, _) => DetailTab::Build,
         (false, DetailTab::Trends) => DetailTab::Trends,
         (false, _) => DetailTab::Matchups,
@@ -717,7 +741,7 @@ pub(crate) fn DetailContent(builds: bool) -> Element {
                 }
             }
             if !builds { NotesSection { champion_id: notes_champion, lang } }
-            DetailTabs { builds, applied_runes_key: applied.runes_view_key, applied_runes_controls: applied.runes_view_controls, matchups_hidden: applied.matchups_view_hidden, tab, lang }
+            DetailTabs { builds, shortcut, matchups_hidden: applied.matchups_view_hidden, tab, lang }
             EmptyBoxView { empty, hidden: empty_hidden, lang }
             div { id: "rec-content", hidden: content_hidden,
                 div { class: "rec-action-row", id: "rec-action-row",
@@ -741,6 +765,9 @@ pub(crate) fn DetailContent(builds: bool) -> Element {
                     comparison::SourceComparison { lang }
                     div { id: "champion-build-panel",
                         div { class: "loadout-split champion-loadout",
+                            if arena_build {
+                                arena::ArenaBuild { lang }
+                            } else {
                             div { class: "champion-loadout-right",
                                 variants::VariantsSection { lang }
                                 spells::SpellsSection { lang }
@@ -750,6 +777,7 @@ pub(crate) fn DetailContent(builds: bool) -> Element {
                             div { class: "champion-loadout-left",
                                 runes::RunesSection { lang }
                                 skills::SkillsSection { lang }
+                            }
                             }
                         }
                         probuilds::ProBuildsSection { lang }
@@ -852,8 +880,7 @@ fn NotesSection(champion_id: Option<i64>, lang: Lang) -> Element {
 #[component]
 fn DetailTabs(
     builds: bool,
-    applied_runes_key: &'static str,
-    applied_runes_controls: &'static str,
+    shortcut: Option<(&'static str, &'static str)>,
     matchups_hidden: bool,
     tab: DetailTab,
     lang: Lang,
@@ -904,7 +931,13 @@ fn DetailTabs(
             "data-i18n-aria": "champions.detailNav",
             {button(DetailTab::Build, "champion-view-build", "champion-build-panel", "champions.view.build", false)}
             if builds {
-                {button(DetailTab::Runes, "champion-view-runes", applied_runes_controls, applied_runes_key, false)}
+                {button(
+                    DetailTab::Runes,
+                    "champion-view-runes",
+                    shortcut.map_or("champion-build-panel", |(target, _)| target),
+                    shortcut.map_or("champions.view.runes", |(_, key)| key),
+                    shortcut.is_none(),
+                )}
             } else {
             {button(DetailTab::Matchups, "champion-view-matchups", "sec-matchups", "champions.view.matchups", matchups_hidden)}
                 {button(DetailTab::Trends, "champion-view-trends", "champion-trends-panel", "champions.view.trends", false)}

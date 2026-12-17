@@ -34,10 +34,16 @@ test("a language switch reloads both catalogs for the new locale", async ({ page
   await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
   const before = (await callsOf(page, "get_item_db")).length;
 
+  // The App settings show no catalog data, so a switch that arrives there
+  // waits for the next consumer.
+  await page.locator('.tab[data-tab="settings"]').click();
+  await page.locator("#subtab-btn-app").click();
+  await expect(page.locator("#subtab-app")).toBeVisible();
   await emit(page, "locale", { locale: "de_DE" });
   expect(await callsOf(page, "get_item_db")).toHaveLength(before);
-  await page.locator('.tab[data-tab="builds"]').click();
-  await expect(page.locator("#build-recommendations")).toBeVisible();
+  // The Live tab names items even while idle: showing it loads the pending locale.
+  await page.locator('.tab[data-tab="live"]').click();
+  await expect(page.locator("#tab-live")).toHaveClass(/active/);
   await expect.poll(() => page.evaluate(() => window.__companionData?.locale)).toBe("de_DE");
   const itemCalls = await callsOf(page, "get_item_db");
   const metaCalls = await callsOf(page, "get_static_meta");

@@ -456,13 +456,38 @@ fn a_late_champion_source_cannot_replace_the_current_unrated_row() {
 }
 
 #[test]
+fn expired_or_unrated_champion_tiers_are_hidden_without_stale_rows() {
+    with_state(&[], |state| {
+        state.board.now_override.set(Some(1_000_000.0));
+        state.apply_event(event(EventName::Live, &mayhem(103, 42)));
+        let mut source = envelope(103, "Valid", Some("S"));
+        source["augments"] = json!([
+            { "id": 1038, "name": "Valid", "tier": "S" },
+            { "id": 0, "name": "Invalid", "tier": "A" }
+        ]);
+        state.board.champion_tiers_arrived(state, 1, &source);
+        assert_eq!(state.board.board.peek().panel.augments.len(), 1);
+        state
+            .board
+            .now_override
+            .set(Some(1_000_000.0 + 4_000_000.0));
+        state.board.champion_tiers_arrived(state, 1, &source);
+        let panel = &state.board.board.peek().panel;
+        assert!(panel.augments_hidden);
+        assert!(panel.augments.is_empty());
+    });
+}
+
+#[test]
 fn a_failed_champion_request_asks_again_on_the_next_tick() {
     with_state(&[], |state| {
         state.board.now_override.set(Some(1_000_000.0));
         state.apply_event(event(EventName::Live, &mayhem(103, 42)));
         assert_eq!(state.board.augment_asks.borrow().len(), 1);
         state.board.champion_tiers_failed(state, 1);
-        assert_eq!(state.board.board.peek().panel.augment_state, Some("error"));
+        assert_eq!(state.board.board.peek().panel.augment_state, None);
+        assert!(state.board.board.peek().panel.augments_hidden);
+        assert!(state.board.board.peek().panel.augments.is_empty());
         state.board.now_override.set(Some(1_059_000.0));
         state.apply_event(event(EventName::Live, &mayhem(103, 42)));
         assert_eq!(

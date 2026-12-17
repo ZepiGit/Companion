@@ -375,7 +375,9 @@ fn normalize_build(
 fn sr_tier_entry(champion_id: i64, role: &str, role_data: &Value) -> Option<Value> {
     let tier = role_data["champion"]["stats"]["tier"].as_str()?;
     let stats = &role_data["currentStats"];
-    let games = stats["totalMatchCount"].as_i64().unwrap_or(0).max(0);
+    // A missing counter stays `null` so the Champs sample cutoff can tell an
+    // unmeasured row from one that reports few games.
+    let games = stats["totalMatchCount"].as_i64().map(|n| n.max(0));
     Some(json!({
         "championId": champion_id,
         "tier": tier,
@@ -481,8 +483,8 @@ fn normalize_arena_tier(
             continue;
         };
         let stats = &item["stats"];
-        let games = stats["totalMatches"].as_i64().unwrap_or(0).max(0);
-        population += games as u64;
+        let games = stats["totalMatches"].as_i64().map(|n| n.max(0));
+        population += games.unwrap_or(0) as u64;
         entries.push(json!({
             "championId": id,
             "tier": tier,
@@ -818,6 +820,30 @@ mod tests {
         assert_eq!(out["champions"][0]["championId"], 103);
         assert_eq!(out["champions"][0]["pickRate"], 0.005);
         assert_eq!(out["champions"][0]["banRate"], 0.002);
+        assert_eq!(out["champions"][0]["games"], 2000);
+    }
+
+    /// A row without its match counter reports no sample, not zero games.
+    #[test]
+    fn a_missing_match_counter_stays_unset_in_both_tier_lists() {
+        let sr = json!({"championsList":{"champions":[{"id":103,"roleData":[
+            {"role":"MID","champion":{"stats":{"tier":"S"}},"currentStats":{"winRate":51.0,"pickRate":0.5,"banRate":0.2}}
+        ]}]}});
+        let out = normalize_sr_tier(
+            &sr,
+            Some("MID"),
+            moba_rank("emerald"),
+            "GLOBAL",
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert!(out["champions"][0]["games"].is_null());
+
+        let arena = json!({"lol":{"arenaChampionsList":{"items":[
+            {"id":103,"tier":"S","stats":{"winRate":51.0,"pickRate":0.5,"banRate":0.2}}
+        ]}}});
+        let out = normalize_arena_tier(&arena, "GLOBAL", &HashMap::new()).unwrap();
+        assert!(out["champions"][0]["games"].is_null());
     }
 
     #[test]

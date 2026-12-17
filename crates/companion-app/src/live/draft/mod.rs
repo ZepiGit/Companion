@@ -16,6 +16,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 
+use super::alternate::ProLoad;
 use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::draft_board::view::BoardView;
 use companion_core::draft_board::{BannerEnv, DraftSession, Effect, Env, Outcome, Request};
@@ -63,6 +64,15 @@ use pick_advisor::PickAdvisor;
 use plan::LanePlanColumn;
 pub use teams::Img;
 use teams::{PickCard, Team};
+
+/// The Live view unmounts between tabs; its choices belong to the match.
+#[derive(Default)]
+pub(super) struct LiveChoices {
+    pub context: Option<String>,
+    pub variant_ids: Option<Value>,
+    pub pro_match: Option<String>,
+    pub pro: ProLoad,
+}
 
 /// The command of a request and the typed check of its answer: a shape the
 /// contract does not allow fails like a failed command (the old page would
@@ -344,6 +354,7 @@ pub struct DraftHandle {
     /// Requests produced by shared events while the live view has no consumer.
     /// They are issued when the view re-enters instead of doing hidden work.
     deferred: Rc<RefCell<Vec<Request>>>,
+    pub(super) live_choices: Signal<LiveChoices>,
 }
 
 impl DraftHandle {
@@ -364,6 +375,7 @@ impl DraftHandle {
             #[cfg(test)]
             item_wait: Rc::new(RefCell::new(None)),
             deferred: Rc::new(RefCell::new(Vec::new())),
+            live_choices: Signal::new(LiveChoices::default()),
         }
     }
 
@@ -515,9 +527,16 @@ impl DraftHandle {
     /// banner, the selection rule of `selectChampion` and the overlay
     /// preview's item rules (`activeMatchContext || buildsDataContext()`).
     fn publish_context(&self, state: &AppState) {
-        let context = self
-            .session
-            .peek()
+        let session = self.session.peek();
+        let key = session.context().map(|context| context.key());
+        let mut choices = self.live_choices;
+        if choices.peek().context != key {
+            choices.set(LiveChoices {
+                context: key,
+                ..Default::default()
+            });
+        }
+        let context = session
             .effective_context()
             .map(|context| context.item_context());
         state

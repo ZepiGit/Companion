@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Champs und Builds
+
+- **Live:** Nach einem Tabwechsel bleiben die gewählte Itemfolge und das ausgewählte Profispiel erhalten. Fehlt der Standardbuild, bleiben ProBuilds und gültige Champion-Augments verfügbar. Arena kombiniert nur Daten desselben Patches. Der erste Live-Aufruf lädt den Itemkatalog ebenfalls, damit Power-Spikes sofort Namen und Goldwerte statt Roh-IDs zeigen.
+- **Spielende:** Nach einer kurzen Client-Trennung setzt Companion die ausstehende Auswertung nur für dasselbe Konto fort. Mayhem-Augments erscheinen auch dann auf der Minimap, wenn die übrigen Minimap-Module aus sind.
+
+- **Champs:** Die Rangliste lässt Stichproben unter 100 Matches aus. „Alle Rollen“ zeigt bei Blitz die Rollen mit mindestens 10 % der Spiele eines Champions. Über den Rollenfilter bleiben seltenere Rollen ab 100 Spielen erreichbar. Beim Sortieren erscheint die gesamte Liste, der Rang bleibt auch bei der Suche erhalten. Ein Pfeil zeigt die Sortierrichtung. Namen bleiben einzeilig, ohne rote Schaltflächen über der Tabelle und in jeder Zeile. ARAM, Mayhem und Arena zeigen nur die für den Modus relevanten Spalten.
+- **Champs:** Tier-Listen von op.gg und Mobalytics, die keine Stichprobengröße mitliefern, bleiben sichtbar. Nur Zeilen mit gemeldeten Spielen unter 100 fallen heraus.
+- **Builds:** Der Tab neben „Build“ nennt in Mayhem den Abschnitt, zu dem er scrollt („Completed Items“ statt „Variants“), wenn keine Varianten vorliegen.
+- **Arena:** Liegt die Blitz-Seite auf einem anderen Patch als die Basisquelle, nutzt die Empfehlung die zwischengespeicherte Antwort bis zu deren Ablauf, statt bei jeder Anfrage neu aufzulösen. Der Augment-Katalog wird je Patch und Sprache nur einmal geladen. Die Abfrage des Pick-Pools wiederholt sich im Champion-Select alle 2 s, höchstens zehnmal.
+- **ProBuilds:** Eine fehlerhafte Zeile der Quelle wird übersprungen, statt die ganze Liste zu verwerfen. Das Live-Panel lädt ProBuilds auch für Champions, die im lokalen Katalog fehlen.
+- **Builds:** Varianten scrollen innerhalb der Ansicht. In Arena zeigen Builds und Live dieselben Blitz-Empfehlungen für den gewählten Champion: prismatische und häufige Items, Start und Schuhe sowie Augments mit Tier und Pickrate. Die Skill-Reihenfolge steht daneben. ProBuilds liest wieder die aktuellen Profispiele.
+
+Gates (Windows): `cargo fmt --all -- --check` und clippy `-D warnings` in beiden Workspaces;
+Wurzel-Workspace: Backend 898 + Integrationstests, Core, IPC und `companion-win` grün, Overlay
+grün, davon drei Testbinaries nur mit `--test-threads=1` (parallel `STATUS_ACCESS_VIOLATION`);
+App-Workspace 556 + Integrations- und SSR-Tests grün. `npm test` 21/21, Standalone 4/4.
+Playwright-Familie `app`: 450 von 455 grün. `next/data.spec.js` und `next/builds.spec.js`
+erwarten jetzt den Itemkatalog des Live-Tabs; im Browser nachgeprüft. Die fünf roten Fälle sind
+Screenshot-Vergleiche gegen lokale, nicht eingecheckte Windows-Bilder; die Linux-Baselines sind
+unter Windows nicht geprüft. Nicht gelaufen: `npm run live:build`.
+
 ## [Unveröffentlicht] – ARAM, Mayhem und Arena
 
 - **Live:** Companion erkennt den Spielmodus und zeigt verfügbare Itembuilds, Varianten, ProBuilds und Augments. Liefert eine Quelle nur Item-Tiers, stehen diese statt einer erfundenen Kaufreihenfolge da. In ARAM und Mayhem zeigt die Schadensleiste für beide Teams, welche Anteile gemessen, geschätzt oder unbekannt sind.

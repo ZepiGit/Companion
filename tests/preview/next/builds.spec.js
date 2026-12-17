@@ -1,4 +1,4 @@
-import { bootedApp, expect, invokeCalls as callsOf, setUiLang, test } from "../live-suite.fixture.js";
+import { DICTIONARY, VIEWPORTS, bootedApp, expect, invokeCalls as callsOf, overrideCommands, setMode, setUiLang, test } from "../live-suite.fixture.js";
 
 // The Builds tab of the Dioxus build against the preview mock: several builds
 // per champion, the item search and quick pick, ordering by mouse and
@@ -83,6 +83,212 @@ async function addBySearch(page, name) {
 }
 
 const rowNames = (page) => page.locator("#build-list li .item-name").allTextContents();
+
+const ARENA_BUILD = {
+  prismatics: [{
+    id: 223153,
+    name: "Dragonheart",
+    tier: "S",
+    pickRate: 0.621,
+    icon: "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/criticalmissile_large.webp",
+  }],
+  common: [],
+  starting: [],
+  augments: [],
+};
+
+const specialRecommendation = `async (answer, args) => {
+  const rec = await answer;
+  if (args?.position === "ARENA") return { ...rec, arenaBuild: ${JSON.stringify(ARENA_BUILD)} };
+  if (args?.position === "MAYHEM") return { ...rec, core: [], itemRecommendations: [
+    { id: 6631, tier: "S", metric: "provider-tier", source: "preview-fixture" },
+    { id: 3073, tier: "B", metric: "provider-tier", source: "preview-fixture" },
+  ] };
+  return rec;
+}`
+
+// A visible target alone isn't enough: scrolling the document can bring it
+// into view while pushing the entire rail above the window.
+async function shellBounds(page) {
+  return page.evaluate(() => {
+    const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+    return {
+      root: window.scrollY,
+      railTop: bounds("#tabs-nav").top,
+      settingsBottom: bounds('.tab[data-tab="settings"]').bottom,
+      mainBottom: bounds("#main").bottom,
+    };
+  });
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`Builds: Variants, tier-only and Arena transitions preserve the shell at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await overrideCommands(page, { fetch_recommendations: specialRecommendation });
+    await bootedApp(page, "disconnected&pet=off");
+    await page.locator('.tab[data-tab="builds"]').click();
+    await setMode(page, "aram");
+    await page.locator("#rec-champ").fill("Caitlyn");
+    await page.locator("#rec-champ-ac .champ-ac-opt", { hasText: "Caitlyn" }).click();
+    await expect(page.locator("#rec-champion-name")).toHaveText("Caitlyn");
+    const cards = page.locator("#rec-variants-list .build-variant");
+    const shortcut = page.locator("#champion-view-runes");
+    const builds = page.locator("#champion-view-build");
+    await expect(cards).toHaveCount(4);
+    const shell = await shellBounds(page);
+    expect(shell.root).toBe(0);
+    expect(shell.mainBottom).toBeCloseTo(viewport.height, 0);
+
+    await expect(shortcut).toHaveText("Variants");
+    await shortcut.click();
+    await expect(shortcut).toHaveAttribute("aria-current", "page");
+    await expect.poll(async () => page.evaluate(() => {
+      const main = document.getElementById("main");
+      const section = document.getElementById("rec-variants-sec");
+      const target = section.getBoundingClientRect();
+      const port = main.getBoundingClientRect();
+      const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+      const offset = target.top - port.top;
+      const scaledMargin = margin * port.height / main.clientHeight;
+      return main.scrollTop > 0 && Math.abs(offset - scaledMargin) <= 2;
+    })).toBe(true);
+    await expect(cards.first()).toBeInViewport({ ratio: 1 });
+    expect(await shellBounds(page)).toEqual(shell);
+    await cards.nth(1).click();
+    await expect(cards.nth(1)).toHaveAttribute("aria-pressed", "true");
+
+    await setMode(page, "mayhem");
+    await expect(page.locator("#rec-completed .tier-badge")).toHaveText(["S", "B"]);
+    expect(await page.locator("#rec-action-meta").innerText()).toContain("Mayhem");
+    await expect(page.locator(".rec-section[data-elem=\"variants\"] .state-card--nodata")).toHaveCount(0);
+    await expect(cards).toHaveCount(0);
+    await expect(page.locator("#rec-variants-sec")).toBeHidden();
+    await expect(shortcut).toHaveText("Completed Items");
+    await expect(shortcut).toHaveAttribute("aria-controls", "rec-completed");
+    await expect(builds).toBeVisible();
+    await expect(page.locator("#rec-act-save")).toBeHidden();
+    await shortcut.click();
+    await expect(shortcut).toHaveAttribute("aria-current", "page");
+    await expect(page.locator("#rec-completed .tier-badge").first()).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => page.evaluate(() => {
+      const main = document.getElementById("main");
+      const target = document.getElementById("rec-completed");
+      const port = main.getBoundingClientRect();
+      const offset = target.getBoundingClientRect().top - port.top;
+      const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      // A short tier list cannot scroll to the top edge; then #main stops at its end.
+      const atEnd = main.scrollTop >= main.scrollHeight - main.clientHeight - 1;
+      return atEnd || Math.abs(offset - margin * port.height / main.clientHeight) <= 2;
+    })).toBe(true);
+    expect(await shellBounds(page)).toEqual(shell);
+
+    await setMode(page, "aram");
+    await expect(cards).toHaveCount(4);
+    await expect(builds).toHaveAttribute("aria-current", "page");
+    await shortcut.click();
+    await expect(cards.first()).toBeInViewport({ ratio: 1 });
+    await expect(shortcut).toHaveAttribute("aria-current", "page");
+    await setMode(page, "arena");
+    await expect(shortcut).toBeHidden();
+    await expect(builds).toHaveAttribute("aria-controls", "champion-build-panel");
+    await expect(page.locator(".arena-build [data-arena-group=\"prismatics\"] .arena-pick")).toHaveAttribute("data-id", "223153");
+    await expect(page.locator(".arena-build .arena-pick .arena-rate")).toContainText("62.1%");
+    expect(await shellBounds(page)).toEqual(shell);
+
+    await setMode(page, "rift");
+    await expect(shortcut).toHaveText("Runes");
+    await expect(shortcut).toHaveAttribute("aria-controls", "sec-runes");
+    await expect(builds).toHaveAttribute("aria-current", "page");
+    expect(await shellBounds(page)).toEqual(shell);
+  });
+}
+
+// The elements of the Arena page that would scroll sideways first: the groups,
+// their pick grids and the 18-column skill table.
+async function arenaOverflow(page, scope) {
+  return page.evaluate((scope) => {
+    const main = document.getElementById("main");
+    const nodes = [...document.querySelectorAll(`${scope} .arena-build, ${scope} .arena-build section, ${scope} .arena-picks, ${scope} .arena-skills`)];
+    return {
+      document: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      main: main.scrollWidth - main.clientWidth,
+      nodes: nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className || node.dataset.arenaGroup),
+    };
+  }, scope);
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`Builds: Arena shows the provider's picks in the reference layout without sideways scrolling at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await bootedApp(page, "disconnected&pet=off");
+    await page.locator('.tab[data-tab="builds"]').click();
+    await setMode(page, "arena");
+    await page.locator("#rec-champ").fill("Caitlyn");
+    await page.locator("#rec-champ-ac .champ-ac-opt", { hasText: "Caitlyn" }).click();
+    await expect(page.locator("#rec-champion-name")).toHaveText("Caitlyn");
+    const arena = page.locator("#build-recommendations .arena-build");
+    await expect(arena).toBeVisible();
+    const expected = await page.evaluate(() => window.__LOLCOMPANION_PREVIEW_FIXTURES__.arenaBuildCaitlyn);
+
+    for (const group of ["prismatics", "common", "starting", "augments"]) {
+      const section = arena.locator(`[data-arena-group="${group}"]`);
+      await expect(section).toBeVisible();
+      await expect(section.locator("h3")).toHaveText(DICTIONARY[`rec.arena.${group}`].en);
+      const rows = expected[group];
+      const picks = section.locator(".arena-pick");
+      await expect(picks).toHaveCount(rows.length);
+      // The backend's display order, the tier letter on the shield and the pick
+      // rate with one decimal above its PR label.
+      expect(await picks.evaluateAll((nodes) => nodes.map((node) => Number(node.dataset.id)))).toEqual(rows.map((row) => row.id));
+      await expect(section.locator(".arena-shield")).toHaveText(rows.map((row) => row.tier));
+      await expect(section.locator(".arena-rate")).toHaveText(rows.map((row) => `${(row.pickRate * 100).toFixed(1)}%`));
+      await expect(section.locator(".arena-pick abbr")).toHaveText(rows.map(() => "PR"));
+    }
+    await expect(arena.locator('[data-arena-group="prismatics"] .arena-rate').first()).toHaveText("29.3%");
+    await expect(arena.locator('[data-arena-group="starting"] .arena-shield')).toHaveText("D");
+
+    // Augment frames carry the tier color: an S frame matches its shield and differs from an A frame.
+    const frames = await arena.locator('[data-arena-group="augments"] .arena-pick').evaluateAll((nodes) => nodes.map((node) => ({
+      tier: node.dataset.tier,
+      frame: getComputedStyle(node.querySelector(".arena-face")).borderTopColor,
+      shield: getComputedStyle(node.querySelector(".arena-shield")).backgroundColor,
+    })));
+    for (const frame of frames) expect(frame.frame).toBe(frame.shield);
+    expect(frames.find((frame) => frame.tier === "S").frame).not.toBe(frames.find((frame) => frame.tier === "A").frame);
+
+    const skills = arena.locator('[data-arena-group="skills"] #rec-skills');
+    await expect(skills).toBeVisible();
+    await expect(skills.locator('th[scope="col"]')).toHaveText(Array.from({ length: 18 }, (_, index) => String(index + 1)));
+    // Ability rows head with the ability icon, or with its letter where the catalog has no icon file.
+    await expect(skills.locator('tr[data-key] th[scope="row"]')).toHaveText(["Q", "W", "E", "R"]);
+    for (const [key, levels] of [["Q", 5], ["W", 5], ["E", 5], ["R", 3]]) {
+      await expect(skills.locator(`tr[data-key="${key}"] td.on`)).toHaveText(Array(levels).fill(key));
+      await expect(skills.locator(`tr[data-key="${key}"] td`)).toHaveCount(18);
+    }
+
+    // Two equal columns while the groups get 760px, one column below.
+    const boxes = await page.evaluate(() => Object.fromEntries(["prismatics", "common", "starting", "skills", "augments"].map((group) => {
+      const rect = document.querySelector(`#build-recommendations [data-arena-group="${group}"]`).getBoundingClientRect();
+      return [group, { left: rect.left, top: rect.top, width: rect.width }];
+    })));
+    const width = (await arena.boundingBox()).width;
+    if (width >= 760) {
+      expect(boxes.common.top).toBeCloseTo(boxes.prismatics.top, 0);
+      expect(boxes.common.left).toBeGreaterThan(boxes.prismatics.left + boxes.prismatics.width);
+      expect(boxes.common.width).toBeCloseTo(boxes.prismatics.width, 0);
+      expect(boxes.skills.top).toBeCloseTo(boxes.starting.top, 0);
+      expect(boxes.skills.left).toBeCloseTo(boxes.common.left, 0);
+    } else {
+      expect(boxes.common.left).toBeCloseTo(boxes.prismatics.left, 0);
+      expect(boxes.common.top).toBeGreaterThan(boxes.prismatics.top);
+    }
+    expect(boxes.starting.top).toBeGreaterThan(boxes.prismatics.top);
+    expect(boxes.augments.top).toBeGreaterThan(boxes.skills.top);
+    expect(boxes.augments.width).toBeCloseTo(width, 0);
+    expect(await arenaOverflow(page, "#build-recommendations")).toEqual({ document: 0, main: 0, nodes: [] });
+  });
+}
 
 test("the builds tab shows the hint until a champion is chosen", async ({ page }) => {
   await openBuilds(page);
@@ -562,12 +768,15 @@ test("Escape without an open pro row leaves the page alone", async ({ page }) =>
 test("one Escape closes the first-start dialog and the open pro row together", async ({ page }) => {
   await bootedApp(page, "onboarding");
   await expect(page.locator("#onboarding-overlay")).toBeVisible();
-  expect(await callsOf(page, "get_item_db")).toHaveLength(0);
+  // The Live tab behind the dialog names items, so the boot loads the item
+  // table once; the editor below uses that table instead of asking again.
+  await expect.poll(async () => (await callsOf(page, "get_item_db")).length).toBe(1);
   await page.locator('.tab[data-tab="builds"]').dispatchEvent("click");
   await expect(page.locator("#tab-builds")).toHaveClass(/active/);
   await page.locator("#build-view-editor").dispatchEvent("click");
   await expect(page.locator("#build-editor")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.__companionData?.itemCount ?? 0)).toBeGreaterThan(0);
+  expect(await callsOf(page, "get_item_db")).toHaveLength(1);
   await page.locator("#build-champ").fill("Ahri");
   await page.locator("#build-champ-ac .champ-ac-opt", { hasText: "Ahri" }).first().dispatchEvent("mousedown");
   await expect(page.locator("#build-manager")).toBeVisible();

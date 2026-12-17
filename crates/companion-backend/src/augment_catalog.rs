@@ -9,6 +9,20 @@ use std::time::Duration;
 pub struct CatalogEntry {
     pub id: i64,
     pub name: String,
+    /// File stem of the large icon, only when the source names a plain `.png`
+    /// file; anything that could leave the icon folder is dropped.
+    pub icon: Option<String>,
+    /// 0 silver, 1 gold, 2 prismatic; 0 when the source omits it.
+    pub rarity: u64,
+}
+
+fn icon_stem(file: &str) -> Option<String> {
+    let stem = file.strip_suffix(".png")?;
+    (!stem.is_empty()
+        && stem
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')))
+    .then(|| stem.to_owned())
 }
 
 pub type Catalog = Arc<Vec<CatalogEntry>>;
@@ -37,7 +51,7 @@ pub(crate) fn parse_mode_metadata(body: &Value) -> Option<Vec<CatalogEntry>> {
     if entries.len() > 10_000 {
         return None;
     }
-    let mut names = HashMap::new();
+    let mut found = HashMap::new();
     for (key, entry) in entries {
         let id = key.parse::<i64>().ok()?;
         if !(1..=1_000_000).contains(&id) || entry["id"].as_i64() != Some(id) {
@@ -50,15 +64,20 @@ pub(crate) fn parse_mode_metadata(body: &Value) -> Option<Vec<CatalogEntry>> {
         else {
             continue;
         };
-        if names.insert(id, name.to_string()).is_some() {
+        let parsed = CatalogEntry {
+            id,
+            name: name.to_string(),
+            icon: entry["iconLarge"].as_str().and_then(icon_stem),
+            rarity: entry["rarity"].as_u64().unwrap_or(0),
+        };
+        if found.insert(id, parsed).is_some() {
             return None;
         }
     }
-    (!names.is_empty()).then(|| {
-        names
-            .into_iter()
-            .map(|(id, name)| CatalogEntry { id, name })
-            .collect()
+    (!found.is_empty()).then(|| {
+        let mut catalog: Vec<CatalogEntry> = found.into_values().collect();
+        catalog.sort_by_key(|entry| entry.id);
+        catalog
     })
 }
 
@@ -137,6 +156,8 @@ fn parse(body: &Value) -> Vec<CatalogEntry> {
             (id > 0 && !name.is_empty()).then(|| CatalogEntry {
                 id,
                 name: name.to_string(),
+                icon: None,
+                rarity: 0,
             })
         })
         .collect()

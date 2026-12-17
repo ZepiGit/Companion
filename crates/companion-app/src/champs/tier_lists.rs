@@ -106,6 +106,7 @@ fn screen_of(
     // (`LolData.champs`, renderTierList).
     let name_of = |id: i64| catalog_name(assets, id).map(str::to_owned);
     let mut rows = payload.to_rows();
+    companion_core::champs_model::qualify_tier_rows(&mut rows);
     // Some sources specify the role once per list. Resolve it before sorting
     // so the column, its order and the detail link all use the same role.
     if payload.queue.as_deref() == Some("SR") {
@@ -120,7 +121,15 @@ fn screen_of(
             }
         }
     }
-    let table = tier_table_sorted(&rows, query, &name_of, state.expanded(), sort, best_first);
+    let table = tier_table_sorted(
+        &rows,
+        query,
+        &name_of,
+        state.expanded(),
+        sort,
+        best_first,
+        lang,
+    );
     if table.total == 0 {
         return TierScreen::Empty;
     }
@@ -163,7 +172,7 @@ fn screen_of(
             title: replace_tokens(&open_title, &[("champion", row.name.as_str())]),
         })
         .collect();
-    let toggle = table.collapsible().then(|| {
+    let toggle = (sort == TierSort::Original && table.collapsible()).then(|| {
         let key = if state.expanded() {
             "tiers.collapse"
         } else {
@@ -202,12 +211,17 @@ pub(crate) fn TierLists() -> Element {
     let queue = *champs.tier_queue.read();
     let role = *champs.tier_role.read();
     let search = champs.tier_search.read().clone();
-    let sort = use_signal(|| TierSort::Original);
-    let best_first = use_signal(|| true);
+    let mut ordering = use_signal(|| (queue, role, TierSort::Original, true));
+    let (active_queue, active_role, column, direction) = ordering();
+    let (sort, best_first) = if (queue, role) == (active_queue, active_role) {
+        (column, direction)
+    } else {
+        (TierSort::Original, true)
+    };
     let screen = {
         let tier = champs.tier.read();
         let assets = ctx.assets.read();
-        screen_of(&tier, &assets.0, &ctx, &search, lang, sort(), best_first())
+        screen_of(&tier, &assets.0, &ctx, &search, lang, sort, best_first)
     };
 
     let queue_options: Vec<SegOption> = TierQueue::ALL
@@ -248,18 +262,14 @@ pub(crate) fn TierLists() -> Element {
     let retry_state = state.clone();
     let toggle_champs = champs.clone();
     let search_champs = champs.clone();
-    let mut sort_state = sort;
-    let mut best_first_state = best_first;
     let on_sort = move |next: TierSort| {
-        if sort_state() != next {
-            sort_state.set(next);
-            best_first_state.set(true);
-        } else if best_first_state() {
-            best_first_state.set(false);
+        ordering.set(if sort != next {
+            (queue, role, next, true)
+        } else if best_first {
+            (queue, role, next, false)
         } else {
-            sort_state.set(TierSort::Original);
-            best_first_state.set(true);
-        }
+            (queue, role, TierSort::Original, true)
+        });
     };
     let open_state = state.clone();
     let open_ctx = ctx;
@@ -422,6 +432,7 @@ fn TierTableView(
         queue,
         arena_columns,
     } = table;
+    let ranked = queue == TierQueue::Sr;
     rsx! {
         div { class: "tier-list-meta",
             "{meta}"
@@ -433,18 +444,28 @@ fn TierTableView(
             thead {
                 tr {
                     TierHeader { label_key: "tiers.col.rank", column: TierSort::Rank, sort, best_first, lang, on_sort }
-                    TierHeader { label_key: "tiers.col.position", column: TierSort::Position, sort, best_first, lang, on_sort }
+                    if ranked {
+                        TierHeader { label_key: "tiers.col.position", column: TierSort::Position, sort, best_first, lang, on_sort }
+                    }
                     TierHeader { label_key: "tiers.col.champion", column: TierSort::Original, sort, best_first, lang, on_sort }
                     TierHeader { label_key: "tiers.col.tier", column: TierSort::Tier, sort, best_first, lang, on_sort }
-                    TierHeader { label_key: "tiers.col.wr", column: TierSort::WinRate, sort, best_first, lang, on_sort }
-                    TierHeader { label_key: "tiers.col.delta", column: TierSort::WinRateChange, sort, best_first, lang, on_sort }
-                    TierHeader { label_key: "tiers.col.ban", column: TierSort::BanRate, sort, best_first, lang, on_sort }
-                    TierHeader { label_key: "tiers.col.pick", column: TierSort::PickRate, sort, best_first, lang, on_sort }
-                    TierHeader { label_key: "tiers.col.laneWin", column: TierSort::LaneWinRate, sort, best_first, lang, on_sort }
+                    if !arena_columns {
+                        TierHeader { label_key: "tiers.col.wr", column: TierSort::WinRate, sort, best_first, lang, on_sort }
+                    }
+                    if ranked {
+                        TierHeader { label_key: "tiers.col.delta", column: TierSort::WinRateChange, sort, best_first, lang, on_sort }
+                        TierHeader { label_key: "tiers.col.ban", column: TierSort::BanRate, sort, best_first, lang, on_sort }
+                    }
                     if arena_columns {
                         TierHeader { label_key: "tiers.col.avgPlacement", column: TierSort::AvgPlacement, sort, best_first, lang, on_sort }
                         TierHeader { label_key: "tiers.col.firstPlace", column: TierSort::FirstPlaceRate, sort, best_first, lang, on_sort }
                         TierHeader { label_key: "tiers.col.top4", column: TierSort::Top4Rate, sort, best_first, lang, on_sort }
+                    }
+                    TierHeader { label_key: "tiers.col.pick", column: TierSort::PickRate, sort, best_first, lang, on_sort }
+                    if ranked {
+                        TierHeader { label_key: "tiers.col.laneWin", column: TierSort::LaneWinRate, sort, best_first, lang, on_sort }
+                    }
+                    if arena_columns {
                         TierHeader { label_key: "tiers.col.appearances", column: TierSort::Appearances, sort, best_first, lang, on_sort }
                     } else {
                         TierHeader { label_key: "tiers.col.games", column: TierSort::Games, sort, best_first, lang, on_sort }
@@ -463,7 +484,9 @@ fn TierTableView(
                                 "data-champion-id": "{row.champion_id}",
                                 tabindex: "-1",
                                 td { class: "tier-table-num", "data-column": "rank", "{row.rank}" }
-                                td { class: "tier-table-num", "data-column": "position", "{row.position}" }
+                                if ranked {
+                                    td { class: "tier-table-num", "data-column": "position", "{row.position}" }
+                                }
                                 td { "data-column": "champion",
                                     button { class: "tier-open", type: "button", aria_label: "{row.title}", title: "{row.title}", onclick: move |_| on_open.call((id, queue, click_pos.clone())),
                                         GameImg { url: row.icon.clone(), class: "tier-table-icon".to_owned(), title: Some(row.name.clone()) }
@@ -471,15 +494,23 @@ fn TierTableView(
                                     }
                                 }
                                 td { class: "tier-label tier-{row.tier}", "data-column": "tier", "{row.tier}" }
-                                td { class: "tier-table-num", "data-column": "winRate", "{row.win_rate}" }
-                                td { class: "tier-table-num", "data-column": "winRateChange", "{row.win_rate_change}" }
-                                td { class: "tier-table-num", "data-column": "banRate", "{row.ban_rate}" }
-                                td { class: "tier-table-num", "data-column": "pickRate", "{row.pick_rate}" }
-                                td { class: "tier-table-num", "data-column": "laneWinRate", "{row.lane_win_rate}" }
+                                if !arena_columns {
+                                    td { class: "tier-table-num", "data-column": "winRate", "{row.win_rate}" }
+                                }
+                                if ranked {
+                                    td { class: "tier-table-num", "data-column": "winRateChange", "{row.win_rate_change}" }
+                                    td { class: "tier-table-num", "data-column": "banRate", "{row.ban_rate}" }
+                                }
                                 if arena_columns {
                                     td { class: "tier-table-num", "data-column": "avgPlacement", "{row.avg_placement}" }
                                     td { class: "tier-table-num", "data-column": "firstPlaceRate", "{row.first_place_rate}" }
                                     td { class: "tier-table-num", "data-column": "top4Rate", "{row.top4_rate}" }
+                                }
+                                td { class: "tier-table-num", "data-column": "pickRate", "{row.pick_rate}" }
+                                if ranked {
+                                    td { class: "tier-table-num", "data-column": "laneWinRate", "{row.lane_win_rate}" }
+                                }
+                                if arena_columns {
                                     td { class: "tier-table-num", "data-column": "appearances", "{row.appearances}" }
                                 } else {
                                     td { class: "tier-table-num", "data-column": "games", "{row.games}" }

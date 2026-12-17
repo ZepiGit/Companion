@@ -588,7 +588,7 @@ impl InProcBackend {
                 recommendations::fetch_tier_list(&backend, a.queue, a.role, a.tier, a.region).await
             }
             Call::FetchProbuilds(a) => {
-                recommendations::fetch_probuilds(&backend, a.slug, a.champion_id).await
+                recommendations::fetch_probuilds(&backend, a.champion_id).await
             }
             Call::FetchMayhemAugments(a) => {
                 recommendations::fetch_mayhem_augments(&backend, a.slug, a.champion_id).await

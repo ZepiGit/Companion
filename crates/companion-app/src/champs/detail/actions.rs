@@ -139,13 +139,19 @@ fn open_overlay_settings(state: &AppState) {
 /// the user asks for reduced motion.
 pub fn scroll_into_view(target: &'static str) {
     let script = format!(
-        // Beim Wechsel aus Trends blendet Dioxus das Ziel erst im nächsten Frame ein.
+        // Dioxus reveals the target on the next frame when leaving Trends.
         r#"await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-const target = {};
+const id = {};
+const main = document.querySelector('main#main');
+const target = document.getElementById(id);
 const active = document.querySelector('#champion-detail-tabs [aria-current="page"]');
-if (active?.getAttribute('aria-controls') === target) {{
+if (main?.contains(target) && target.getClientRects().length && active?.getAttribute('aria-controls') === id) {{
+    const viewport = main.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+    const top = main.scrollTop + (rect.top - viewport.top) * main.clientHeight / viewport.height - margin;
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    document.getElementById(target)?.scrollIntoView?.({{ block: "start", behavior: reduce ? "auto" : "smooth" }});
+    main.scrollTo({{ top, behavior: reduce ? "auto" : "smooth" }});
 }}"#,
         Value::String(target.to_owned())
     );

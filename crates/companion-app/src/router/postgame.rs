@@ -137,6 +137,7 @@ struct Session {
     played: Option<Played>,
     ended: bool,
     loading: bool,
+    suspended: bool,
     generation: u64,
     shown: Option<i64>,
 }
@@ -147,11 +148,37 @@ impl Session {
         self.played = None;
         self.ended = false;
         self.loading = false;
+        self.suspended = false;
+    }
+
+    fn suspend(&mut self) {
+        // A transport loss is not proof that another account owns the match.
+        if self.played.is_some() && self.ended && !self.suspended {
+            self.generation += 1;
+            self.suspended = true;
+            self.loading = false;
+        }
+    }
+
+    fn confirm(&mut self, puuid: &str) {
+        if puuid == self.account {
+            self.suspended = false;
+            return;
+        }
+        if !self.account.is_empty() {
+            self.reset();
+        }
+        self.account = puuid.to_owned();
+        self.suspended = false;
     }
 
     fn start(&mut self) -> Option<(u64, Played, String)> {
         let played = self.played?;
-        if !self.ended || self.loading || self.shown == Some(played.game) || self.account.is_empty()
+        if !self.ended
+            || self.loading
+            || self.suspended
+            || self.shown == Some(played.game)
+            || self.account.is_empty()
         {
             return None;
         }
@@ -184,12 +211,29 @@ impl Postgame {
         augments.write().clear();
     }
 
-    pub(crate) fn summoner(&self, puuid: &str) {
-        if self.session.borrow().account != puuid {
-            if !self.session.borrow().account.is_empty() {
-                self.reset();
-            }
+    pub(crate) fn summoner(&self, app: &AppState, puuid: &str) {
+        if puuid.is_empty() {
+            self.session.borrow_mut().suspend();
+            return;
+        }
+        let (should_resume, account_changed) = {
+            let session = self.session.borrow();
+            (
+                session.suspended && session.account == puuid,
+                !session.account.is_empty() && session.account != puuid,
+            )
+        };
+        if account_changed {
+            // A visible review is identity-bound too; never leave it open for
+            // the next account while replacing the pending session.
+            self.reset();
             self.session.borrow_mut().account = puuid.to_owned();
+            return;
+        }
+        self.session.borrow_mut().confirm(puuid);
+        if should_resume {
+            // Resume only after the same confirmed identity returns.
+            self.load(app);
         }
     }
 
@@ -552,6 +596,60 @@ mod tests {
         session.reset();
         assert_ne!(session.generation, generation);
         session.played = Some(Played { game: 43, ..played });
+        session.ended = true;
+        assert!(session.start().is_some());
+    }
+
+    #[test]
+    fn transport_loss_suspends_postgame_until_the_same_identity_is_confirmed() {
+        let played = Played::from_live(&live()).unwrap();
+        let mut session = Session {
+            account: "own".into(),
+            played: Some(played),
+            ended: true,
+            ..Session::default()
+        };
+        session.suspend();
+        assert!(
+            session.start().is_none(),
+            "transport loss must hide the pending match"
+        );
+        session.confirm("other");
+        assert!(
+            session.played.is_none(),
+            "another account must not inherit the match"
+        );
+        assert!(session.start().is_none());
+
+        let mut session = Session {
+            account: "own".into(),
+            played: Some(played),
+            ended: true,
+            ..Session::default()
+        };
+        session.suspend();
+        session.confirm("own");
+        let (_, resumed, account) = session.start().expect("same identity resumes the lookup");
+        assert_eq!(resumed.game, played.game);
+        assert_eq!(account, "own");
+        assert!(
+            session.start().is_none(),
+            "resumption must still be exactly once"
+        );
+    }
+
+    #[test]
+    fn a_new_game_cancels_a_suspended_postgame() {
+        let mut session = Session {
+            account: "own".into(),
+            played: Played::from_live(&live()),
+            ended: true,
+            ..Session::default()
+        };
+        session.suspend();
+        session.reset();
+        assert!(session.played.is_none());
+        session.played = Some(Played::from_live(&live()).unwrap());
         session.ended = true;
         assert!(session.start().is_some());
     }

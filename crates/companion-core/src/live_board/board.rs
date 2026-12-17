@@ -252,8 +252,15 @@ impl LiveBoard {
     ) {
         for signal in signals {
             match signal {
-                LiveSignal::Clear => self.clear_recommendations(store, out),
+                LiveSignal::Clear => {
+                    self.clear_recommendations(store, out);
+                    // Champion tiers have their own source and may arrive before the build.
+                    self.panel.augments.clear();
+                    self.panel.augments_hidden = true;
+                    self.panel.augment_state = None;
+                }
                 LiveSignal::Unavailable => {
+                    self.clear_recommendations(store, out);
                     self.panel.meta = t("rec.liveUnavailable", env.lang).into_owned();
                 }
                 LiveSignal::Panel => self.render_panel(store, session, env, None, None, out),
@@ -282,9 +289,7 @@ impl LiveBoard {
         }
         self.panel.variants_hidden = true;
         self.panel.items.clear();
-        self.panel.augments.clear();
-        self.panel.augments_hidden = true;
-        self.panel.augment_state = None;
+        self.panel.variants.clear();
         self.panel.meta.clear();
         // The session dropped this recommendation. A click before the next
         // answer must not save the previous build.
@@ -776,10 +781,27 @@ impl LiveBoard {
         // signature gate makes further calls in this pass no-ops, so the
         // matchups render exactly once here.
         self.render_matchups(store, session, env, &mut out);
-        if let Some(rec) = env.browse_rec {
+        // Rebuild variants from the same recommendation as the live item
+        // groups. A browse recommendation can belong to another champion or
+        // mode after a Live → Builds → Live round-trip and must not overwrite
+        // the active match's sequence.
+        let rec = session
+            .context()
+            .and_then(|_| session.live_recommendation())
+            .or_else(|| {
+                session
+                    .context()
+                    .is_none()
+                    .then_some(env.browse_rec)
+                    .flatten()
+            });
+        if let Some(rec) = rec {
             let empty_db = ItemDb::default();
             let ctx = env.render_ctx(&empty_db);
             self.render_variants(&ctx, rec);
+        } else {
+            self.panel.variants.clear();
+            self.panel.variants_hidden = true;
         }
         self.render_mayhem(store, session.live(), env, &mut out);
         out

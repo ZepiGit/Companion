@@ -121,6 +121,76 @@ fn the_live_board_reproduces_the_old_page_after_every_step() {
     assert_eq!(checked, 217, "the golden file has its steps");
 }
 
+#[test]
+fn unavailable_live_source_clears_variants_and_rows() {
+    use companion_core::draft_board::DraftSession;
+    use companion_core::live_board::{Env, LiveBoard};
+    use companion_core::prefs::PrefStore;
+    let assets = companion_core::assets_url::Assets::default();
+    let mut store = PrefStore::new("live");
+    let mut board = LiveBoard::default();
+    let session = DraftSession::default();
+    let env = Env {
+        assets: &assets,
+        db: None,
+        lang: companion_core::i18n::Lang::En,
+        mode: companion_core::shell::Mode::Rift,
+        rec_pos: "",
+        region: "",
+        tier: "",
+        live_tab_visible: false,
+        live_tab_active: false,
+        browse_rec: None,
+        browse_champion: None,
+        browse_syn: None,
+        builds_champion: None,
+        perf_ms: 0.0,
+        wall_s: 0.0,
+    };
+    board.panel.rec = Some(serde_json::json!({"core": [{"ids": [1052]}]}));
+    board.panel.augments_hidden = false;
+    board
+        .panel
+        .augments
+        .push(companion_core::live_board::LiveAugment {
+            name: "Dual Wield".into(),
+            tier: "S".into(),
+            scope_key: "overlay.augments.championTierShort",
+        });
+    board.panel.variants_hidden = false;
+    board
+        .panel
+        .variants
+        .push(companion_core::live_board::panel::LiveVariant {
+            primary: true,
+            name: "old".to_owned(),
+            stat: None,
+            icons: Vec::new(),
+        });
+    let mut out = companion_core::live_board::Outcome::default();
+    board.apply_signals(
+        &[companion_core::draft_board::LiveSignal::Unavailable],
+        &mut store,
+        &session,
+        &env,
+        &mut out,
+    );
+    assert!(board.panel.variants_hidden);
+    assert!(board.panel.rec.is_none());
+    assert!(board.panel.variants.is_empty());
+    assert!(!board.panel.augments_hidden);
+    assert_eq!(board.panel.augments[0].name, "Dual Wield");
+    board.apply_signals(
+        &[companion_core::draft_board::LiveSignal::Clear],
+        &mut store,
+        &session,
+        &env,
+        &mut out,
+    );
+    assert!(board.panel.augments_hidden);
+    assert!(board.panel.augments.is_empty());
+}
+
 /// One deliberate deviation from the recorded JS: its `onI18nApply` did not
 /// retitle the drawer's widget list (the golden shows the build language
 /// "Next buy" after a switch to de). Ticket 79 fixes exactly that; the golden

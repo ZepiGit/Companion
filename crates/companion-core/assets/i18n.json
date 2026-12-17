@@ -5192,6 +5192,42 @@
     "es": "★ Guardar como build",
     "ko": "★ 빌드로 저장"
   },
+  "rec.arena.augments": {
+    "en": "Augments",
+    "de": "Augmente",
+    "es": "Aumentos",
+    "ko": "증강"
+  },
+  "rec.arena.common": {
+    "en": "Common Items",
+    "de": "Gängige Items",
+    "es": "Objetos habituales",
+    "ko": "일반 아이템"
+  },
+  "rec.arena.picks": {
+    "en": "Arena items and augments",
+    "de": "Arena-Items und Augmente",
+    "es": "Objetos y aumentos de Arena",
+    "ko": "아레나 아이템 및 증강"
+  },
+  "rec.arena.pr": {
+    "en": "PR",
+    "de": "PR",
+    "es": "PR",
+    "ko": "픽률"
+  },
+  "rec.arena.prismatics": {
+    "en": "Prismatics",
+    "de": "Prismatische Items",
+    "es": "Objetos prismáticos",
+    "ko": "프리즘 아이템"
+  },
+  "rec.arena.starting": {
+    "en": "Starting & Boots",
+    "de": "Start-Items & Schuhe",
+    "es": "Objetos iniciales y botas",
+    "ko": "시작 아이템 및 장화"
+  },
   "rec.current": {
     "en": "Current source patch",
     "de": "Aktueller Quellpatch",

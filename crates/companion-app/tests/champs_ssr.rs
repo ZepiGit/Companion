@@ -1200,3 +1200,166 @@ fn every_new_ui_text_of_the_central_list_exists_in_the_four_languages() {
         .collect();
     assert!(focused.is_empty(), "focus keys survive: {focused:?}");
 }
+
+fn arena_pick(id: u64, name: &str, tier: &str, pick_rate: f64) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "name": name,
+        "tier": tier,
+        "pickRate": pick_rate,
+        "icon": format!("https://blitz-cdn.blitz.gg/blitz/lol/item/{id}.webp"),
+    })
+}
+
+/// The skill view of a Q > W > E order: the level row over the four ability
+/// rows, each cell carrying the letter where the level takes it.
+fn arena_skills() -> companion_core::rec_model::SkillsView {
+    use companion_core::rec_model::{Img, SkillGridRow, SkillHead, SkillsView};
+    let order = [
+        "Q", "W", "E", "Q", "Q", "R", "Q", "Q", "W", "W", "R", "W", "W", "E", "E", "R", "E", "E",
+    ];
+    let mut rows = vec![SkillGridRow {
+        head: Some(Img::new(
+            Some(icon_url("Caitlyn")),
+            Some("g-head champ"),
+            Some("Caitlyn"),
+        )),
+        key: None,
+        cells: (1..=18).map(|level| level.to_string()).collect(),
+        taken: vec![false; 18],
+    }];
+    for key in ["Q", "W", "E", "R"] {
+        let taken: Vec<bool> = order.iter().map(|skill| *skill == key).collect();
+        rows.push(SkillGridRow {
+            head: Some(Img::new(
+                Some(format!(
+                    "https://ddragon.leagueoflegends.com/cdn/{VERSION}/img/spell/Caitlyn{key}.png"
+                )),
+                Some("g-head"),
+                Some(key),
+            )),
+            key: Some(key.to_owned()),
+            cells: taken
+                .iter()
+                .map(|on| if *on { key.to_owned() } else { String::new() })
+                .collect(),
+            taken,
+        });
+    }
+    SkillsView {
+        head: SkillHead {
+            chip: None,
+            expl: String::new(),
+        },
+        prio_aria: String::new(),
+        prio: Vec::new(),
+        grid_aria: "Skill order".to_owned(),
+        rows,
+    }
+}
+
+fn arena_groups_html(builds: bool, show_completed: bool, lang: Lang) -> String {
+    use companion_app::champs::detail::arena::ArenaGroups;
+    let data = serde_json::json!({
+        "prismatics": [
+            arena_pick(443069, "Hamstringer", "A", 0.293),
+            // Out of contract: the tier is unknown, so the row is left out.
+            arena_pick(443060, "Sword of the Divine", "Z", 0.167),
+        ],
+        "common": [arena_pick(223031, "Infinity Edge", "B", 0.726)],
+        "starting": [arena_pick(223006, "Berserker's Greaves", "D", 0.53)],
+        "augments": [{
+            "id": 225, "name": "Dual Wield", "tier": "S", "pickRate": 0.263,
+            "icon": "https://blitz-cdn.blitz.gg/blitz/lol/arena/augments/dualwield_large.webp",
+        }],
+    });
+    render(move || {
+        let state = use_hook(AppState::new);
+        use_context_provider(|| state.clone());
+        rsx! {
+            ArenaGroups {
+                data: data.clone(),
+                skills: Some(arena_skills()),
+                show_completed,
+                show_starting: true,
+                show_skills: true,
+                builds,
+                lang,
+            }
+        }
+    })
+}
+
+/// The Arena groups of the reference: four pick groups with the tier shield,
+/// the one-decimal pick rate and the PR label, and the 18-level skill grid
+/// with the letter in the taken cells. The Builds host owns the hide buttons
+/// and the `#rec-skills` anchor; the live host paints the same groups without
+/// them, so the two mounted tabs never share an id.
+#[test]
+fn ssr_renders_the_arena_groups_and_the_skill_grid() {
+    let builds = arena_groups_html(true, true, Lang::En);
+    for group in ["prismatics", "common", "starting", "augments", "skills"] {
+        assert_eq!(
+            count(&builds, &format!(r#"data-arena-group="{group}""#)),
+            1,
+            "{group}"
+        );
+    }
+    assert!(
+        !builds.contains(r#"data-id="443060""#),
+        "an out-of-contract row was painted"
+    );
+    let pick = builds
+        .split(r#"<li class="arena-pick""#)
+        .find(|chunk| chunk.contains(r#"data-id="443069""#))
+        .expect("Hamstringer is painted");
+    assert_eq!(attr_of(pick, "data-tier"), Some("A"));
+    assert!(pick.contains(r#"<b class="arena-shield" aria-hidden="true">A</b>"#));
+    assert!(pick.contains(r#"<span class="arena-rate">29.3%</span>"#));
+    assert!(pick.contains(">PR</abbr>"));
+    assert!(builds.contains(r#"<span class="arena-rate">72.6%</span>"#));
+    assert!(builds.contains("dualwield_large.webp"));
+    assert_eq!(count(&builds, r#"class="card-hide-btn""#), 4);
+
+    assert_eq!(count(&builds, r#"id="rec-skills""#), 1);
+    assert_eq!(count(&builds, r#"<th scope="col">"#), 18);
+    assert_eq!(count(&builds, r#"class="arena-skill-icon""#), 5);
+    for (key, levels) in [("Q", 5), ("W", 5), ("E", 5), ("R", 3)] {
+        let row = builds
+            .split("<tr ")
+            .find(|chunk| chunk.starts_with(&format!(r#"data-key="{key}""#)))
+            .unwrap_or_else(|| panic!("row {key}"));
+        assert_eq!(
+            count(row, &format!(r#"<td class="on">{key}</td>"#)),
+            levels,
+            "{key}"
+        );
+        assert_eq!(count(row, "<td"), 18, "{key}");
+    }
+
+    let live = arena_groups_html(false, true, Lang::En);
+    assert_eq!(count(&live, r#"data-arena-group="#), 5);
+    assert!(!live.contains("card-hide-btn"));
+    assert!(!live.contains(r#"id="rec-skills""#));
+    assert!(!live.contains("data-elem"));
+
+    let hidden = arena_groups_html(true, false, Lang::En);
+    assert!(!hidden.contains(r#"data-arena-group="prismatics""#));
+    assert!(!hidden.contains(r#"data-arena-group="common""#));
+    assert!(hidden.contains(r#"data-arena-group="augments""#));
+
+    for lang in [Lang::De, Lang::Es, Lang::Ko] {
+        let html = dom_lines::decode(&arena_groups_html(false, true, lang));
+        for key in [
+            "rec.arena.prismatics",
+            "rec.arena.common",
+            "rec.arena.starting",
+            "rec.arena.augments",
+            "rec.skills",
+            "rec.arena.pr",
+        ] {
+            let text = companion_core::i18n::t(key, lang);
+            assert!(html.contains(text.as_ref()), "{key} in {lang:?}: {html}");
+        }
+    }
+}

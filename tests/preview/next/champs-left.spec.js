@@ -127,6 +127,35 @@ test("the Top-20 scenario shows twenty rows and the toggle expands to all 25", a
   await expect(rows).toHaveCount(20);
 });
 
+test("sorting includes rows outside the Top 20 and keeps their original ranks", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await openChamps(page, "tier-top20");
+  const rows = page.locator("#tier-list-container .tier-table-row");
+  const games = page.locator('#tier-list-container th[data-column="games"] button');
+  await expect(rows).toHaveCount(20);
+  await games.click();
+  await expect(rows).toHaveCount(25);
+  await expect(rows.first().locator('[data-column="games"]')).toHaveText("12,000");
+  const table = page.locator("#tier-list-container .tier-table");
+  const layout = await table.evaluate(el => ({
+    fits: el.offsetWidth <= el.parentElement.clientWidth + 1,
+    wrapped: [...el.querySelectorAll(".tier-table-name")]
+      .filter(name => name.offsetHeight > parseFloat(getComputedStyle(name).fontSize) * 2)
+      .map(name => name.textContent),
+    filled: [...el.querySelectorAll("button")]
+      .filter(button => getComputedStyle(button).backgroundColor !== "rgba(0, 0, 0, 0)")
+      .map(button => button.textContent),
+  }));
+  expect(layout).toEqual({ fits: true, wrapped: [], filled: [] });
+  await games.click();
+  await expect(rows).toHaveCount(25);
+  await expect(rows.first()).toHaveAttribute("data-champion-id", "254");
+  await expect(rows.first().locator('[data-column="rank"]')).toHaveText("25");
+  await games.click();
+  await expect(rows).toHaveCount(20);
+  await expect(rows.first()).toHaveAttribute("data-champion-id", "103");
+});
+
 test("the table names the champions and formats the rates like the old list", async ({ page }) => {
   await openChamps(page);
   const first = page.locator("#tier-list-container .tier-table-row").first();
@@ -170,7 +199,8 @@ for (const [queue, column] of [
             return {
               ...answer,
               champions: [
-                { championId: 103, rank: 1, tier: "B", winRate: 0.44, pickRate: 0.08, avgPlacement: 5.2 },
+                { championId: 22, games: 99, rank: 1, tier: "S", winRate: 1, pickRate: 1, avgPlacement: 1 },
+                { championId: 103, games: 100, rank: 2, tier: "B", winRate: 0.44, pickRate: 0.08, avgPlacement: 5.2 },
                 { championId: 157, rank: 2, tier: null, winRate: null, pickRate: null, avgPlacement: null },
                 { championId: 222, rank: 3, tier: "S", winRate: 0.58, pickRate: 0.22, avgPlacement: 2.8 },
                 { championId: 51, rank: 4, tier: "S", winRate: 0.58, pickRate: 0.22, avgPlacement: 2.8 },
@@ -199,6 +229,9 @@ for (const [queue, column] of [
     const table = page.locator("#tier-list-container table");
     await expect(table.locator("th[aria-sort]")).toHaveCount(0);
     await expect(table.locator('th[data-column="champion"] button')).toHaveCount(0);
+    await expect(table.locator('th[data-column="position"]')).toHaveCount(queue === "SR" ? 1 : 0);
+    await expect(table.locator('th[data-column="winRate"]')).toHaveCount(queue === "ARENA" ? 0 : 1);
+    await expect(table.locator('td[data-column="rank"]').first()).toHaveText("1");
     const columns = await table.locator("th").count();
     for (const row of await table.locator("tbody tr").all()) {
       await expect(row.locator("td")).toHaveCount(columns);
@@ -310,7 +343,7 @@ test("the tier list shows the data origin and marks a stale cache", async ({ pag
       name === "fetch_tier_list"
         ? {
             source: "op.gg", queue: args.queue, position: null, patch: "16.17", region: "EUW", tier: "gold", stale: true,
-            champions: [{ championId: 103, tier: "S", winRate: 0.5, pickRate: 0.1, games: 10, rank: 1 }],
+            champions: [{ championId: 103, tier: "S", winRate: 0.5, pickRate: 0.1, games: 100, rank: 1 }],
           }
         : original(name, args);
   });

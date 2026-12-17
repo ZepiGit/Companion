@@ -1267,7 +1267,7 @@ fn catalog_needed(state: &AppState) -> bool {
     }
     let tab = *state.active_tab.read();
     match tab {
-        TabId::Recs | TabId::Builds | TabId::Patch => return true,
+        TabId::Recs | TabId::Builds | TabId::Patch | TabId::Live => return true,
         TabId::Settings => {
             if crate::settings::saved_subtab(&state.prefs().read())
                 == companion_core::settings_model::SettingsSubtab::Overlay
@@ -1276,12 +1276,10 @@ fn catalog_needed(state: &AppState) -> bool {
             }
         }
         TabId::Profile if state.profile.state.read().displayed.is_some() => return true,
-        TabId::Live if state.in_game() || state.loading.read().snapshot().is_some() => return true,
         _ => {}
     }
     let session = state.live.session.read();
     session.banner_icon().is_some()
-        || (tab == TabId::Live && session.phase() == "ChampSelect")
         || (state
             .profile
             .chip()
@@ -1322,23 +1320,14 @@ mod tests {
     use std::task::{Context, Poll, Waker};
 
     #[test]
-    fn idle_live_needs_no_catalog_until_a_consumer_appears() {
+    fn live_tab_needs_catalogs_for_item_names() {
         use companion_core::shell::TabId;
         in_runtime(|| {
             let mut state = AppState::new();
-            assert!(!catalog_needed(&state));
+            state.active_tab.set(TabId::Live);
+            assert!(catalog_needed(&state));
             state.active_tab.set(TabId::Recs);
             assert!(catalog_needed(&state));
-            state.active_tab.set(TabId::Live);
-            assert!(!catalog_needed(&state));
-            state
-                .data
-                .champs
-                .trends
-                .hash_changed("#/champions/266/trends/adc".into());
-            assert!(catalog_needed(&state));
-            state.data.champs.trends.hash_changed("#/profile".into());
-            assert!(!catalog_needed(&state));
         });
     }
 
