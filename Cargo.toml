@@ -15,11 +15,3 @@ exclude = ["crates/companion-app"]
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
-
-# Unit tests of the vision code run full-frame pixel loops (ring search
-# references over random masks); unoptimized they dominate `cargo test`.
-# Dev and test builds of this workspace only; the shipped exe builds from the
-# app workspace. Open for review, revert if it does not hold:
-# .scratch/perf-10x/REPORT.md.
-[profile.dev.package.companion-backend]
-opt-level = 3

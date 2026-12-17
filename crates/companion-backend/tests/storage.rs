@@ -1,7 +1,7 @@
 //! Oracles for the storage core (ticket 40, second review round).
 //!
 //! - A fresh database runs every shipped migration and lands on schema
-//!   version 12. The expected number is pinned on purpose: ticket 07
+//!   version 13. The expected number is pinned on purpose: ticket 07
 //!   (rusqlite 0.39) reuses this test as its oracle, and a changed version
 //!   must be a visible decision, not a side effect of the migration list.
 //! - Backend-owned and command writes mirror `app-storage-changed` through
@@ -28,8 +28,8 @@ fn fresh_database_pins_the_shipped_schema_version() {
         })
         .expect("Schema-Version lesen");
     assert_eq!(
-        version, 12,
-        "eine frisch migrierte Datenbank hat Schema-Version 12"
+        version, 13,
+        "eine frisch migrierte Datenbank hat Schema-Version 13"
     );
 }
 

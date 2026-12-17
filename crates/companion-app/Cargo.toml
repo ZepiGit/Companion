@@ -119,9 +119,9 @@ strip = true
 lto = true
 codegen-units = 1
 # Speed, not size: at "s" rustc turns loop and SLP vectorization off, and the
-# jungle tracker's detect() measured 2.0-2.3x slower than at 3 (fat LTO,
-# 1 CGU both, measured 2026-12-14 on Linux). Not yet measured on Windows; open
-# for review, revert if it does not hold: .scratch/perf-10x/REPORT.md.
+# jungle tracker's detect() measured 1.8-2.5x slower than at 3 on Windows
+# (fat LTO, 1 CGU both, 2026-12-15; 2.0-2.3x on Linux). The price is the exe:
+# 37.1 MB at "s", 50.0 MB at 3. Numbers: .scratch/perf-10x/REPORT.md.
 opt-level = 3
 
 # Own workspace root: this crate stays excluded from the repo workspace. The

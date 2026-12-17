@@ -233,11 +233,6 @@ Quelle: `version` in `crates/companion-app/Cargo.toml`.
 
 ## Arbeitsweise
 
-**Offene Prüfung (2026-12-14):** `opt-level = 3` für die Exe und das optimierte Backend in
-Dev-/Test-Builds sind nur unter Linux gemessen. Wer unter Windows arbeitet, prüft sie nach
-`.scratch/perf-10x/issues/01-verify-release-profile-and-test-opt.md` und nimmt sie zurück, wenn
-sie nicht halten.
-
 Seit 2026-09-03 arbeitet ein Agent allein in diesem Ordner. Es gibt keine allgemeine
 Handoff-Pflicht. Aussagekräftige Commits und ein `CHANGELOG.md`-Eintrag je Build bleiben
 die Arbeitsdokumentation. Die Engineering-Skills verwalten offene Arbeit als lokale

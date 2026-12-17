@@ -329,15 +329,61 @@ fn parse_v5_timeline(timeline: &Value) -> Value {
     json!({ "participants": Value::Object(participants) })
 }
 
-/// Stores one match in one transaction, so a failed row leaves no partial match behind.
+/// A completion proof is valid only for the exact platform-prefixed ID and account that
+/// produced the response. Structural checks keep a truncated or unrelated V5 body from
+/// earning a proof that would suppress a future request.
+fn complete_v5_detail(detail: &Value, match_id: &str, puuid: &str) -> bool {
+    if detail["metadata"]["matchId"].as_str() != Some(match_id) {
+        return false;
+    }
+    let Some(participants) = detail["info"]["participants"].as_array() else {
+        return false;
+    };
+    participants.iter().all(|participant| {
+        participant["participantId"].as_i64().is_some()
+            && participant["puuid"]
+                .as_str()
+                .is_some_and(|value| !value.is_empty())
+    }) && participants
+        .iter()
+        .any(|participant| participant["puuid"].as_str() == Some(puuid))
+}
+
+fn v5_completion_exists(
+    conn: &rusqlite::Connection,
+    match_id: &str,
+    puuid: &str,
+) -> rusqlite::Result<bool> {
+    conn.prepare_cached(
+        "SELECT EXISTS(SELECT 1 FROM riot_match_v5_complete WHERE match_id = ?1 AND puuid = ?2)",
+    )?
+    .query_row(rusqlite::params![match_id, puuid], |row| row.get(0))
+}
+
+/// Stores one match and, when `proven_id` names it as complete, its completion proof in one
+/// transaction, so a failed row leaves no partial match or false skip marker behind. A
+/// detail that is not provably complete is stored all the same and fetched again by the
+/// next backfill. The caller shapes the JSON before taking the storage lock.
 fn store_backfill_match(
     conn: &rusqlite::Connection,
     puuid: &str,
     game: &Value,
+    proven_id: Option<&str>,
 ) -> Result<crate::match_history::UpsertOutcome, String> {
     let transaction = conn.unchecked_transaction().map_err(|e| e.to_string())?;
     let outcome =
         crate::match_history::upsert_game(&transaction, puuid, game).map_err(|e| e.to_string())?;
+    if let Some(match_id) =
+        proven_id.filter(|_| outcome != crate::match_history::UpsertOutcome::Rejected)
+    {
+        transaction
+            .prepare_cached(
+                "INSERT INTO riot_match_v5_complete (match_id, puuid) VALUES (?1, ?2) ON CONFLICT(match_id, puuid) DO NOTHING",
+            )
+            .map_err(|error| error.to_string())?
+            .execute(rusqlite::params![match_id, puuid])
+            .map_err(|error| error.to_string())?;
+    }
     transaction.commit().map_err(|e| e.to_string())?;
     Ok(outcome)
 }
@@ -429,15 +475,36 @@ pub async fn riot_backfill(
     }
 
     // Fetch the details and write them through upsert_game, one transaction per match.
-    // A partial sync stays consistent when it is aborted.
+    // A partial sync stays consistent when it is aborted. A durable completion proof lets
+    // later manual backfills skip only validated details; skipped IDs do not consume a
+    // request or a throttle delay.
     let mut synced = 0i64;
     for (index, match_id) in match_ids.iter().enumerate() {
+        let complete = storage.with_connection(|conn| {
+            v5_completion_exists(conn, match_id, &account_puuid).map_err(|error| error.to_string())
+        });
+        match complete {
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(error) => {
+                return Ok(json!({
+                    "synced": synced,
+                    "total": match_ids.len(),
+                    "stoppedAt": index,
+                    "error": error,
+                }));
+            }
+        }
         let url = format!("https://{cluster}/lol/match/v5/matches/{match_id}");
         match riot_get(&url, &key).await {
             Ok(Some(detail)) => {
+                // Every answered detail is stored as before; only a complete one earns
+                // the proof that lets a later run skip it.
+                let proven_id = complete_v5_detail(&detail, match_id, &account_puuid)
+                    .then_some(match_id.as_str());
                 let lcu_shaped = parse_match_v5_row(&detail);
                 let outcome = storage.with_connection(|conn| {
-                    store_backfill_match(conn, &account_puuid, &lcu_shaped)
+                    store_backfill_match(conn, &account_puuid, &lcu_shaped, proven_id)
                 });
                 match outcome {
                     Ok(crate::match_history::UpsertOutcome::Inserted) => synced += 1,
@@ -464,7 +531,8 @@ pub async fn riot_backfill(
                     "error": error,
                 }));
             }
-            Ok(None) => continue,
+            // A 404 was a request too, so it takes the pause below.
+            Ok(None) => {}
         }
         // Dev key limit: 20 req/s. A 60 ms pause keeps the rate well below that.
         tokio::time::sleep(Duration::from_millis(60)).await;
@@ -748,21 +816,29 @@ mod tests {
         let transactional = crate::storage::test_connection();
         let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
         let game = parse_match_v5_row(&detail);
-        let mut sparse = game.clone();
-        sparse["participants"][0]["stats"]["kills"] = Value::Null;
-        sparse["participants"][0]["stats"]["goldEarned"] = json!(15000);
-        for (puuid, game, expected) in [
-            ("ME", &game, UpsertOutcome::Inserted),
-            ("ME", &sparse, UpsertOutcome::Updated),
-            ("ABSENT", &game, UpsertOutcome::Rejected),
+        let mut sparse_detail = detail.clone();
+        sparse_detail["info"]["participants"][0]["kills"] = Value::Null;
+        sparse_detail["info"]["participants"][0]["goldEarned"] = json!(15000);
+        let sparse = parse_match_v5_row(&sparse_detail);
+        for (puuid, game, source, expected) in [
+            ("ME", &game, &detail, UpsertOutcome::Inserted),
+            ("ME", &sparse, &sparse_detail, UpsertOutcome::Updated),
+            ("ABSENT", &game, &detail, UpsertOutcome::Rejected),
         ] {
             assert_eq!(upsert_game(&direct, puuid, game).unwrap(), expected);
             assert_eq!(
-                store_backfill_match(&transactional, puuid, game).unwrap(),
+                store_backfill_match(
+                    &transactional,
+                    puuid,
+                    &parse_match_v5_row(source),
+                    Some("EUW1_1234567890"),
+                )
+                .unwrap(),
                 expected
             );
             assert_eq!(stored_rows(&transactional), stored_rows(&direct));
         }
+        assert!(!v5_completion_exists(&transactional, "EUW1_1234567890", "ABSENT").unwrap());
     }
 
     #[test]
@@ -771,10 +847,15 @@ mod tests {
 
         let conn = crate::storage::test_connection();
         let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
-        let game = parse_match_v5_row(&detail);
-        let mut previous = game.clone();
-        previous["gameId"] = json!(1234567889);
-        store_backfill_match(&conn, "ME", &previous).unwrap();
+        let mut previous_detail = detail.clone();
+        previous_detail["metadata"]["matchId"] = json!("EUW1_1234567889");
+        store_backfill_match(
+            &conn,
+            "ME",
+            &parse_match_v5_row(&previous_detail),
+            Some("EUW1_1234567889"),
+        )
+        .unwrap();
         let before = stored_rows(&conn);
         conn.execute_batch(
             "CREATE TRIGGER fail_participant BEFORE INSERT ON match_participants
@@ -783,21 +864,124 @@ mod tests {
         )
         .unwrap();
 
-        let error = store_backfill_match(&conn, "ME", &game).unwrap_err();
+        let error = store_backfill_match(
+            &conn,
+            "ME",
+            &parse_match_v5_row(&detail),
+            Some("EUW1_1234567890"),
+        )
+        .unwrap_err();
         assert!(error.contains("injected participant failure"));
         assert!(conn.is_autocommit());
         assert_eq!(stored_rows(&conn), before);
+        assert!(!v5_completion_exists(&conn, "EUW1_1234567890", "ME").unwrap());
+        assert!(v5_completion_exists(&conn, "EUW1_1234567889", "ME").unwrap());
 
         conn.execute_batch("DROP TRIGGER fail_participant").unwrap();
         assert_eq!(
-            store_backfill_match(&conn, "ME", &game).unwrap(),
+            store_backfill_match(
+                &conn,
+                "ME",
+                &parse_match_v5_row(&detail),
+                Some("EUW1_1234567890")
+            )
+            .unwrap(),
             UpsertOutcome::Inserted
         );
         assert_eq!(
-            store_backfill_match(&conn, "ME", &game).unwrap(),
+            store_backfill_match(
+                &conn,
+                "ME",
+                &parse_match_v5_row(&detail),
+                Some("EUW1_1234567890")
+            )
+            .unwrap(),
             UpsertOutcome::Updated
         );
         assert_eq!(stored_rows(&conn).len(), 6);
+    }
+
+    #[test]
+    fn v5_completion_proof_requires_matching_complete_account_and_platform() {
+        let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
+        assert!(complete_v5_detail(&detail, "EUW1_1234567890", "ME"));
+        assert!(!complete_v5_detail(&detail, "NA1_1234567890", "ME"));
+        assert!(!complete_v5_detail(
+            &detail,
+            "EUW1_1234567890",
+            "OTHER-ACCOUNT"
+        ));
+        let mut sparse = detail.clone();
+        sparse["info"]["participants"][1]["puuid"] = Value::Null;
+        assert!(!complete_v5_detail(&sparse, "EUW1_1234567890", "ME"));
+        sparse["info"]["participants"][1]["puuid"] = json!("");
+        assert!(!complete_v5_detail(&sparse, "EUW1_1234567890", "ME"));
+        let mut unnumbered = detail.clone();
+        unnumbered["info"]["participants"][1]["participantId"] = Value::Null;
+        assert!(!complete_v5_detail(&unnumbered, "EUW1_1234567890", "ME"));
+        sparse["info"]["participants"] = json!([]);
+        assert!(!complete_v5_detail(&sparse, "EUW1_1234567890", "ME"));
+    }
+
+    #[test]
+    fn v5_completion_proof_is_scoped_to_match_and_account() {
+        let conn = crate::storage::test_connection();
+        let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
+        // An incomplete detail is stored, but stays open for the next backfill.
+        let mut partial = detail.clone();
+        partial["info"]["participants"][1]["puuid"] = Value::Null;
+        assert_eq!(
+            store_backfill_match(&conn, "ME", &parse_match_v5_row(&partial), None).unwrap(),
+            crate::match_history::UpsertOutcome::Inserted
+        );
+        assert!(!v5_completion_exists(&conn, "EUW1_1234567890", "ME").unwrap());
+        assert_eq!(
+            store_backfill_match(
+                &conn,
+                "ME",
+                &parse_match_v5_row(&detail),
+                Some("EUW1_1234567890")
+            )
+            .unwrap(),
+            crate::match_history::UpsertOutcome::Updated
+        );
+        assert!(v5_completion_exists(&conn, "EUW1_1234567890", "ME").unwrap());
+        assert!(!v5_completion_exists(&conn, "EUW1_1234567890", "OTHER").unwrap());
+        assert!(!v5_completion_exists(&conn, "NA1_1234567890", "ME").unwrap());
+    }
+
+    #[test]
+    fn v5_completion_proof_rolls_back_with_failed_proof_write() {
+        let conn = crate::storage::test_connection();
+        let detail: Value = serde_json::from_str(V5_MATCH_FIXTURE).unwrap();
+        conn.execute_batch(
+            "CREATE TRIGGER fail_v5_proof BEFORE INSERT ON riot_match_v5_complete
+             BEGIN SELECT RAISE(ABORT, 'injected proof failure'); END;",
+        )
+        .unwrap();
+        let error = store_backfill_match(
+            &conn,
+            "ME",
+            &parse_match_v5_row(&detail),
+            Some("EUW1_1234567890"),
+        )
+        .unwrap_err();
+        assert!(error.contains("injected proof failure"));
+        assert_eq!(
+            conn.query_row(
+                "SELECT COUNT(*) FROM matches WHERE game_id = 1234567890",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+            .unwrap(),
+            0
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM riot_match_v5_complete", [], |row| row
+                .get::<_, i64>(0),)
+                .unwrap(),
+            0
+        );
     }
 
     #[test]

@@ -15,6 +15,28 @@
 - **Modulübersicht:** [Ladezeitpunkte, Auslöser und Stopps](docs/FEATURE_DEMAND.md) mit Quellstellen und Tests.
 - **Pet:** Nach dem Wiedereinschalten erscheint das Pet wieder, auch wenn die vorherige Einstellung noch gespeichert wird.
 
+## [Unveröffentlicht] – Schnellere Laufzeitpfade
+
+- **Backend:** Wiederholte Match-History-Upserts verwenden vorbereitete SQLite-Statements. Der
+  Riot-Match-V5-Backfill markiert nur vollständig validierte, atomar gespeicherte Details und
+  überspringt diese bei späteren Läufen; unvollständige oder fehlgeschlagene Importe bleiben
+  erneut abrufbar. Der Jungle-Tracker startet bei einem bereits toten Gegner keine Bildanalyse,
+  verfolgt aber weiterhin frische Frames und Respawns.
+- **Release-Profil unter Windows geprüft:** `opt-level = 3` für die Exe bleibt. Die Erkennung des
+  Jungle-Trackers ist mit `"s"` 1,8–2,5× langsamer (280 px mit zwei Ringen 1135 → 505 µs je
+  Bild). Die Exe wächst dafür von 37,1 auf 50,0 MB.
+- **Backend-Tests wieder unoptimiert:** Der Eintrag `[profile.dev.package.companion-backend]`
+  ist zurückgenommen. Unter Windows lief das Testbinary zwar 2 statt 29 s, sein Neubau nach
+  einer Änderung dauerte aber 70 statt 27 s.
+- **Warum:** Offene Prüfung aus `.scratch/perf-10x/issues/01-verify-release-profile-and-test-opt.md`;
+  Zahlen in `.scratch/perf-10x/REPORT.md`.
+
+Gates (Windows): `cargo fmt --all -- --check` und clippy `-D warnings` in beiden Workspaces;
+Wurzel-Workspace: Backend 866 + Integrationstests, Core, IPC und `companion-win` grün, Overlay
+959 Tests grün mit `--test-threads=1` (parallel stürzten zwei Overlay-Testbinaries nach
+bestandenen Tests mit `STATUS_ACCESS_VIOLATION` ab, wie schon vor dieser Änderung);
+App-Workspace 759 Tests grün. Nicht gelaufen: `npm run verify`, `npm run live:build`.
+
 ## [Unveröffentlicht] – Schnelleres Release-Profil und schnellere Backend-Tests
 
 - **Exe:** Das Release-Profil der App optimiert wieder auf Geschwindigkeit (`opt-level = 3` statt
@@ -28,7 +50,8 @@
 - **Warum:** Suche nach einem gemeldeten 10×-Potenzial; ein 10× im Programm selbst gibt es nicht.
   Bericht und Annahmen in `.scratch/perf-10x/REPORT.md`. **Offen:** Prüfung unter Windows nach
   `.scratch/perf-10x/issues/01-verify-release-profile-and-test-opt.md`, Rücknahme, wenn eine
-  Annahme nicht hält.
+  Annahme nicht hält. Erledigt am 2026-12-15, siehe „Schnellere Laufzeitpfade“: das Exe-Profil
+  bleibt, die Test-Optimierung ist zurückgenommen.
 
 Gates (Linux): `cargo fmt --all -- --check`; clippy `-D warnings` für `companion-backend` und
 `companion-overlay` (alle Ziele); `cargo test --workspace` grün bis auf den unter Linux schon

@@ -235,6 +235,18 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE matches ADD COLUMN game_version TEXT;
 "#,
+    // v13: durable proof that a complete Match-V5 detail was imported for one account.
+    // The full platform-prefixed ID avoids conflating another numeric game ID, and the
+    // account PUUID keeps the proof scoped to the importing account. A proven match is never
+    // fetched again, so a migration that adds a V5-sourced field, or a change to what
+    // `parse_match_v5_row` reads that should reach stored games, must clear this table.
+    r#"
+    CREATE TABLE riot_match_v5_complete (
+        match_id TEXT NOT NULL,
+        puuid TEXT NOT NULL,
+        PRIMARY KEY (match_id, puuid)
+    );
+"#,
 ];
 
 #[derive(Default)]

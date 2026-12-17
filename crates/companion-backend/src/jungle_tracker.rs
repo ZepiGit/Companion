@@ -1967,26 +1967,9 @@ fn observe_loop(app: Handle) {
                 return Err("Systemuhr rückwärts geändert; alte Sichtung verworfen".into());
             }
             last_acquired = Some(timestamp);
-            let mut sighting = None;
-            if new_frame {
-                frame_at = Some(Instant::now());
-                sighting = detector
-                    .detect(&view.pixels, timestamp)
-                    .into_iter()
-                    .filter(|sighting| {
-                        sighting.champion == live.jungler.name
-                            && sighting.confidence.is_finite()
-                            && sighting.confidence
-                                >= crate::jungle_vision::MIN_CLASSIFICATION_CONFIDENCE
-                            && sighting.x.is_finite()
-                            && sighting.y.is_finite()
-                            && (0.0..=1.0).contains(&sighting.x)
-                            && (0.0..=1.0).contains(&sighting.y)
-                    })
-                    .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
-            }
             // Facts depend only on the immutable live response and the price
-            // catalog, so do not re-derive them on every ~6 Hz tick.
+            // catalog, so do not re-derive them on every ~6 Hz tick. Resolve them
+            // before image detection so a dead jungler never spends CPU on CV.
             if !facts_cache
                 .as_ref()
                 .is_some_and(|(cached, _)| Arc::ptr_eq(cached, &live))
@@ -1996,8 +1979,25 @@ fn observe_loop(app: Handle) {
             let Some((_, facts)) = facts_cache.as_ref() else {
                 return Ok(CaptureOutcome::None);
             };
-            if facts.is_dead {
-                sighting = None;
+            let mut sighting = None;
+            if new_frame {
+                frame_at = Some(Instant::now());
+                if !facts.is_dead {
+                    sighting = detector
+                        .detect(&view.pixels, timestamp)
+                        .into_iter()
+                        .filter(|sighting| {
+                            sighting.champion == live.jungler.name
+                                && sighting.confidence.is_finite()
+                                && sighting.confidence
+                                    >= crate::jungle_vision::MIN_CLASSIFICATION_CONFIDENCE
+                                && sighting.x.is_finite()
+                                && sighting.y.is_finite()
+                                && (0.0..=1.0).contains(&sighting.x)
+                                && (0.0..=1.0).contains(&sighting.y)
+                        })
+                        .max_by(|a, b| a.confidence.total_cmp(&b.confidence));
+                }
             }
             if let Some(sighting) = sighting.as_ref() {
                 observations.record(sighting.clone(), live.game_time, config.lost_after_seconds);

@@ -329,14 +329,11 @@ pub(crate) fn upsert_game(
         return Ok(UpsertOutcome::Rejected);
     };
     let known: Option<i64> = conn
-        .query_row(
-            "SELECT 1 FROM matches WHERE game_id = ?1 AND puuid = ?2",
-            params![row.game_id, puuid],
-            |r| r.get(0),
-        )
+        .prepare_cached("SELECT 1 FROM matches WHERE game_id = ?1 AND puuid = ?2")?
+        .query_row(params![row.game_id, puuid], |r| r.get(0))
         .optional()?;
 
-    conn.execute(
+    conn.prepare_cached(
         "INSERT INTO matches (
             game_id, puuid, game_creation, game_duration, game_mode, queue_id, champion_id, win, kills, deaths, assists, champ_level, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, total_damage_dealt, total_damage_taken, gold_earned, minions_killed, neutral_minions_killed, vision_score, role, lane, created_at, total_damage_to_champions, participant_id, subteam_id, placement, runes_json, game_version
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)
@@ -378,57 +375,62 @@ pub(crate) fn upsert_game(
                 WHEN COALESCE(json_array_length(excluded.runes_json, '$.primary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.shards'), 0) >= COALESCE(json_array_length(matches.runes_json, '$.primary'), 0) + COALESCE(json_array_length(matches.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(matches.runes_json, '$.shards'), 0)
                 THEN json_patch(COALESCE(matches.runes_json, '{}'), excluded.runes_json)
                 ELSE json_patch(excluded.runes_json, matches.runes_json) END",
-        params![
-            row.game_id,
-            puuid,
-            row.game_creation,
-            row.game_duration,
-            row.game_mode,
-            row.queue_id,
-            row.champion_id,
-            row.win.map(i64::from),
-            row.kills,
-            row.deaths,
-            row.assists,
-            row.champ_level,
-            row.items[0],
-            row.items[1],
-            row.items[2],
-            row.items[3],
-            row.items[4],
-            row.items[5],
-            row.items[6],
-            row.spell1_id,
-            row.spell2_id,
-            row.total_damage_dealt,
-            row.total_damage_taken,
-            row.gold_earned,
-            row.minions_killed,
-            row.neutral_minions_killed,
-            row.vision_score,
-            row.role,
-            row.lane,
-            crate::recommendations::now_secs() as i64,
-            row.total_damage_to_champions,
-            row.participant_id,
-            row.subteam_id,
-            row.placement,
-            row.runes_json,
-            row.game_version,
-        ],
-    )?;
+    )?
+    .execute(params![
+        row.game_id,
+        puuid,
+        row.game_creation,
+        row.game_duration,
+        row.game_mode,
+        row.queue_id,
+        row.champion_id,
+        row.win.map(i64::from),
+        row.kills,
+        row.deaths,
+        row.assists,
+        row.champ_level,
+        row.items[0],
+        row.items[1],
+        row.items[2],
+        row.items[3],
+        row.items[4],
+        row.items[5],
+        row.items[6],
+        row.spell1_id,
+        row.spell2_id,
+        row.total_damage_dealt,
+        row.total_damage_taken,
+        row.gold_earned,
+        row.minions_killed,
+        row.neutral_minions_killed,
+        row.vision_score,
+        row.role,
+        row.lane,
+        crate::recommendations::now_secs() as i64,
+        row.total_damage_to_champions,
+        row.participant_id,
+        row.subteam_id,
+        row.placement,
+        row.runes_json,
+        row.game_version,
+    ])?;
 
     for mut p in parse_participant_rows(game, row.game_id) {
         // A later detail record adds the real identity of the same person. The
         // reverse must not happen: a sparse response must not create a second #pid row.
         if let Some(pid) = p.participant_id {
             if p.puuid.starts_with('#') {
-                if let Some(real) = conn.query_row(
-                    "SELECT puuid FROM match_participants WHERE game_id = ?1 AND participant_id = ?2 AND puuid NOT LIKE '#%' ORDER BY puuid LIMIT 1",
-                    params![p.game_id, pid], |r| r.get::<_, String>(0),
-                ).optional()? { p.puuid = real; }
+                if let Some(real) = conn
+                    .prepare_cached(
+                        "SELECT puuid FROM match_participants WHERE game_id = ?1 AND participant_id = ?2 AND puuid NOT LIKE '#%' ORDER BY puuid LIMIT 1",
+                    )?
+                    .query_row(params![p.game_id, pid], |r| r.get::<_, String>(0))
+                    .optional()?
+                {
+                    p.puuid = real;
+                }
             } else {
-                conn.execute(
+                conn.prepare_cached(
                     "INSERT INTO match_participants (game_id, puuid, summoner_name, tag_line, profile_icon_id, champion_id, team_id, win, kills, deaths, assists, total_damage_dealt, gold_earned, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, participant_id, minions_killed, neutral_minions_killed, total_damage_to_champions, subteam_id, placement, runes_json)
                      SELECT game_id, ?1, summoner_name, tag_line, profile_icon_id, champion_id, team_id, win, kills, deaths, assists, total_damage_dealt, gold_earned, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, participant_id, minions_killed, neutral_minions_killed, total_damage_to_champions, subteam_id, placement, runes_json FROM match_participants
                       WHERE game_id = ?2 AND participant_id = ?3 AND puuid LIKE '#%'
@@ -463,15 +465,15 @@ pub(crate) fn upsert_game(
                 WHEN COALESCE(json_array_length(excluded.runes_json, '$.primary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.shards'), 0) >= COALESCE(json_array_length(match_participants.runes_json, '$.primary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.shards'), 0)
                 THEN json_patch(COALESCE(match_participants.runes_json, '{}'), excluded.runes_json)
                 ELSE json_patch(excluded.runes_json, match_participants.runes_json) END",
-                    params![p.puuid, p.game_id, pid],
-                )?;
-                conn.execute(
+                )?
+                .execute(params![p.puuid, p.game_id, pid])?;
+                conn.prepare_cached(
                     "DELETE FROM match_participants WHERE game_id = ?1 AND participant_id = ?2 AND puuid LIKE '#%'",
-                    params![p.game_id, pid],
-                )?;
+                )?
+                .execute(params![p.game_id, pid])?;
             }
         }
-        conn.execute(
+        conn.prepare_cached(
             "INSERT INTO match_participants (
             game_id, puuid, summoner_name, tag_line, profile_icon_id, champion_id, team_id, win, kills, deaths, assists, total_damage_dealt, gold_earned, item0, item1, item2, item3, item4, item5, item6, spell1_id, spell2_id, participant_id, minions_killed, neutral_minions_killed, total_damage_to_champions, subteam_id, placement, runes_json
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)
@@ -506,38 +508,38 @@ pub(crate) fn upsert_game(
                 WHEN COALESCE(json_array_length(excluded.runes_json, '$.primary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(excluded.runes_json, '$.shards'), 0) >= COALESCE(json_array_length(match_participants.runes_json, '$.primary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.secondary'), 0) + COALESCE(json_array_length(match_participants.runes_json, '$.shards'), 0)
                 THEN json_patch(COALESCE(match_participants.runes_json, '{}'), excluded.runes_json)
                 ELSE json_patch(excluded.runes_json, match_participants.runes_json) END",
-            params![
-                p.game_id,
-                p.puuid,
-                p.summoner_name,
-                p.tag_line,
-                p.profile_icon_id,
-                p.champion_id,
-                p.team_id,
-                p.win.map(i64::from),
-                p.kills,
-                p.deaths,
-                p.assists,
-                p.total_damage_dealt,
-                p.gold_earned,
-                p.items[0],
-                p.items[1],
-                p.items[2],
-                p.items[3],
-                p.items[4],
-                p.items[5],
-                p.items[6],
-                p.spell1_id,
-                p.spell2_id,
-                p.participant_id,
-                p.minions_killed,
-                p.neutral_minions_killed,
-                p.total_damage_to_champions,
-                p.subteam_id,
-                p.placement,
-                p.runes_json,
-            ],
-        )?;
+        )?
+        .execute(params![
+            p.game_id,
+            p.puuid,
+            p.summoner_name,
+            p.tag_line,
+            p.profile_icon_id,
+            p.champion_id,
+            p.team_id,
+            p.win.map(i64::from),
+            p.kills,
+            p.deaths,
+            p.assists,
+            p.total_damage_dealt,
+            p.gold_earned,
+            p.items[0],
+            p.items[1],
+            p.items[2],
+            p.items[3],
+            p.items[4],
+            p.items[5],
+            p.items[6],
+            p.spell1_id,
+            p.spell2_id,
+            p.participant_id,
+            p.minions_killed,
+            p.neutral_minions_killed,
+            p.total_damage_to_champions,
+            p.subteam_id,
+            p.placement,
+            p.runes_json,
+        ])?;
     }
     Ok(if known.is_none() {
         UpsertOutcome::Inserted

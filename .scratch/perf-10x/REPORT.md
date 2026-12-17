@@ -1,13 +1,10 @@
 # Perf-10x: Release-Profil der Exe und optimierte Backend-Tests
 
-Stand: 2026-12-14. Anlass: Michel hörte von einem „10× schneller“-Potenzial und bat um die
+Stand: 2026-12-15. Anlass: Michel hörte von einem „10× schneller“-Potenzial und bat um die
 Suche. Ergebnis: Im ausgelieferten Programm gibt es kein einzelnes 10×. Zwei Build-Einstellungen
-wurden geändert, auf Michels Freigabe vom 2026-12-14 gepusht, **aber nur unter Linux gemessen**.
-
-> **Hinweis an alle Agents:** Bitte prüfen, ob die Änderungen und die Annahmen unten stimmen
-> (vor allem unter Windows, siehe `issues/01-…`). Hält eine davon nicht, die betreffende
-> Änderung zurücknehmen, einen CHANGELOG-Eintrag dazu schreiben und das Ticket mit der
-> Begründung auf `resolved` setzen.
+wurden geändert und auf Michels Freigabe vom 2026-12-14 gepusht, zunächst nur unter Linux
+gemessen. Die Prüfung unter Windows vom 2026-12-15 steht unten: Änderung A bleibt, Änderung B
+ist zurückgenommen (`issues/01-…`, `resolved`).
 
 ## Änderung A: `opt-level = 3` statt `"s"` für die ausgelieferte Exe
 
@@ -38,7 +35,8 @@ Maske + Morphologie allein: 4–6× langsamer bei `"s"`. Callgrind (opt 3): die 
 Overlay-Frame (egui headless, Harness `companion-overlay/tests/bench_frames.rs`): 15–60 µs je
 Frame, `"s"` nur ≈ 10–15 % langsamer — dort entscheidet das Profil wenig.
 
-Nicht gemessen: Exe-Größe, Frametime im Spiel, Windows-CPU (PresentMon/Prozessbaum).
+Nicht gemessen: Frametime im Spiel, Windows-CPU (PresentMon/Prozessbaum). Die Exe-Größe steht
+unter „Prüfung unter Windows“.
 
 ## Änderung B: Backend im Dev-/Test-Build optimiert
 
@@ -56,6 +54,46 @@ Messung (Linux): Backend-Lib-Testbinary 29,75 s → 3,63 s (8,2×), ganzer
 `cargo test --workspace`-Lauf 64 s → 33 s. Alle Tests grün bis auf
 `companion-overlay/tests/callouts.rs::recorded_clips_answer_only_their_own_text_and_stay_in_their_folder`,
 der unter Linux auch ohne die Änderung scheitert (Windows-Pfad `C:\evil.wav`).
+
+## Prüfung unter Windows (2026-12-15)
+
+Windows 11, Ryzen 7 7800X3D, rustc 1.99.1 (msvc). Ergebnis: Änderung A bleibt, Änderung B ist
+zurückgenommen.
+
+**A, `detect()`** (`bench_detect`, LTO fat, 1 CGU, 300 Bilder je Fall, Minimum aus vier Läufen
+mit `"s"` und drei mit `3`, nicht auf einen Kern gebunden):
+
+| Ausschnitt / Szene | `"s"` | `3` | Faktor |
+|---|---|---|---|
+| 280 px, 2 Ringe | 1135 µs | 505 µs | 2,25 |
+| 280 px, 8 Ringe | 2291 µs | 1079 µs | 2,12 |
+| 280 px, 8 Ringe + Rot | 2394 µs | 1122 µs | 2,13 |
+| 340 px, 2 Ringe | 1796 µs | 749 µs | 2,40 |
+| 340 px, 8 Ringe | 3124 µs | 1693 µs | 1,85 |
+| 340 px, 8 Ringe + Rot | 3196 µs | 1771 µs | 1,80 |
+| 420 px, 2 Ringe | 2581 µs | 1042 µs | 2,48 |
+| 420 px, 8 Ringe | 5088 µs | 2315 µs | 2,20 |
+| 420 px, 8 Ringe + Rot | 5282 µs | 2459 µs | 2,15 |
+| ohne Rot (280 / 340 / 420 px) | 52 / 82 / 114 µs | 39 / 49 / 75 µs | 1,33–1,69 |
+
+**A, Exe-Größe** (`target/release`, beide mit fat LTO, 1 CGU, strip): Build 54 mit `"s"`
+37,13 MB, Build 55 mit `3` 50,04 MB (+35 %). Zwischen beiden Builds liegen auch
+Quelltextänderungen; die Builds 52–54 mit `"s"` streuen aber nur zwischen 37,01 und 37,19 MB.
+Build 50 (ohne LTO, `3`) hatte 55,28 MB. Nicht gemessen: CPU im Spiel, Frametime.
+
+**B, Backend-Testbinary** (`cargo test -p companion-backend --lib`, 866 Tests; Neubau nach
+`touch src/lib.rs`):
+
+| `opt-level` des Backends | Neubau | Testlauf | Summe |
+|---|---|---|---|
+| `0` | 26,8 s | 28,85 s | 55,7 s |
+| `1` | 44,9 s | 10,72 s | 55,6 s |
+| `2` | 69 s | 1,92 s | 71 s |
+| `3` | 70 s | 1,96 s | 72 s |
+
+Der Testlauf gewinnt 27 s, der Neubau verliert 43 s. Wer einen einzelnen Test wiederholt, zahlt
+nur den Neubau. Annahme B2 („der langsamere inkrementelle Build ist den Gewinn wert“) hält unter
+Windows nicht; der Profil-Eintrag ist aus der Wurzel-`Cargo.toml` entfernt.
 
 ## Nicht übernommen
 
