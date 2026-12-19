@@ -44,35 +44,14 @@ fn http_failure(status: u16) -> &'static str {
 }
 
 // IMF-fixdate is the HTTP Retry-After date format. No locale or timezone guessing.
+// The date conversion is the one in `fetch.rs`: it takes exactly four year
+// digits and computes in widened, bounded integers, so a provider-controlled
+// header cannot drive the arithmetic out of range.
 fn http_date_seconds(raw: &str) -> Option<u64> {
-    let parts: Vec<_> = raw.split_whitespace().collect();
-    if parts.len() != 6 || parts[5] != "GMT" {
-        return None;
-    }
-    let day: i64 = parts[1].parse().ok()?;
-    let month = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ]
-    .iter()
-    .position(|month| *month == parts[2])? as i64
-        + 1;
-    let mut year: i64 = parts[3].parse().ok()?;
-    let time: Vec<u64> = parts[4]
-        .split(':')
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    if time.len() != 3 || time[0] > 23 || time[1] > 59 || time[2] > 59 || !(1..=31).contains(&day) {
-        return None;
-    }
-    year -= i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let yoe = year - era * 400;
-    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
-    u64::try_from(days)
+    crate::fetch::parse_http_date(raw)?
+        .duration_since(std::time::UNIX_EPOCH)
         .ok()
-        .map(|days| days * 86400 + time[0] * 3600 + time[1] * 60 + time[2])
+        .map(|since| since.as_secs())
 }
 
 fn retry_after_seconds(value: Option<&str>, now: u64) -> u64 {
@@ -292,6 +271,23 @@ mod tests {
         assert_eq!(http_failure(429), "rate-limited");
         assert_eq!(http_failure(403), "forbidden");
         assert_eq!(http_failure(404), "not-found");
+    }
+
+    #[test]
+    fn retry_after_rejects_out_of_range_years() {
+        // A year that is not four digits used to reach unchecked i64
+        // arithmetic (a panic in debug builds, a wrapped value in release).
+        assert_eq!(
+            http_date_seconds("Mon, 01 Jan 9000000000000000000 00:00:00 GMT"),
+            None
+        );
+        assert_eq!(http_date_seconds("Mon, 01 Jan 99999 00:00:00 GMT"), None);
+        assert_eq!(http_date_seconds("Thu, 01 Jan 1970 00:00:10 GMT"), Some(10));
+        let now = http_date_seconds("Wed, 23 Sep 2026 12:00:00 GMT").unwrap();
+        assert_eq!(
+            retry_after_seconds(Some("Mon, 01 Jan 9000000000000000000 00:00:00 GMT"), now),
+            60
+        );
     }
 
     #[test]

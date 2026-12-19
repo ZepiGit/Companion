@@ -167,7 +167,9 @@ fn parse_retry_after(header: Option<&reqwest::header::HeaderValue>) -> Option<Sy
 }
 
 /// IMF-fix HTTP date (`day-name, DD Mon YYYY HH:MM:SS GMT`) as `SystemTime`.
-fn parse_http_date(value: &str) -> Option<SystemTime> {
+/// Also the provider transport's `Retry-After` parser, so the bounded year
+/// check lives in one place.
+pub(crate) fn parse_http_date(value: &str) -> Option<SystemTime> {
     let rest = value.split_once(',')?.1.trim();
     let mut parts = rest.split_whitespace();
     let day: u32 = parts.next()?.parse().ok()?;
