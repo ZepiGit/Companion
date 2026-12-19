@@ -672,6 +672,18 @@ pub fn reassert_and_check(app: &Handle) -> bool {
     true
 }
 
+/// Set once a hook callback has panicked, so a panic that repeats on every
+/// foreground change is reported once instead of flooding the log.
+static HOOK_PANICKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The `WINEVENTPROC` that `SetWinEventHook` calls on the hook thread for each
+/// foreground change on the desktop.
+///
+/// # Safety
+///
+/// Only USER32 calls this, through the hook installed in [`hook_thread`], with
+/// the arguments of one `EVENT_SYSTEM_FOREGROUND` event. The body itself holds
+/// no unsafe precondition: it only reads its by-value arguments.
 unsafe extern "system" fn win_event_proc(
     _hook: HWINEVENTHOOK,
     event: u32,
@@ -681,6 +693,20 @@ unsafe extern "system" fn win_event_proc(
     _thread: u32,
     _time: u32,
 ) {
+    // A panic must not reach this `extern "system"` frame: Rust aborts the
+    // whole process there (main window, in-process backend and, through the
+    // kill-on-close job, the overlay child). Losing one event is harmless; the
+    // per-second poll (`reassert_and_check`) covers the same job.
+    let handled =
+        std::panic::catch_unwind(|| on_foreground_event(event, hwnd, id_object, id_child));
+    if handled.is_err() && !HOOK_PANICKED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        eprintln!(
+            "companion-win: the foreground hook callback panicked; the event is dropped and the per-second poll takes over"
+        );
+    }
+}
+
+fn on_foreground_event(event: u32, hwnd: HWND, id_object: i32, id_child: i32) {
     // id_object == 0 (OBJID_WINDOW) and id_child == 0 (CHILDID_SELF) mean a real
     // top-level window change, not an internal control event.
     if event != EVENT_SYSTEM_FOREGROUND || id_object != 0 || id_child != 0 || hwnd.0.is_null() {
