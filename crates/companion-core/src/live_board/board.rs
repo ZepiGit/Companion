@@ -1239,9 +1239,8 @@ pub fn live_event(
         board.apply_signals(&context.live, store, session, env, &mut event.board);
         event.draft.requests.extend(context.requests);
         event.draft.effects.extend(context.effects);
-        let game_id = payload.get("gameId").and_then(Value::as_f64).unwrap_or(0.0);
-        if game_id > 0.0 {
-            board.observed_game = Some(game_id as i64);
+        if let Some(game_id) = payload.get("gameId").and_then(mayhem::exact_game_id) {
+            board.observed_game = Some(game_id);
         }
         if let Some(champion) = session.context().and_then(|context| context.champion_id()) {
             let mut current = serde_json::Map::new();

@@ -299,8 +299,30 @@ pub(crate) fn clear(view: &mut MayhemView) {
 /// A payload of the game `observed`: its `gameId` printed the way JS
 /// `String()` prints it equals the observed id. Nothing is the same game
 /// while no game was observed.
+/// A positive game id as the exact integer it is. A float is taken only when
+/// it is whole and inside the exactly representable range: beyond 2^53 two
+/// different ids can round to the same float, and the id is what keeps the
+/// picks of one game away from another.
+pub(crate) fn exact_game_id(value: &Value) -> Option<i64> {
+    const EXACT: f64 = 9_007_199_254_740_992.0; // 2^53
+    value
+        .as_i64()
+        .or_else(|| {
+            value
+                .as_f64()
+                .filter(|id| id.fract() == 0.0 && id.abs() < EXACT)
+                .map(|id| id as i64)
+        })
+        .filter(|id| *id > 0)
+}
+
 pub(crate) fn same_game(payload: &Value, observed: Option<i64>) -> bool {
     observed.is_some_and(|observed| {
+        // An integer id compares as an integer; formatting it through `f64`
+        // made two ids above 2^53 look equal.
+        if let Some(id) = payload.get("gameId").and_then(Value::as_i64) {
+            return id == observed;
+        }
         let shown = match payload.get("gameId") {
             Some(Value::String(text)) => text.clone(),
             Some(Value::Number(number)) => number
@@ -696,6 +718,28 @@ pub(crate) fn offer(view: &mut MayhemView, live: &Value, input: &OfferInputs<'_>
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn game_ids_above_two_to_the_53_stay_distinct() {
+        // 2^53 + 1 rounds to 2^53 as a float; both are valid i64 game ids.
+        let observed = exact_game_id(&serde_json::json!(9_007_199_254_740_993_i64));
+        assert_eq!(observed, Some(9_007_199_254_740_993));
+        assert!(!same_game(
+            &serde_json::json!({ "gameId": 9_007_199_254_740_992_i64 }),
+            observed
+        ));
+        assert!(same_game(
+            &serde_json::json!({ "gameId": 9_007_199_254_740_993_i64 }),
+            observed
+        ));
+        // A whole float inside the exact range still counts; others do not.
+        assert_eq!(exact_game_id(&serde_json::json!(42.0)), Some(42));
+        assert_eq!(exact_game_id(&serde_json::json!(42.5)), None);
+        assert_eq!(exact_game_id(&serde_json::json!(1e300)), None);
+        assert_eq!(exact_game_id(&serde_json::json!(0)), None);
+        assert_eq!(exact_game_id(&serde_json::json!("42")), None);
+    }
+
     use super::*;
     use crate::i18n::Lang;
 
