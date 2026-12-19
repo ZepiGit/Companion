@@ -629,7 +629,12 @@ pub async fn get_match_v5_timeline(
     match riot_get(&url, &key).await {
         Ok(Some(timeline)) => {
             let parsed = parse_v5_timeline(&timeline);
-            let _ = storage.cache_v5_timeline(game_id, &parsed);
+            // The cache is an optimization: the parsed timeline is still the
+            // answer. A failed write is logged, since every later call then
+            // misses the cache and spends a request of the personal key again.
+            if let Err(error) = storage.cache_v5_timeline(game_id, &parsed) {
+                tracing::warn!(%error, game_id, "v5 timeline cache write failed");
+            }
             Ok(Some(parsed))
         }
         Ok(None) => Ok(None),
