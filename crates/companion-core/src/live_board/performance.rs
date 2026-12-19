@@ -483,13 +483,16 @@ impl ProgressState {
             return;
         };
         // The target is not owned, so the completed count excludes it.
-        let Some(owned) = build_window::completed_count(Some(items), inputs.db, inputs.rules)
+        // `completed_count` saturates at `usize::MAX` for absurd stack counts;
+        // the next ordinal of such an inventory is unknown, not 0.
+        let Some(ordinal) = build_window::completed_count(Some(items), inputs.db, inputs.rules)
+            .and_then(|owned| owned.checked_add(1))
         else {
             return;
         };
         self.tracked = Some(Tracked {
             item_id: target.id,
-            ordinal: owned + 1,
+            ordinal,
             missing_at: tick.game_time,
         });
     }
