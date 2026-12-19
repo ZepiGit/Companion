@@ -1055,7 +1055,7 @@ where
         .zip(on_disk)
     {
         if let Some(part) = part.as_ref().filter(|_| !stored) {
-            let _ = write_cached(path, part);
+            let _ = write_cached_async(path, part.clone()).await;
         }
     }
     if let Some(until) = window_end {
@@ -1117,7 +1117,7 @@ async fn fetch_usable<F: Fetch>(
     if !usable(&value) {
         return None;
     }
-    let _ = write_cached(path, &value);
+    let (value, _written) = write_cached_async(path, value).await.ok()?;
     Some(value)
 }
 
@@ -1516,7 +1516,8 @@ async fn read_json<F: Fetch>(fetch: &F, path: &Path, url: &str) -> anyhow::Resul
     let value = fetch::get_json(fetch, url)
         .await
         .with_context(|| url.to_owned())?;
-    write_cached(path, &value)?;
+    let (value, written) = write_cached_async(path, value).await?;
+    written?;
     Ok(value)
 }
 
@@ -1536,7 +1537,8 @@ async fn read_json_reduced<F: Fetch>(
             .await
             .with_context(|| url.to_owned())?,
     );
-    write_cached(path, &value)?;
+    let (value, written) = write_cached_async(path, value).await?;
+    written?;
     Ok(value)
 }
 
@@ -1596,6 +1598,29 @@ async fn read_cached(path: &Path) -> Option<Value> {
     .flatten()
 }
 
+/// [`write_cached`] on the blocking pool, the counterpart of [`read_cached`]:
+/// serializing and writing a multi-MB catalog document must not hold up the
+/// thread that polls the loader (a runtime worker for the overlay, the UI
+/// thread for the window). The document moves to the task and comes back
+/// with the outcome of the write, so it is not copied. The outer error is a
+/// task that never ran (runtime shutdown); a panic is resumed on the caller.
+async fn write_cached_async(
+    path: &Path,
+    value: Value,
+) -> anyhow::Result<(Value, anyhow::Result<()>)> {
+    let path = path.to_owned();
+    let task = tokio::task::spawn_blocking(move || {
+        let written = write_cached(&path, &value);
+        (value, written)
+    });
+    match task.await {
+        Ok(done) => Ok(done),
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Blocking: async callers go through [`write_cached_async`].
 fn write_cached(path: &Path, value: &Value) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
