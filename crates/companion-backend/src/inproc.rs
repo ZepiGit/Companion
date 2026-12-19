@@ -471,15 +471,27 @@ impl InProcBackend {
             }
             // Game configuration (opt-in)
             // game.cfg is written only by these two user-triggered commands (D-01).
-            Call::CheckGameConfig => json_of(game_config::find_lol_config_path().is_ok()),
-            Call::GetGameWindowMode => json_of(shell_commands::get_game_window_mode()?),
+            // The lookup reads the registry and probes up to 50 install
+            // folders, so both answers come from the blocking pool.
+            Call::CheckGameConfig => json_of(
+                tokio::task::spawn_blocking(|| game_config::find_lol_config_path().is_ok())
+                    .await
+                    .map_err(|e| e.to_string())?,
+            ),
+            Call::GetGameWindowMode => json_of(
+                tokio::task::spawn_blocking(shell_commands::get_game_window_mode)
+                    .await
+                    .map_err(|e| e.to_string())??,
+            ),
             Call::SetBorderlessWindowed => json_of(
                 game_config::set_borderless_windowed()
                     .await
                     .map_err(|e| e.to_string())?,
             ),
             Call::RestoreGameConfig => {
-                game_config::restore_original_config().map_err(|e| e.to_string())?;
+                game_config::restore_original_config()
+                    .await
+                    .map_err(|e| e.to_string())?;
                 unit()
             }
             Call::ImportRunes(a) => {

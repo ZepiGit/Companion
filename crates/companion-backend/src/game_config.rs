@@ -8,14 +8,11 @@ use thiserror::Error;
 use tracing::{info, instrument, warn};
 
 #[cfg(windows)]
-use windows::core::PCSTR;
+use windows::core::w;
 #[cfg(windows)]
 use windows::Win32::Foundation::ERROR_SUCCESS;
 #[cfg(windows)]
-use windows::Win32::System::Registry::{
-    RegCloseKey, RegOpenKeyExA, RegQueryValueExA, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ,
-    REG_VALUE_TYPE,
-};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
 
 /// Cached config together with the path it was read from.
 struct ConfigCache {
@@ -148,64 +145,49 @@ fn invalidate_cache() {
 }
 
 /// Reads the League install location from the Windows registry.
+///
+/// The value is read as UTF-16 and becomes a path without any decoding step:
+/// the ANSI read it replaces decoded the code-page bytes as UTF-8, so a folder
+/// name outside ASCII turned into replacement characters and named a
+/// different path.
 #[cfg(windows)]
 fn find_lol_path_from_registry() -> Option<PathBuf> {
-    unsafe {
-        let subkey = b"SOFTWARE\\Riot Games\\League of Legends\0";
-        let mut hkey = HKEY::default();
+    use std::os::windows::ffi::OsStringExt as _;
 
-        let result = RegOpenKeyExA(
+    // The longest path Windows takes, plus the terminating NUL.
+    let mut buffer = vec![0u16; 32_768];
+    let mut byte_count = u32::try_from(buffer.len() * 2).ok()?;
+    // SAFETY: both names are NUL-terminated UTF-16 literals from `w!`, and
+    // `pvdata`/`pcbdata` describe the same live, writable buffer: the call
+    // writes at most `byte_count` bytes into it and stores the bytes written.
+    let result = unsafe {
+        RegGetValueW(
             HKEY_LOCAL_MACHINE,
-            PCSTR(subkey.as_ptr()),
+            w!(r"SOFTWARE\Riot Games\League of Legends"),
+            w!("Location"),
+            RRF_RT_REG_SZ,
             None,
-            KEY_READ,
-            &mut hkey,
-        );
-
-        if result != ERROR_SUCCESS {
-            return None;
-        }
-
-        let value_name = b"Location\0";
-        let mut buffer = vec![0u8; 512];
-        let mut buffer_size = buffer.len() as u32;
-        let mut value_type = REG_VALUE_TYPE::default();
-
-        let result = RegQueryValueExA(
-            hkey,
-            PCSTR(value_name.as_ptr()),
-            None,
-            Some(&mut value_type),
-            Some(buffer.as_mut_ptr()),
-            Some(&mut buffer_size),
-        );
-
-        // RegOpenKeyExA transfers an OS handle even though the windows crate
-        // deliberately exposes HKEY as a lightweight value type.
-        let _ = RegCloseKey(hkey);
-
-        if result != ERROR_SUCCESS || value_type != REG_SZ || buffer_size == 0 {
-            return None;
-        }
-
-        // The reported size includes the trailing NUL for REG_SZ. Clamp the
-        // slice defensively and find the terminator instead of subtracting 1.
-        let byte_count = (buffer_size as usize).min(buffer.len());
-        let terminator = buffer[..byte_count]
-            .iter()
-            .position(|byte| *byte == 0)
-            .unwrap_or(byte_count);
-        let path_str = String::from_utf8_lossy(&buffer[..terminator]);
-        let mut path = PathBuf::from(path_str.to_string());
-        path.push("Config");
-        path.push("game.cfg");
-
-        if path.exists() {
-            Some(path)
-        } else {
-            None
-        }
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut byte_count),
+        )
+    };
+    if result != ERROR_SUCCESS {
+        return None;
     }
+    // RRF_RT_REG_SZ guarantees a terminated string; the count includes the
+    // NUL. Clamp it and look for the terminator anyway.
+    let units = (byte_count as usize / 2).min(buffer.len());
+    let end = buffer[..units]
+        .iter()
+        .position(|unit| *unit == 0)
+        .unwrap_or(units);
+    if end == 0 {
+        return None;
+    }
+    let mut path = PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end]));
+    path.push("Config");
+    path.push("game.cfg");
+    path.exists().then_some(path)
 }
 
 #[cfg(not(windows))]
@@ -376,6 +358,8 @@ pub async fn set_borderless_windowed() -> Result<bool, GameConfigError> {
 /// use temp files. The decision reads the file rather than the cache: a mode changed
 /// in-game during the cache TTL must not produce a false no-op.
 fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
+    let pinned = PinnedConfig::open(config_path)?;
+    let config_path = pinned.path();
     let content = read_plain_file(config_path)?;
     if window_mode_in(&content)? == Some(2) {
         return Ok(false);
@@ -390,25 +374,102 @@ fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
     Ok(true)
 }
 
-/// Reads game.cfg for the switch and refuses a link in its place.
+/// game.cfg with every folder above it held in place while the switch or the
+/// restore reads and rewrites it by path.
 ///
-/// The probed install folders can be writable by other accounts on the
-/// machine. A link named game.cfg there would make the switch read the file it
-/// points to with this user's rights and write that content back into the
-/// folder, as the backup and as the new config, where the other account can
-/// read it. On Windows the link itself is opened and the check runs on that
-/// handle, so the file that was checked is the file that is read.
+/// The install folders that [`probe_config_path`] guesses in drive roots can
+/// be writable by other accounts on the machine: a folder created in a drive
+/// root inherits Modify for every signed-in user. Between the read of game.cfg
+/// and the writes next to it, such an account could otherwise swap `Config`,
+/// or a folder above it, for a junction and send the writes, with this user's
+/// rights and the content just read, into a folder of its choice.
+///
+/// On Windows the folder is first resolved once (a junction that the user set
+/// up on purpose, say to another drive, keeps working), then every folder of
+/// the resolved path below the drive root is opened as itself, never through a
+/// link, and must be a plain folder. The handles share read and write but not
+/// delete, and renaming or deleting a folder needs delete access, so none of
+/// them can be moved until the handles close. All reads and writes then go
+/// through the resolved path. Off Windows (tests only) the path is used as is.
+struct PinnedConfig {
+    path: PathBuf,
+    _folders: Vec<fs::File>,
+}
+
+impl PinnedConfig {
+    #[cfg(windows)]
+    fn open(config_path: &Path) -> std::io::Result<Self> {
+        use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+        const FILE_SHARE_READ: u32 = 0x1;
+        const FILE_SHARE_WRITE: u32 = 0x2;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+        let (Some(folder), Some(name)) = (config_path.parent(), config_path.file_name()) else {
+            return Err(not_plain("game.cfg has no folder"));
+        };
+        let folder = fs::canonicalize(folder)?;
+        // Top-down, so each folder is resolved through folders already held.
+        // The drive root (the ancestor without a parent) cannot be swapped.
+        let mut chain: Vec<&Path> = folder
+            .ancestors()
+            .take_while(|dir| dir.parent().is_some())
+            .collect();
+        chain.reverse();
+        let mut folders = Vec::with_capacity(chain.len());
+        for dir in chain {
+            // Read access (not only attributes) is what makes the share mode
+            // count against a later open for delete.
+            let handle = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(dir)?;
+            let meta = handle.metadata()?;
+            if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(not_plain("a folder above game.cfg is a link"));
+            }
+            folders.push(handle);
+        }
+        Ok(Self {
+            path: folder.join(name),
+            _folders: folders,
+        })
+    }
+
+    #[cfg(not(windows))]
+    fn open(config_path: &Path) -> std::io::Result<Self> {
+        Ok(Self {
+            path: config_path.to_path_buf(),
+            _folders: Vec::new(),
+        })
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+fn not_plain(what: &str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidInput, what.to_owned())
+}
+
+/// Reads a file next to game.cfg (game.cfg or its backup) and refuses a link
+/// in its place.
+///
+/// With a link named game.cfg, the switch would read the file the link points
+/// to with this user's rights and write that content back into the folder, as
+/// the backup and as the new config, where another account may read it. On
+/// Windows the file is opened as itself and checked on that handle, so the
+/// file that was checked is the file that is read; a file with a second hard
+/// link is refused too, because that link can be the same kind of pointer to
+/// a file elsewhere.
 fn read_plain_file(path: &Path) -> std::io::Result<String> {
     use std::io::Read as _;
 
-    let not_plain = || {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "game.cfg is not a regular file",
-        )
-    };
     if fs::symlink_metadata(path)?.file_type().is_symlink() {
-        return Err(not_plain());
+        return Err(not_plain("the file is a link"));
     }
     let mut options = fs::OpenOptions::new();
     options.read(true);
@@ -422,19 +483,41 @@ fn read_plain_file(path: &Path) -> std::io::Result<String> {
     }
     let mut file = options.open(path)?;
     if !file.metadata()?.is_file() {
-        return Err(not_plain());
+        return Err(not_plain("the file is not a regular file"));
+    }
+    #[cfg(windows)]
+    if link_count(&file)? != 1 {
+        return Err(not_plain("the file has more than one name"));
     }
     let mut content = String::new();
     file.read_to_string(&mut content)?;
     Ok(content)
 }
 
+/// How many names (hard links) the open file has.
+#[cfg(windows)]
+fn link_count(file: &fs::File) -> std::io::Result<u32> {
+    use std::os::windows::io::AsRawHandle as _;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    };
+
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: the handle belongs to `file`, which stays open for the whole
+    // call, and `info` is a live, writable struct of the type the call fills.
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }?;
+    Ok(info.nNumberOfLinks)
+}
+
 /// Puts back the window mode the last borderless switch replaced.
 #[instrument]
-pub(crate) fn restore_original_config() -> Result<(), GameConfigError> {
+pub(crate) async fn restore_original_config() -> Result<(), GameConfigError> {
     info!("Attempting to restore original game config from backup");
-    let config_path = find_lol_config_path()?;
-    restore_at(&config_path)?;
+    // Registry, disk probes and a synced write: all blocking, like the switch.
+    tokio::task::spawn_blocking(|| restore_at(&find_lol_config_path()?))
+        .await
+        .map_err(|error| GameConfigError::RestoreError(error.to_string()))??;
     info!("Successfully restored original config");
     Ok(())
 }
@@ -444,8 +527,11 @@ pub(crate) fn restore_original_config() -> Result<(), GameConfigError> {
 /// graphics, HUD and sound setting changed in game since the switch. A backup
 /// without the key removes the one the switch added.
 fn restore_at(config_path: &Path) -> Result<(), GameConfigError> {
+    // Same folder rules as the switch (see `PinnedConfig`).
+    let pinned = PinnedConfig::open(config_path)?;
+    let config_path = pinned.path();
     let backup_path = backup_path(config_path);
-    let backup = match fs::read_to_string(&backup_path) {
+    let backup = match read_plain_file(&backup_path) {
         Ok(backup) => backup,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             warn!("No backup file found to restore");
@@ -455,7 +541,7 @@ fn restore_at(config_path: &Path) -> Result<(), GameConfigError> {
     };
     let original = window_mode_in(&backup)
         .map_err(|error| GameConfigError::RestoreError(error.to_string()))?;
-    let content = fs::read_to_string(config_path)?;
+    let content = read_plain_file(config_path)?;
     let restored = with_window_mode(&content, original);
     if restored != content {
         crate::settings::atomic_write(config_path, restored.as_bytes())
