@@ -42,15 +42,24 @@ pub async fn get<F: Fetch>(fetch: &F, cache_dir: &Path, url: &str) -> anyhow::Re
         anyhow::bail!("Bild-URL nicht erlaubt");
     }
 
+    // The cache read and the store run on the blocking pool: `get` is polled on
+    // a runtime worker for the overlay and on the UI thread for the window, and
+    // file I/O in the profile directory can stall (antivirus, slow disks).
     let path = cache_path(cache_dir, url);
-    if let Ok(bytes) = std::fs::read(&path) {
+    let cached = {
+        let path = path.clone();
+        tokio::task::spawn_blocking(move || read_cached(&path))
+    };
+    if let Ok(Some(bytes)) = cached.await {
         return Ok(bytes);
     }
     let bytes = fetch::get_with_retry(fetch, url, fetch::MAX_ATTEMPTS, tokio::time::sleep).await?;
     // The cache is only an optimization: the fetched bytes are the result, so
     // a failed write (full or read-only cache directory, a temp file held by
-    // antivirus software) must not fail the call.
-    let _ = store(&path, &bytes);
+    // antivirus software) must not fail the call. It is awaited, so the file
+    // is in place when the call returns, as it was with the inline write.
+    let stored = bytes.clone();
+    let _ = tokio::task::spawn_blocking(move || store(&path, &stored)).await;
     // The scan reads the metadata of every cached file, so it runs on the
     // blocking pool and only on every `PRUNE_EVERY`th store, starting with the
     // first one of the process: a session that stores anything prunes once.
@@ -62,6 +71,27 @@ pub async fn get<F: Fetch>(fetch: &F, cache_dir: &Path, url: &str) -> anyhow::Re
         tokio::task::spawn_blocking(move || prune_image_cache(&cache_dir));
     }
     Ok(bytes)
+}
+
+/// Largest cache file read back. Icons and splash art are well under a MB;
+/// a larger file at a cache name is not something this cache wrote whole, so
+/// it is not read into memory and the URL is fetched (and stored) again.
+const MAX_CACHED_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The cached bytes at `path`, or `None` when the file is missing, unreadable
+/// or larger than [`MAX_CACHED_IMAGE_BYTES`]. Blocking.
+fn read_cached(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() > MAX_CACHED_IMAGE_BYTES {
+        return None;
+    }
+    // The length check above can race a writer; the bounded read cannot.
+    let mut bytes = Vec::new();
+    file.take(MAX_CACHED_IMAGE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= MAX_CACHED_IMAGE_BYTES).then_some(bytes)
 }
 
 /// Stores this process made, for the pruning cadence.
@@ -224,5 +254,26 @@ mod tests {
             .block_on(get(&StaticFetch, &file, URL))
             .expect("fetched bytes survive a failed cache write");
         assert_eq!(bytes, b"png");
+    }
+
+    /// A file at a cache name that is larger than any icon is not read back:
+    /// the URL is fetched again and the cache file replaced.
+    #[test]
+    fn an_oversized_cache_file_is_fetched_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = cache_path(dir.path(), URL);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(MAX_CACHED_IMAGE_BYTES + 1).unwrap();
+        drop(file);
+        assert_eq!(read_cached(&path), None);
+        let bytes = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(get(&StaticFetch, dir.path(), URL))
+            .unwrap();
+        assert_eq!(bytes, b"png");
+        assert_eq!(read_cached(&path), Some(b"png".to_vec()));
     }
 }
