@@ -138,6 +138,36 @@ fn live_idle_and_in_game_do_not_swallow_each_other() {
     );
 }
 
+#[test]
+fn live_validity_distinguishes_legacy_from_a_reported_zero() {
+    let (_, mut payload) = load_scenario("ingame-early")
+        .into_iter()
+        .find(|(event, _)| event == "live")
+        .unwrap();
+    let LivePayload::InGame(legacy) = roundtrip(&payload) else {
+        panic!("expected a live snapshot")
+    };
+    assert_eq!(legacy.validity, None);
+    payload["gold"] = json!(0.0);
+    payload["validity"] = json!({"gold":true,"abilities":false,"scores":false});
+    let LivePayload::InGame(current) = roundtrip(&payload) else {
+        panic!("expected a live snapshot")
+    };
+    let validity = current.validity.unwrap();
+    assert!(validity.gold && !validity.abilities && !validity.scores);
+    assert_eq!(current.gold, 0.0);
+    // A malformed block is "not validated", never a reason to drop the
+    // whole snapshot: the game stays in-game and its other fields usable.
+    payload["validity"]["scores"] = json!("false");
+    let LivePayload::InGame(malformed) =
+        serde_json::from_value::<LivePayload>(payload.clone()).expect("the snapshot still parses")
+    else {
+        panic!("a malformed validity keeps the in-game variant")
+    };
+    assert_eq!(malformed.validity, None);
+    assert_eq!(malformed.items, current.items);
+}
+
 /// The backend writes the three game.cfg HUD values as `null` when game.cfg
 /// has no usable value (`host.rs::minimap_hud`). Such a snapshot must still
 /// parse as in-game, or the main window drops its in-game state, and the

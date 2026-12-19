@@ -2,8 +2,8 @@
 //! the source switch of a pro favourite, the hidden data line, the rune
 //! pages, the skill order, the two spell combos, the power spikes, the
 //! hidden item groups, the build variants of the alternative modes and the
-//! source notes of four cards. Every view is built when the old page builds
-//! its DOM, with the catalog and the language of that moment.
+//! shared data status with per-card markers. Every view is built when the old
+//! page builds its DOM, with the catalog and the language of that moment.
 
 use serde_json::{json, Value};
 
@@ -49,6 +49,7 @@ pub struct SpellCombo {
 /// One row of the power spikes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PowerRow {
+    pub id: Option<i64>,
     pub img: Img,
     pub name: String,
     pub value: String,
@@ -71,21 +72,42 @@ pub struct LiveVariant {
     pub icons: Vec<IconPart>,
 }
 
-/// The source note of a card (`details.data-source-note`): appended at the
-/// first render and refilled at every later one.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Note {
-    pub summary: String,
+/// Freshness of a recommendation section, derived only from provider facts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Freshness {
+    Current,
+    Stale,
+    Unknown,
+}
+
+/// A compact source marker shown on a live card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceMark {
+    pub freshness: Freshness,
     pub text: String,
 }
 
-/// The cards with a source note, in the order of the old renderer.
-pub const NOTE_CARDS: [(&str, &str); 4] = [
+const MARK_CARDS: [(&str, &str); 4] = [
     ("live-runes-card", "runePages"),
     ("live-spells-card", "spells"),
     ("live-skills-card", "skills"),
-    ("live-power-card", "core"),
+    ("live-card", "core"),
 ];
+
+/// The one global live data disclosure and its card markers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataStatus {
+    pub meta: crate::rec_model::MetaView,
+    pub overall: &'static str,
+    pub marks: [Option<SourceMark>; MARK_CARDS.len()],
+}
+
+impl DataStatus {
+    pub fn mark_for(&self, card: &str) -> Option<&SourceMark> {
+        let slot = MARK_CARDS.iter().position(|(id, _)| *id == card)?;
+        self.marks[slot].as_ref()
+    }
+}
 
 /// What the cards of the live board hold.
 #[derive(Debug, Clone, PartialEq)]
@@ -102,16 +124,21 @@ pub struct PanelView {
     pub power_meta: String,
     pub power: Vec<PowerRow>,
     pub items: Vec<ItemGroup>,
+    /// An active alternate-mode game owns the variants and champion tiers.
+    pub alt_owned: bool,
     /// `#live-variants[hidden]` and its cards.
     pub variants_hidden: bool,
     pub variants: Vec<LiveVariant>,
-    pub notes: [Option<Note>; 4],
+    /// One global provenance disclosure and compact per-card source markers.
+    pub status: Option<DataStatus>,
     /// `#live-act-save[hidden]`.
     pub save_hidden: bool,
     /// The recommendation the source switch renders again with, and its
     /// champion.
     pub rec: Option<Value>,
     pub champion: Option<i64>,
+    /// Evidence-bound Arena direction, target and offer priorities for the active game.
+    pub arena_decision: Option<crate::live_board::arena::ArenaDecision>,
     /// How often the panel was rendered: every render builds the hosts anew.
     pub renders: u64,
     /// How often the rune hosts, the source switch and the variant list were
@@ -156,12 +183,14 @@ impl Default for PanelView {
             power_meta: String::new(),
             power: Vec::new(),
             items: Vec::new(),
+            alt_owned: false,
             variants_hidden: true,
             variants: Vec::new(),
-            notes: [None, None, None, None],
+            status: None,
             save_hidden: false,
             rec: None,
             champion: None,
+            arena_decision: None,
             renders: 0,
             runes_renders: 0,
             source_renders: 0,
@@ -246,7 +275,12 @@ pub(crate) fn rec_from_pro(pro: &Value) -> Value {
 }
 
 /// `renderLiveSpellCombos(rec)`: at most two combos.
-pub(crate) fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<SpellCombo> {
+pub(crate) fn spell_combos(
+    assets: &Assets,
+    rec: &Value,
+    lang: Lang,
+    rift: bool,
+) -> Vec<SpellCombo> {
     list(rec, "spells")
         .iter()
         .take(2)
@@ -273,7 +307,11 @@ pub(crate) fn spell_combos(assets: &Assets, rec: &Value, lang: Lang) -> Vec<Spel
                 active: index == 0,
                 icons,
                 names: names.join(" \u{b7} "),
-                note: t("live.spellRationale", lang).into_owned(),
+                note: if rift {
+                    t("live.spellRationale", lang).into_owned()
+                } else {
+                    String::new()
+                },
                 pick: combo.get("pickRate").and_then(finite).map(pct),
                 wr: combo.get("winRate").and_then(finite).map(pct),
             }
@@ -347,6 +385,7 @@ pub(crate) fn power_spikes(
                 None => format!("#{}", index + 1),
             };
             PowerRow {
+                id: number.filter(|_| item.is_some()),
                 img: Img::new(url, None, Some(&name)),
                 name,
                 value,
@@ -459,14 +498,70 @@ pub(crate) fn live_variants(ctx: &RenderCtx<'_>, rec: &Value) -> Option<Vec<Live
     )
 }
 
-/// The text of a source note (`sourceText` of `renderRecommendationProvenance`).
+/// Projects one global status and one compact marker per live card.
+pub(crate) fn data_status(rec: &Value, lang: Lang) -> DataStatus {
+    let meta = crate::rec_model::meta_view(rec, &crate::rec_model::HiddenSections::default(), lang);
+    let rift = recommendation_mode(rec) == "RIFT";
+    let marks = MARK_CARDS.map(|(_, section)| {
+        if !rift && section == "runePages" {
+            return None;
+        }
+        let data = rec.get(section)?;
+        let present = match data {
+            Value::Array(values) => !values.is_empty(),
+            value => truthy(Some(value)),
+        };
+        if !present {
+            return None;
+        }
+        let entry_stale = rec
+            .get("provenance")
+            .and_then(|value| value.get(section))
+            .and_then(|value| value.get("stale"))
+            .is_some_and(|value| truthy(Some(value)));
+        let stale = entry_stale
+            || rec.get("stale").is_some_and(|value| truthy(Some(value)))
+            || rec.get("patchStatus").and_then(Value::as_str) == Some("stale");
+        let freshness = if stale {
+            Freshness::Stale
+        } else if rec.get("patchStatus").and_then(Value::as_str) == Some("current") {
+            Freshness::Current
+        } else {
+            Freshness::Unknown
+        };
+        Some(SourceMark {
+            freshness,
+            text: source_text(rec, section, lang),
+        })
+    });
+    let has = |freshness| {
+        marks
+            .iter()
+            .flatten()
+            .any(|mark| mark.freshness == freshness)
+    };
+    let overall = if has(Freshness::Stale) {
+        "stale"
+    } else if marks.iter().all(Option::is_none) || has(Freshness::Unknown) {
+        "unknown"
+    } else if rift && marks.iter().any(Option::is_none) {
+        // Alternate modes own their build/augment surfaces; absent Rift-only
+        // sections are not unavailable data and must not make the status partial.
+        "partial"
+    } else {
+        "current"
+    };
+    DataStatus {
+        meta,
+        overall,
+        marks,
+    }
+}
+
+/// The source text shared by provenance rows and live card markers.
 pub(crate) fn source_text(rec: &Value, section: &str, lang: Lang) -> String {
-    let entry = rec
-        .get("provenance")
-        .and_then(|provenance| provenance.get(section))
-        .cloned()
-        .unwrap_or(json!({}));
-    let context = rec.get("context").cloned().unwrap_or(Value::Null);
+    let entry = &rec["provenance"][section];
+    let context = &rec["context"];
     let pick = |own: Option<&Value>, fallback: Option<&Value>| -> Option<String> {
         if truthy(own) {
             own.map(js_text)
@@ -555,6 +650,52 @@ mod tests {
                 t("rec.metaStale", Lang::En)
             )
         );
+    }
+
+    #[test]
+    fn status_marks_stale_sections_without_claiming_unknown_data_current() {
+        let rec = json!({
+            "patchStatus": "current",
+            "core": [{"ids": [1]}],
+            "spells": [{"ids": [4]}],
+            "provenance": {"core": {"provider": "catalog", "stale": true}},
+        });
+        let status = data_status(&rec, Lang::En);
+        assert_eq!(status.overall, "stale");
+        assert!(status.marks[0].is_none());
+        assert!(matches!(
+            status.marks[1].as_ref().map(|mark| mark.freshness),
+            Some(Freshness::Current)
+        ));
+        assert!(matches!(
+            status.marks[3].as_ref().map(|mark| mark.freshness),
+            Some(Freshness::Stale)
+        ));
+    }
+
+    #[test]
+    fn alternate_modes_do_not_require_runes_or_claim_a_lane_matchup() {
+        for mode in ["ARAM", "MAYHEM", "ARENA"] {
+            let rec = json!({
+                "position":mode, "context":{"mode":mode}, "patchStatus":"current",
+                "spells":[{"ids":[4]}], "skills":{"priority":["Q"]}, "core":[{"ids":[1]}]
+            });
+            assert_eq!(data_status(&rec, Lang::En).overall, "current");
+            assert!(spell_combos(&Assets::default(), &rec, Lang::En, false)[0]
+                .note
+                .is_empty());
+        }
+    }
+
+    #[test]
+    fn status_without_patch_evidence_is_unknown() {
+        let rec = json!({"core": [{"ids": [1]}]});
+        let status = data_status(&rec, Lang::En);
+        assert_eq!(status.overall, "unknown");
+        assert!(matches!(
+            status.marks[3].as_ref().map(|mark| mark.freshness),
+            Some(Freshness::Unknown)
+        ));
     }
 
     #[test]

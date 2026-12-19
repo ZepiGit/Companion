@@ -112,6 +112,8 @@ pub mod keys {
     /// Adaptive overlay profiles document: the same spelling as
     /// `crate::overlay::profiles::PROFILES_KEY`.
     pub const OVERLAY_PROFILES_V1: &str = "overlayProfiles_v1";
+    /// Opt-in personal live performance history (`"1"` enables it).
+    pub const LIVE_PROGRESS_V1: &str = "liveProgress_v1";
 
     /// Runtime key of the `lsField_<field>` loadscreen switches.
     pub fn ls_field(field: &str) -> String {
@@ -128,12 +130,12 @@ pub mod keys {
         format!("profile_cache_v1_{puuid}")
     }
 
-    /// All 58 keys exactly once: the 55 constants plus the three parametric
+    /// All 59 keys exactly once: the 56 constants plus the three parametric
     /// families written with their placeholder. The count test pins this
     /// list.
     // Replay/test support kept out of the shipped build.
     #[cfg(any(test, feature = "test-support"))]
-    pub const KEYS: [&str; 58] = [
+    pub const KEYS: [&str; 59] = [
         TIMERS_V1,
         INHIBITORS_V1,
         SKILLS_V1,
@@ -192,6 +194,7 @@ pub mod keys {
         PATCH_SEEN_V1,
         CHAMPION_NOTES_V1,
         OVERLAY_PROFILES_V1,
+        LIVE_PROGRESS_V1,
     ];
 }
 
@@ -321,6 +324,11 @@ impl PrefStore {
 
     pub fn get(&self, key: &str) -> Option<&str> {
         self.values.get(key).map(String::as_str)
+    }
+
+    /// Tracking is opt-in. Neither absent nor malformed storage grants consent.
+    pub fn live_progress(&self) -> bool {
+        self.get(keys::LIVE_PROGRESS_V1) == Some("1")
     }
 
     /// Snapshot requests pin this generation, including same-value foreign

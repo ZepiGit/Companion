@@ -1,12 +1,14 @@
 //! The markup of `div#live-rec`: the hidden compatibility hosts, the two
-//! columns with the six reorderable cards and the Mayhem card, the customize
+//! columns with the five reorderable cards and the Mayhem card, the customize
 //! controls `setupDashboard` puts on every card, and the no-game hint.
 
 use std::rc::Rc;
 
 use companion_core::i18n::Lang;
+use companion_core::live_board::mayhem::OfferKey;
 use companion_core::live_board::{
-    Dashboard, Hosts, MatchupsCard, MayhemView, NextBuyView, Note, PanelView, MAYHEM_CARD,
+    Dashboard, Freshness, Hosts, MatchupsCard, MayhemView, NextBuyView, PanelView, SourceMark,
+    MAYHEM_CARD,
 };
 use dioxus::prelude::*;
 
@@ -30,6 +32,18 @@ pub enum CardAction {
     RunePage(usize),
     /// "Have it".
     Skip,
+    /// Open the global live data disclosure.
+    ShowStatus,
+    /// Mark one slot in the current augment offer.
+    MarkPick {
+        key: OfferKey,
+        slot: u8,
+        offer_revision: u64,
+    },
+    /// Remove a marked augment offer.
+    UnmarkPick {
+        key: OfferKey,
+    },
     /// The hidden "Save as build" of the compatibility host.
     Save,
     /// The hidden overlay button of the compatibility host.
@@ -46,17 +60,8 @@ fn base_class(id: &str) -> &'static str {
         "live-matchups" => "card live-matchups-card",
         "live-card" => "card key live-nextbuy-card",
         "live-spells-card" => "card live-spells-card",
-        _ => "card live-power-card",
+        _ => "card",
     }
-}
-
-/// The card ids as the static strings the markup uses.
-fn static_id(id: &str) -> &'static str {
-    companion_core::live_board::CARDS
-        .iter()
-        .copied()
-        .find(|known| *known == id)
-        .unwrap_or("live-power-card")
 }
 
 /// `div#live-rec` with its columns in `left`/`right` (the order the board
@@ -79,10 +84,15 @@ pub fn BoardView(
     let matchups = Rc::new(matchups);
     let next = Rc::new((next, hosts));
     let card = |id: &String| {
-        let id = static_id(id);
+        let Some(id) = companion_core::layout::LAYOUT_DEFAULT
+            .into_iter()
+            .find(|known| *known == id)
+        else {
+            return rsx! {};
+        };
         let content = match id {
             "live-matchups" => CardContent::Matchups(matchups.clone()),
-            "live-card" => CardContent::NextBuy(next.clone()),
+            "live-card" => CardContent::Build(next.clone(), panel.clone()),
             _ => CardContent::Panel(panel.clone()),
         };
         rsx! {
@@ -99,25 +109,32 @@ pub fn BoardView(
             }
         }
     };
+    let mayhem_spotlight = mayhem.spotlight;
     let mayhem_card = rsx! {
-        mayhem::MayhemCard { hidden: dashboard.is_hidden(MAYHEM_CARD), view: mayhem, lang }
+        mayhem::MayhemCard {
+            hidden: dashboard.is_hidden(MAYHEM_CARD),
+            view: mayhem,
+            lang,
+            on_action,
+        }
     };
     rsx! {
         div { class: "live-board", id: "live-rec", hidden: dashboard.board_hidden,
             Compat { panel: panel.clone(), on_action }
+            LiveDataStatus { panel: panel.clone(), lang }
             div { class: "live-column", "data-live-column": "left",
                 for id in left.iter() {
                     {card(id)}
                 }
             }
             div { class: "live-column", "data-live-column": "right",
-                if mayhem_first {
+                if mayhem_first && !mayhem_spotlight {
                     {mayhem_card.clone()}
                 }
                 for id in right.iter() {
                     {card(id)}
                 }
-                if !mayhem_first {
+                if !mayhem_first && !mayhem_spotlight {
                     {mayhem_card}
                 }
             }
@@ -173,7 +190,7 @@ fn Compat(panel: Rc<PanelView>, on_action: EventHandler<CardAction>) -> Element 
 enum CardContent {
     Panel(Rc<PanelView>),
     Matchups(Rc<MatchupsCard>),
-    NextBuy(Rc<(NextBuyView, Hosts)>),
+    Build(Rc<(NextBuyView, Hosts)>, Rc<PanelView>),
 }
 
 /// One reorderable card with the controls `setupDashboard` adds.
@@ -199,14 +216,15 @@ fn Card(
     if drop_target {
         class.push_str(" drop-target");
     }
-    let note = match &content {
-        CardContent::Panel(panel) => companion_core::live_board::panel::NOTE_CARDS
-            .iter()
-            .position(|(known, _)| *known == id)
-            .and_then(|slot| panel.notes[slot].as_ref())
-            .map(|note| (note.clone(), panel.renders)),
-        _ => None,
-    };
+    let marker = match &content {
+        CardContent::Panel(panel) | CardContent::Build(_, panel) => panel.status.as_ref(),
+        CardContent::Matchups(_) => None,
+    }
+    .and_then(|status| status.mark_for(id))
+    // Confirmed current data has nothing to report; the global status says it once.
+    .filter(|mark| mark.freshness != Freshness::Current)
+    .map(|mark| source_mark(mark, lang, on_action))
+    .unwrap_or_else(|| rsx! {});
     rsx! {
         section {
             class,
@@ -218,16 +236,22 @@ fn Card(
             }
             match content {
                 CardContent::Matchups(card) => rsx! { matchups::MatchupsCardView { card: (*card).clone(), lang } },
-                CardContent::NextBuy(next) => rsx! { next_buy::NextBuyCard { view: next.0.clone(), hosts: next.1.clone(), lang, on_action } },
-                CardContent::Panel(panel) => match id {
-                    "live-runes-card" => rsx! { runes::RunesCard { panel, lang, on_action } },
-                    "live-skills-card" => rsx! { skills::SkillsCard { panel, lang } },
-                    "live-spells-card" => rsx! { spells::SpellsCard { panel, lang } },
-                    _ => rsx! { power::PowerCard { panel, lang } },
+                CardContent::Build(next, panel) => rsx! {
+                    h2 {
+                        span { "data-i18n": "live.buildProgress", {i18n_ctx::tr(lang, "live.buildProgress").as_ref()} }
+                        {marker}
+                    }
+                    if next.1.live {
+                        next_buy::NextBuyCard { view: next.0.clone(), hosts: next.1.clone(), lang, on_action }
+                    }
+                    power::PowerCard { panel, remaining: next.0.spike_remaining, lang }
                 },
-            }
-            if let Some((note, epoch)) = note {
-                SourceNote { note, epoch }
+                CardContent::Panel(panel) => match id {
+                    "live-runes-card" => rsx! { runes::RunesCard { panel, lang, mark: marker, on_action } },
+                    "live-skills-card" => rsx! { skills::SkillsCard { panel, lang, mark: marker } },
+                    "live-spells-card" => rsx! { spells::SpellsCard { panel, lang, mark: marker } },
+                    _ => rsx! {},
+                },
             }
         }
     }
@@ -275,15 +299,74 @@ fn Controls(id: &'static str, lang: Lang, on_action: EventHandler<CardAction>) -
     }
 }
 
-/// The source note of a card: the disclosure stays, its content is refilled
-/// at every render of the panel.
 #[component]
-fn SourceNote(note: Note, epoch: u64) -> Element {
+fn LiveDataStatus(panel: Rc<PanelView>, lang: Lang) -> Element {
+    let Some(status) = &panel.status else {
+        return rsx! {};
+    };
+    let provenance = status
+        .meta
+        .provenance
+        .as_ref()
+        .filter(|p| !p.rows.is_empty());
     rsx! {
-        details { class: "data-source-note",
-            Remount { epoch,
-                summary { "{note.summary}" }
-                span { "{note.text}" }
+        details {
+            id: "live-data-status",
+            class: "live-data-status data-provenance full-width",
+            "data-freshness": status.overall,
+            summary {
+                "{status.meta.text}"
+                if status.overall == "partial" {
+                    " · " {i18n_ctx::tr(lang, "live.status.partial").as_ref()}
+                }
+            }
+            Remount { epoch: panel.renders,
+                if let Some(sources) = provenance {
+                    dl { class: "data-provenance-list", "aria-label": "{sources.summary}",
+                        for (label, text) in &sources.rows {
+                            dt { "{label}" }
+                            dd { "{text}" }
+                        }
+                    }
+                } else {
+                    {i18n_ctx::tr(lang, "rec.sectionUnavailable").as_ref()}
+                }
+            }
+        }
+    }
+}
+
+fn source_mark(mark: &SourceMark, lang: Lang, on_action: EventHandler<CardAction>) -> Element {
+    let freshness_label = i18n_ctx::tr(
+        lang,
+        match mark.freshness {
+            Freshness::Current => "rec.current",
+            Freshness::Stale => "rec.metaStale",
+            Freshness::Unknown => "rec.freshnessUnknown",
+        },
+    );
+    // A distinct glyph per state, so the state never rests on colour alone.
+    let (freshness, symbol) = match mark.freshness {
+        Freshness::Current => ("current", "M5 12l4 4 10-10"),
+        Freshness::Stale => ("stale", "M12 5v9m0 4v1"),
+        Freshness::Unknown => ("unknown", "M8 9a4 4 0 1 1 6 3.5Q12 14 12 15m0 3v1"),
+    };
+    let label = format!(
+        "{freshness_label} · {}: {}",
+        i18n_ctx::tr(lang, "rec.sources"),
+        mark.text
+    );
+    rsx! {
+        button {
+            "type": "button",
+            class: "live-source-mark {freshness}",
+            "data-freshness": freshness,
+            "aria-controls": "live-data-status",
+            "aria-label": "{label}",
+            title: "{label}",
+            onclick: move |_| on_action.call(CardAction::ShowStatus),
+            svg { view_box: "0 0 24 24", width: "14", height: "14", "aria-hidden": "true",
+                path { d: symbol, fill: "none", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round", stroke_linejoin: "round" }
             }
         }
     }

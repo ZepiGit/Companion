@@ -45,10 +45,20 @@ pub struct ChampInfo {
     pub info_magic: u8,
 }
 
+impl ChampInfo {
+    pub(crate) fn has_traits(&self) -> bool {
+        self.tags.iter().any(|tag| !tag.trim().is_empty())
+            || self.info_attack != 0
+            || self.info_defense != 0
+            || self.info_magic != 0
+    }
+}
+
 pub type ChampMap = Arc<RwLock<HashMap<i64, ChampInfo>>>;
 
 /// The champion map of one Data Dragon locale.
-type LoadFuture = Pin<Box<dyn Future<Output = anyhow::Result<HashMap<i64, ChampInfo>>> + Send>>;
+type LoadedChampions = (HashMap<i64, ChampInfo>, Option<String>);
+type LoadFuture = Pin<Box<dyn Future<Output = anyhow::Result<LoadedChampions>> + Send>>;
 
 /// Whether a gameflow phase needs the champion names: the draft and the
 /// running game. Lobby, queue and the end-of-game phases do not.
@@ -62,6 +72,9 @@ pub(crate) fn is_demand_phase(phase: &str) -> bool {
 #[derive(Default)]
 pub(crate) struct Demand {
     data_dir: OnceLock<PathBuf>,
+    /// The Data Dragon patch of the champion map now loaded. It is replaced
+    /// with every load, so after a game patch the traits name the new patch.
+    version: RwLock<Option<String>>,
     gate: tokio::sync::Mutex<Option<tokio::time::Instant>>,
     background: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -121,6 +134,10 @@ fn production_loader(dir: PathBuf) -> impl Fn(&'static str) -> LoadFuture + Send
 }
 
 impl Demand {
+    pub(crate) fn version(&self) -> Option<String> {
+        self.version.read_recover().clone()
+    }
+
     fn stop(&self) {
         if let Some(task) = self.background.lock_recover().take() {
             task.abort();
@@ -169,12 +186,17 @@ impl Demand {
         {
             return Ok(());
         }
-        let champs = load(ddragon_locale(&ui_locale(backend.storage)))
+        let (champs, version) = load(ddragon_locale(&ui_locale(backend.storage)))
             .await
             .inspect_err(|_| *failure = Some(tokio::time::Instant::now()))?;
         *failure = None;
         let count = champs.len();
-        *backend.champions.write_recover() = champs;
+        {
+            let mut map = backend.champions.write_recover();
+            // The version belongs to the map it came with; both change together.
+            *self.version.write_recover() = version;
+            *map = champs;
+        }
         let _ = backend.events.publish(
             EventName::Status,
             serde_json::json!({ "source": "ddragon", "state": format!("{count} Champions geladen") }),
@@ -212,9 +234,10 @@ async fn fetch_champions<F: Fetch>(
     fetch: &F,
     data_dir: &Path,
     locale: &str,
-) -> anyhow::Result<HashMap<i64, ChampInfo>> {
+) -> anyhow::Result<LoadedChampions> {
     let data = crate::static_data::champion_list(fetch, data_dir, locale).await?;
-    parse_champion_data(&data)
+    let version = data["version"].as_str().filter(|v| !v.is_empty());
+    Ok((parse_champion_data(&data)?, version.map(str::to_owned)))
 }
 
 /// Builds the champion map from champion.json. It is a pure function that skips
@@ -356,10 +379,10 @@ mod tests {
             let attempt = calls.fetch_add(1, Ordering::SeqCst);
             Box::pin(async move {
                 anyhow::ensure!(attempt >= failures, "offline");
-                Ok(HashMap::from([(
-                    266,
-                    parse_champ("Aatrox", &serde_json::json!({})),
-                )]))
+                Ok((
+                    HashMap::from([(266, parse_champ("Aatrox", &serde_json::json!({})))]),
+                    Some("16.24.1".into()),
+                ))
             })
         }
     }
@@ -431,6 +454,7 @@ mod tests {
             .get()
             .contains("1 Champions geladen"));
         assert_eq!(backend.champions.read_recover().len(), 1);
+        assert_eq!(demand.version().as_deref(), Some("16.24.1"));
         ensure(&backend).await;
         demand.request_with(&app, counting_loader(&calls, 1), RETRY_PAUSE);
         assert_eq!(calls.load(Ordering::SeqCst), 2);

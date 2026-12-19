@@ -156,7 +156,7 @@ const PROVENANCE_LABELS: [(&str, &str); 10] = [
 
 /// `updateRecActionMeta(rec)` without the head: the data line and its
 /// provenance.
-pub(super) fn meta_view(rec: &Value, hidden: &HiddenSections, lang: Lang) -> MetaView {
+pub(crate) fn meta_view(rec: &Value, hidden: &HiddenSections, lang: Lang) -> MetaView {
     let mode = recommendation_mode(rec);
     let mut parts = vec![
         patch_text(rec, lang).unwrap_or_else(|| t("rec.patchUnknown", lang).into_owned()),

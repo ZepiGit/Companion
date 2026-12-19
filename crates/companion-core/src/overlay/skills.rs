@@ -83,6 +83,112 @@ impl ChampionTable {
 /// `SK_CAP` (ui/overlay.js:631): the keys in row order with their rank caps.
 const SKILLS: [(char, f64); 4] = [('Q', 5.0), ('W', 5.0), ('E', 5.0), ('R', 3.0)];
 
+/// Validates the complete Arena order emitted by the provider. Partial or
+/// malformed orders are not safe inputs for a concrete next-point hint.
+pub fn valid_arena_skill_order(order: &[i64]) -> bool {
+    if order.len() != 18 || !order.iter().all(|point| (1..=4).contains(point)) {
+        return false;
+    }
+    let mut counts = [0usize; 4];
+    for &point in order {
+        counts[point as usize - 1] += 1;
+    }
+    let ultimate_levels: Vec<usize> = order
+        .iter()
+        .enumerate()
+        .filter_map(|(index, point)| (*point == 4).then_some(index))
+        .collect();
+    counts[..3] == [5, 5, 5]
+        && counts[3] == 3
+        && matches!(ultimate_levels.as_slice(), [5, 9, 15] | [5, 10, 15])
+}
+
+/// Returns the first still-unfilled point of a verified order.
+pub fn next_point(order: &[char], ranks: [u8; 4]) -> Option<char> {
+    if order.len() != 18 {
+        return None;
+    }
+    next_saved_point(order, ranks)
+}
+
+/// The saved plan may be partial; never suggest a point beyond its last entry.
+pub(crate) fn next_saved_point(order: &[char], ranks: [u8; 4]) -> Option<char> {
+    if !order.iter().all(|key| matches!(key, 'Q' | 'W' | 'E' | 'R')) {
+        return None;
+    }
+    let caps = [5u8, 5, 5, 3];
+    let keys = ['Q', 'W', 'E', 'R'];
+    order.iter().enumerate().find_map(|(position, key)| {
+        let index = keys.iter().position(|candidate| candidate == key)?;
+        let used = order[..position]
+            .iter()
+            .filter(|seen| **seen == *key)
+            .count();
+        (used >= usize::from(ranks[index]) && ranks[index] < caps[index]).then_some(*key)
+    })
+}
+
+#[cfg(test)]
+mod arena_skill_order_tests {
+    use super::next_point;
+
+    fn order() -> Vec<char> {
+        "QWEQQRQQWRWWWEEREE".chars().collect()
+    }
+
+    #[test]
+    fn next_point_tracks_ranks_caps_and_ultimate_levels() {
+        let cases = [
+            ([0, 0, 0, 0], Some('Q')),
+            ([1, 1, 1, 0], Some('Q')),
+            ([5, 5, 5, 0], Some('R')),
+            ([5, 5, 5, 3], None),
+            ([5, 5, 4, 2], Some('R')),
+        ];
+        for (ranks, expected) in cases {
+            assert_eq!(next_point(&order(), ranks), expected, "ranks: {ranks:?}");
+        }
+        let order_11 = "QWEQQRQQWRWWWEEREE".chars().collect::<Vec<_>>();
+        assert_eq!(next_point(&order_11, [5, 5, 5, 2]), Some('R'));
+    }
+
+    #[test]
+    fn saved_points_follow_partial_plans_without_relaxing_the_arena_contract() {
+        for (plan, ranks, expected) in [
+            ("QWEQ", [1, 0, 1, 0], Some('W')),
+            ("QQQQQQ", [5, 0, 0, 0], None),
+            ("QWEX", [1, 0, 1, 0], None),
+            ("QWEQQRQQWRWWWEEREE", [1, 0, 1, 0], Some('W')),
+        ] {
+            let keys: Vec<_> = plan.chars().collect();
+            assert_eq!(super::next_saved_point(&keys, ranks), expected, "{plan}");
+            let arena = if keys.len() == 18 { expected } else { None };
+            assert_eq!(next_point(&keys, ranks), arena, "{plan}");
+        }
+    }
+
+    /// A Rift order is never the order of an ARAM game, so the performance
+    /// verdict cannot judge ARAM ranks against it.
+    #[test]
+    fn saved_order_keys_belong_to_the_mode_they_were_saved_for() {
+        let saved = serde_json::json!({"103": {
+            "order": ["Q", "W", "E", "Q"],
+            "context": {"mode": "RIFT", "modeVariant": null}
+        }});
+        let prefs = crate::prefs::PrefStore::with_snapshot(
+            "main",
+            [(crate::prefs::keys::SKILL_ORDER_V1, saved.to_string())],
+        );
+        let rift = serde_json::json!({"queueId": 420, "gameMode": "CLASSIC", "mapId": 11});
+        let aram = serde_json::json!({"queueId": 450, "gameMode": "ARAM", "mapId": 12});
+        assert_eq!(
+            super::saved_order_keys(&prefs, 103, &rift),
+            Some(vec!['Q', 'W', 'E', 'Q'])
+        );
+        assert_eq!(super::saved_order_keys(&prefs, 103, &aram), None);
+    }
+}
+
 /// One of the four keys of the row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SkillKey {
@@ -235,6 +341,18 @@ impl Order {
         };
         SKILLS.iter().any(|(key, _)| *key == skill).then_some(skill)
     }
+}
+
+/// The saved skill order of `champion` as letters, only while it was saved for
+/// the running game's mode and variant (the same check the overlay panel
+/// does). `None` for an order of another mode, so a Rift order is never
+/// judged in ARAM.
+pub fn saved_order_keys(prefs: &PrefStore, champion: i64, live: &Value) -> Option<Vec<char>> {
+    let order = saved_order(prefs, champion, &normalize_context(live))?;
+    let keys: Vec<char> = (0..order.len())
+        .map_while(|index| order.skill_at(index))
+        .collect();
+    (!keys.is_empty()).then_some(keys)
 }
 
 /// `LolData.getSkillOrder(champId, normalizeContext(p))` (ui/shared.js:1048)

@@ -189,7 +189,7 @@ fn valid_args(cmd: CommandName) -> Value {
             json!({ "slug": "ahri", "championId": 103 })
         }
         C::GetDraftIntel => json!({
-            "myChampionId": 103, "allyIds": [1, 2], "enemyIds": [3, 4]
+            "myChampionId": 103, "allyIds": [1, 2], "enemyIds": [3, 4], "candidateIds": [5, 6]
         }),
         C::GetPickSuggestions => json!({
             "enemyIds": [3, 4], "position": "MID", "tier": "emerald_plus", "region": "euw"
@@ -296,7 +296,15 @@ async fn an_argument_must_be_the_camel_case_name_tauri_accepts() {
             json!({ "myChampionId": 103, "allyIds": [], "enemyIds": [] }),
         )
         .await;
-    assert!(accepted.is_ok(), "{accepted:?}");
+    assert!(accepted.unwrap().get("candidates").is_none());
+    let partial = backend
+        .invoke(
+            CommandName::GetDraftIntel,
+            json!({"myChampionId":103,"allyIds":[103],"enemyIds":[],"candidateIds":[99]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(partial["candidates"], json!([]));
     let refused = backend
         .invoke(
             CommandName::GetDraftIntel,

@@ -102,6 +102,21 @@ test("the draft board condenses champ select into one surface of the live tab", 
   await expect(page.locator("#tab-recs #sec-draft-intel, #tab-recs #sec-lobby-scout, #tab-recs #col-enemies")).toHaveCount(0);
 });
 
+test("the ARAM bench and team-needs consequence stay in champ select only", async ({ page }) => {
+  await page.goto("/?preview=draft-aram-bench");
+  await expect(page.locator("#draft-choices")).toBeVisible();
+  await expect(page.locator("#draft-choices [data-champion-id]")).toHaveCount(12);
+  await expect(page.locator("#draft-choices .draft-aram-needs")).toBeVisible();
+  await expect(page.locator("#draft-choices .draft-choice-fit")).toHaveCount(1);
+  await expect(page.locator("#draft-choices .draft-choice-fit")).toContainText(tr("live.aram.addMagic", "en"));
+  await page.goto("/?preview=ingame-aram");
+  await expect(page.locator("#draft-choices")).toBeHidden();
+  await expect(page.locator("#team-damage")).toBeVisible();
+  await expect(page.locator("#team-damage .team-damage-consequence")).not.toHaveCount(0);
+  await expect(page.locator("#live-aram-needs")).toBeVisible();
+  await expect(page.locator("#live-aram-needs li")).not.toHaveCount(0);
+});
+
 test("outside champ select the draft board stays hidden", async ({ page }) => {
   await page.goto("/?preview=ingame-mid");
   await expect(page.locator("#badge-live")).toHaveClass(/on/);

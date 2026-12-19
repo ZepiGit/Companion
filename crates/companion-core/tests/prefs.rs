@@ -30,6 +30,26 @@ fn a_foreign_confirmation_invalidates_only_its_keys_snapshot_even_at_the_same_va
 }
 
 #[test]
+fn progress_requires_explicit_opt_in_and_rolls_back_failed_writes() {
+    let mut store = PrefStore::new("main");
+    assert!(!store.live_progress());
+    for value in ["0", "true", " 1", "01", ""] {
+        let corrupt = PrefStore::with_snapshot("main", [(keys::LIVE_PROGRESS_V1, value)]);
+        assert!(!corrupt.live_progress());
+    }
+    let enable = store.set_item(keys::LIVE_PROGRESS_V1, "1").unwrap();
+    assert!(store.live_progress());
+    store.write_failed(&enable.ticket);
+    assert!(!store.live_progress());
+    let mut restored = PrefStore::with_snapshot("main", [(keys::LIVE_PROGRESS_V1, "1")]);
+    assert!(restored.live_progress());
+    let disable = restored.set_item(keys::LIVE_PROGRESS_V1, "0").unwrap();
+    assert!(!restored.live_progress());
+    restored.write_failed(&disable.ticket);
+    assert!(restored.live_progress());
+}
+
+#[test]
 fn prefs_reproduce_the_storage_js_golden() {
     // Porting contract (ticket 19): snapshot load, write-through, remote
     // changes, own echoes, pending-write priority and failed-write rollback.
@@ -234,8 +254,9 @@ fn every_contract_key_exists_exactly_once() {
         "patchSeen_v1",
         "championNotes_v1",
         "overlayProfiles_v1",
+        "liveProgress_v1",
     ];
-    assert_eq!(contract.len(), 58, "contract.md lists 58 keys");
+    assert_eq!(contract.len(), 59, "the preference catalog lists 59 keys");
     let mut catalog: Vec<&str> = keys::KEYS.to_vec();
     catalog.sort_unstable();
     let mut expected: Vec<&str> = contract.to_vec();
@@ -251,6 +272,16 @@ fn every_contract_key_exists_exactly_once() {
         "the recommendation switches use the registry's key"
     );
     assert_eq!(keys::profile_cache("puuid-1"), "profile_cache_v1_puuid-1");
+}
+
+#[test]
+fn live_progress_is_strictly_opt_in() {
+    let mut store = PrefStore::new("test-window");
+    assert!(!store.live_progress());
+    store.set_item(keys::LIVE_PROGRESS_V1, "yes");
+    assert!(!store.live_progress());
+    store.set_item(keys::LIVE_PROGRESS_V1, "1");
+    assert!(store.live_progress());
 }
 
 #[test]

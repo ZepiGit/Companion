@@ -11,12 +11,13 @@ use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub(crate) fn SpellsCard(panel: Rc<PanelView>, lang: Lang) -> Element {
+pub(crate) fn SpellsCard(panel: Rc<PanelView>, lang: Lang, mark: Element) -> Element {
     rsx! {
         h2 {
             span { "data-i18n": "live.spells", {i18n_ctx::tr(lang, "live.spells").as_ref()} }
             " "
             span { class: "tag", "data-i18n": "live.topCombos", {i18n_ctx::tr(lang, "live.topCombos").as_ref()} }
+            {mark}
         }
         div { id: "live-spells",
             Remount { epoch: panel.renders,

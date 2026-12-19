@@ -1,0 +1,16 @@
+{
+  "patch": "16.24",
+  "arena": {
+    "back_to_basics": {"id": 4, "description": "cannot use your Ultimate Ability"},
+    "cant_touch_this": {"id": 11, "description": "Casting your Ultimate makes you Invulnerable"},
+    "celestial_body": {"id": 13, "description": "Gain Health, but you deal less damage"},
+    "dashing": {"id": 19, "description": "dash, leap, blink, or teleport Abilities gain Ability Haste"},
+    "eureka": {"id": 30, "description": "Ability Haste equal to Ability Power"}
+  },
+  "mayhem": {
+    "bread_and_butter": {"id": 1103, "description": "Your Q gains Ability Haste"},
+    "bread_and_jam": {"id": 1150, "description": "Your W gains Ability Haste"},
+    "bread_and_cheese": {"id": 1151, "description": "Your E gains Ability Haste"},
+    "with_haste": {"id": 1098, "description": "Move Speed equal to Ability Haste"}
+  }
+}

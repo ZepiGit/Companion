@@ -10,20 +10,27 @@
 //! drawer's focus). Pinned against the running JS through
 //! `tests/golden/live_board.json` (`tools/oracle/cases/live_board.mjs`).
 
+pub mod aram;
+pub mod arena;
 pub mod board;
+pub mod build_window;
 pub mod dashboard;
+pub mod facts;
 pub mod mayhem;
 pub mod next_buy;
 pub mod panel;
+pub mod performance;
+pub mod synergy;
 // Replay/test support kept out of the shipped build.
 #[cfg(any(test, feature = "test-support"))]
 pub mod script;
 
 pub use board::{live_event, Effect, Env, Hosts, LiveBoard, MatchupsCard, Outcome};
 pub use dashboard::{Dashboard, Focus, Rect, Toast, CARDS, MAYHEM_CARD};
-pub use mayhem::{MayhemRow, MayhemView};
+pub use facts::{team_facts, Channel, KitCounts, SideFacts, TeamFacts};
+pub use mayhem::{AdviceLine, MarkedPick, MayhemRow, MayhemView, OfferKey, OfferSlot, TierScope};
 pub use next_buy::NextBuyView;
-pub use panel::{LiveAugment, Note, PanelView, SkillsHost};
+pub use panel::{DataStatus, Freshness, LiveAugment, PanelView, SkillsHost, SourceMark};
 
 /// Percentages in physical, magic, true order. Never mix live totals with
 /// averages from a different population, even if just one player is missing.

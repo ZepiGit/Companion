@@ -1,4 +1,4 @@
-import { emit, expect, stored, test } from "../live-suite.fixture.js";
+import { DICTIONARY, emit, expect, overflowGate, overrideCommands, stored, test } from "../live-suite.fixture.js";
 
 // The live board of the live tab in the Dioxus app against the preview mock:
 // the cards of the running game and of the champ select (runes, skill order,
@@ -26,16 +26,124 @@ async function openBoard(page, scenario = "champ-select-ahri") {
 test("the running game fills the board: runes, skills, next buy with its gold bar, spells and power spikes", async ({ page }) => {
   await openBoard(page, "ingame-jinx");
   await expect(page.locator("#live-empty")).toBeHidden();
-  await expect(page.locator("#live-card")).toBeVisible();
-  await expect(page.locator("#next-row")).toBeVisible();
+  const progress = page.locator("#live-card");
+  await expect(progress).toBeVisible();
+  await expect(page.locator("#live-power-card")).toHaveCount(0);
+  await expect(progress.locator("#next-row")).toBeVisible();
+  await expect(progress.locator("#next-skip")).toBeVisible();
   await expect(page.locator("#next-progress")).toHaveAttribute("style", /^transform: scaleX\([0-9.]+\);$/);
   const track = page.locator("#next-row .live-gold-track");
   await expect(track).toHaveAttribute("role", "progressbar");
   await expect(track).not.toHaveAttribute("aria-hidden", /.*/);
   await expect(page.locator("#live-skills .loadout-skill-grid")).toHaveCount(1);
   await expect(page.locator("#live-spells .live-spell-combo")).toHaveCount(2);
-  await expect(page.locator("#live-power-spikes .live-power-row")).not.toHaveCount(0);
+  await expect(progress.locator("#live-power-spikes .live-power-row").first()).toBeVisible();
+  const sections = progress.locator("#next-row, #live-power-spikes, #live-variants, #live-augments");
+  expect(await sections.evaluateAll((nodes) => nodes.map((node) => node.id))).toEqual([
+    "next-row", "live-power-spikes", "live-variants", "live-augments",
+  ]);
   await expect(page.locator("#badge-live")).toHaveClass(/on/);
+});
+
+test("live status opens by keyboard and the freshness marker returns focus to its summary", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  await openBoard(page, "ingame-jinx");
+  const status = page.locator("#live-data-status");
+  const summary = status.locator("summary");
+  await summary.press("Enter");
+  await expect(status).toHaveJSProperty("open", true);
+  await summary.press("Space");
+  await expect(status).toHaveJSProperty("open", false);
+  const marker = page.locator("#live-card .live-source-mark");
+  await expect(marker).toHaveAttribute("data-freshness", "unknown");
+  // Icon-sized control in the card title: the state is its accessible name and tooltip.
+  await expect(marker).toHaveText("");
+  await expect(marker).toHaveAttribute("aria-label", new RegExp(`^${DICTIONARY["rec.freshnessUnknown"].en} · `));
+  await expect(page.locator("#live-card > h2 .live-source-mark")).toHaveCount(1);
+  const box = await marker.boundingBox();
+  expect(box.height).toBeGreaterThanOrEqual(32);
+  await marker.press("Enter");
+  await expect(status).toHaveJSProperty("open", true);
+  await expect(summary).toBeFocused();
+  await expect(page.locator("#live-spike-remaining")).toContainText("2 items away");
+  expect(await overflowGate(page, ["#live-rec", "#live-data-status", "#live-card"])).toEqual([]);
+});
+
+test("unknown gold removes affordability and an unknown inventory removes the purchase projection", async ({ page }) => {
+  await openBoard(page, "ingame-gold-short");
+  const live = await scenarioLive(page, "ingame-gold-short");
+  const tick = { ...live, gold: 0, validity: { gold: false, abilities: true, scores: true } };
+  await emit(page, "live", tick);
+  await expect(page.locator("#next-gold")).toHaveText(DICTIONARY["live.buy.goldUnknown"].en);
+  await expect(page.locator("#live-card [role=progressbar]")).toHaveCount(0);
+  await expect(page.locator("#next-components-wrap")).toBeHidden();
+  await emit(page, "live", { ...tick, validity: { ...tick.validity, gold: true } });
+  await expect(page.locator("#next-row [role=progressbar]")).toHaveAttribute("aria-valuenow", "0");
+  await emit(page, "live", { ...tick, players: tick.players.map(p => p.isMe ? { ...p, items: null } : p) });
+  await expect(page.locator("#next-inventory")).toHaveText(DICTIONARY["live.buy.inventoryUnknown"].en);
+  await expect(page.locator("#next-row")).toBeHidden();
+  await expect(page.locator("#live-spike-remaining")).toHaveCount(0);
+});
+
+test("buy alternatives disclose their live evidence and patch by keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 720 });
+  // Data Dragon 16.18.1: the preview slice lacks Void Staff and its jewel.
+  await overrideCommands(page, {
+    get_item_db: `(answer) => {
+      const items = answer.items ?? answer;
+      items[4630] = { ...items[1026], name: "Blighting Jewel", image: "4630.png", gold: 1100, from: [1052], tags: ["MagicPenetration", "SpellDamage"] };
+      items[3135] = { ...items[3089], name: "Void Staff", image: "3135.png", gold: 3000, from: [4630, 1026], tags: ["MagicPenetration", "SpellDamage"] };
+      return answer;
+    }`,
+  });
+  await openBoard(page, "ingame-gold-short");
+  const live = await scenarioLive(page, "ingame-gold-short");
+  const enemies = live.players.filter(p => p.team !== live.team);
+  for (const player of enemies.slice(0, 2)) player.items = [{ id: 3065, count: 1, slot: 0 }];
+  await emit(page, "live", live);
+  const alternatives = page.locator("#next-alternatives");
+  await expect(alternatives.locator(".component-name")).toHaveText("Void Staff");
+  await expect(alternatives.locator(".component-reason")).toHaveText(DICTIONARY["live.buy.enemyMagicResist"].en.replace("{n}", "2"));
+  await expect(alternatives.locator(".component-missing")).toContainText("200");
+  await alternatives.locator("summary").press("Enter");
+  const source = alternatives.locator("details p");
+  await expect(source).toBeVisible();
+  await expect(source).toContainText(DICTIONARY["live.buy.inventorySource"].en);
+  await expect(source).toContainText("16.18.1");
+  expect(await overflowGate(page, ["#live-rec", "#live-card", "#next-alternatives", "#next-alternatives details"])).toEqual([]);
+});
+
+test("a running ARAM game owns skills and spells without duplicate dashboard cards", async ({ page }) => {
+  await page.goto("/?preview=ingame-aram&pet=off");
+  await expect(page.locator("#live-data-status")).toBeVisible();
+  await expect(page.locator("#live-skills-card")).toBeHidden();
+  await expect(page.locator("#live-spells-card")).toBeHidden();
+  await expect(page.locator("#live-spells")).not.toContainText(DICTIONARY["live.spellRationale"].en);
+});
+
+test("champ select shows power spikes without a purchase row or skip action", async ({ page }) => {
+  await openBoard(page);
+  await expect(page.locator("#live-card #live-power-spikes .live-power-row").first()).toBeVisible();
+  await expect(page.locator("#next-row, #next-skip, #live-build-tag")).toHaveCount(0);
+});
+
+test("a draft mode change replaces Rift spikes with variants or champion tiers, never a purchase", async ({ page }) => {
+  await openBoard(page);
+  const draft = await page.evaluate(async () => {
+    await window.previewRuntime.replaySettled();
+    const events = window.__LOLCOMPANION_PREVIEW_FIXTURES__.scenarios["champ-select-ahri"];
+    return events.find(([name]) => name === "champ-select")[1];
+  });
+  const pick = { ...draft, role: null, position: null, mapId: 12, enemies: [], enemyPositions: [] };
+  const progress = page.locator("#live-card");
+  await emit(page, "champ-select", { ...pick, mode: "ARAM", gameMode: "ARAM", queueId: 450 });
+  await expect(progress.locator("#live-variants .build-variant").first()).toBeVisible();
+  await expect(progress.locator("#live-power-spikes, #next-row")).toHaveCount(0);
+  await emit(page, "champ-select", { ...pick, mode: "MAYHEM", gameMode: "KIWI", queueId: 2400 });
+  await expect(progress.locator("#live-augments .live-augment").first()).toContainText("Preview Prismatic S");
+  await expect(progress.locator("#live-augments")).toBeVisible();
+  await expect(progress.locator("#live-variants")).toBeHidden();
+  await expect(progress.locator("#live-power-spikes, #next-row")).toHaveCount(0);
 });
 
 test("the no-game hint opens the Champions and the Builds tab", async ({ page }) => {
@@ -79,10 +187,11 @@ test("customize opens, hides, restores, moves by keyboard and closes with the fo
 
   // ▲ on the last card moves it one place up among the visible cards.
   const before = await order(page);
-  await page.locator('[data-reorder="live-power-card"] .card-move-up').click();
-  const after = await order(page);
-  expect(after[1].indexOf("live-power-card")).toBe(before[1].indexOf("live-power-card") - 1);
-  await expect.poll(() => stored(page, "liveLayout_v1")).toBe(JSON.stringify([...after[0], ...after[1]]));
+  expect(before).toEqual([["live-runes-card", "live-skills-card", "live-matchups"], ["live-card", "live-spells-card"]]);
+  await page.locator('[data-reorder="live-spells-card"] .card-move-up').click();
+  const after = [before[0], ["live-spells-card", "live-card"]];
+  await expect.poll(() => order(page)).toEqual(after);
+  await expect.poll(() => stored(page, "liveLayout_v1")).toBe(JSON.stringify(after.flat()));
   await expect(page.locator("#dashboard-toast")).toContainText("Layout updated");
 
   await page.keyboard.press("Escape");
@@ -98,23 +207,23 @@ test("customize opens, hides, restores, moves by keyboard and closes with the fo
 test("a keyboard move re-appends the cards: the focus falls back to the page like on the old board", async ({ page }) => {
   await openBoard(page);
   await page.locator("#customize-btn").click();
-  const up = page.locator('[data-reorder="live-power-card"] .card-move-up');
+  const up = page.locator('[data-reorder="live-spells-card"] .card-move-up');
   await up.focus();
   await page.keyboard.press("Enter");
-  await expect.poll(async () => (await order(page))[1]).toEqual(["live-card", "live-power-card", "live-spells-card"]);
+  await expect.poll(async () => (await order(page))[1]).toEqual(["live-spells-card", "live-card"]);
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
 });
 
 test("a stored order and hidden widgets come back when the board applies the layout again", async ({ page }) => {
   await openBoard(page);
   await page.locator("#customize-btn").click();
-  await page.locator('[data-reorder="live-power-card"] .card-move-up').click();
-  await page.locator('[data-reorder="live-power-card"] .card-move-up').click();
+  await page.locator('[data-reorder="live-spells-card"] .card-move-up').click();
+  await page.locator('[data-reorder="live-spells-card"] .card-move-up').click();
   await page.locator('[data-reorder="live-runes-card"] .card-remove-btn').click();
   await page.locator("#close-drawer-btn").dispatchEvent("click");
   const saved = await order(page);
   // Hiding a card applies the stored order again: the two moves stand.
-  expect(saved).toEqual([["live-runes-card", "live-skills-card", "live-matchups"], ["live-power-card", "live-card", "live-spells-card"]]);
+  expect(saved).toEqual([["live-runes-card", "live-skills-card", "live-spells-card"], ["live-matchups", "live-card"]]);
   const layout = await stored(page, "liveLayout_v1");
   const hidden = await stored(page, "liveHidden_v1");
   expect(hidden).toBe('["live-runes-card"]');
@@ -125,7 +234,7 @@ test("a stored order and hidden widgets come back when the board applies the lay
   await emit(page, "app-storage-changed", { key: "liveLayout_v1", value: layout, sourceId: "backend" });
   await emit(page, "app-storage-changed", { key: "liveHidden_v1", value: hidden, sourceId: "backend" });
   // The fresh page starts in the default order.
-  expect((await order(page))[1]).toEqual(["live-card", "live-spells-card", "live-power-card"]);
+  expect((await order(page))[1]).toEqual(["live-card", "live-spells-card"]);
   await page.locator("#customize-btn").click();
   await expect.poll(() => order(page)).toEqual(saved);
   await expect(page.locator("#live-runes-card")).toBeHidden();
@@ -139,7 +248,7 @@ test("a drag across the columns moves the very card and saves the order", async 
   await page.locator("#customize-btn").click();
   await page.evaluate(() => { document.getElementById("live-skills-card").__marker = "kept"; });
   const handle = page.locator('[data-reorder="live-skills-card"] .card-drag-handle');
-  const target = page.locator("#live-power-card");
+  const target = page.locator("#live-spells-card");
   const from = await handle.boundingBox();
   const to = await target.boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

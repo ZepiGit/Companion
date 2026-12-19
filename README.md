@@ -182,6 +182,29 @@ die Desktop-App installiert diese Tastaturkürzel nicht.
   Runen, Mayhem und Arena nicht. Keine ARAM-Ersatzbuilds unter Mayhem und keine
   Rift-ProBuilds als vermeintliche Modusempfehlung. Frische und tatsächliche
   Region/Rangpopulation bleiben sichtbar statt pauschal „patch-aktuell“.
+- **Live im Spiel:** Der nächste Kauf, das fehlende Gold, die Power-Spikes und
+  die Buildvarianten stehen in einer Karte. Situative Alternativen nennen den
+  beobachteten Anlass, nicht einen vermeintlich optimalen Kauf. Eine Zeile
+  über den Karten nennt den Datenstand; Karten mit veralteten oder
+  unbestätigten Daten tragen ein Symbol, das dorthin führt. Einen
+  Profi-Vergleich zeigt der Live-Tab nicht, ProBuilds stehen unter Champs und
+  Builds. In ARAM zeigt die Ansicht, was dem eigenen Team fehlt, und den
+  Itemwert beider Teams. In Arena leitet ein Entscheidungsblock aus gekauften
+  Items und markierten Augments eine Richtung ab. In Mayhem steht eine
+  erkannte Augment-Auswahl oben, je Augment mit Tier und Wirkung, dazu Grund
+  und Risiko, wo die Wirkung geprüft ist; die eigene Wahl lässt sich
+  markieren. Diese Hinweise ersetzen weder fehlende Tiers noch eine unsichere
+  Erkennung.
+- **Spielverlauf:** Unter Live → Anpassen lässt sich eine Karte einschalten,
+  die die Partie mitverfolgt: Level- und Itemwert-Vorsprung gegenüber dem
+  Gegner derselben Rolle, nächster Power-Spike, Skill-Reihenfolge, K/D/A und
+  Wards. Der Vergleich trennt den Wert gekaufter Items vom verfügbaren Gold.
+  Fehlt eine eindeutige Gegenseite, entfällt der jeweilige Vergleich. Das
+  Build-Fenster zeigt, wann du dasselbe Item in eigenen früheren Partien
+  gekauft hast (gleicher Champion, gleiche Rolle, Warteschlange und
+  Patchfamilie). Es erscheint erst ab fünf solchen Partien und nennt deren
+  Anzahl; eine Prognose aus dem aktuellen Gold gibt es nicht. Die Karte ist
+  anfangs ausgeschaltet und fragt ausgeschaltet keine Partien ab.
 - **Draft-Board** (Live-Tab, nur im Champ Select): eine Fläche, eine
   Entscheidung pro Blick — vor dem Pick Gegner-Leiste + Pick-Advisor, nach dem
   Pick die Lane-Zeile „Ich vs Lane-Gegner/Bot-Duo" mit op.gg-Winrate (volle

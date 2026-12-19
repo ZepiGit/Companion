@@ -595,8 +595,14 @@ impl InProcBackend {
             }
             Call::GetMayhemTiers => mayhem::get_mayhem_tiers(&backend).await,
             Call::GetDraftIntel(a) => json_of(
-                draft_intel::get_draft_intel(&backend, a.my_champion_id, a.ally_ids, a.enemy_ids)
-                    .await,
+                draft_intel::get_draft_intel(
+                    &backend,
+                    a.my_champion_id,
+                    a.ally_ids,
+                    a.enemy_ids,
+                    a.candidate_ids,
+                )
+                .await,
             ),
             Call::GetPickSuggestions(a) => {
                 pick_advisor::get_pick_suggestions(

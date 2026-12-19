@@ -76,6 +76,26 @@ pub struct Session {
     pub mode: Mode,
     pub mode_variant: Option<String>,
     pub game_patch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recognition: Option<Recognition>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Recognition {
+    pub method: &'static str,
+    pub matching: &'static str,
+    pub catalog_patch: String,
+    pub catalog_locale: String,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Effect {
+    pub text: String,
+    pub stats: Vec<String>,
+    pub ability_refs: Vec<String>,
+    pub danger: Vec<String>,
 }
 
 pub use crate::augment_vision::Rect;
@@ -94,6 +114,10 @@ pub struct Choice {
     pub card_rect_px: Option<Rect>,
     pub identity_confidence: f32,
     pub rating: Option<Rating>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode_comparison: Option<Rating>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effect: Option<Effect>,
 }
 impl Choice {
     fn same_identity(&self, other: &Self) -> bool {
@@ -239,6 +263,8 @@ pub struct Snapshot {
     pub geometry: Option<Geometry>,
     pub choices: Vec<Choice>,
     pub uncertainty_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recognition: Option<Recognition>,
 }
 
 #[derive(Clone, Debug)]
@@ -388,7 +414,14 @@ impl SelectionState {
         self.revision += 1;
     }
     fn watchdog(&mut self, now: u64) -> bool {
-        if self.open() && !self.fresh(now) && self.reason.as_deref() != Some("evidence_expired") {
+        // A late return to the game can close an offer long after the last visible frame.
+        if self.open()
+            && !self.fresh(now)
+            && !matches!(
+                self.reason.as_deref(),
+                Some("evidence_expired" | "cards_not_visible")
+            )
+        {
             self.obscure("evidence_expired".into());
             true
         } else {
@@ -433,7 +466,19 @@ impl SelectionState {
                     self.invalidate(Phase::Unknown, Some("invalid_cards_or_geometry".into()));
                     return true;
                 }
-                let new_offer = self.offer_id.is_none();
+                let same_choice = self
+                    .choices
+                    .iter()
+                    .zip(&choices)
+                    .any(|(old, new)| old.same_identity(new));
+                // A cards-not-visible hide closes one round without proving a
+                // pick. If all three cards are new when the dialog returns,
+                // this is the next round; a one- or two-slot change remains a
+                // reroll of the held offer.
+                let new_offer = self.offer_id.is_none()
+                    || (self.phase == Phase::PendingHidden
+                        && self.reason.as_deref() == Some("cards_not_visible")
+                        && !same_choice);
                 let changed = new_offer
                     || self
                         .choices
@@ -446,14 +491,17 @@ impl SelectionState {
                 }
                 // Ratings only arrive through a verified provider ticket path.
                 for c in &mut choices {
-                    c.rating = if !new_offer && !c.key.is_empty() && c.identity_confidence >= 0.99 {
-                        self.choices
-                            .get(c.slot as usize)
-                            .filter(|old| old.same_identity(c))
-                            .and_then(|old| old.rating.clone())
-                    } else {
-                        None
-                    };
+                    let recognized = !c.key.is_empty() && c.identity_confidence >= 0.99;
+                    if !recognized {
+                        c.effect = None;
+                    }
+                    let previous = self
+                        .choices
+                        .get_mut(c.slot as usize)
+                        .filter(|old| !new_offer && recognized && old.same_identity(c));
+                    (c.rating, c.mode_comparison) = previous.map_or((None, None), |old| {
+                        (old.rating.take(), old.mode_comparison.take())
+                    });
                 }
                 if changed {
                     self.offer_revision += 1;
@@ -538,6 +586,7 @@ impl SelectionState {
             geometry: self.geometry.clone(),
             choices: self.choices.clone(),
             uncertainty_reason: self.reason.clone(),
+            recognition: self.session.as_ref().and_then(|s| s.recognition.clone()),
         }
     }
     pub fn rating_ticket(&mut self, now: u64) -> Option<RatingTicket> {
@@ -558,11 +607,17 @@ impl SelectionState {
             offer_revision: self.offer_revision,
         })
     }
-    pub fn apply_rating(
+    #[cfg(windows)]
+    pub(crate) fn recognized_id(&self, slot: u8) -> Option<i64> {
+        let choice = self.choices.get(slot as usize)?;
+        choice.key.parse().ok()
+    }
+
+    fn validate_rating(
         &mut self,
         ticket: &RatingTicket,
         slot: u8,
-        mut rating: Rating,
+        rating: &mut Rating,
         now: u64,
     ) -> bool {
         let population = rating.source_population.as_deref();
@@ -686,10 +741,69 @@ impl SelectionState {
         ) {
             rating.applicability = Some("base-only".into());
         }
+        true
+    }
+
+    pub fn apply_rating(
+        &mut self,
+        ticket: &RatingTicket,
+        slot: u8,
+        mut rating: Rating,
+        now: u64,
+    ) -> bool {
+        if !self.validate_rating(ticket, slot, &mut rating, now) {
+            return false;
+        }
+        let choice = &mut self.choices[slot as usize];
         if choice.rating.as_ref() == Some(&rating) {
             return false;
         }
+        if rating.scope.as_deref() != Some("champion") {
+            choice.mode_comparison = None;
+        }
         choice.rating = Some(rating);
+        self.rating_revision += 1;
+        self.revision += 1;
+        true
+    }
+
+    pub fn apply_comparison(
+        &mut self,
+        ticket: &RatingTicket,
+        slot: u8,
+        mut comparison: Option<Rating>,
+        now: u64,
+    ) -> bool {
+        if ticket.mode != Mode::Mayhem {
+            return false;
+        }
+        if let Some(rating) = &mut comparison {
+            if rating.scope.as_deref() != Some("mode")
+                || rating.source_population.as_deref() != Some("mode")
+                || !self.validate_rating(ticket, slot, rating, now)
+            {
+                return false;
+            }
+            let Some(primary) = &self.choices[slot as usize].rating else {
+                return false;
+            };
+            if primary.scope.as_deref() != Some("champion")
+                || primary.source_population.as_deref() != Some("champion-mode")
+                || primary.source_patch.as_deref().and_then(patch_series)
+                    != rating.source_patch.as_deref().and_then(patch_series)
+            {
+                return false;
+            }
+        } else if self.rating_ticket(now).as_ref() != Some(ticket) {
+            return false;
+        }
+        let Some(choice) = self.choices.get_mut(slot as usize) else {
+            return false;
+        };
+        if choice.mode_comparison == comparison {
+            return false;
+        }
+        choice.mode_comparison = comparison;
         self.rating_revision += 1;
         self.revision += 1;
         true
@@ -704,9 +818,11 @@ impl SelectionState {
         let Some(choice) = self.choices.get_mut(slot as usize) else {
             return false;
         };
-        if choice.rating.take().is_none() {
+        if choice.rating.is_none() && choice.mode_comparison.is_none() {
             return false;
         }
+        choice.rating = None;
+        choice.mode_comparison = None;
         self.rating_revision += 1;
         self.revision += 1;
         true
@@ -725,6 +841,7 @@ mod tests {
             mode,
             mode_variant: Some("standard".into()),
             game_patch: Some("16.18".into()),
+            recognition: None,
         }
     }
     fn state() -> SelectionState {
@@ -751,6 +868,8 @@ mod tests {
                 }),
                 identity_confidence: 1.0,
                 rating: None,
+                mode_comparison: None,
+                effect: None,
             })
             .collect()
     }
@@ -868,6 +987,77 @@ mod tests {
     }
 
     #[test]
+    fn comparison_cannot_escape_its_ticket_or_renew_observation() {
+        let mut s = state();
+        assert!(s.apply(visible(1, 1, 0)));
+        let ticket = s.rating_ticket(0).unwrap();
+        let champion = blitz_rate(Mode::Mayhem, true);
+        let mut general = blitz_rate(Mode::Mayhem, false);
+        general.label = Some("A".into());
+        general.tier_id = Some(2);
+        assert!(!s.apply_comparison(&ticket, 0, Some(general.clone()), 1));
+        assert!(s.apply_rating(&ticket, 0, champion.clone(), 1));
+        assert!(!s.apply_comparison(&ticket, 0, Some(champion), 2));
+        let mut foreign = general.clone();
+        foreign.source_patch = Some("16.19".into());
+        assert!(!s.apply_comparison(&ticket, 0, Some(foreign), 2));
+        let before = s.snapshot(2);
+        assert!(s.apply_comparison(&ticket, 0, Some(general.clone()), 500));
+        assert!(!s.apply_comparison(&ticket, 0, Some(general.clone()), 501));
+        let after = s.snapshot(501);
+        assert_eq!(after.freshness_age_ms, Some(501));
+        assert_eq!(after.observation_sequence, before.observation_sequence);
+        assert_eq!(after.rating_revision, before.rating_revision + 1);
+        let wire = serde_json::to_value(after).unwrap();
+        assert_eq!(wire["choices"][0]["modeComparison"]["label"], "A");
+        assert!(wire["choices"][0]["modeComparison"]["pickRate"].is_null());
+        assert!(s.apply(visible(1, 2, 600)));
+        assert!(s.choices[0].mode_comparison.is_some());
+        assert!(s.apply_comparison(&ticket, 0, None, 601));
+        assert!(s.choices[0].rating.is_some());
+        assert!(s.apply_comparison(&ticket, 0, Some(general.clone()), 602));
+        assert!(s.clear_rating(&ticket, 0, 603));
+        assert!(s.choices[0].mode_comparison.is_none());
+        assert!(s.apply_rating(&ticket, 0, blitz_rate(Mode::Mayhem, true), 604));
+        assert!(s.apply_comparison(&ticket, 0, Some(general.clone()), 605));
+        let mut reroll = visible(1, 3, 700);
+        if let Evidence::Visible { choices, .. } = &mut reroll.evidence {
+            choices[0].key = "new".into();
+        }
+        assert!(s.apply(reroll));
+        assert!(s.choices[0].mode_comparison.is_none());
+        assert!(!s.apply_comparison(&ticket, 0, Some(general), 701));
+    }
+
+    #[test]
+    fn late_card_loss_survives_the_watchdog_without_reviving_the_ticket() {
+        let mut s = state();
+        assert!(s.apply(visible(1, 1, 0)));
+        for (sequence, now_ms, reason) in [
+            (2, 200, "game_not_foreground"),
+            (3, 5_000, "cards_not_visible"),
+        ] {
+            assert!(s.apply(Observation {
+                generation: 1,
+                sequence,
+                now_ms,
+                game_foreground: false,
+                evidence: Evidence::Obscured {
+                    reason: reason.into()
+                },
+            }));
+        }
+        let snapshot = s.snapshot(5_001);
+        assert_eq!(
+            snapshot.uncertainty_reason.as_deref(),
+            Some("cards_not_visible")
+        );
+        assert_eq!(snapshot.freshness_age_ms, Some(5_001));
+        assert!(snapshot.geometry.is_none());
+        assert!(s.rating_ticket(5_001).is_none());
+    }
+
+    #[test]
     fn occlusion_and_expiry_keep_offer_but_never_visible_geometry() {
         let mut s = state();
         s.apply(visible(1, 1, 0));
@@ -961,6 +1151,55 @@ mod tests {
         let mut s = SelectionState::default();
         assert!(!s.apply(visible(0, 1, 0)));
     }
+    #[test]
+    fn hidden_then_three_new_cards_starts_a_new_offer() {
+        let mut s = state();
+        s.apply(visible(1, 1, 0));
+        let first = s.offer_id.clone();
+        s.apply(Observation {
+            generation: 1,
+            sequence: 2,
+            now_ms: 100,
+            game_foreground: false,
+            evidence: Evidence::Obscured {
+                reason: "cards_not_visible".into(),
+            },
+        });
+        let mut next = visible(1, 3, 101);
+        if let Evidence::Visible { choices, .. } = &mut next.evidence {
+            for (slot, choice) in choices.iter_mut().enumerate() {
+                choice.key = format!("new{slot}");
+            }
+        }
+        assert!(s.apply(next));
+        assert_ne!(s.offer_id, first);
+        assert_eq!(s.offer_revision, 2);
+        assert!(s.choices.iter().all(|choice| choice.rating.is_none()));
+    }
+
+    #[test]
+    fn hidden_then_partial_change_stays_same_offer_as_reroll() {
+        let mut s = state();
+        s.apply(visible(1, 1, 0));
+        let first = s.offer_id.clone();
+        s.apply(Observation {
+            generation: 1,
+            sequence: 2,
+            now_ms: 100,
+            game_foreground: false,
+            evidence: Evidence::Obscured {
+                reason: "cards_not_visible".into(),
+            },
+        });
+        let mut next = visible(1, 3, 101);
+        if let Evidence::Visible { choices, .. } = &mut next.evidence {
+            choices[0].key = "rerolled".into();
+        }
+        assert!(s.apply(next));
+        assert_eq!(s.offer_id, first);
+        assert_eq!(s.offer_revision, 2);
+    }
+
     #[test]
     fn twenty_toggles_keep_offer_and_fresh_rects() {
         let mut s = state();

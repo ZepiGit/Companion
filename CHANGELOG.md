@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## [Unveröffentlicht] – Entscheidungen im Live-Tab
+
+- **Build-Fortschritt:** Nächster Kauf, fehlendes Gold, Power-Spikes und Buildvarianten stehen in einer Karte; die eigene Power-Spike-Karte entfällt. Situative Alternativen nennen ihren Anlass: gegnerische Items, Magieresistenz, das Schadensprofil oder die Frontline des Gegnerteams. Ist das eigene Gold nicht bekannt, steht das da statt eines Fortschrittsbalkens.
+- **Datenstand:** Eine Zeile über den Karten nennt Patch, Modus, Rolle, Region und Rang der Daten. Aufgeklappt zeigt sie die Quelle je Abschnitt. Karten mit veralteten oder unbestätigten Daten tragen ein Symbol, das dorthin führt.
+- **ARAM:** Die Live-Ansicht zeigt, was dem eigenen Team fehlt, und den Itemwert beider Teams. In der Championwahl steht bei Bank-Champions, welche Lücke sie schließen.
+- **Arena:** Ein Entscheidungsblock leitet aus gekauften Items und markierten Augments eine Richtung ab und zeigt dazu das nächste Item, die nächste Fähigkeit und die Reihenfolge der angebotenen Augments. Augments ohne geprüfte Wirkung sind als solche gekennzeichnet.
+- **Mayhem:** Während einer Augment-Auswahl steht das Angebot oben: je Augment Tier und Wirkung, dazu ein Grund und ein Risiko, wo die Wirkung geprüft ist. Die eigene Wahl lässt sich markieren.
+- **Profi-Vergleich:** Der Live-Tab zeigt keinen ProBuild-Vergleich mehr, weil die Quelle nicht nach Spielmodus trennt. ProBuilds bleiben unter Champs und Builds.
+- **Spielverlauf:** Unter Live → Anpassen lässt sich eine Karte einschalten (anfangs aus). Auf der Kluft zeigt sie Level- und Itemwert-Vorsprung gegenüber dem Gegner derselben Rolle, den nächsten Power-Spike, die Skill-Reihenfolge, K/D/A und Wards. Ab fünf eigenen früheren Partien mit demselben Champion, derselben Rolle, Warteschlange und Patchfamilie nennt sie das Build-Fenster: die Spielzeit, zu der du dasselbe Item bisher meist gekauft hast. Nach dem Kauf steht dort, ob er früher, im Fenster oder später lag, sofern die Beobachtung das eindeutig hergibt. Die Auswertung nach dem Spiel fasst die letzten Beobachtungen zusammen.
+- **Anpassen:** Die Leiste endet am Fensterrand. In Fenstern breiter als 1080 px lag ihr Schließen-Knopf bisher rechts außerhalb des Fensters.
+
+Gates (Windows): `cargo fmt --check` und clippy `-D warnings` in beiden Workspaces. Tests:
+Wurzel-Workspace 2007, Overlay 963 (mit `--test-threads=1`), App-Workspace 775, alle grün.
+`npm run verify` grün: `npm test` 21/21, Playwright-Familie `app` 469/469, Standalone 4/4.
+Goldens `live_board.json` und `layout.json` folgen der zusammengelegten Karte; ein zweiter Lauf
+ergab keine Abweichung. Die Windows-Bilder `champ-select-ahri` und `live-ingame-jinx` sind neu
+erzeugt und im zweiten Lauf stabil; sie liegen nur lokal. Offen: die eingecheckten
+Linux-Baselines derselben zwei Fälle sind nicht neu erzeugt.
+
 ## [Unveröffentlicht] – Champs und Builds
 
 - **Live:** Nach einem Tabwechsel bleiben die gewählte Itemfolge und das ausgewählte Profispiel erhalten. Fehlt der Standardbuild, bleiben ProBuilds und gültige Champion-Augments verfügbar. Arena kombiniert nur Daten desselben Patches. Der erste Live-Aufruf lädt den Itemkatalog ebenfalls, damit Power-Spikes sofort Namen und Goldwerte statt Roh-IDs zeigen.

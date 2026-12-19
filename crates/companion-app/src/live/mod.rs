@@ -10,6 +10,7 @@ pub mod damage;
 pub mod draft;
 pub mod jungle_card;
 pub mod loading;
+pub(crate) mod performance;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -69,6 +70,9 @@ pub fn LiveTab() -> Element {
         if active {
             VisibilityBridge {}
         }
+        if visited.get() {
+            board::MayhemSpotlightHost {}
+        }
         if shown {
             AdvisorBridge {}
             loading::LoadingHost {}
@@ -78,6 +82,9 @@ pub fn LiveTab() -> Element {
             jungle_card::JungleCardHost {}
             DraftBoardHost {}
             LiveBoardHost {}
+            if state.in_game() && state.prefs().read().live_progress() {
+                performance::PerformanceCardHost {}
+            }
         }
         if shown {
             LiveEmptyHost {}

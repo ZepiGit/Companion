@@ -17,13 +17,18 @@ use crate::remount::Remount;
 pub(crate) fn RunesCard(
     panel: Rc<PanelView>,
     lang: Lang,
+    /// The card's source marker, shown next to the title.
+    mark: Element,
     on_action: EventHandler<CardAction>,
 ) -> Element {
     let runes = &panel.runes;
     let epoch = panel.runes_renders;
     rsx! {
         div { class: "live-card-title-row",
-            h2 { "data-i18n": "live.runes", {i18n_ctx::tr(lang, "live.runes").as_ref()} }
+            h2 {
+                span { "data-i18n": "live.runes", {i18n_ctx::tr(lang, "live.runes").as_ref()} }
+                {mark}
+            }
             span { id: "live-rune-head", class: "rune-head-slot",
                 Remount { epoch,
                     if let Some(tabs) = &runes.tabs {

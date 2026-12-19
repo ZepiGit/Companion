@@ -535,12 +535,14 @@ test("Draft-Board bleibt außerhalb des Champ Selects unsichtbar", async ({ page
 test("ARAM-Mayhem Live-Card zeigt beobachtete Karten und geschlossene Quellenherkunft", async ({ page }) => {
   await page.goto("/?preview=ingame-aram-mayhem");
   await expect(page.locator("#live-mayhem")).toBeVisible();
+  // The fixture carries no effect wire fields, so the offer keeps the legacy list.
   const rows = page.locator("#live-mayhem-list .maug-row");
   await expect(rows).toHaveCount(3);
   await expect(rows.locator(".maug-name")).toHaveText([
     "Preview first augment", "Preview second augment", "Preview third augment",
   ]);
   await expect(rows.locator(".tier-badge")).toHaveText(["S", "B", "A"]);
+  // Anonymous fixture keys carry a tier but no numeric identity for a personal mark.
   await expect(rows.locator("button")).toHaveCount(0);
   const provenance = page.locator("#live-mayhem-list .data-provenance");
   await expect(provenance).not.toHaveAttribute("open", "");

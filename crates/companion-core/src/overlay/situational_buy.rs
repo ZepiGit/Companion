@@ -1,8 +1,6 @@
-//! Situational buy alternatives: at most a few short, reasoned options
-//! under the normal next-buy target, derived only from confirmed enemy
-//! inventories and the Data Dragon tags of the catalog. The signal never
-//! claims a measured heal share or damage split (the live payload carries
-//! none) and never tells the player to buy; it names observed gear.
+//! Situational alternatives under the normal target. Confirmed enemy gear
+//! takes priority over an estimated kit or a team profile. An item tag is
+//! evidence of a purchase, not of measured healing or total resistance.
 //!
 //! An enemy item counts as evidence only when it is a confirmed complete
 //! item for the mode: mode-allowed (`Purpose::Target`), `is_final`,
@@ -21,10 +19,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use super::item_diff::inventory_slots;
 use super::next_buy::icon_url;
 use crate::build::net_cost;
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb, ItemMode, Purpose, COMPLETE_MIN_GOLD};
+use crate::live_board::{facts, Channel, TeamFacts};
 
 /// Distinct enemies that must carry the tagged gear before a rule fires.
 pub const ENEMY_THRESHOLD: u32 = 2;
@@ -35,12 +35,14 @@ pub const MAX_ALTERNATIVES: usize = 2;
 /// Wound options (Mortal Reminder, Morellonomicon, Chempunk Chainsword)
 /// plus Thornmail: any of them owned, in the active build or the current
 /// target already covers the wound answer.
-const WOUND_IDS: [i64; 4] = [3033, 3165, 6609, 3075];
+pub(crate) const WOUND_IDS: [i64; 4] = [3033, 3165, 6609, 3075];
 
 /// Penetration options (Mortal Reminder, Lord Dominik's Regards,
 /// Serylda's Grudge) plus Black Cleaver: any of them owned, in the active
 /// build or the current target leaves no competing penetration option.
-const PENETRATION_IDS: [i64; 4] = [3033, 3036, 6694, 3071];
+const PENETRATION_IDS: [i64; 5] = [3033, 3036, 6694, 3071, 3302];
+// Percent penetration and MR reduction, not flat penetration or recipe pieces.
+const MAGIC_PENETRATION_IDS: [i64; 5] = [3135, 3137, 3302, 4010, 8010];
 
 /// Why an alternative is shown. The texts stay with the i18n catalog; the
 /// model only carries the key and the number of distinct enemies.
@@ -50,6 +52,11 @@ pub enum SituationalSignal {
     EnemyLifesteal,
     /// At least two enemies carry a finished `Armor` item.
     EnemyArmor,
+    EnemyMagicResist,
+    HealingPotential,
+    PhysicalProfile(&'static str),
+    MagicProfile(&'static str),
+    NoFrontline(&'static str),
 }
 
 impl SituationalSignal {
@@ -58,6 +65,11 @@ impl SituationalSignal {
         match self {
             Self::EnemyLifesteal => "live.buy.enemyLifesteal",
             Self::EnemyArmor => "live.buy.enemyArmor",
+            Self::EnemyMagicResist => "live.buy.enemyMagicResist",
+            Self::HealingPotential => "live.buy.healingPotential",
+            Self::PhysicalProfile(_) => "live.buy.physicalProfile",
+            Self::MagicProfile(_) => "live.buy.magicProfile",
+            Self::NoFrontline(_) => "live.buy.noFrontline",
         }
     }
 
@@ -113,99 +125,162 @@ pub fn alternatives(
     build: &[i64],
     target: i64,
 ) -> Vec<AlternativeBuy> {
-    if context.mode == ItemMode::Unknown {
+    contextual_alternatives(live, db, context, owned, build, target, None)
+}
+
+/// The board already has validated team facts and a session-bound recommendation.
+/// The compact overlay only has the live inventories.
+pub(crate) fn contextual_alternatives(
+    live: &Value,
+    db: &ItemDb,
+    context: &ItemContext,
+    owned: &[i64],
+    build: &[i64],
+    target: i64,
+    board: Option<(&TeamFacts, Option<&Value>)>,
+) -> Vec<AlternativeBuy> {
+    if matches!(context.mode, ItemMode::Unknown | ItemMode::Arena)
+        || !db.can_price_item(target, Some(context))
+        || patch_conflict(live, db, context)
+    {
         return Vec::new();
     }
     let Some(own_team) = live["team"]
         .as_str()
-        .filter(|team| matches!(*team, "ORDER" | "CHAOS"))
+        .filter(|s| matches!(*s, "ORDER" | "CHAOS"))
     else {
         return Vec::new();
     };
-    if patch_conflict(live, db, context) {
-        return Vec::new();
-    }
-    let Some(target_item) = db.item(target) else {
+    let Some(item) = db.item(target) else {
         return Vec::new();
     };
-    let has = |tag: &str| target_item.tags.iter().any(|t| t == tag);
-    let (damage, crit, spell) = (has("Damage"), has("CriticalStrike"), has("SpellDamage"));
-    // The conservative rule table: physical-critical, physical without
-    // critical, or magical without physical. A hybrid target (Damage and
-    // SpellDamage) matches no row.
-    let lifesteal_candidate = if damage && crit && !spell {
-        Some(3033)
-    } else if damage && !crit && !spell {
-        Some(6609)
-    } else if spell && !damage {
-        Some(3165)
-    } else {
-        None
+    let has = |tag: &str| item.tags.iter().any(|t| t == tag);
+    let (wound, penetration, damage_tag) = match (has("Damage"), has("SpellDamage")) {
+        (true, false) if has("CriticalStrike") => (3033, 3036, "Damage"),
+        (true, false) => (6609, 6694, "Damage"),
+        (false, true) => (3165, 3135, "SpellDamage"),
+        _ => return Vec::new(),
     };
-    let armor_candidate = if damage && crit && !spell {
-        Some(3036)
-    } else if damage && !crit && !spell {
-        Some(6694)
-    } else {
-        None
-    };
-    if lifesteal_candidate.is_none() && armor_candidate.is_none() {
-        return Vec::new();
-    }
-
     let evidence = enemy_evidence(live, db, context, own_team);
-    if evidence.lifesteal < ENEMY_THRESHOLD && evidence.armor < ENEMY_THRESHOLD {
-        return Vec::new();
-    }
-    let blocked: BTreeSet<i64> = owned
-        .iter()
-        .chain(build.iter())
-        .chain(std::iter::once(&target))
-        .copied()
-        .collect();
-
-    let mut out: Vec<AlternativeBuy> = Vec::new();
-    // Wounds before armor; Mortal Reminder (3033) and Lord Dominik's
-    // Regards (3036) never appear together.
-    if let Some(id) = lifesteal_candidate {
-        if evidence.lifesteal >= ENEMY_THRESHOLD {
-            if let Some(alt) = candidate(
-                id,
-                db,
-                context,
-                owned,
-                &blocked,
-                SituationalSignal::EnemyLifesteal,
-                evidence.lifesteal,
-            ) {
+    let mut blocked: BTreeSet<i64> = owned.iter().chain(build).copied().collect();
+    blocked.insert(target);
+    let mut out = Vec::new();
+    let (resist, signal) = if penetration == 3135 {
+        (evidence.magic_resist, SituationalSignal::EnemyMagicResist)
+    } else {
+        (evidence.armor, SituationalSignal::EnemyArmor)
+    };
+    for (id, count, reason) in [
+        (wound, evidence.lifesteal, SituationalSignal::EnemyLifesteal),
+        (penetration, resist, signal),
+    ] {
+        if count >= ENEMY_THRESHOLD {
+            if let Some(alt) = candidate(id, db, context, owned, &blocked, reason, count) {
+                blocked.insert(id);
                 out.push(alt);
             }
         }
     }
-    if let Some(id) = armor_candidate {
-        if evidence.armor >= ENEMY_THRESHOLD
-            && !out.iter().any(|alt| alt.item_id == 3033 && id == 3036)
+    let Some((team, rec)) =
+        board.filter(|(team, _)| team.roster_ok && out.len() < MAX_ALTERNATIVES)
+    else {
+        return out;
+    };
+    let [ally, enemy] = &team.sides;
+    let aram = matches!(context.mode, ItemMode::Aram | ItemMode::Mayhem);
+    if aram && enemy.stale == Some(false) && evidence.lifesteal < ENEMY_THRESHOLD {
+        if let Some(kit) = enemy
+            .kit
+            .as_ref()
+            .filter(|kit| kit.heal >= 2 || kit.heal_top)
         {
             if let Some(alt) = candidate(
-                id,
+                wound,
                 db,
                 context,
                 owned,
                 &blocked,
-                SituationalSignal::EnemyArmor,
-                evidence.armor,
+                SituationalSignal::HealingPotential,
+                u32::from(kit.heal),
             ) {
+                blocked.insert(wound);
                 out.push(alt);
             }
         }
     }
-    out.truncate(MAX_ALTERNATIVES);
+    let Some(rec) = rec.filter(|rec| {
+        out.len() < MAX_ALTERNATIVES && rec["stale"] != true && rec["patchStatus"] != "stale"
+    }) else {
+        return out;
+    };
+    // Class tags do not establish measured damage on Rift. Use them only for
+    // a versioned frontline estimate and only in roles that can provide one.
+    let support_front = context.mode == ItemMode::Rift
+        && ally.frontline == Some(0)
+        && live["traitsSource"]["provider"] == "Data Dragon"
+        && live["traitsSource"]["version"]
+            .as_str()
+            .is_some_and(|v| Some(v) == db.rules_patch())
+        && matches!(
+            live["position"]
+                .as_str()
+                .and_then(crate::context::canonical_role),
+            Some("TOP" | "JUNGLE" | "SUPPORT")
+        );
+    let channel = enemy.dominant.filter(|_| {
+        aram && enemy.damage.as_ref().is_some_and(|damage| {
+            damage.available == [true; 3] && (!damage.estimated || enemy.stale == Some(false))
+        })
+    });
+    if channel.is_none() && !support_front {
+        return out;
+    }
+    let ids = |section| crate::rec_model::list(rec, section).iter();
+    let candidates = ids("late")
+        .map(|v| ("late", v))
+        .chain(ids("core").flat_map(|row| {
+            crate::rec_model::list(row, "ids")
+                .iter()
+                .map(|v| ("core", v))
+        }))
+        .chain(ids("itemRecommendations").map(|row| ("itemRecommendations", &row["id"])));
+    let behind = context.mode == ItemMode::Rift
+        && facts::item_delta(live, db).is_some_and(|delta| delta < 0.0);
+    let mut best: Option<AlternativeBuy> = None;
+    for (section, value) in candidates {
+        if rec["provenance"][section]["stale"] == true
+            || rec["sections"][section]["status"] == "unavailable"
+        {
+            continue;
+        }
+        let Some(id) = value.as_i64() else { continue };
+        let Some(item) = db.item(id) else { continue };
+        let has = |name: &str| item.tags.iter().any(|t| t == name);
+        if !has(damage_tag) && (has("Damage") || has("SpellDamage")) {
+            continue;
+        }
+        let reason = match channel {
+            Some(Channel::Physical) => SituationalSignal::PhysicalProfile(section),
+            Some(Channel::Magic) => SituationalSignal::MagicProfile(section),
+            None => SituationalSignal::NoFrontline(section),
+        };
+        let Some(alt) = candidate(id, db, context, owned, &blocked, reason, 0) else {
+            continue;
+        };
+        if best
+            .as_ref()
+            .is_none_or(|current| alt.net_cost < current.net_cost)
+        {
+            best = Some(alt);
+        }
+        if !behind {
+            break;
+        }
+    }
+    out.extend(best);
     out
 }
 
-/// The candidate gate: known, complete, mode-allowed, priceable, tagged
-/// as the remedy it claims to be, and not already owned, planned, the
-/// current target or covered by a competing option.
 fn candidate(
     id: i64,
     db: &ItemDb,
@@ -215,39 +290,30 @@ fn candidate(
     signal: SituationalSignal,
     enemy_count: u32,
 ) -> Option<AlternativeBuy> {
-    if blocked.contains(&id) {
+    if blocked.contains(&id) || !confirmed_complete(db, context, id) {
         return None;
     }
     let item = db.item(id)?;
-    if !confirmed_complete(db, context, id) || !db.can_price_item(id, Some(context)) {
-        return None;
-    }
-    // The remedy tag: the wound items deal their damage type; every
-    // penetration candidate is a physical item.
-    let remedy_tag = if id == 3165 { "SpellDamage" } else { "Damage" };
-    if !item.tags.iter().any(|tag| tag == remedy_tag) {
-        return None;
-    }
-    // 3033 sits in both sets: as a wound candidate it is also blocked by
-    // an owned penetration option, and the penetration candidates are
-    // blocked by an owned wound option only through 3033 itself.
-    let sets: [&[i64]; 2] = match signal {
-        SituationalSignal::EnemyLifesteal => {
-            if id == 3033 {
-                [&WOUND_IDS, &PENETRATION_IDS]
-            } else {
-                [&WOUND_IDS, &[]]
-            }
+    let has = |tag: &str| item.tags.iter().any(|t| t == tag);
+    let tagged = match signal {
+        SituationalSignal::EnemyLifesteal | SituationalSignal::HealingPotential => {
+            has(if id == 3165 { "SpellDamage" } else { "Damage" })
         }
-        SituationalSignal::EnemyArmor => [&PENETRATION_IDS, &[]],
+        SituationalSignal::EnemyArmor => has("Damage") && has("ArmorPenetration"),
+        SituationalSignal::EnemyMagicResist => has("SpellDamage") && has("MagicPenetration"),
+        SituationalSignal::PhysicalProfile(_) => has("Armor"),
+        SituationalSignal::MagicProfile(_) => has("SpellBlock"),
+        SituationalSignal::NoFrontline(_) => has("Health") && (has("Armor") || has("SpellBlock")),
     };
-    if sets
-        .iter()
-        .any(|ids| ids.iter().any(|other| blocked.contains(other)))
+    if !tagged
+        || [&WOUND_IDS[..], &PENETRATION_IDS, &MAGIC_PENETRATION_IDS]
+            .iter()
+            .any(|family| {
+                family.contains(&id) && family.iter().any(|other| blocked.contains(other))
+            })
     {
         return None;
     }
-    let net = net_cost(db, id, owned, Some(context))?.max(0);
     Some(AlternativeBuy {
         item_id: id,
         name: if item.name.is_empty() {
@@ -259,14 +325,14 @@ fn candidate(
         signal,
         reason_key: signal.reason_key(),
         enemy_count,
-        net_cost: net,
+        net_cost: net_cost(db, id, owned, Some(context))?.max(0),
     })
 }
 
 /// A confirmed complete item: final, not consumable, at least
 /// [`COMPLETE_MIN_GOLD`] gold and a legal direct purchase target in the
 /// mode (which also pins the asset patch and the map).
-fn confirmed_complete(db: &ItemDb, context: &ItemContext, id: i64) -> bool {
+pub(crate) fn confirmed_complete(db: &ItemDb, context: &ItemContext, id: i64) -> bool {
     let Some(item) = db.item(id) else {
         return false;
     };
@@ -277,16 +343,22 @@ fn confirmed_complete(db: &ItemDb, context: &ItemContext, id: i64) -> bool {
 }
 
 #[derive(Default)]
-struct Evidence {
-    lifesteal: u32,
-    armor: u32,
+pub(crate) struct Evidence {
+    pub(crate) lifesteal: u32,
+    pub(crate) armor: u32,
+    pub(crate) magic_resist: u32,
 }
 
 /// Distinct confirmed enemies per tag. Only the confirmed opposite side
 /// counts: `isMe` explicitly false, a non-empty globally unique player
 /// key and a verified (non-null) inventory. One hit per player per tag,
 /// whatever the inventory holds across slots.
-fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &str) -> Evidence {
+pub(crate) fn enemy_evidence(
+    live: &Value,
+    db: &ItemDb,
+    context: &ItemContext,
+    own_team: &str,
+) -> Evidence {
     let enemy_team = if own_team == "ORDER" {
         "CHAOS"
     } else {
@@ -317,36 +389,27 @@ fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &s
             continue;
         }
         // A null or malformed inventory is unknown, never empty evidence.
-        let Some(items) = player["items"].as_array() else {
+        let Some(slots) = player["items"]
+            .as_array()
+            .and_then(|items| inventory_slots(items))
+        else {
             continue;
         };
         let mut lifesteal = false;
         let mut armor = false;
-        let mut unknown = false;
-        for entry in items {
-            let Some(id) = entry["id"].as_i64() else {
-                unknown = true;
-                break;
-            };
-            match entry["count"].as_i64() {
-                // A depleted trinket says nothing about the other slots.
-                Some(0) => continue,
-                Some(1..) => {}
-                _ => {
-                    unknown = true;
-                    break;
-                }
-            }
+        let mut magic_resist = false;
+        for slot in slots.iter().flatten() {
+            let id = slot.id as i64;
             if !confirmed_complete(db, context, id) {
                 continue;
             }
-            let item = db.item(id).expect("confirmed items exist in the table");
-            lifesteal |= item.tags.iter().any(|tag| tag == "LifeSteal");
-            armor |= item.tags.iter().any(|tag| tag == "Armor");
+            if let Some(item) = db.item(id) {
+                lifesteal |= item.tags.iter().any(|tag| tag == "LifeSteal");
+                armor |= item.tags.iter().any(|tag| tag == "Armor");
+                magic_resist |= item.tags.iter().any(|tag| tag == "SpellBlock");
+            }
         }
-        if unknown {
-            continue;
-        }
+        evidence.magic_resist += u32::from(magic_resist);
         evidence.lifesteal += u32::from(lifesteal);
         evidence.armor += u32::from(armor);
     }
@@ -356,7 +419,7 @@ fn enemy_evidence(live: &Value, db: &ItemDb, context: &ItemContext, own_team: &s
 /// A patch conflict between the live payload and the item rules: the
 /// payload's patch family (`16.24` of `16.24.1`) disagrees with the
 /// context pin or with the patch the table prices with.
-fn patch_conflict(live: &Value, db: &ItemDb, context: &ItemContext) -> bool {
+pub(crate) fn patch_conflict(live: &Value, db: &ItemDb, context: &ItemContext) -> bool {
     fn family(patch: &str) -> (&str, Option<&str>) {
         let mut parts = patch.split('.');
         (parts.next().unwrap_or_default(), parts.next())

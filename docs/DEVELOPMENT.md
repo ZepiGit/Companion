@@ -40,6 +40,7 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 | `/?preview=draft-active` | Live draft board with both teams, bans, timer and hover intents. |
 | `/?preview=draft-empty` | Ban phase, no picks yet. |
 | `/?preview=draft-ended` | Session closed; board hides. |
+| `/?preview=draft-aram-bench` | ARAM champ select with bench champions and what the team lacks. |
 
 ### Champion Select (Tabs: Live / Champions / Builds / Profile / Settings)
 
@@ -50,6 +51,7 @@ Every fixture in `tools/preview/fixtures.js` is reachable via the `?preview=` qu
 | `/?preview=degraded-backend` | Champion Select where recommendation/tier/mayhem commands fail. |
 | `/?preview=champ-select-prepick` | Pick advisor before the own pick. |
 | `/?preview=champ-select-nautilus` | Support recommendation with non-standard ability filenames. |
+| `/?preview=ingame-aram-estimate` | ARAM without observed damage: both team profiles are composition estimates. |
 | `/?preview=ingame-aram-mayhem` | Live-Mayhem card with champion-specific tiers. |
 | `/?preview=ingame-jinx` | Running Summoner's Rift game as Jinx (bot lane vs Caitlyn/Lulu) — design handoff reference 01. |
 

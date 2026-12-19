@@ -13,11 +13,14 @@ use crate::i18n_ctx;
 use crate::remount::Remount;
 
 #[component]
-pub(crate) fn SkillsCard(panel: Rc<PanelView>, lang: Lang) -> Element {
+pub(crate) fn SkillsCard(panel: Rc<PanelView>, lang: Lang, mark: Element) -> Element {
     let epoch = panel.renders;
     rsx! {
         div { class: "live-card-title-row",
-            h2 { "data-i18n": "live.abilityOrder", {i18n_ctx::tr(lang, "live.abilityOrder").as_ref()} }
+            h2 {
+                span { "data-i18n": "live.abilityOrder", {i18n_ctx::tr(lang, "live.abilityOrder").as_ref()} }
+                {mark}
+            }
             span { id: "live-skill-head", class: "skill-head-slot",
                 Remount { epoch,
                     if let SkillsHost::Grid(skills) = &panel.skills {

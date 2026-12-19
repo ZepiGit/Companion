@@ -13,8 +13,8 @@ use crate::augment_capture::{
     self as capture, Capture, CaptureDevice, GameWindow, Ocr, WinRt, WindowGeometry,
 };
 use crate::augment_selection::{
-    self as selection, ActionKind, Choice, Evidence, Geometry, Mode, Observation, Rating,
-    RatingStatus, SelectionState, Session,
+    self as selection, ActionKind, Choice, Effect, Evidence, Geometry, Mode, Observation, Rating,
+    RatingStatus, Recognition, SelectionState, Session,
 };
 use crate::augment_vision::{self as vision, CatalogName, Rect};
 use crate::host::Handle;
@@ -119,6 +119,7 @@ struct Active {
     ocr_language: Option<String>,
     /// Card names in the client language, for this mode only.
     names: Arc<Vec<CatalogName>>,
+    effects: Arc<HashMap<i64, Effect>>,
     catalog_patch: String,
     tiers: Option<Arc<TierIndex>>,
     /// Cancellation stays set even after a quick off/on. The old capture can
@@ -262,11 +263,21 @@ impl TierIndex {
     }
 
     fn rating(&self, id: i64, unix_seconds: u64) -> Option<Rating> {
-        let mut rating = self
-            .champion
-            .get(&id)
-            .or_else(|| self.general.get(&id))?
-            .clone()?;
+        let rating = self.champion.get(&id).or_else(|| self.general.get(&id))?;
+        Some(Self::at(rating.as_ref()?, unix_seconds))
+    }
+
+    fn comparison(&self, id: i64, unix_seconds: u64) -> Option<Rating> {
+        let champion = self.champion.get(&id)?.as_ref()?;
+        let general = self.general.get(&id)?.as_ref()?;
+        if champion.mode != Some(Mode::Mayhem) || general.mode != champion.mode {
+            return None;
+        }
+        Some(Self::at(general, unix_seconds))
+    }
+
+    fn at(source: &Rating, unix_seconds: u64) -> Rating {
+        let mut rating = source.clone();
         let fresh = rating
             .evaluated_at_unix_seconds
             .and_then(|at| unix_seconds.checked_sub(at))
@@ -280,7 +291,7 @@ impl TierIndex {
         if !fresh {
             rating.status = RatingStatus::Stale;
         }
-        Some(rating)
+        rating
     }
 }
 
@@ -529,17 +540,19 @@ fn rate(state: &mut SelectionState, active: &Active, now: u64) -> bool {
     }
     let mut changed = false;
     let unix_seconds = crate::recommendations::now_secs();
-    for choice in state.snapshot(now).choices {
-        let Some(id) = choice.key.parse::<i64>().ok() else {
+    for slot in 0..3 {
+        let Some(id) = state.recognized_id(slot) else {
             continue;
         };
         let Some(rating) = tiers.rating(id, unix_seconds) else {
-            if tiers.champion.contains_key(&id) || tiers.general.contains_key(&id) {
-                changed |= state.clear_rating(&ticket, choice.slot, now);
-            }
+            changed |= state.clear_rating(&ticket, slot, now);
             continue;
         };
-        changed |= state.apply_rating(&ticket, choice.slot, rating, now);
+        changed |= state.apply_rating(&ticket, slot, rating, now);
+        if active.mode == Mode::Mayhem {
+            changed |=
+                state.apply_comparison(&ticket, slot, tiers.comparison(id, unix_seconds), now);
+        }
     }
     changed
 }
@@ -744,15 +757,18 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
     if !startup_is_current(app, attempt, &lcu) {
         return Ok(());
     }
-    let localized = crate::augment_catalog::mode_entries(mode_name, &patch, locale.as_deref())
-        .await
-        .unwrap_or_else(|| english.clone());
+    let localized =
+        crate::augment_catalog::mode_entries(mode_name, &patch, locale.as_deref()).await;
+    let catalog_locale =
+        crate::augment_catalog::metadata_locale(localized.as_ref().and(locale.as_deref()));
+    let localized = localized.unwrap_or_else(|| english.clone());
     if !startup_is_current(app, attempt, &lcu) {
         return Ok(());
     }
     let names = vision::catalog_from_mode_metadata(
         localized.iter().map(|entry| (entry.id, entry.name.clone())),
     );
+    let effects = crate::augment_catalog::effects(mode, &localized, &english);
 
     let overlay = app.backend().augment_overlay;
     let game_id = flow["gameData"]["gameId"]
@@ -796,6 +812,12 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
                 mode,
                 mode_variant: variant.clone(),
                 game_patch,
+                recognition: Some(Recognition {
+                    method: "window-capture-ocr",
+                    matching: "exact-catalog",
+                    catalog_patch: patch.clone(),
+                    catalog_locale,
+                }),
             })
             .map_err(str::to_string)?;
         *overlay.active.lock_recover() = Some(Active {
@@ -805,6 +827,7 @@ async fn begin(app: &Handle, attempt: &StartAttempt, mode: Mode, raw: &str) -> R
             champion_id,
             ocr_language: locale.map(|tag| tag.replace('_', "-")),
             names: Arc::new(names),
+            effects: Arc::new(effects),
             catalog_patch: patch,
             tiers: None,
             cancelled: Arc::new(AtomicBool::new(false)),
@@ -1137,6 +1160,7 @@ struct Tracker {
     rects: Vec<Rect>,
     cards: [CardTrack; 3],
     visible: bool,
+    last_hide: Option<HideReason>,
     /// Consecutive frames without three valid slots. Only the first missed frame
     /// may keep identity and layout (anti-flicker). From the second frame on, the
     /// coarse signature comparison is no longer reliable identity, because real
@@ -1173,10 +1197,10 @@ impl Tracker {
     /// A visible frame with three valid slots ends the miss streak.
     fn note_visible_slots(&mut self) {
         self.consecutive_card_misses = 0;
+        self.last_hide = None;
     }
 
-    /// Updates the hide state and reports whether a visible card was actually
-    /// hidden. Card bookkeeping deliberately runs before the early return. A later
+    /// Card bookkeeping deliberately runs before the early return. A later
     /// focus or capture reason must discard leftovers of an earlier card loss,
     /// even when nothing was visible.
     fn begin_hide(&mut self, reason: HideReason) -> bool {
@@ -1191,9 +1215,14 @@ impl Tracker {
             // colliding signature. The next visible card needs fresh stable OCR.
             self.reset_cards();
         }
-        if !self.visible {
+        // Returning from Alt-Tab without cards ends the held offer, even though
+        // the overlay is already hidden. Never emit this before the first offer.
+        let closed = reason == HideReason::CardsNotVisible
+            && self.last_hide.is_some_and(|last| last != reason);
+        if !self.visible && !closed {
             return false;
         }
+        self.last_hide = Some(reason);
         self.visible = false;
         true
     }
@@ -1467,7 +1496,16 @@ fn tick(
         .iter()
         .zip(&tracker.cards)
         .enumerate()
-        .map(|(slot, (rect, card))| choice(slot, *rect, card, view.roi, view.client_offset))
+        .map(|(slot, (rect, card))| {
+            choice(
+                slot,
+                *rect,
+                card,
+                view.roi,
+                view.client_offset,
+                &active.effects,
+            )
+        })
         .collect();
     let evidence = Evidence::Visible {
         choices,
@@ -1620,6 +1658,7 @@ fn choice(
     card: &CardTrack,
     roi: Rect,
     client_offset: (i32, i32),
+    effects: &HashMap<i64, Effect>,
 ) -> Choice {
     Choice {
         slot: slot as u8,
@@ -1647,6 +1686,12 @@ fn choice(
         }),
         identity_confidence: if card.identity.is_some() { 1.0 } else { 0.0 },
         rating: None,
+        mode_comparison: None,
+        effect: card
+            .identity
+            .as_ref()
+            .and_then(|entry| effects.get(&entry.id))
+            .cloned(),
     }
 }
 
@@ -2191,6 +2236,24 @@ mod tests {
     }
 
     #[test]
+    fn returning_without_cards_emits_one_closure_only_after_a_visible_offer() {
+        let mut tracker = Tracker::new(1);
+        assert!(!tracker.begin_hide(HideReason::GameNotForeground));
+        assert!(!tracker.begin_hide(HideReason::CardsNotVisible));
+        tracker.visible = true;
+        assert!(tracker.begin_hide(HideReason::GameNotForeground));
+        assert!(!tracker.begin_hide(HideReason::GameNotForeground));
+        assert!(tracker.begin_hide(HideReason::CardsNotVisible));
+        assert!(!tracker.begin_hide(HideReason::CardsNotVisible));
+        assert!(!tracker.begin_hide(HideReason::GameNotForeground));
+        assert!(!tracker.begin_hide(HideReason::CardsNotVisible));
+        tracker.visible = true;
+        assert!(tracker.begin_hide(HideReason::CaptureUnavailable));
+        tracker.enter_generation(2, &mut None::<()>);
+        assert!(!tracker.begin_hide(HideReason::CardsNotVisible));
+    }
+
+    #[test]
     fn only_card_loss_keeps_cards() {
         assert!(HideReason::CardsNotVisible.keeps_cards());
         for reason in [
@@ -2292,7 +2355,7 @@ mod tests {
         .unwrap();
         assert_eq!(reads, 1, "erster sichtbarer Frame ist nicht stabil");
         assert!(tracker.cards[0].identity.is_none());
-        let unverified = choice(0, rect, &tracker.cards[0], rect, (0, 0));
+        let unverified = choice(0, rect, &tracker.cards[0], rect, (0, 0), &HashMap::new());
         assert_eq!(unverified.identity_confidence, 0.0);
         assert!(unverified.key.is_empty());
 
@@ -2728,6 +2791,34 @@ mod tests {
             crate::augment_provider::normalize_sample(&fixtures["generalMayhem"], 0, "mayhem", now)
                 .unwrap();
         let index = TierIndex::from_envelopes(&champion, &general, 222, Mode::Mayhem);
+        let comparison = index.comparison(1038, now).unwrap();
+        assert_eq!(comparison.label.as_deref(), Some("A"));
+        assert_eq!(comparison.scope.as_deref(), Some("mode"));
+        assert_eq!(comparison.status, RatingStatus::Available);
+        assert_eq!(
+            index.comparison(1038, now + 3600).unwrap().status,
+            RatingStatus::Stale
+        );
+        for rows in [
+            json!([]),
+            json!([{"id":1038,"tier":null}]),
+            json!([{"id":1038,"tier":"A"},{"id":1038,"tier":"S"}]),
+        ] {
+            let mut changed = champion.clone();
+            changed["augments"] = rows.clone();
+            assert!(
+                TierIndex::from_envelopes(&changed, &general, 222, Mode::Mayhem)
+                    .comparison(1038, now)
+                    .is_none()
+            );
+            let mut changed = general.clone();
+            changed["augments"] = rows;
+            assert!(
+                TierIndex::from_envelopes(&champion, &changed, 222, Mode::Mayhem)
+                    .comparison(1038, now)
+                    .is_none()
+            );
+        }
         let rating = index.rating(1038, now).unwrap();
         assert_eq!(rating.label.as_deref(), Some("S"));
         assert_eq!(rating.scope.as_deref(), Some("champion"));
@@ -2806,6 +2897,7 @@ mod tests {
                 mode: Mode::Arena,
                 mode_variant: None,
                 game_patch: Some("16.20.713".into()),
+                recognition: None,
             })
             .unwrap();
         assert!(state.apply(Observation {
@@ -3028,6 +3120,7 @@ mod tests {
                         mode,
                         mode_variant: variant.map(str::to_owned),
                         game_patch: Some("16.20.713".into()),
+                        recognition: None,
                     })
                     .unwrap();
                 state.apply(Observation {
@@ -3063,6 +3156,7 @@ mod tests {
             .unwrap()
             .as_secs();
         assert_eq!(index.rating(41, now).unwrap().label.as_deref(), Some("S"));
+        assert!(index.comparison(41, now).is_none());
         assert!(index.rating(52, now).is_none());
         let fallback = index.rating(1325, now).unwrap();
         assert_eq!(fallback.label.as_deref(), Some("B"));
@@ -3285,6 +3379,7 @@ mod tests {
             champion_id: 240,
             ocr_language: None,
             names: Arc::new(vec![]),
+            effects: Arc::new(HashMap::new()),
             catalog_patch: "16.20".into(),
             tiers: Some(Arc::new(tiers)),
             cancelled: Arc::new(AtomicBool::new(false)),
@@ -3322,6 +3417,7 @@ mod tests {
                         height: 835,
                     },
                     (0, 0),
+                    &HashMap::new(),
                 )
             })
             .collect();
@@ -3356,6 +3452,7 @@ mod tests {
                 mode: Mode::Arena,
                 mode_variant: active.key.mode_variant.clone(),
                 game_patch: None,
+                recognition: None,
             })
             .unwrap();
         state

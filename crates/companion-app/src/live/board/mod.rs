@@ -52,6 +52,29 @@ mod spells;
 
 pub use cards::{BoardView, CardAction, LiveEmpty};
 
+#[component]
+pub fn MayhemSpotlightHost() -> Element {
+    let state = use_context::<AppState>();
+    let board = state.board.board.read();
+    let spotlight = board.mayhem.spotlight;
+    let view = board.mayhem.clone();
+    let lang = state.lang();
+    drop(board);
+    let on_action = LiveBoardHandle::act_callback(state.clone());
+    rsx! {
+        div { id: "live-spotlight", hidden: !spotlight,
+            if spotlight {
+                mayhem::MayhemCard {
+                    hidden: false,
+                    view,
+                    lang,
+                    on_action,
+                }
+            }
+        }
+    }
+}
+
 /// What the page does to the document after a board call, in order.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DomOp {
@@ -60,6 +83,11 @@ pub(crate) enum DomOp {
     Focus(Focus),
     /// `body.edit-mode`.
     EditMode(bool),
+    ShowStatus,
+    Spotlight {
+        on: bool,
+        scroll: bool,
+    },
 }
 
 /// The page inputs a board call reads, taken at the moment of the call.
@@ -149,6 +177,9 @@ pub struct LiveBoardHandle {
     log: Rc<Cell<Option<DiagLog>>>,
     /// The order and the edit mode the document has.
     applied: Rc<RefCell<(u64, bool)>>,
+    spotlight: Rc<Cell<(bool, u64)>>,
+    #[cfg(not(test))]
+    buy_timer: Rc<Cell<Option<dioxus::core::Task>>>,
     #[cfg(not(test))]
     selection_timer: Rc<Cell<Option<dioxus::core::Task>>>,
     /// `liveAugmentSeq`: a late champion-tier answer of an older context is
@@ -262,6 +293,9 @@ impl LiveBoardHandle {
             ops: Signal::new(Vec::new()),
             log: Rc::new(Cell::new(None)),
             applied: Rc::new(RefCell::new((0, false))),
+            spotlight: Rc::default(),
+            #[cfg(not(test))]
+            buy_timer: Rc::default(),
             #[cfg(not(test))]
             selection_timer: Rc::default(),
             augment_seq: Rc::new(Cell::new(0)),
@@ -292,6 +326,10 @@ impl LiveBoardHandle {
     /// The item table the board reads from now on.
     pub(crate) fn set_item_db(&self, db: Option<Rc<ItemDb>>) {
         *self.db.borrow_mut() = db;
+    }
+
+    pub(crate) fn item_db(&self) -> Option<Rc<ItemDb>> {
+        self.db.borrow().clone()
     }
 
     fn now_ms(&self) -> f64 {
@@ -374,25 +412,28 @@ impl LiveBoardHandle {
 
     /// Queues the order and the edit mode when they moved, then `ops`.
     fn queue_document(&self, focus: Vec<DomOp>) {
-        let (epoch, editing, order) = {
-            let board = self.board.peek();
-            (
-                board.dashboard.order_epoch,
-                board.dashboard.editing,
-                board.dashboard.ordered(),
-            )
-        };
+        let board = self.board.peek();
+        let epoch = board.dashboard.order_epoch;
+        let editing = board.dashboard.editing;
         let mut queued = Vec::new();
         {
             let mut applied = self.applied.borrow_mut();
             if applied.0 != epoch {
                 applied.0 = epoch;
-                queued.push(DomOp::Order(order));
+                queued.push(DomOp::Order(board.dashboard.ordered()));
             }
             if applied.1 != editing {
                 applied.1 = editing;
                 queued.push(DomOp::EditMode(editing));
             }
+        }
+        let on = board.mayhem.spotlight;
+        let epoch = board.mayhem.spotlight_epoch;
+        let (was_on, seen) = self.spotlight.get();
+        let scroll = on && epoch != seen;
+        if on != was_on || scroll {
+            self.spotlight.set((on, if on { epoch } else { seen }));
+            queued.push(DomOp::Spotlight { on, scroll });
         }
         queued.extend(focus);
         if !queued.is_empty() {
@@ -421,6 +462,7 @@ impl LiveBoardHandle {
             board.refresh_gold(store, session, env);
             Outcome::default()
         });
+        state.performance.rederive(state);
     }
 
     /// The `live` event: the whole listener over the session and the board.
@@ -474,6 +516,8 @@ impl LiveBoardHandle {
         }
         self.carry_out(state, event.board);
         if event.switched {
+            let mut choices = state.live.choices;
+            choices.write().clear();
             // The board caught the tab up already; the tab and the draft
             // clock follow.
             // Activation without the switchTab catch-up: the board caught
@@ -484,6 +528,7 @@ impl LiveBoardHandle {
         }
         state.live.carry_out(state, event.draft);
         if super::draft::live_tab_shown(state) {
+            self.arm_buy_timer(state);
             if event.switched {
                 self.resume_augments(state);
             } else if session_changed || self.now_ms() >= self.augment_retry_at.get() {
@@ -497,12 +542,23 @@ impl LiveBoardHandle {
     /// draft board's visibility after it.
     pub(crate) fn after_draft(&self, state: &AppState, signals: &[LiveSignal]) {
         if !signals.is_empty() {
-            let signals = signals.to_vec();
-            self.call(state, move |board, store, session, env| {
+            self.call(state, |board, store, session, env| {
                 let mut out = Outcome::default();
-                board.apply_signals(&signals, store, session, env, &mut out);
+                board.apply_signals(signals, store, session, env, &mut out);
                 out
             });
+            if signals.contains(&LiveSignal::Clear) {
+                self.augment_key.borrow_mut().clear();
+                // In the draft a new pick is not necessarily followed by a live tick.
+                if super::draft::live_tab_shown(state)
+                    && state.live.session.peek().context().is_some_and(|context| {
+                        context.game.augments_applicable && context.champion_id().is_some()
+                    })
+                {
+                    self.ask_champion_tiers(state);
+                }
+            }
+            state.performance.rederive(state);
         }
         let visible = state.live.session.peek().visible();
         if visible && !self.board.peek().empty_hidden {
@@ -523,6 +579,40 @@ impl LiveBoardHandle {
             board.selection_snapshot(store, session, env, payload, transport_age_ms)
         });
         self.arm_selection_timer(state);
+    }
+
+    // A subsequent tick moves the deadline. Keep one task rather than cancelling
+    // and recreating a sleep for every snapshot.
+    fn arm_buy_timer(&self, state: &AppState) {
+        #[cfg(not(test))]
+        {
+            if self.buy_timer.get().is_some() || self.board.peek().buy_due().is_none() {
+                return;
+            }
+            let this = self.clone();
+            let state = state.clone();
+            self.buy_timer.set(Some(spawn_forever(async move {
+                loop {
+                    let Some(due) = this.board.peek().buy_due() else {
+                        break;
+                    };
+                    let now = this.now_ms();
+                    if now >= due {
+                        let mut board = this.board;
+                        board.write().buy_evidence_tick(now);
+                        break;
+                    }
+                    if !crate::image::sleep_ms((due - now).ceil() as u64).await
+                        || !super::draft::live_tab_shown(&state)
+                    {
+                        break;
+                    }
+                }
+                this.buy_timer.set(None);
+            })));
+        }
+        #[cfg(test)]
+        let _ = state;
     }
 
     /// The selection's own timer: the evidence of the cards on screen runs
@@ -546,6 +636,7 @@ impl LiveBoardHandle {
                     this.call(&state, |board, store, session, env| {
                         board.selection_expired(store, session, env)
                     });
+                    this.arm_selection_timer(&state);
                 }
             })));
         }
@@ -580,10 +671,11 @@ impl LiveBoardHandle {
             self.augment_retry_at
                 .set((retrieved + ttl).min(generated + max_age) * 1000.0);
         }
-        let data = data.clone();
-        self.call(state, move |board, _, _, _| {
-            settle_champion_tiers(&mut board.panel, &data, &context_json, now);
-            Outcome::default()
+        self.call(state, |board, store, session, _| {
+            let mut out = Outcome::default();
+            settle_champion_tiers(&mut board.panel, data, &context_json, now);
+            board.sync_cards(store, session, &mut out);
+            out
         });
     }
 
@@ -593,11 +685,17 @@ impl LiveBoardHandle {
         if seq != self.augment_seq.get() {
             return;
         }
-        self.call(state, |board, _, _, _| {
+        self.clear_champion_tiers(state);
+    }
+
+    fn clear_champion_tiers(&self, state: &AppState) {
+        self.call(state, |board, store, session, _| {
+            let mut out = Outcome::default();
             board.panel.augments.clear();
             board.panel.augment_state = None;
             board.panel.augments_hidden = true;
-            Outcome::default()
+            board.sync_cards(store, session, &mut out);
+            out
         });
     }
 
@@ -613,11 +711,7 @@ impl LiveBoardHandle {
         if !matches!(mode, "ARENA" | "MAYHEM") || champion.is_none_or(|id| id <= 0) {
             self.augment_seq.set(self.augment_seq.get() + 1);
             self.augment_key.borrow_mut().clear();
-            self.call(state, |board, _, _, _| {
-                board.panel.augments_hidden = true;
-                board.panel.augments.clear();
-                Outcome::default()
-            });
+            self.clear_champion_tiers(state);
             return;
         }
         let key = champion_context_key(&context);
@@ -629,12 +723,7 @@ impl LiveBoardHandle {
         self.augment_retry_at.set(self.now_ms() + 60_000.0);
         let seq = self.augment_seq.get() + 1;
         self.augment_seq.set(seq);
-        self.call(state, |board, _, _, _| {
-            board.panel.augments.clear();
-            board.panel.augment_state = None;
-            board.panel.augments_hidden = true;
-            Outcome::default()
-        });
+        self.clear_champion_tiers(state);
         let args = serde_json::json!({
             "championId": champion,
             "mode": mode.to_lowercase(),
@@ -758,6 +847,10 @@ impl LiveBoardHandle {
 
     pub(crate) fn pause_view(&self) {
         #[cfg(not(test))]
+        if let Some(task) = self.buy_timer.take() {
+            task.cancel();
+        }
+        #[cfg(not(test))]
         if let Some(task) = self.selection_timer.take() {
             task.cancel();
         }
@@ -785,6 +878,7 @@ impl LiveBoardHandle {
         self.call(state, |board, store, session, env| {
             board.live_tab_shown(store, session, env)
         });
+        self.arm_buy_timer(state);
         self.resume_augments(state);
     }
 
@@ -810,6 +904,7 @@ impl LiveBoardHandle {
         self.call(state, |board, store, session, env| {
             board.language_changed(store, session, env)
         });
+        state.performance.rederive(state);
     }
 
     // ---- the user's actions -------------------------------------------------------------
@@ -833,9 +928,36 @@ impl LiveBoardHandle {
                 board.show_rune_page(env, index);
                 Outcome::default()
             }),
-            CardAction::Skip => self.call(state, |board, store, session, env| {
-                board.next_skip(store, session, env)
-            }),
+            CardAction::Skip => {
+                self.call(state, |board, store, session, env| {
+                    board.next_skip(store, session, env)
+                });
+                state.performance.rederive(state);
+            }
+            CardAction::ShowStatus => self.queue_document(vec![DomOp::ShowStatus]),
+            CardAction::MarkPick {
+                key,
+                slot,
+                offer_revision,
+            } => {
+                self.call(state, move |board, store, session, env| {
+                    if board
+                        .mayhem
+                        .offer
+                        .as_ref()
+                        .is_some_and(|offer| offer.key == key)
+                    {
+                        board.mark_pick(store, session, env, slot, offer_revision);
+                    }
+                    Outcome::default()
+                });
+            }
+            CardAction::UnmarkPick { key } => {
+                self.call(state, move |board, store, session, env| {
+                    board.unmark_pick(store, session, env, &key);
+                    Outcome::default()
+                });
+            }
             CardAction::Save => {
                 crate::champs::detail::actions::save_live_as_build(state);
                 self.save_handoff
@@ -928,6 +1050,43 @@ fn ops_script(ops: &[DomOp]) -> String {
             DomOp::EditMode(on) => {
                 script.push_str(&format!(
                     "document.body.classList.toggle(\"edit-mode\", {on});\n"
+                ));
+            }
+            DomOp::ShowStatus => script.push_str(
+                r#"(() => {
+  const status = document.getElementById("live-data-status");
+  if (!status || status.hidden) return;
+  status.open = true;
+  status.querySelector("summary")?.focus({ preventScroll: true });
+  status.scrollIntoView({ block: "nearest" });
+})();
+"#,
+            ),
+            DomOp::Spotlight { on, scroll } => {
+                script.push_str(&format!(
+                    r##"(() => {{
+  const host = document.getElementById("live-spotlight");
+  const card = document.getElementById("live-mayhem");
+  const main = document.getElementById("main");
+  if (!host || !main) return;
+  if ({on}) {{
+    if ({scroll} && card && host.contains(card) && card.getClientRects().length) {{
+      const area = main.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      if (box.top < area.top || box.bottom > area.bottom) {{
+        if (main.scrollTop !== Number(host.dataset.applied)) host.dataset.before = main.scrollTop;
+        main.scrollTop += box.top - area.top;
+        host.dataset.applied = main.scrollTop;
+      }}
+    }}
+  }} else {{
+    const restore = main.scrollTop === Number(host.dataset.applied);
+    if (restore) main.scrollTop = Number(host.dataset.before);
+    delete host.dataset.before;
+    delete host.dataset.applied;
+  }}
+}})();
+"##,
                 ));
             }
             DomOp::Focus(Focus::Remember) => {

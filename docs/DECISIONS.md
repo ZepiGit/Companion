@@ -621,3 +621,23 @@ Die amtliche Quelle bleibt die einzige Quelle — dafür ist sie auch die einzig
 Anlaufstelle bei Formatänderungen; private Notizen können nie versehentlich
 per Backup geteilt oder fremd überschrieben werden, und ein Gerätewechsel
 kopiert sie bewusst nicht mit.
+
+**D-73 Live-Tab: eine Build-Fortschritt-Karte, kein ProBuild-Vergleich im Spiel (2026-12-18, accepted)** —
+Kontext: Im laufenden Spiel standen Kaufziel und Power-Spikes in zwei Karten
+nebeneinander, und die Ansicht für ARAM, Arena und Mayhem lud einen
+ProBuild-Vergleich, den der Anbieter nicht nach Spielmodus filtert (der Hinweis
+darunter sagte das selbst). Entscheidung: (1) Die Karte `live-power-card`
+entfällt; nächster Kauf, Power-Spikes, Buildvarianten und Augments gehören zur
+einen Karte `live-card` (Build-Fortschritt). `liveLayout_v1` und `liveHidden_v1`
+behalten Schlüssel und Format; eine gespeicherte Reihenfolge oder
+Ausblendliste mit der alten ID bleibt lesbar, weil unbekannte IDs beim Lesen
+verworfen werden (`sanitize_live_order`). (2) Der Live-Tab lädt und zeigt keinen
+ProBuild-Vergleich mehr. ProBuilds bleiben im Champs- und im Builds-Tab; ein
+daraus übernommener Favorit ist auf der Kluft weiterhin als Build-Quelle wählbar.
+(3) Power-Spikes, Fähigkeiten- und Beschwörerzauber-Karte sind Kluft-Inhalte
+und erscheinen im laufenden Spiel der anderen Modi nicht; beim Durchsehen
+eines Champions außerhalb eines Spiels bleiben die Karten sichtbar. Grund/Folgen: Eine Empfehlung ohne
+Modusbezug ist im Spiel keine belegte Aussage (D-04); der Vergleich kehrt in
+den Live-Tab erst zurück, wenn eine Quelle ProBuilds je Modus liefert. Wer die
+Power-Karte verschoben oder ausgeblendet hatte, findet ihren Inhalt in der
+Build-Fortschritt-Karte an deren Platz.

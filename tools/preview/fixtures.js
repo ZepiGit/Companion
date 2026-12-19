@@ -162,9 +162,12 @@
       gameTime,
       players: o.skipRoster ? [] : liveRoster({ champion, items, gameTime, rift: o.mode === "RIFT", meRole: o.meRole, spells: o.spells, mySpells: o.mySpells }).map(player => {
         if (o.mode === "ARAM" || o.mode === "MAYHEM") {
-          player.damageToChampions = player.team === "ORDER"
+          player.damageToChampions = o.estimateOnly ? null : (player.team === "ORDER"
             ? { physical: 1200, magic: 700, true: 100 }
-            : { physical: 400, magic: 1400, true: 200 };
+            : { physical: 400, magic: 1400, true: 200 });
+          player.damageEstimate = player.team === "ORDER"
+            ? { physical: 1200, magic: 700, true: 100, sourcePatch: "16.24.1", games: 1000, healed: 0, damageTaken: 1000, selfMitigated: 0, cc: 0 }
+            : { physical: 400, magic: 1400, true: 200, sourcePatch: "16.24.1", games: 1000, healed: 0, damageTaken: 1000, selfMitigated: 0, cc: 0 };
         }
         return player;
       }),
@@ -247,6 +250,7 @@
       snapshot.uncertaintyReason = "preview_confirmed_pick";
     }
     if (stage === "late") {
+      // A new round follows the backend's cards-not-visible hide with a new offer id.
       snapshot.offerId = generation + ":6";
       snapshot.offerRevision = 6;
     }
@@ -825,6 +829,13 @@
         gameId: 900020, sessionKey: "preview-aram-1",
       })],
     ],
+    "ingame-aram-estimate": [
+      zeptarusIdentity(),
+      ["live", livePayload(103, "Ahri", 900, [], 360, {
+        mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12,
+        gameId: 900024, sessionKey: "preview-aram-estimate-1", estimateOnly: true,
+      })],
+    ],
     "ingame-aram-mayhem": [
       zeptarusIdentity(),
       ["live", liveMayhemPayload()],
@@ -854,6 +865,9 @@
           role: "ADC", position: "ADC", meRole: "ADC", sessionKey: "preview-jinx-1",
           mySpells: [rawSpell("Flash"), rawSpell("Heal")],
         }),
+        // The game build of the preview catalog: the build window compares patch families.
+        gamePatch: "16.18.1",
+        observedAtUnixMs: 1_755_000_000_000,
         summonerSpells: [4, 7],
       }],
     ],
@@ -893,6 +907,23 @@
       ["status", { source: "lcu", state: "connected" }],
       ["gameflow", { phase: "ChampSelect" }],
       ["champ-select", draftActivePayload()],
+    ],
+    "draft-aram-bench": [
+      zeptarusIdentity(),
+      ["status", { source: "lcu", state: "connected" }],
+      ["gameflow", { phase: "ChampSelect" }],
+      ["champ-select", {
+        ...draftActivePayload(), mode: "ARAM", gameMode: "ARAM", queueId: 450, mapId: 12,
+        benchEnabled: true,
+        benchChampions: [{ championId: 15 }, { championId: 7 }],
+        myTeam: draftActivePayload().myTeam.map((cell, index) => ({
+          ...cell, championId: [86, 64, 103, 222, 40][index], championPickIntent: null,
+          championIdHovered: null,
+        })),
+        theirTeam: draftActivePayload().theirTeam.map((cell, index) => ({
+          ...cell, championId: [157, 238, 51, 22, 89][index],
+        })),
+      }],
     ],
     // Draft session at the start: nothing picked, ban phase, all cells unknown.
     "draft-empty": [
@@ -1175,6 +1206,39 @@
     return { gameId: 9_000_001, participants };
   }
 
+  // Earlier own games for the expected build window of the ingame-jinx performance card: six
+  // stored rows in the running context (Jinx, queue 420, bottom lane, patch family 16.18, the
+  // own puuid) plus one foreign-account row that must be dropped, and one get_match_timeline
+  // answer per game. Infinity Edge (3031) is the second completed item at 15:00..20:00, after
+  // Yun Tal (3032); the window is therefore 16:15–18:45 with n = 6.
+  function buildWindowFixture() {
+    const own = "preview-local-zeptarus";
+    const row = (i, puuid = own) => ({
+      gameId: 9_100_000 + i, puuid, participantId: 4, championId: 222, queueId: 420,
+      gameMode: "CLASSIC", position: "BOTTOM", gameVersion: "16.18.100.1",
+      createdAt: 1_750_000_000_000 - i * 7_200_000,
+    });
+    const rows = [1, 2, 3, 4, 5, 6].map((i) => row(i));
+    rows.push(row(7, "preview-someone-else"));
+    const timelines = {};
+    for (const [index, { gameId }] of rows.entries()) {
+      timelines[gameId] = {
+        gameId,
+        participants: {
+          "4": {
+            skills: [],
+            items: [
+              { t: 20_000, itemId: 1055, kind: "buy" },
+              { t: 600_000, itemId: 3032, kind: "buy" },
+              { t: (900 + index * 60) * 1000, itemId: 3031, kind: "buy" },
+            ],
+          },
+        },
+      };
+    }
+    return { rows, timelines };
+  }
+
   // V5 timeline (Riot Web API contract from riot_api.rs parse_v5_timeline): per participantId, a
   // gold curve (seconds to gold) plus kill events on the killer. Feeds the profile gold-curve view.
   // Kept small on purpose: 8 points and 1 kill. The own player (Zeptarus, ADC) is participantId 4.
@@ -1278,6 +1342,7 @@
     matchDetail: Object.freeze(matchDetailFixture()),
     matchTimeline: Object.freeze(matchTimelineFixture()),
     matchTimelineV5: Object.freeze(matchTimelineV5Fixture()),
+    buildWindow: Object.freeze(buildWindowFixture()),
     seasonRanks: Object.freeze(seasonRanksFixture()),
     collection: Object.freeze(collectionFixture()),
     tierListTop20: Object.freeze(tierListTop20Fixture()),

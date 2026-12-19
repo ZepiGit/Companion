@@ -132,11 +132,12 @@ pub struct AppState {
     pub live: crate::live::DraftHandle,
     /// The live board of the live tab and its customize mode.
     pub board: crate::live::LiveBoardHandle,
+    /// Optional personal live-match progress loop; disabled unless the user opts in.
+    pub(crate) performance: crate::live::performance::PerformanceHandle,
     /// The loading list of the live tab. Older revisions never replace it.
     pub loading: Signal<crate::live::loading::LoadingGate>,
     /// The latest `jungle-tracker` snapshot the live card reads.
     pub jungle: Signal<Option<serde_json::Value>>,
-    pub(crate) damage: Signal<[Option<companion_core::live_board::DamageShare>; 2]>,
     /// The dashboard toast every surface shares.
     pub toast: Signal<companion_core::live_board::Toast>,
     /// A pet milestone preview the settings card asked for, waiting for the
@@ -242,9 +243,9 @@ impl AppState {
             postgame: crate::router::postgame::Postgame::new(),
             live: crate::live::DraftHandle::new(backend.clone()),
             board: crate::live::LiveBoardHandle::new(backend.clone()),
+            performance: crate::live::performance::PerformanceHandle::new(),
             loading: Signal::new(crate::live::loading::LoadingGate::default()),
             jungle: Signal::new(None),
-            damage: Signal::new([None; 2]),
             toast: Signal::new(companion_core::live_board::Toast {
                 hidden: true,
                 ..companion_core::live_board::Toast::default()
@@ -713,6 +714,12 @@ impl AppState {
                 if let Ok(payload) = serde_json::from_str::<GameflowPayload>(payload) {
                     self.postgame.phase(self, &payload.phase);
                     self.live.gameflow(self, &payload.phase);
+                    if matches!(
+                        payload.phase.as_str(),
+                        "WaitingForStats" | "PreEndOfGame" | "EndOfGame"
+                    ) {
+                        self.performance.end();
+                    }
                 }
             }
             EventName::ChampSelect => {
@@ -751,20 +758,16 @@ impl AppState {
                 let value = serde_json::from_str::<Value>(payload);
                 if let Ok(value) = &value {
                     if in_game {
-                        self.postgame.live(value);
-                    }
-                    let shares = if matches!(value["mode"].as_str(), Some("ARAM" | "MAYHEM"))
-                        && value["inGame"] == true
-                    {
-                        companion_core::live_board::team_damage(value)
-                    } else {
-                        [None; 2]
-                    };
-                    if *self.damage.peek() != shares {
-                        let mut damage = self.damage;
-                        damage.set(shares);
+                        self.postgame.live(
+                            value,
+                            self.prefs()
+                                .peek()
+                                .get(companion_core::prefs::keys::LIVE_PROGRESS_V1)
+                                == Some("1"),
+                        );
                     }
                     self.board.live(self, value);
+                    self.performance.observe(self, value);
                 }
                 let value = value.unwrap_or(Value::Null);
                 crate::settings::overlay::events::live(self, &value, was_in_game, in_game);
@@ -772,6 +775,7 @@ impl AppState {
             EventName::Summoner => {
                 if let Ok(payload) = serde_json::from_str::<SummonerPayload>(payload) {
                     self.postgame.summoner(self, &payload.puuid);
+                    self.performance.bind_account(&payload.puuid);
                     crate::profile::handle_summoner(self, &payload);
                 }
             }

@@ -194,8 +194,8 @@ impl ItemDiffView {
         }
         let parsed = ItemDiffLive::deserialize(live).ok()?;
         let model = compute_priced(&parsed, &|id| {
-            let item = items?.item(whole_id(id)?)?;
-            Some(item.gold as f64)
+            let items = items?;
+            super::db_gold(items, id)
         })?;
         Some(Self::of(&model, items, champions, versions, ui_lang(prefs)))
     }

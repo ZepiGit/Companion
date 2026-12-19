@@ -6,14 +6,13 @@
 //! visibility from the user's choice and runtime availability.
 
 /// The reference layout: the first three ids form the left column, the rest
-/// the right one.
-pub const LAYOUT_DEFAULT: [&str; 6] = [
+/// the right one. Build progress owns the former power content.
+pub const LAYOUT_DEFAULT: [&str; 5] = [
     "live-runes-card",
     "live-skills-card",
     "live-matchups",
     "live-card",
     "live-spells-card",
-    "live-power-card",
 ];
 
 /// Cards of the left column.

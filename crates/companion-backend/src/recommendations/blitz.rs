@@ -4,6 +4,7 @@ use super::*;
 use crate::backend::Backend;
 use crate::mobalytics_direct::BOOTS_IDS;
 use companion_core::items::ItemDb;
+use companion_core::overlay::skills::valid_arena_skill_order;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -324,29 +325,6 @@ fn arena_skills(orders: &Value) -> Value {
             Some(json!({"priority":skill_priority(&order),"order":letters,"pickRate":pick_rate}))
         })
         .unwrap_or(Value::Null)
-}
-
-/// Arena publishes a complete level-by-level order. A truncated order is not
-/// evidence for the next point: accepting it would make the UI invent levels
-/// and could overwrite a verified skill section from another source.
-fn valid_arena_skill_order(order: &[i64]) -> bool {
-    if order.len() != 18 || !order.iter().all(|point| (1..=4).contains(point)) {
-        return false;
-    }
-    let mut counts = [0usize; 4];
-    for &point in order {
-        counts[point as usize - 1] += 1;
-    }
-    // Arena pages use either the Arena cadence (6/10/16) or the ordinary
-    // cadence (6/11/16), while every basic skill still caps at five points.
-    let ultimate_levels: Vec<usize> = order
-        .iter()
-        .enumerate()
-        .filter_map(|(index, point)| (*point == 4).then_some(index))
-        .collect();
-    counts[..3] == [5, 5, 5]
-        && counts[3] == 3
-        && matches!(ultimate_levels.as_slice(), [5, 9, 15] | [5, 10, 15])
 }
 
 /// The champion's row of an `arena_champion` answer and its patch.

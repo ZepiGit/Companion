@@ -122,8 +122,11 @@ fn the_intel_fixtures_of_the_producer_roundtrip() {
         "enemy": { "engage": 1, "known": 3, "unknown": 0 },
         "matchups": [{ "championId": 157, "name": null, "verdict": "FAVORED", "early": 1, "late": 0 }],
         "warnings": ["comp.noAp"],
+        "candidates": [{"championId": 99, "warnings": []}],
     });
     let typed: DraftIntelPayload = roundtrip(&mock);
+    assert_eq!(typed.extra["candidates"][0]["championId"], 99);
+    assert_eq!(typed.extra["candidates"][0]["warnings"], json!([]));
     assert_eq!(
         typed.matchups.value().expect("matchups")[0].name,
         Field::Null

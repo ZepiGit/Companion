@@ -43,8 +43,15 @@ fn OpenDrawer() -> Element {
         Callback::new(move |_: ()| state.board.close_drawer(&state))
     };
     let act = LiveBoardHandle::act_callback(state.clone());
+    let progress = state.prefs().read().live_progress();
+    let toggle = Callback::new(move |enabled: bool| {
+        state.store_set(
+            companion_core::prefs::keys::LIVE_PROGRESS_V1,
+            if enabled { "1" } else { "0" },
+        );
+    });
     rsx! {
-        DrawerView { dashboard, lang, on_close: close, on_action: act }
+        DrawerView { dashboard, lang, on_close: close, on_action: act, progress, on_progress: toggle }
     }
 }
 
@@ -55,6 +62,8 @@ pub fn DrawerView(
     lang: Lang,
     on_close: Callback<()>,
     on_action: EventHandler<CardAction>,
+    #[props(default)] progress: bool,
+    on_progress: Option<Callback<bool>>,
 ) -> Element {
     let close_label = i18n_ctx::tr(lang, "customize.closeDrawer").into_owned();
     rsx! {
@@ -78,6 +87,20 @@ pub fn DrawerView(
                 }
             }
             p { class: "settings-hint", "data-i18n": "customize.drawerHint", {i18n_ctx::tr(lang, "customize.drawerHint").as_ref()} }
+            if let Some(toggle) = on_progress {
+                label { class: "customize-progress switch-row",
+                    input {
+                        id: "customize-progress-toggle", r#type: "checkbox", role: "switch",
+                        checked: progress,
+                        aria_label: i18n_ctx::tr(
+                            lang,
+                            if progress { "customize.progress.on" } else { "customize.progress.off" },
+                        ).as_ref(),
+                        onchange: move |event| toggle.call(event.checked()),
+                    }
+                    span { {i18n_ctx::tr(lang, "customize.progress").as_ref()} }
+                }
+            }
             div { id: "drawer-widgets", class: "drawer-widgets", role: "list", "aria-label": "Hidden dashboard widgets",
                 Remount { epoch: dashboard.drawer_epoch,
                     for widget in dashboard.widgets.clone() {

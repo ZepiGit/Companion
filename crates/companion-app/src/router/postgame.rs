@@ -37,12 +37,12 @@ fn positive(value: &Value) -> Option<i64> {
 }
 
 impl Played {
-    fn from_live(live: &Value) -> Option<Self> {
+    fn from_live(live: &Value, rift_opt_in: bool) -> Option<Self> {
         let game = positive(&live["gameId"])?;
         let champion = positive(&live["championId"])?;
         let queue = positive(&live["queueId"]);
         let kind = mode(queue, live["gameMode"].as_str().unwrap_or_default());
-        if !matches!(kind, "ARAM" | "MAYHEM" | "ARENA") {
+        if !rift_opt_in && !matches!(kind, "ARAM" | "MAYHEM" | "ARENA") {
             return None;
         }
         let base = champion.checked_mul(1000)?;
@@ -237,8 +237,8 @@ impl Postgame {
         }
     }
 
-    pub(crate) fn live(&self, live: &Value) {
-        let Some(played) = Played::from_live(live) else {
+    pub(crate) fn live(&self, live: &Value, rift_opt_in: bool) {
+        let Some(played) = Played::from_live(live, rift_opt_in) else {
             if self.session.borrow().played.is_some_and(|last| {
                 positive(&live["gameId"]).is_some_and(|game| game != last.game)
                     || live["mode"] == "RIFT"
@@ -380,10 +380,45 @@ pub(crate) fn PostgameReview() -> Element {
         .map(|c| c.name.as_str())
         .unwrap_or_default();
     let mode_label = t(match played.mode {
+        "RIFT" => "queue.rift",
         "MAYHEM" => "queue.mayhem",
         "ARENA" => "queue.arena",
-        _ => "queue.aram",
+        "ARAM" => "queue.aram",
+        _ => "queue.unknown",
     });
+    // Only what the review header cannot show: leads and the spike as the
+    // live feed last saw them. The final K/D/A already heads the dialog.
+    let progress = app
+        .performance
+        .summary()
+        .filter(|summary| summary.game_id == played.game && summary.champion_id == played.champion)
+        .and_then(|summary| {
+            use companion_core::live_board::performance::{ProgressLine, SpikeStatus};
+            let lines = [
+                summary
+                    .level_delta
+                    .map(|delta| ProgressLine::Level { delta }),
+                summary
+                    .item_value_delta
+                    .zip(summary.opponent_champion.clone())
+                    .map(|(delta, opponent)| ProgressLine::ItemValue { delta, opponent }),
+                summary
+                    .spike
+                    .filter(|spike| !matches!(spike, SpikeStatus::Unknown))
+                    .map(ProgressLine::Spike),
+            ];
+            let cells: Vec<(String, String)> = lines
+                .iter()
+                .flatten()
+                .map(|line| crate::live::performance::stat_cell(lang, line))
+                .collect();
+            (!cells.is_empty()).then(|| {
+                (
+                    crate::live::performance::clock(summary.observed_at_sec),
+                    cells,
+                )
+            })
+        });
     let players = &review.detail["participants"];
     let me = &players[review.index];
     let kda = format!(
@@ -485,6 +520,22 @@ pub(crate) fn PostgameReview() -> Element {
                     }
                 }
                 aside {
+                    if let Some((observed, cells)) = progress {
+                        section { class: "postgame-progress-summary", "aria-labelledby": "postgame-progress-title",
+                            h3 { id: "postgame-progress-title",
+                                {t("postgame.progress.title")}
+                                span { class: "postgame-progress-time", " · {observed}" }
+                            }
+                            dl { class: "live-performance-grid",
+                                for (label , value) in cells {
+                                    div { class: "live-performance-stat",
+                                        dt { "{label}" }
+                                        dd { "{value}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if me["items"].as_array().is_some_and(|list| list.iter().any(|id| positive(id).is_some())) {
                         h3 { {t("postgame.items")} }
                         div { class: "postgame-items",
@@ -524,7 +575,7 @@ mod tests {
 
     #[test]
     fn review_rejects_stale_games_rift_and_ambiguous_players() {
-        let played = Played::from_live(&live()).unwrap();
+        let played = Played::from_live(&live(), false).unwrap();
         assert_eq!(played.skin, 99001);
         assert_eq!(played.mode, "MAYHEM");
         let mut detail = json!({"gameId":42,"queueId":2400,"gameMode":"ARAM","participants":[
@@ -551,7 +602,7 @@ mod tests {
 
     #[test]
     fn incomplete_detail_keeps_session_retryable_until_complete() {
-        let played = Played::from_live(&live()).unwrap();
+        let played = Played::from_live(&live(), false).unwrap();
         let mut session = Session {
             account: "me".into(),
             played: Some(played),
@@ -584,7 +635,7 @@ mod tests {
     fn duplicate_end_phases_do_not_reopen_a_dismissed_match() {
         let mut session = Session {
             account: "own".into(),
-            played: Played::from_live(&live()),
+            played: Played::from_live(&live(), false),
             ended: true,
             ..Session::default()
         };
@@ -602,7 +653,7 @@ mod tests {
 
     #[test]
     fn transport_loss_suspends_postgame_until_the_same_identity_is_confirmed() {
-        let played = Played::from_live(&live()).unwrap();
+        let played = Played::from_live(&live(), false).unwrap();
         let mut session = Session {
             account: "own".into(),
             played: Some(played),
@@ -642,14 +693,14 @@ mod tests {
     fn a_new_game_cancels_a_suspended_postgame() {
         let mut session = Session {
             account: "own".into(),
-            played: Played::from_live(&live()),
+            played: Played::from_live(&live(), false),
             ended: true,
             ..Session::default()
         };
         session.suspend();
         session.reset();
         assert!(session.played.is_none());
-        session.played = Some(Played::from_live(&live()).unwrap());
+        session.played = Some(Played::from_live(&live(), false).unwrap());
         session.ended = true;
         assert!(session.start().is_some());
     }

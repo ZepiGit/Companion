@@ -127,6 +127,7 @@ test("customize drawer docks at the bottom and keeps cards full-width", async ({
     return {
       vw, vh,
       drawerWidth: drawer.width,
+      drawerRight: drawer.right,
       drawerBottom: drawer.bottom,
       drawerTop: drawer.top,
       cardWidth: card.width,
@@ -136,6 +137,8 @@ test("customize drawer docks at the bottom and keeps cards full-width", async ({
   });
 
   expect(geo.drawerWidth).toBeGreaterThanOrEqual(geo.vw - 1);
+  // The sheet ends at the window edge; wider, its close button sits off-screen.
+  expect(geo.drawerRight).toBeLessThanOrEqual(geo.vw + 1);
   expect(Math.abs(geo.drawerBottom - geo.vh)).toBeLessThanOrEqual(1);
   expect(geo.drawerTop).toBeGreaterThan(geo.vh / 2);
   expect(geo.cardWidth).toBeGreaterThan(geo.vw * 0.8);

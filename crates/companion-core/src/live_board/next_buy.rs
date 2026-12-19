@@ -13,12 +13,14 @@ use crate::builds_model::grouped_number;
 use crate::format::js_number_string;
 use crate::i18n::{t, Lang};
 use crate::items::{ItemContext, ItemDb};
+use crate::live_board::facts::TeamFacts;
+use crate::overlay::item_diff::inventory_slots;
 use crate::overlay::next_buy::{active_build, percent, shown_target};
+use crate::overlay::situational_buy::{contextual_alternatives, SituationalSignal};
 use crate::prefs::{keys, PrefStore};
 use crate::rec_model::Img;
 
-/// The ARIA of the progress track; the page sets it once a target showed and
-/// never takes it back.
+/// The target track exists only with both a known purse and a known price.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackAria {
     pub label: String,
@@ -50,7 +52,8 @@ pub struct AlternativeRow {
     pub reason: String,
     /// DOM id of the reason element (`next-alt-reason-<index>`).
     pub reason_id: String,
-    /// The net cost as its own remaining-gold text (`2,900 g`).
+    pub source: String,
+    /// Gold missing from the same purse as the primary target.
     pub detail: String,
     pub item_id: i64,
     pub enemy_count: u32,
@@ -60,6 +63,14 @@ pub struct AlternativeRow {
 /// What the card's hosts hold.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NextBuyView {
+    /// The currently displayed whole-item target, when one is legal.
+    pub target_id: Option<i64>,
+    /// The target's net cost after known owned components.
+    pub target_net: Option<i64>,
+    pub inventory_unknown: bool,
+    pub spike_remaining: Option<usize>,
+    /// Dynamic situational evidence has expired and must not be reactivated by a gold refresh.
+    pub stale: bool,
     pub row_hidden: bool,
     pub components_hidden: bool,
     pub then_hidden: bool,
@@ -95,6 +106,11 @@ impl Default for NextBuyView {
     fn default() -> Self {
         let dash = "\u{2013}".to_owned();
         Self {
+            target_id: None,
+            target_net: None,
+            inventory_unknown: false,
+            spike_remaining: None,
+            stale: false,
             row_hidden: true,
             components_hidden: true,
             then_hidden: true,
@@ -127,11 +143,15 @@ pub struct GoldInputs<'a> {
     pub live_champion: Option<&'a str>,
     /// `activeMatchContext || buildsDataContext()`.
     pub context: &'a ItemContext,
-    pub owned: &'a [i64],
-    pub gold: f64,
+    pub owned: Option<&'a [i64]>,
+    pub gold: Option<f64>,
     /// The current live snapshot the situational alternatives read
     /// (`team` + `players` + `gamePatch`); `None` shows none.
     pub live: Option<&'a Value>,
+    /// The accepted live recommendation, used only for contextual candidates.
+    pub rec: Option<&'a Value>,
+    /// Shared live facts for the current snapshot.
+    pub team: &'a TeamFacts,
 }
 
 pub(crate) fn item_icon(assets: &Assets, id: i64) -> Option<String> {
@@ -168,81 +188,186 @@ pub fn live_build_label(store: &PrefStore, live_champion: Option<&str>, lang: La
     t("live.activeBuild", lang).into_owned()
 }
 
-/// `updateGoldTarget(currentGold)` over the card as it stands.
+/// The original wire shape used the flat list as the authoritative build
+/// progress. New snapshots can also prove it against the local player's slots.
+pub(super) fn owned_items(live: &Value) -> Option<Vec<i64>> {
+    let mut ids = live["items"]
+        .as_array()?
+        .iter()
+        .map(|id| id.as_i64().filter(|id| *id >= 0))
+        .collect::<Option<Vec<_>>>()?;
+    if live.get("players").is_none() && live.get("validity").is_none() {
+        return Some(ids);
+    }
+    let mut local = live["players"]
+        .as_array()?
+        .iter()
+        .filter(|p| p["isMe"] == true);
+    let me = local.next()?;
+    if local.next().is_some() || me["team"] != live["team"] {
+        return None;
+    }
+    let items = me["items"].as_array()?;
+    let slots = inventory_slots(items)?;
+    if live.get("validity").is_some() {
+        // The flat compatibility list may retain empty slots (ID 0), while the
+        // validated slot projection deliberately omits them. Compare only
+        // occupied IDs so an otherwise valid snapshot is not downgraded.
+        let mut flat = ids
+            .into_iter()
+            .filter(|id| {
+                *id != 0
+                    && items.iter().any(|entry| {
+                        entry["id"].as_i64() == Some(*id)
+                            && entry["count"].as_i64().unwrap_or(0) > 0
+                    })
+            })
+            .collect::<Vec<_>>();
+        let mut slotted = slots
+            .iter()
+            .flatten()
+            .map(|slot| slot.id as i64)
+            .collect::<Vec<_>>();
+        flat.sort_unstable();
+        slotted.sort_unstable();
+        if flat != slotted {
+            return None;
+        }
+        ids = slotted;
+    }
+    Some(ids)
+}
+
+fn gold_gap(gold: Option<f64>, net: i64, lang: Lang) -> String {
+    match gold {
+        None => t("live.buy.goldUnknown", lang).into_owned(),
+        Some(value) if value >= net as f64 => t("live.buyable", lang).into_owned(),
+        Some(value) => {
+            t("live.goldToGo", lang).replace("{g}", &js_number_string((net as f64 - value).ceil()))
+        }
+    }
+}
+
+fn source(signal: SituationalSignal, input: &GoldInputs<'_>, db: &ItemDb) -> String {
+    let lang = input.lang;
+    let enemy = &input.team.sides[1];
+    let mut section = None;
+    let key = match signal {
+        SituationalSignal::EnemyArmor
+        | SituationalSignal::EnemyLifesteal
+        | SituationalSignal::EnemyMagicResist => "live.buy.inventorySource",
+        SituationalSignal::HealingPotential => "live.buy.estimateSource",
+        SituationalSignal::PhysicalProfile(name) | SituationalSignal::MagicProfile(name) => {
+            section = Some(name);
+            if enemy.damage.as_ref().is_some_and(|damage| damage.estimated) {
+                "live.buy.estimateSource"
+            } else {
+                "live.buy.damageSource"
+            }
+        }
+        SituationalSignal::NoFrontline(name) => {
+            section = Some(name);
+            "live.buy.traitsSource"
+        }
+    };
+    let mut text = t(key, lang).replace("{patch}", enemy.source_patch.as_deref().unwrap_or("–"));
+    if let Some(patch) = db.rules_patch() {
+        text.push_str(" · Data Dragon ");
+        text.push_str(patch);
+    }
+    if let (Some(rec), Some(section)) = (input.rec, section) {
+        text.push_str(" · ");
+        text.push_str(&super::panel::source_text(rec, section, lang));
+        text.push_str(" · ");
+        text.push_str(&t(
+            if rec["patchStatus"] == "current" {
+                "rec.current"
+            } else {
+                "rec.freshnessUnknown"
+            },
+            lang,
+        ));
+    }
+    text
+}
+
+/// `updateGoldTarget(currentGold)` for the current inventory.
 pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &GoldInputs<'_>) {
     view.renders += 1;
     let lang = input.lang;
     let context = input.context;
+    view.inventory_unknown = input.live.is_some() && input.owned.is_none();
+    let owned = input.owned.unwrap_or_default();
     let build = input
         .db
         .map(|db| active_build(db, store, input.live_champion, context))
         .unwrap_or_default();
     let shown = input.db.and_then(|db| {
-        let id = shown_target(db, store, &build, input.owned, context)?;
+        let id = shown_target(db, store, &build, input.owned?, context)?;
         db.item(id).map(|item| (id, item, db))
     });
     let Some((target, item, db)) = shown else {
+        view.target_id = None;
+        view.target_net = None;
+        view.progress = None;
+        view.track = None;
+        view.components.clear();
+        view.then.clear();
         view.row_hidden = true;
         view.components_hidden = true;
         view.then_hidden = true;
         view.alternatives.clear();
         return;
     };
-    let net = net_cost(db, target, input.owned, Some(context))
-        .unwrap_or(0)
-        .max(0);
-    let gold = input.gold;
-    let missing = (net as f64 - gold).max(0.0);
-    let progress = percent(gold, net);
+    let net = net_cost(db, target, owned, Some(context)).map(|cost| cost.max(0));
+    view.target_id = Some(target);
+    view.target_net = net;
+    let gold = input.gold.filter(|g| g.is_finite() && *g >= 0.0);
+    let progress = gold.zip(net).map(|(gold, net)| percent(gold, net));
     view.row_hidden = false;
     view.name = item.name.clone();
-    let total = if item.gold != 0 { item.gold } else { net };
-    view.total = format!("{} g", grouped_number(total, lang));
-    view.gold = if missing <= 0.0 {
-        t("live.buyable", lang).into_owned()
-    } else {
-        // The page puts the bare number in here, not the localized one.
-        t("live.goldToGo", lang).replace("{g}", &js_number_string(missing.ceil()))
-    };
-    view.progress = Some(format!(
-        "transform: scaleX({});",
-        js_number_string(progress / 100.0)
-    ));
-    view.track = Some(TrackAria {
-        label: format!("{} \u{b7} {}", item.name, view.gold),
-        now: js_number_string(progress.round()),
+    view.total = format!("{} g", grouped_number(item.gold, lang));
+    view.gold = net.map_or_else(
+        || t("rec.sectionUnavailable", lang).into_owned(),
+        |cost| gold_gap(gold, cost, lang),
+    );
+    view.progress =
+        progress.map(|pct| format!("transform: scaleX({});", js_number_string(pct / 100.0)));
+    view.track = progress.map(|pct| TrackAria {
+        label: format!("{} · {}", item.name, view.gold),
+        now: js_number_string(pct.round()),
     });
     view.icon = item_icon(input.assets, target);
     view.icon_alt = item.name.clone();
     view.icon_sets += 1;
     view.tag = live_build_label(store, input.live_champion, lang);
 
-    let rows: Vec<ComponentRow> =
-        component_gold_rows(db, target, input.owned, Some(gold), Some(context))
-            .into_iter()
-            .map(|row| {
-                let text = if row.owned {
-                    t("live.componentOwned", lang).into_owned()
-                } else if row.affordable {
-                    t("live.buyable", lang).into_owned()
-                } else {
-                    t("live.goldToGo", lang).replace(
-                        "{g}",
-                        &crate::rec_model::locale_number(row.missing.ceil(), lang),
-                    )
-                };
-                let pct = percent(row.gold_before, row.cost);
-                ComponentRow {
-                    affordable: row.affordable,
-                    img: Img::new(item_icon(input.assets, row.id), None, Some(&row.name)),
-                    label: format!("{} \u{b7} {text}", row.name),
-                    name: row.name,
-                    text,
-                    now: js_number_string(pct.round()),
-                    width: format!("width: {}%;", js_number_string(pct)),
-                }
-            })
-            .collect();
+    let rows: Vec<ComponentRow> = gold
+        .into_iter()
+        .flat_map(|gold| component_gold_rows(db, target, owned, Some(gold), Some(context)))
+        .map(|row| {
+            let text = if row.owned {
+                t("live.componentOwned", lang).into_owned()
+            } else if row.affordable {
+                t("live.buyable", lang).into_owned()
+            } else {
+                t("live.goldToGo", lang).replace(
+                    "{g}",
+                    &crate::rec_model::locale_number(row.missing.ceil(), lang),
+                )
+            };
+            let pct = percent(row.gold_before, row.cost);
+            ComponentRow {
+                affordable: row.affordable,
+                img: Img::new(item_icon(input.assets, row.id), None, Some(&row.name)),
+                label: format!("{} \u{b7} {text}", row.name),
+                name: row.name,
+                text,
+                now: js_number_string(pct.round()),
+                width: format!("width: {}%;", js_number_string(pct)),
+            }
+        })
+        .collect();
     let same_identity = rows.len() == view.components.len()
         && rows
             .iter()
@@ -253,13 +378,15 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
         view.components_epoch += 1;
     }
     view.components_hidden = view.components.is_empty();
-    view.held = t("live.heldGold", lang)
-        .replace("{g}", &crate::rec_model::locale_number(gold.floor(), lang));
+    view.held = gold.map_or_else(String::new, |value| {
+        t("live.heldGold", lang)
+            .replace("{g}", &crate::rec_model::locale_number(value.floor(), lang))
+    });
 
-    let remaining = remaining_build_targets(db, &build, input.owned, None);
-    let then: Vec<i64> = match remaining.iter().position(|id| *id == target) {
-        Some(index) => remaining[index + 1..].to_vec(),
-        None => remaining,
+    let remaining = remaining_build_targets(db, &build, owned, None);
+    let then = match remaining.iter().position(|id| *id == target) {
+        Some(index) => &remaining[index + 1..],
+        None => &remaining[..],
     };
     let next_then: Vec<Img> = then
         .iter()
@@ -281,28 +408,63 @@ pub fn update_gold_target(view: &mut NextBuyView, store: &PrefStore, input: &Gol
     // Situational alternatives from the current live snapshot only: the
     // browse recommendation never feeds them, and a missing snapshot
     // (or an unjustified one) clears what a previous pass showed.
-    view.alternatives = match input.live {
-        Some(live) => crate::overlay::situational_buy::alternatives(
-            live,
-            db,
-            context,
-            input.owned,
-            &build,
-            target,
-        )
-        .into_iter()
-        .enumerate()
-        .map(|(index, alt)| AlternativeRow {
-            img: Img::new(item_icon(input.assets, alt.item_id), None, Some(&alt.name)),
-            name: alt.name.clone(),
-            reason: alt.reason_text(lang),
-            reason_id: format!("next-alt-reason-{index}"),
-            detail: format!("{} g", grouped_number(alt.net_cost, lang)),
-            item_id: alt.item_id,
-            enemy_count: alt.enemy_count,
-            reason_key: alt.reason_key,
-        })
-        .collect(),
-        None => Vec::new(),
+    view.alternatives = if view.stale {
+        Vec::new()
+    } else {
+        match input.live {
+            Some(live) => contextual_alternatives(
+                live,
+                db,
+                context,
+                owned,
+                &build,
+                target,
+                Some((input.team, input.rec)),
+            )
+            .into_iter()
+            .enumerate()
+            .map(|(index, alt)| AlternativeRow {
+                img: Img::new(item_icon(input.assets, alt.item_id), None, Some(&alt.name)),
+                reason: alt.reason_text(lang),
+                name: alt.name,
+                reason_id: format!("next-alt-reason-{index}"),
+                source: source(alt.signal, input, db),
+                detail: gold_gap(gold, alt.net_cost, lang),
+                item_id: alt.item_id,
+                enemy_count: alt.enemy_count,
+                reason_key: alt.reason_key,
+            })
+            .collect(),
+            None => Vec::new(),
+        }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn slot_evidence_distinguishes_empty_missing_conflicting_and_spent_stacks() {
+        let mut live = json!({
+            "validity":{"gold":true}, "team":"ORDER", "items":[],
+            "players":[{"team":"ORDER", "isMe":true, "items":[]}]
+        });
+        assert_eq!(owned_items(&live), Some(Vec::new()));
+        live["players"][0]["items"] = Value::Null;
+        assert_eq!(owned_items(&live), None);
+        live["players"][0]["items"] = json!([
+            {"id":3340,"slot":6,"count":0}, {"id":1058,"slot":0,"count":1}
+        ]);
+        assert_eq!(owned_items(&live), None);
+        live["items"] = json!([1058, 3340]);
+        assert_eq!(owned_items(&live), Some(vec![1058]));
+        live["players"][0]["items"][0] = json!({"id":3340,"slot":0,"count":1});
+        assert_eq!(owned_items(&live), None);
+        live["players"][0]["items"][0]["slot"] = json!(6);
+        let duplicate = live["players"][0].clone();
+        live["players"].as_array_mut().unwrap().push(duplicate);
+        assert_eq!(owned_items(&live), None);
+    }
 }

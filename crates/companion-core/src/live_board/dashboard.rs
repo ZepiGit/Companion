@@ -23,13 +23,12 @@ use crate::prefs::{keys, Mutation, PrefStore};
 pub const MAYHEM_CARD: &str = "live-mayhem";
 
 /// The cards whose `hidden` attribute this model owns, in markup order.
-pub const CARDS: [&str; 7] = [
+pub const CARDS: [&str; 6] = [
     "live-runes-card",
     "live-skills-card",
     "live-matchups",
     "live-card",
     "live-spells-card",
-    "live-power-card",
     MAYHEM_CARD,
 ];
 
@@ -176,9 +175,8 @@ pub fn card_title(id: &str, lang: Lang) -> String {
         "live-runes-card" => "live.runes",
         "live-skills-card" => "live.abilityOrder",
         "live-matchups" => "rec.matchups",
-        "live-card" => "live.nextBuy",
+        "live-card" => "live.buildProgress",
         "live-spells-card" => "live.spells",
-        "live-power-card" => "live.powerSpikes",
         _ => return id.to_owned(),
     };
     t(key, lang).trim().to_owned()
@@ -715,16 +713,16 @@ mod tests {
     fn the_drawer_lists_hidden_cards_in_the_order_before_the_mount() {
         let mut board = Dashboard::new();
         let mut prefs = store(&[
-            (keys::LIVE_LAYOUT_V1, r#"["live-power-card","live-card"]"#),
+            (keys::LIVE_LAYOUT_V1, r#"["live-spells-card","live-card"]"#),
             (
                 keys::LIVE_HIDDEN_V1,
-                r#"["live-power-card","live-runes-card"]"#,
+                r#"["live-spells-card","live-runes-card"]"#,
             ),
         ]);
         board.setup(&mut prefs, Lang::De);
         let ids: Vec<&str> = board.widgets.iter().map(|w| w.id.as_str()).collect();
-        assert_eq!(ids, ["live-runes-card", "live-power-card"]);
-        assert_eq!(board.left[0], "live-power-card");
+        assert_eq!(ids, ["live-runes-card", "live-spells-card"]);
+        assert_eq!(board.left[0], "live-spells-card");
         assert_eq!(board.widgets[0].label, "Runen");
     }
 
@@ -773,7 +771,7 @@ mod tests {
         assert_eq!(
             prefs.get(keys::LIVE_LAYOUT_V1),
             Some(
-                r#"["live-matchups","live-runes-card","live-skills-card","live-card","live-spells-card","live-power-card"]"#
+                r#"["live-matchups","live-runes-card","live-skills-card","live-card","live-spells-card"]"#
             )
         );
     }

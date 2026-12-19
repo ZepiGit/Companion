@@ -5,6 +5,7 @@ use crate::lock_ext::{LockExt, RwLockExt};
 use crate::state::{
     AppState, Lcu, LoadingRequestTicket, LoadingState, OverlayControl, QueueModeState,
 };
+use companion_ipc::payloads::LiveValidity;
 use companion_ipc::EventName;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -75,13 +76,20 @@ struct LivePoll {
     damage_epoch: u64,
 }
 
-/// The poll owns the cache. Only public, validated champion slugs leave the
-/// process. A pending or failed request is never retried on the next live tick.
+/// Only public, validated champion slugs leave the process.
 #[derive(Default)]
 struct DamageCache {
     mode: &'static str,
-    entries: HashMap<String, tokio::sync::oneshot::Receiver<Option<Value>>>,
-    ready: HashMap<String, Option<Value>>,
+    entries: HashMap<String, DamageEntry>,
+}
+
+enum DamageEntry {
+    Pending {
+        rx: tokio::sync::oneshot::Receiver<Option<Value>>,
+        retry: bool,
+    },
+    RetryAt(std::time::Instant),
+    Done(Option<Value>),
 }
 
 impl DamageCache {
@@ -97,40 +105,64 @@ impl DamageCache {
                 ..Self::default()
             };
         }
-        if players.iter().all(|p| p["damageToChampions"].is_object()) {
+        // ARAM also needs kit statistics when observed damage is complete.
+        if mode == "MAYHEM" && players.iter().all(|p| p["damageToChampions"].is_object()) {
             return;
         }
+        let now = std::time::Instant::now();
         for player in players {
             let Some(slug) = player["championKey"].as_str().filter(|s| {
                 !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric())
             }) else {
                 continue;
             };
-            if let Some(rx) = self.entries.get_mut(slug) {
-                match rx.try_recv() {
-                    Ok(result) => {
-                        self.ready.insert(slug.to_owned(), result);
-                    }
-                    Err(tokio::sync::oneshot::error::TryRecvError::Empty) => continue,
-                    Err(tokio::sync::oneshot::error::TryRecvError::Closed) => {
-                        self.ready.insert(slug.to_owned(), None);
-                    }
-                }
-                self.entries.remove(slug);
-            }
-            if let Some(result) = self.ready.get(slug) {
-                if let Some(damage) = result {
-                    player["damageEstimate"] = damage.clone();
-                }
-            } else if self.entries.len() < 3 && self.ready.len() + self.entries.len() < 10 {
-                let (tx, rx) = tokio::sync::oneshot::channel();
-                self.entries.insert(slug.to_owned(), rx);
+            if let Some(damage) = self.lookup(slug, now, |tx| {
                 let slug = slug.to_ascii_lowercase();
                 app.runtime().spawn(async move {
                     let _ = tx.send(fetch_damage(mode, &slug).await);
                 });
+            }) {
+                player["damageEstimate"] = damage;
             }
         }
+    }
+
+    fn lookup(
+        &mut self,
+        slug: &str,
+        now: std::time::Instant,
+        start: impl FnOnce(tokio::sync::oneshot::Sender<Option<Value>>),
+    ) -> Option<Value> {
+        use tokio::sync::oneshot::error::TryRecvError;
+
+        if let Some(DamageEntry::Pending { rx, retry }) = self.entries.get_mut(slug) {
+            let next = match rx.try_recv() {
+                Err(TryRecvError::Empty) => return None,
+                Ok(Some(value)) => DamageEntry::Done(Some(value)),
+                _ if *retry => DamageEntry::Done(None),
+                _ => DamageEntry::RetryAt(now + Duration::from_secs(30)),
+            };
+            self.entries.insert(slug.to_owned(), next);
+        }
+        let retry = match self.entries.get(slug) {
+            Some(DamageEntry::Done(result)) => return result.clone(),
+            Some(DamageEntry::RetryAt(at)) if now >= *at => true,
+            None if self.entries.len() < 10 => false,
+            _ => return None,
+        };
+        if self
+            .entries
+            .values()
+            .filter(|entry| matches!(entry, DamageEntry::Pending { .. }))
+            .count()
+            < 3
+        {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            self.entries
+                .insert(slug.to_owned(), DamageEntry::Pending { rx, retry });
+            start(tx);
+        }
+        None
     }
 }
 
@@ -147,11 +179,33 @@ async fn fetch_damage(mode: &str, slug: &str) -> Option<Value> {
     let bytes = crate::http::read_bounded(response, 1024 * 1024)
         .await
         .ok()?;
-    parse_damage(mode, std::str::from_utf8(&bytes).ok()?)
+    let mut damage = parse_damage(mode, std::str::from_utf8(&bytes).ok()?)?;
+    damage["fetchedAtUnixMs"] = json!(unix_ms());
+    Some(damage)
+}
+
+fn murderbridge_patch(title: &str) -> Option<&str> {
+    let token = title
+        .split_once("ARAM Stats ")?
+        .1
+        .split_whitespace()
+        .next()?;
+    let mut count = 0;
+    for part in token.split('.') {
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        count += 1;
+    }
+    matches!(count, 2 | 3).then_some(token)
 }
 
 fn parse_damage(mode: &str, html: &str) -> Option<Value> {
-    let mayhem = mode == "MAYHEM";
+    let mayhem = match mode {
+        "ARAM" => false,
+        "MAYHEM" => true,
+        _ => return None,
+    };
     let title = html.split_once("<title>")?.1.split_once("</title>")?.0;
     if !title.contains(if mayhem { "ARAM Mayhem" } else { "ARAM Stats" }) {
         return None;
@@ -160,31 +214,56 @@ fn parse_damage(mode: &str, html: &str) -> Option<Value> {
         let marker = if mayhem {
             format!("<dt>{label} damage</dt><dd><strong class=\"performance-value\">")
         } else {
-            format!("<div class=\"stat-table-label\">{label} Damage to Champions</div><div class=\"stat-table-data\"><span")
+            format!("<div class=\"stat-table-label\">{label}</div><div class=\"stat-table-data\">")
         };
-        let tail = html.split_once(&marker)?.1;
-        let text = if mayhem {
+        let tail = html.split_once(&marker)?.1.trim_start();
+        let text = if mayhem || label == "Number of Games" {
             tail
         } else {
-            tail.split_once('>')?.1
+            tail.strip_prefix("<span")?.split_once('>')?.1
         };
-        let value = text
-            .split_once('<')?
-            .0
-            .replace(',', "")
-            .parse::<f64>()
-            .ok()?;
+        Some(text.split_once('<')?.0.trim().replace(',', ""))
+    };
+    let stat = |label| {
+        let value = read(label)?.parse::<f64>().ok()?;
         (value.is_finite() && value >= 0.0).then_some(value)
     };
-    let physical = read("Physical")?;
-    let magic = read(if mayhem { "Magic" } else { "Magical" })?;
-    let true_damage = read("True")?;
-    (physical + magic + true_damage > 0.0).then(|| {
-        json!({
-            "physical": physical, "magic": magic, "true": true_damage,
-            "source": if mayhem { "ARAMKit" } else { "MurderBridge" }, "mode": mode
-        })
-    })
+    let (physical, magic, true_damage) = if mayhem {
+        (stat("Physical")?, stat("Magic")?, stat("True")?)
+    } else {
+        (
+            stat("Physical Damage to Champions")?,
+            stat("Magical Damage to Champions")?,
+            stat("True Damage to Champions")?,
+        )
+    };
+    let total = physical + magic + true_damage;
+    if !total.is_finite() || total <= 0.0 {
+        return None;
+    }
+    let mut out = json!({
+        "physical": physical, "magic": magic, "true": true_damage,
+        "source": if mayhem { "ARAMKit" } else { "MurderBridge" }, "mode": mode
+    });
+    if !mayhem {
+        for (key, label) in [
+            ("healed", "Damage Healed"),
+            ("damageTaken", "Damage Taken"),
+            ("selfMitigated", "Self Mitigated Damage"),
+            ("cc", "CC"),
+        ] {
+            if let Some(value) = stat(label) {
+                out[key] = json!(value);
+            }
+        }
+        if let Some(games) = read("Number of Games").and_then(|n| n.parse::<u64>().ok()) {
+            out["games"] = json!(games);
+        }
+        if let Some(patch) = murderbridge_patch(title) {
+            out["sourcePatch"] = json!(patch);
+        }
+    }
+    Some(out)
 }
 
 impl LivePoll {
@@ -312,16 +391,28 @@ impl LivePoll {
                 // taken directly from the price fields). This feeds the death timers, the item
                 // value difference, and the compare-tab detection. respawn > 0 means dead.
                 let mut players: Vec<Value> = players
-                    .map(|ps| {
-                        ps.iter()
-                            .enumerate()
-                            .map(|(index, p)| {
-                                let is_me = me_player.is_some_and(|me| std::ptr::eq(me, p));
-                                player_summary(p, &mode, index, is_me)
-                            })
-                            .collect()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .map(|(index, p)| {
+                        let is_me = me_player.is_some_and(|me| std::ptr::eq(me, p));
+                        player_summary(p, &mode, index, is_me)
                     })
-                    .unwrap_or_default();
+                    .collect();
+                let traits_version = if mode == "RIFT" {
+                    let map = app.backend().champions.read_recover();
+                    for (raw, row) in v["allPlayers"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .zip(&mut players)
+                    {
+                        row["traits"] = live_traits(raw, &map);
+                    }
+                    state.champion_load.version()
+                } else {
+                    None
+                };
                 // Objective and inhibitor events for the respawn timers. Only names with a fixed
                 // respawn duration are passed on. The overlay computes the time left live
                 // against gameTime. Herald does not respawn, so it is not passed on.
@@ -361,10 +452,7 @@ impl LivePoll {
                 } else {
                     Vec::new()
                 };
-                let observed_at_unix_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .ok()
-                    .and_then(|time| u64::try_from(time.as_millis()).ok());
+                let observed_at_unix_ms = unix_ms();
                 // The player's own ability levels (Q, W, E, R) and champion level, for the
                 // skill order recommendation (which ability to level next).
                 let ab = &active["abilities"];
@@ -450,7 +538,7 @@ impl LivePoll {
                     self.damage_epoch = session.epoch;
                 }
                 self.damage.enrich(app, &mode, &mut players);
-                let payload = json!({
+                let mut payload = json!({
                     "inGame": true,
                     "gameTime": game_time,
                     "gameMode": game_mode,
@@ -469,6 +557,7 @@ impl LivePoll {
                     "championStats": champion_stats,
                     "role": my_position,
                     "gold": gold,
+                    "validity": live_validity(active, me_player),
                     "champion": champ,
                     "items": items,
                     "inventory": inventory,
@@ -482,6 +571,10 @@ impl LivePoll {
                     "evidenceBinding": evidence_binding,
                     "hud": hud
                 });
+                if mode == "RIFT" {
+                    payload["traitsSource"] =
+                        json!({"provider":"Data Dragon","version":traits_version});
+                }
                 request.current_state(app)?;
                 let _ = app.backend().events.publish_sync(EventName::Live, payload);
                 Some(live_poll_backoff(self.idle_streak))
@@ -987,6 +1080,46 @@ impl LiveSession {
     }
 }
 
+fn unix_ms() -> Option<u64> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|time| u64::try_from(time.as_millis()).ok())
+}
+
+fn live_validity(active: &Value, me: Option<&Value>) -> LiveValidity {
+    let nonnegative = |value: &Value| value.as_i64().is_some_and(|v| v >= 0);
+    LiveValidity {
+        gold: active["currentGold"]
+            .as_f64()
+            .is_some_and(|gold| gold.is_finite() && gold >= 0.0),
+        abilities: active["level"].as_i64().is_some_and(|level| level >= 1)
+            && ["Q", "W", "E", "R"]
+                .iter()
+                .all(|&key| nonnegative(&active["abilities"][key]["abilityLevel"])),
+        scores: me.is_some_and(|player| {
+            ["kills", "deaths", "assists"]
+                .iter()
+                .all(|&key| nonnegative(&player["scores"][key]))
+        }),
+    }
+}
+
+fn live_traits(player: &Value, map: &HashMap<i64, ChampInfo>) -> Value {
+    let Some(champ) = champion_id(player, map)
+        .and_then(|id| map.get(&id))
+        .filter(|champ| champ.has_traits())
+    else {
+        return Value::Null;
+    };
+    let traits = crate::draft_intel::derive_traits(champ);
+    json!({
+        "frontline": traits.frontline,
+        "engage": traits.engage,
+        "damage": crate::draft_intel::derive_damage(champ),
+    })
+}
+
 /// Pure conversion of an `allPlayers[]` entry into the compact scoreboard shape the frontend
 /// uses. It is a named function rather than an inline closure, so it can be tested without a
 /// running Live Client server.
@@ -1246,6 +1379,199 @@ mod tests {
         assert!(!minimap_history_complete(&data, 20.0));
         data["events"]["Events"] = json!([{ "EventName":"DragonKill", "EventTime":10.0 }]);
         assert!(!minimap_history_complete(&data, 20.0));
+    }
+
+    #[test]
+    fn validity_distinguishes_real_zero_from_missing_or_invalid_evidence() {
+        let active = json!({"currentGold":0.0,"level":1,"abilities":{
+            "Q":{"abilityLevel":0},"W":{"abilityLevel":0},
+            "E":{"abilityLevel":0},"R":{"abilityLevel":0}
+        }});
+        let me = json!({"scores":{"kills":0,"deaths":0,"assists":0}});
+        let valid = live_validity(&active, Some(&me));
+        assert!(valid.gold && valid.abilities && valid.scores);
+        let missing = live_validity(&json!({}), None);
+        assert!(!missing.gold && !missing.abilities && !missing.scores);
+        assert!(!live_validity(&active, None).scores);
+        for bad in [json!(-1), json!("0"), json!(f64::NAN), json!(false)] {
+            let mut raw = active.clone();
+            raw["currentGold"] = bad.clone();
+            let result = live_validity(&raw, Some(&me));
+            assert!(!result.gold && result.abilities && result.scores);
+            for key in ["Q", "W", "E", "R"] {
+                let mut raw = active.clone();
+                raw["abilities"][key]["abilityLevel"] = bad.clone();
+                assert!(!live_validity(&raw, Some(&me)).abilities);
+            }
+            for key in ["kills", "deaths", "assists"] {
+                let mut raw = me.clone();
+                raw["scores"][key] = bad.clone();
+                assert!(!live_validity(&active, Some(&raw)).scores);
+            }
+        }
+        let mut raw = active;
+        raw["level"] = json!(0);
+        raw["currentGold"] = json!(2399.5);
+        let result = live_validity(&raw, Some(&me));
+        assert!(result.gold && !result.abilities && result.scores);
+    }
+
+    #[tokio::test]
+    async fn rift_emit_keeps_legacy_values_and_marks_unresolved_traits_unknown() {
+        let (app, _) = crate::host::fake::handle(Default::default());
+        let backend = app.backend();
+        backend.storage.initialize_in_memory().unwrap();
+        backend.champions.write_recover().extend([
+            (
+                131,
+                ChampInfo {
+                    slug: "Diana".into(),
+                    tags: vec!["Fighter".into()],
+                    info_defense: 6,
+                    ..Default::default()
+                },
+            ),
+            (1, ChampInfo::default()),
+        ]);
+        let mut raw = native_live_shape(400.0);
+        raw["gameData"] = json!({"gameMode":"CLASSIC","mapNumber":11,"gameTime":400.0});
+        raw["allPlayers"][0]["items"] = json!([{"itemID":1001,"slot":0,"count":1}]);
+        raw["allPlayers"][0]["scores"] = json!({"kills":0,"deaths":0,"assists":0});
+        raw["allPlayers"]
+            .as_array_mut()
+            .unwrap()
+            .extend([json!({"championId":1}), json!({"championId":999})]);
+        let mut events = backend.events.subscribe_lossless();
+        let mut poll = LivePoll::default();
+        poll.apply(&app, &LiveRequest::capture(&app), Ok(raw))
+            .unwrap();
+        let event = std::iter::from_fn(|| events.try_recv().ok())
+            .find(|e| e.name == EventName::Live)
+            .unwrap();
+        let live: Value = serde_json::from_str(event.payload.get()).unwrap();
+        assert_eq!(live["gold"], 0.0);
+        assert_eq!(live["items"], json!([1001]));
+        assert_eq!(
+            live["validity"],
+            json!({"gold":false,"abilities":false,"scores":true})
+        );
+        assert_eq!(
+            live["players"][0]["traits"],
+            json!({"frontline":false,"engage":true,"damage":"physical"})
+        );
+        for index in [1, 2] {
+            assert_eq!(live["players"][index].get("traits"), Some(&Value::Null));
+        }
+        assert_eq!(
+            live["traitsSource"],
+            json!({"provider":"Data Dragon","version":null})
+        );
+        let typed: companion_ipc::LivePayload = serde_json::from_value(live).unwrap();
+        let companion_ipc::LivePayload::InGame(snapshot) = typed else {
+            panic!("a live tick must not become idle")
+        };
+        assert!(snapshot.validity.unwrap().scores);
+    }
+
+    #[test]
+    fn damage_failure_retries_once_at_thirty_seconds_and_never_while_pending() {
+        let mut cache = DamageCache::default();
+        let now = std::time::Instant::now();
+        let mut pending = None;
+        cache.lookup("Jinx", now, |tx| pending = Some(tx));
+        cache.lookup("Jinx", now, |_| panic!("still pending"));
+        pending.take().unwrap().send(None).unwrap();
+        cache.lookup("Jinx", now, |_| panic!("immediate retry"));
+        cache.lookup("Jinx", now + Duration::from_secs(29), |_| {
+            panic!("too early")
+        });
+        let retry = now + Duration::from_secs(30);
+        cache.lookup("Jinx", retry, |tx| pending = Some(tx));
+        drop(pending.take().expect("second request"));
+        cache.lookup("Jinx", retry, |_| panic!("closed receiver"));
+        cache.lookup("Jinx", retry + Duration::from_secs(60), |_| {
+            panic!("third request")
+        });
+    }
+
+    #[test]
+    fn damage_cache_bounds_distinct_slugs_and_parallel_requests() {
+        let mut cache = DamageCache::default();
+        let now = std::time::Instant::now();
+        let mut pending = Vec::new();
+        for slug in ["Jinx", "Leona", "Ashe", "Zed"] {
+            cache.lookup(slug, now, |tx| pending.push(tx));
+        }
+        assert_eq!(pending.len(), 3);
+        pending
+            .remove(0)
+            .send(Some(json!({"games":23274})))
+            .unwrap();
+        for _ in 0..2 {
+            assert_eq!(
+                cache.lookup("Jinx", now, |_| panic!("already loaded")),
+                Some(json!({"games":23274}))
+            );
+        }
+        for slug in ["Zed", "Ahri", "Lux", "Brand", "Lulu", "Sona", "Karma"] {
+            cache.lookup(slug, now, |tx| tx.send(None).unwrap());
+            cache.lookup(slug, now, |_| panic!("immediate retry"));
+        }
+        cache.lookup("Soraka", now, |_| panic!("eleventh champion"));
+        cache.lookup("Zed", now + Duration::from_secs(30), |tx| pending.push(tx));
+        assert_eq!(pending.len(), 3, "a retry reuses its slug budget");
+    }
+
+    #[test]
+    fn murderbridge_extras_are_independent_and_patch_is_bound_to_the_title() {
+        let html = r#"<title>Jinx ARAM Stats 16.15.1 - MurderBridge</title>
+            <div class="stat-table-label">Physical Damage to Champions</div><div class="stat-table-data"><span>26,927.22</span></div>
+            <div class="stat-table-label">Magical Damage to Champions</div><div class="stat-table-data"><span>1,117.31</span></div>
+            <div class="stat-table-label">True Damage to Champions</div><div class="stat-table-data"><span>390.55</span></div>
+            <div class="stat-table-label">Damage Healed</div><div class="stat-table-data"><span class="value">4,055.92</span></div>
+            <div class="stat-table-label">Damage Taken</div><div class="stat-table-data"><span>23,721.11</span></div>
+            <div class="stat-table-label">Self Mitigated Damage</div><div class="stat-table-data"><span>10,863.25</span></div>
+            <div class="stat-table-label">CC</div><div class="stat-table-data"><span>25.69</span></div>
+            <div class="stat-table-label">Number of Games</div><div class="stat-table-data">23,274</div>"#;
+        let result = parse_damage("ARAM", html).unwrap();
+        assert_eq!(
+            result,
+            json!({
+                "physical":26927.22,"magic":1117.31,"true":390.55,
+                "source":"MurderBridge","mode":"ARAM","sourcePatch":"16.15.1",
+                "healed":4055.92,"damageTaken":23721.11,"selfMitigated":10863.25,
+                "cc":25.69,"games":23274
+            })
+        );
+        let partial = html
+            .replace("4,055.92", "NaN")
+            .replace("25.69", "-1")
+            .replace("23,274", "2.5")
+            .replace("16.15.1", "unknown - 16.24.1");
+        let result = parse_damage("ARAM", &partial).unwrap();
+        for key in ["healed", "cc", "games", "sourcePatch"] {
+            assert!(result.get(key).is_none(), "{key}");
+        }
+        assert_eq!(result["damageTaken"], 23721.11);
+        assert_eq!(result["true"], 390.55);
+        assert_eq!(murderbridge_patch("Jinx ARAM Stats 16.24"), Some("16.24"));
+        for malformed in ["16", "v16.24", "16.24.1.2", "16..1", "16.24a"] {
+            assert_eq!(murderbridge_patch(&format!("ARAM Stats {malformed}")), None);
+        }
+        assert!(parse_damage("RIFT", html).is_none());
+    }
+
+    #[test]
+    fn mayhem_does_not_inherit_murderbridge_metrics() {
+        let html = r#"<title>Jinx ARAM Mayhem 16.24.1</title>
+            <dt>Physical damage</dt><dd><strong class="performance-value">1,000</strong>
+            <dt>Magic damage</dt><dd><strong class="performance-value">25</strong>
+            <dt>True damage</dt><dd><strong class="performance-value">0</strong>
+            <div class="stat-table-label">CC</div><div class="stat-table-data"><span>25</span></div>"#;
+        assert_eq!(
+            parse_damage("MAYHEM", html).unwrap(),
+            json!({"source":"ARAMKit","mode":"MAYHEM","physical":1000.0,"magic":25.0,"true":0.0})
+        );
     }
 
     #[test]

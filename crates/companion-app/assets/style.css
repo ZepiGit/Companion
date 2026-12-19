@@ -702,9 +702,11 @@ body.edit-mode .card.dragging { opacity: 0.4; border-style: solid; z-index: 50; 
 /* Bottom sheet instead of a side drawer. The main window is portrait (477×848, minimum 360×640), and a 320px side panel would squeeze the content. Docked at the bottom, it keeps the full card width. */
 .customize-drawer {
   position: fixed;
+  /* Both edges instead of 100vw: the autoscale zoom on <html> multiplies vw
+     lengths, which pushed the sheet and its close button past the right edge
+     in every window wider than the 1080 px base. */
   left: 0;
-  width: 100vw;
-  right: auto;
+  right: 0;
   bottom: 0;
   max-height: 40vh;
   border-top: 1px solid var(--line);
@@ -3940,8 +3942,396 @@ button.recap-champ:hover { border-color: var(--accent); background: var(--card-h
 .arena-skill-icon { display: block; width: 20px; height: 20px; margin: auto; object-fit: cover; }
 /* The letter stands in only while the ability icon is absent or failed. */
 .arena-skill-icon:not([hidden]) + .arena-skill-key { display: none; }
+
 .arena-skills td.on { font-size: var(--fs-sm); font-weight: 700; }
 .arena-skills tr[data-key="Q"] :is(td.on, .arena-skill-key) { color: var(--ability-q); }
 .arena-skills tr[data-key="W"] :is(td.on, .arena-skill-key) { color: var(--ability-w); }
 .arena-skills tr[data-key="E"] :is(td.on, .arena-skill-key) { color: var(--ability-e); }
 .arena-skills tr[data-key="R"] :is(td.on, .arena-skill-key) { color: var(--ability-r); }
+
+/* Arena decision. It answers the 30-second augment pick in reading order: the
+   direction as the headline with the owned items and marked augments that prove
+   it, the next item and the skill beside it, then the offered augments as one
+   ranked row each. Every part renders only when the model hands it over, so a
+   partial decision leaves no empty heading or column. */
+.arena-decision {
+  container: arena-decision / inline-size;
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+  margin-bottom: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.arena-decision-title { margin: 0; color: var(--text); font-size: var(--fs-md); }
+.arena-decision-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.arena-decision-block { display: grid; gap: var(--s-1); min-width: 0; }
+.arena-decision ul,
+.arena-decision ol { margin: 0; padding: 0; list-style: none; }
+/* Lead and side share a row only when the side exists. */
+.arena-decision-main { display: grid; gap: var(--s-3) var(--s-5); min-width: 0; }
+.arena-decision-main:has(> .arena-decision-side) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.arena-decision-lead,
+.arena-decision-side { display: grid; gap: var(--s-3); align-content: start; min-width: 0; }
+.arena-decision-side { padding-left: var(--s-4); border-left: 1px solid var(--line); }
+/* One calm sentence instead of a direction; nothing is listed under it. */
+.arena-decision-note {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--card);
+  border-left: 2px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Direction: the trait name is the headline, its evidence sits right under it. */
+.arena-direction-list { display: grid; gap: var(--s-3); }
+.arena-direction { display: grid; gap: var(--s-2); min-width: 0; }
+.arena-direction-name {
+  color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.arena-reasons { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-2); min-width: 0; }
+.arena-evidence {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--s-1) var(--s-2);
+  background: var(--card-hi);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.arena-evidence-icon {
+  flex: none;
+  width: var(--live-then-item);
+  height: var(--live-then-item);
+  border-radius: var(--r-sm);
+  object-fit: cover;
+}
+/* The augment carries a word, not a colour, so it reads apart from items. */
+.arena-evidence-kind { flex: none; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; }
+.arena-evidence-name { min-width: 0; overflow-wrap: anywhere; }
+.arena-decision-inline { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
+.arena-picks-marked { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); min-width: 0; color: var(--text); font-size: var(--fs-sm); }
+.arena-picks-marked li { min-width: 0; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: var(--s-2); }
+.arena-unmark { min-width: 0; max-width: 100%; padding: var(--s-1) var(--s-2); white-space: normal; overflow-wrap: anywhere; }
+.arena-unmark:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Next item: icon, name and the one line why, like the next-buy target. */
+.arena-target { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.arena-target-icon {
+  flex: none;
+  width: var(--live-target-item);
+  height: var(--live-target-item);
+  border-radius: var(--r-sm);
+  object-fit: cover;
+}
+.arena-target-text { display: grid; gap: var(--s-1); min-width: 0; }
+.arena-target-text strong { color: var(--text); font-size: var(--fs-lg); line-height: 1.25; overflow-wrap: anywhere; }
+.arena-target-why { margin: 0; overflow-wrap: anywhere; }
+.arena-skill-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); margin: 0; }
+.arena-skill-letter {
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  font: 700 var(--fs-md)/1.5 var(--font-mono);
+}
+.arena-skill-next { color: var(--muted); font-size: var(--fs-sm); }
+
+/* Priority: rank, tier, name and the reason per offered augment. */
+.arena-priority-list { display: grid; gap: var(--s-1); }
+.arena-priority {
+  display: grid;
+  grid-template-columns: var(--s-5) auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+/* The marked row keeps the offer card's accent edge; its reason text
+   ("Already selected") says the same without colour. */
+.arena-priority[data-marked="true"] { border-color: var(--line-strong); box-shadow: inset 2px 0 0 var(--accent); }
+.arena-priority-rank { color: var(--text); font: 700 var(--fs-md)/1 var(--font-mono); text-align: center; }
+.arena-priority-rank[aria-hidden="true"] { color: var(--off); }
+.arena-priority .tier-badge.tier-none { color: var(--muted); background: transparent; border: 1px solid var(--line); }
+.arena-priority-name { color: var(--text); font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.arena-priority-reason { color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.arena-priority-marked { color: var(--state-success); font-weight: 600; }
+
+@container arena-decision (width < 620px) {
+  .arena-decision-main:has(> .arena-decision-side) { grid-template-columns: minmax(0, 1fr); }
+  .arena-decision-side { padding: var(--s-3) 0 0; border-left: 0; border-top: 1px solid var(--line); }
+  /* The reason moves under the name instead of squeezing it. */
+  .arena-priority { grid-template-columns: var(--s-5) auto minmax(0, 1fr); }
+  .arena-priority-reason { grid-column: 3; }
+}
+
+/* Mayhem offer. While choices are on offer the card is the focus of the Live
+   tab: it spans the full content width above every other card and puts the
+   three choices side by side. Per choice the tier badge leads, then the name,
+   the one reason, the one risk, quiet extras, and the mark action last. */
+#tab-live > #live-spotlight { grid-column: 1 / -1; min-width: 0; }
+#live-spotlight #live-mayhem { width: 100%; margin: 0; }
+#live-mayhem .mayhem-held { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-xs); }
+#live-mayhem .mayhem-list > .settings-hint { margin: 0; }
+#live-mayhem .mayhem-list > .data-provenance { margin-top: var(--s-1); }
+/* Disclosures of the new live elements keep the 32px hit target. */
+:is(#live-mayhem .data-provenance, #next-alternatives details) > summary { display: inline-block; min-height: 32px; line-height: 32px; }
+/* A legacy row without a rating shows a dash, never an empty coloured box. */
+#live-mayhem .tier-badge.tier-none { color: var(--muted); background: transparent; border: 1px solid var(--line); }
+.mayhem-offer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+  min-width: 0;
+}
+@media (max-width: 760px) { .mayhem-offer-grid { grid-template-columns: minmax(0, 1fr); } }
+.mayhem-offer-slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: var(--s-3);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mayhem-offer-slot[data-marked="true"] { border-color: var(--line-strong); box-shadow: inset 2px 0 0 var(--accent); }
+.mayhem-slot-head { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; min-width: 0; }
+/* The tier is the first thing the eye finds in a slot. */
+.mayhem-offer-slot .mayhem-tier { min-width: 32px; height: 32px; padding: 0 var(--s-2); border-radius: var(--r-sm); font-size: var(--fs-xl); }
+.mayhem-tier-scope, .mayhem-advice-label { color: var(--muted); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .06em; }
+.mayhem-unrated { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.mayhem-offer-slot .maug-name { margin: 0; color: var(--text); font-size: var(--fs-lg); font-weight: 600; line-height: 1.3; text-transform: none; letter-spacing: 0; }
+.mayhem-offer-slot :is(p, ul) { margin: 0; }
+.mayhem-identity { color: var(--muted); font-size: var(--fs-xs); }
+.mayhem-offer-detail { color: var(--text); }
+.mayhem-advice { color: var(--text); }
+/* Risk keeps the body text readable; the state colour and the "!" glyph mark it. */
+.mayhem-advice-risk { padding-left: var(--s-2); border-left: 2px solid var(--state-warning); }
+.mayhem-advice-risk .mayhem-advice-label { color: var(--state-warning); }
+.mayhem-advice-more { display: grid; gap: var(--s-1); padding: var(--s-2) 0 0; border-top: 1px solid var(--line); list-style: none; color: var(--muted); font-size: var(--fs-xs); }
+.mayhem-mode-tier { display: flex; align-items: center; gap: var(--s-1); }
+.mayhem-offer-slot :is(.mayhem-mark, .mayhem-unmark) { align-self: flex-start; min-height: 32px; margin-top: auto; padding: var(--s-1) var(--s-3); }
+.mayhem-offer-slot .mayhem-unmark { color: var(--text); border-color: var(--line-strong); }
+.mayhem-offer-slot :is(.mayhem-mark, .mayhem-unmark):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* ARAM reaction and draft-bench surfaces. */
+#live-aram-needs {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+  margin-bottom: var(--s-3);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+#live-aram-needs :is(h3, h4, p, ul, dl), #team-damage .team-damage-consequence,
+#draft-choices .draft-aram-needs p { margin: 0; }
+/* One need per row: glyph, the need, whether it is covered, then its basis. */
+#live-aram-needs ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--s-2);
+  padding: 0;
+  list-style: none;
+}
+#live-aram-needs li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--s-2);
+  align-content: start;
+  padding: var(--s-2) var(--s-3);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+#live-aram-needs li > :not(.aram-need-mark) { grid-column: 2; }
+.aram-need-mark { grid-row: 1 / span 3; font: 700 var(--fs-sm)/1.4 var(--font-mono); color: var(--state-success); }
+#live-aram-needs li[data-open="true"] .aram-need-mark { color: var(--state-warning); }
+#live-aram-needs li strong { font-weight: 600; }
+.aram-need-cover { color: var(--text); }
+#live-aram-needs small { display: block; color: var(--muted); font-size: var(--fs-xs); }
+#live-aram-value { display: grid; gap: var(--s-1); }
+#live-aram-value h4 { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.aram-value-grid { display: grid; grid-template-columns: repeat(3, minmax(0, max-content)); gap: var(--s-1) var(--s-5); }
+.aram-value-grid dt { color: var(--muted); font-size: var(--fs-xs); }
+.aram-value-grid dd { margin: 0; font: 600 var(--fs-md)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.aram-value-grid [data-sign="minus"] dd { color: var(--state-warning); }
+#team-damage .team-damage-consequence { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+#draft-choices .draft-aram-needs { min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+#draft-choices .draft-aram-needs strong { margin-right: var(--s-2); }
+#draft-choices .draft-choice-card:has(.draft-choice-fit) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: start;
+}
+#draft-choices .draft-choice-fit {
+  display: grid;
+  gap: 2px;
+  grid-column: 1 / -1;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+#draft-choices .draft-fit-gap::before { content: "+ "; color: var(--state-success); font-family: var(--font-mono); }
+
+/* Live data status, source markers and the merged build-progress card.
+   Provenance stays quiet: one muted summary line for the whole board, opened
+   into a bounded two-column panel, and an icon-sized marker per card title. */
+#live-data-status {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#live-data-status > summary {
+  display: block;
+  min-height: 32px;
+  padding: var(--s-1) 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 24px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#live-data-status > summary:hover, #live-data-status[open] > summary { color: var(--text); }
+#live-data-status[open] > summary { white-space: normal; }
+#live-data-status .data-provenance-list {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+  max-height: 14rem;
+  margin-top: var(--s-1);
+  padding: var(--s-2) var(--s-3);
+  overflow-y: auto;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+#live-data-status dt { color: var(--text); }
+#live-data-status dd { min-width: 0; color: var(--muted); }
+#next-alternatives summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* The marker sits in the card title; 32px hit area, negative block margin so
+   the title row keeps its height. */
+#live-rec .live-source-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -8px 0 -8px var(--s-1);
+  padding: 0;
+  vertical-align: middle;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+#live-rec .live-source-mark:hover { background: var(--card-hi); filter: none; }
+#live-rec .live-source-mark.stale,
+#live-data-status[data-freshness="stale"] > summary { color: var(--state-stale); }
+#live-rec :is(.live-source-mark, summary):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+#live-card :is(.live-card-title-row, .live-components-head, .component-head) { flex-wrap: wrap; }
+#live-card :is(h3, .component-copy, .live-component, .live-power-row > span) { min-width: 0; overflow-wrap: anywhere; }
+#live-card :is(.live-buy-missing, .live-components-head, .live-then, #next-inventory) { color: var(--muted); }
+#live-card > :is(h3, .live-power-head), #next-alternatives { border-top: 1px solid var(--line); padding-top: var(--s-3); margin-top: var(--s-3); }
+/* The first section directly under the card title needs no divider. */
+#live-card > h2 + :is(h3, .live-power-head) { border-top: 0; padding-top: 0; margin-top: 0; }
+#live-variants > h3 { margin: 0 0 var(--s-2); }
+/* Power spikes head: the remaining-item count reads as the section's
+   secondary headline on the same baseline as the title. */
+.live-power-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); }
+.live-power-head h3 { margin: 0; }
+#live-spike-remaining { margin: 0; color: var(--text); font: 600 var(--fs-sm)/1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+#live-card .live-power-spikes { margin-top: var(--s-2); }
+/* "Then": each follow-up item carries its name, the label stays a quiet caption. */
+#live-card .live-then { align-items: center; flex-wrap: wrap; }
+#live-card .live-then-items { gap: var(--s-1) var(--s-3); }
+.live-then-item { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; }
+.live-then-name { color: var(--text); font-size: var(--fs-sm); letter-spacing: 0; text-transform: none; }
+/* Unknown gold is a missing value, not an error: muted and the size of a caption. */
+#next-gold[data-unknown="true"] { color: var(--muted); font: 400 var(--fs-sm)/1.4 var(--font-sans); letter-spacing: 0; }
+/* The opt-in switch in the customize drawer uses the app's switch row. */
+.customize-progress { align-items: center; min-height: 32px; margin: 0 0 var(--s-3); }
+#next-alternatives h3 { margin: 0; }
+#next-alternatives .live-component { padding: var(--s-2); }
+#next-alternatives .component-copy { flex: 1; }
+#next-alternatives .component-head { display: flex; justify-content: space-between; gap: var(--s-1); }
+#next-alternatives .component-name { white-space: normal; color: var(--text); }
+#next-alternatives details { margin-top: var(--s-1); color: var(--muted); font-size: var(--fs-xs); }
+#next-alternatives p { margin: var(--s-1) 0 0; line-height: 1.5; }
+
+
+/* Personal live performance card: optional context below the decision cards.
+   A small stat grid, label above value, numbers tabular; the observation
+   window is a quiet disclosure like the other provenance details. */
+#live-performance-card { grid-column: 1 / -1; }
+#live-performance-card[hidden] { display: none; }
+.live-performance-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-2);
+  margin: 0;
+}
+@media (max-width: 680px) { .live-performance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.live-performance-stat {
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  background: var(--bg2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+.live-performance-stat dt { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.live-performance-stat dd {
+  margin: var(--s-1) 0 0;
+  color: var(--text);
+  font: 600 var(--fs-md)/1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#live-performance-details { margin-top: var(--s-2); }
+#live-performance-details > summary { display: inline-block; min-height: 32px; line-height: 32px; }
+#live-performance-details p { margin: 0; color: var(--muted); }
+.postgame-progress-summary { margin-block: 0 var(--s-3); }
+.postgame-progress-summary h3 { margin: 0 0 var(--s-2); }
+.postgame-progress-time { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.postgame-progress-summary .live-performance-grid { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+/* The build window carries a sentence and its source, so it takes two cells. */
+.live-performance-window { grid-column: span 2; }
+.live-performance-stat dd.live-performance-source {
+  color: var(--muted);
+  font: 400 var(--fs-xs)/1.4 var(--font-sans);
+}

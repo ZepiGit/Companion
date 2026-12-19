@@ -743,6 +743,9 @@
     "es": "Vuelve a añadir widgets ocultos — o reordena las tarjetas con los botones ▲/▼.",
     "ko": "숨긴 위젯을 다시 추가하거나 카드의 ▲/▼ 버튼으로 순서를 바꾸세요."
   },
+  "customize.progress": {"en":"Personal progress","de":"Persönlicher Fortschritt","es":"Progreso personal","ko":"개인 진행"},
+  "customize.progress.on": {"en":"Disable personal progress","de":"Persönlichen Fortschritt deaktivieren","es":"Desactivar progreso personal","ko":"개인 진행 비활성화"},
+  "customize.progress.off": {"en":"Enable personal progress","de":"Persönlichen Fortschritt aktivieren","es":"Activar progreso personal","ko":"개인 진행 활성화"},
   "customize.drawerTitle": {
     "en": "Hidden widgets",
     "de": "Ausgeblendete Widgets",
@@ -1970,6 +1973,60 @@
   "live.damage.observed": {"en":"Observed from Live Client","de":"Aus Live Client beobachtet","es":"Observado desde Live Client","ko":"Live Client 관측값"},
   "live.damage.partial": {"en":"Partial Live Client telemetry · missing channels omitted","de":"Teilweise Live-Client-Telemetrie · fehlende Kanäle ausgelassen","es":"Telemetría parcial del Live Client · canales faltantes omitidos","ko":"부분 Live Client 텔레메트리 · 누락된 채널은 제외됨"},
   "live.damage.unavailable": {"en":"Damage composition unavailable","de":"Schadenszusammensetzung nicht verfügbar","es":"Composición de daño no disponible","ko":"피해 구성 정보 없음"},
+  "live.damage.consequence.ownPhysical": {"en":"Your team deals mostly physical damage. Watch for enemies stacking armor.","de":"Ihr verursacht vor allem physischen Schaden. Achtet darauf, wer Rüstung kauft.","es":"Tu equipo inflige sobre todo daño físico. Vigila quién acumula armadura.","ko":"아군은 주로 물리 피해를 입힙니다. 방어력을 높이는 적을 주의하세요."},
+  "live.damage.consequence.ownMagic": {"en":"Your team deals mostly magic damage. Watch for enemies stacking magic resistance.","de":"Ihr verursacht vor allem magischen Schaden. Achtet darauf, wer Magieresistenz kauft.","es":"Tu equipo inflige sobre todo daño mágico. Vigila quién acumula resistencia mágica.","ko":"아군은 주로 마법 피해를 입힙니다. 마법 저항력을 높이는 적을 주의하세요."},
+  "live.damage.consequence.enemyPhysical": {"en":"Enemies deal mostly physical damage. Consider armor.","de":"Die Gegner verursachen vor allem physischen Schaden. Rüstung kann helfen.","es":"El enemigo inflige sobre todo daño físico. Considera comprar armadura.","ko":"적은 주로 물리 피해를 입힙니다. 방어력 아이템을 고려하세요."},
+  "live.damage.consequence.enemyMagic": {"en":"Enemies deal mostly magic damage. Consider magic resistance.","de":"Die Gegner verursachen vor allem magischen Schaden. Magieresistenz kann helfen.","es":"El enemigo inflige sobre todo daño mágico. Considera comprar resistencia mágica.","ko":"적은 주로 마법 피해를 입힙니다. 마법 저항력 아이템을 고려하세요."},
+  "live.damage.consequence.true": {"en":"Armor and magic resistance do not reduce true damage.","de":"Rüstung und Magieresistenz verringern reinen Schaden nicht.","es":"La armadura y la resistencia mágica no reducen el daño verdadero.","ko":"방어력과 마법 저항력으로는 고정 피해를 줄일 수 없습니다."},
+  "live.damage.consequence.mixed": {"en":"Damage is mixed. No single resistance covers both types.","de":"Bei gemischtem Schaden reicht eine Resistenz allein nicht aus.","es":"El daño es mixto. Una sola resistencia no cubre ambos tipos.","ko":"피해 유형이 섞여 있어 한 가지 저항력만으로는 막기 어렵습니다."},
+  "live.buildProgress": {"en":"Build progress","de":"Build-Fortschritt","es":"Progreso de la build","ko":"빌드 진행 상황"},
+  "live.status.partial": {"en":"Some sections unavailable","de":"Einige Bereiche nicht verfügbar","es":"Algunas secciones no disponibles","ko":"일부 항목에 데이터 없음"},
+  "live.progress.title": {"en":"Match progress","de":"Spielverlauf","es":"Progreso de la partida","ko":"게임 진행 상황"},
+  "live.progress.source": {"en":"Live observations","de":"Live-Beobachtungen","es":"Observaciones en vivo","ko":"실시간 관찰"},
+  "postgame.progress.title": {"en":"Last observed in game","de":"Zuletzt im Spiel beobachtet","es":"Último dato observado en la partida","ko":"게임 중 마지막 관찰"},
+  "live.progress.level": {"en":"Level","de":"Level","es":"Nivel","ko":"레벨"},
+  "live.progress.gold": {"en":"Gold","de":"Gold","es":"Oro","ko":"골드"},
+  "live.progress.kda": {"en":"K/D/A","de":"K/D/A","es":"K/D/A","ko":"K/D/A"},
+  "live.progress.itemValue": {"en":"Item value vs {champion}","de":"Itemwert vs. {champion}","es":"Valor de objetos vs. {champion}","ko":"아이템 가치 vs {champion}"},
+  "live.progress.spike": {"en":"Next power spike","de":"Nächster Powerspike","es":"Próximo pico de poder","ko":"다음 파워 스파이크"},
+  "live.progress.spikeMissing": {"en":"{g} g to go","de":"noch {g} g","es":"faltan {g} g","ko":"{g}골드 남음"},
+  "live.progress.wards": {"en":"Ward score","de":"Ward-Score","es":"Puntuación de visión","ko":"와드 점수"},
+  "live.progress.skillNext": {"en":"Next: {key}","de":"Als Nächstes: {key}","es":"Siguiente: {key}","ko":"다음: {key}"},
+  "live.progress.skillMatches": {"en":"Matches","de":"Passt","es":"Coincide","ko":"일치"},
+  "live.progress.skillDeviates": {"en":"Differs","de":"Weicht ab","es":"Difiere","ko":"다름"},
+  "live.progress.skill": {"en":"Skill order","de":"Skill-Reihenfolge","es":"Orden de habilidades","ko":"스킬 순서"},
+  "live.progress.reached": {"en":"Reached","de":"Erreicht","es":"Alcanzado","ko":"달성"},
+  "live.progress.unknown": {"en":"Unknown","de":"Unbekannt","es":"Desconocido","ko":"알 수 없음"},
+  "live.progress.observedSince": {"en":"Live Client observations since {t}","de":"Live-Client-Beobachtungen seit {t}","es":"Observaciones del Live Client desde {t}","ko":"{t}부터 Live Client 관찰"},
+  "live.progress.window": {"en":"Build window: {item}","de":"Build-Fenster: {item}","es":"Ventana de compra: {item}","ko":"빌드 구간: {item}"},
+  "live.progress.windowPending": {"en":"{window} · now {now}","de":"{window} · jetzt {now}","es":"{window} · ahora {now}","ko":"{window} · 현재 {now}"},
+  "live.progress.windowEarlier": {"en":"Bought {span}, earlier than {window}","de":"Gekauft {span}, früher als {window}","es":"Comprado {span}, antes de {window}","ko":"{span} 구매, {window}보다 빠름"},
+  "live.progress.windowWithin": {"en":"Bought {span}, within {window}","de":"Gekauft {span}, im Fenster {window}","es":"Comprado {span}, dentro de {window}","ko":"{span} 구매, {window} 구간 안"},
+  "live.progress.windowLater": {"en":"Bought {span}, later than {window}","de":"Gekauft {span}, später als {window}","es":"Comprado {span}, después de {window}","ko":"{span} 구매, {window}보다 늦음"},
+  "live.progress.windowBought": {"en":"Bought {span} · window {window}","de":"Gekauft {span} · Fenster {window}","es":"Comprado {span} · ventana {window}","ko":"{span} 구매 · 구간 {window}"},
+  "live.progress.windowSource": {"en":"Your earlier purchases · n = {n}","de":"Deine früheren Käufe · n = {n}","es":"Tus compras anteriores · n = {n}","ko":"이전 구매 기록 · n = {n}"},
+  "live.aram.needs": {"en":"Team needs","de":"Was dem Team fehlt","es":"Necesidades del equipo","ko":"팀에 필요한 요소"},
+  "live.aram.delta": {"en":"Difference","de":"Differenz","es":"Diferencia","ko":"차이"},
+  "live.aram.addPhysical": {"en":"Adds physical damage","de":"Bringt physischen Schaden","es":"Aporta daño físico","ko":"물리 피해 보강"},
+  "live.aram.addMagic": {"en":"Adds magic damage","de":"Bringt magischen Schaden","es":"Aporta daño mágico","ko":"마법 피해 보강"},
+  "live.aram.addFrontline": {"en":"Adds a frontline","de":"Verstärkt die Frontline","es":"Refuerza la primera línea","ko":"전방 보강"},
+  "live.aram.lifesteal": {"en":"Enemies with life steal: {n}","de":"Gegner mit Lebensraub: {n}","es":"Enemigos con robo de vida: {n}","ko":"생명력 흡수 아이템을 보유한 적: {n}명"},
+  "live.aram.armor": {"en":"Enemies with armor items: {n}","de":"Gegner mit Rüstungsitems: {n}","es":"Enemigos con objetos de armadura: {n}","ko":"방어력 아이템을 보유한 적: {n}명"},
+  "live.aram.healing": {"en":"Enemies with strong healing: {n}","de":"Gegner mit starker Heilung: {n}","es":"Enemigos con mucha curación: {n}","ko":"회복량이 높은 적: {n}명"},
+  "live.aram.frontline": {"en":"Your team lacks a frontline","de":"Euch fehlt eine Frontline","es":"A tu equipo le falta una primera línea","ko":"아군에 전방을 맡을 챔피언이 없습니다"},
+  "live.aram.engage": {"en":"Enemies who can initiate fights: {n}","de":"Gegner mit Engage: {n}","es":"Enemigos que pueden iniciar peleas: {n}","ko":"교전을 시작할 수 있는 적: {n}명"},
+  "live.aram.poke": {"en":"Enemies with poke: {n}","de":"Gegner mit Poke: {n}","es":"Enemigos con hostigamiento a distancia: {n}","ko":"견제가 강한 적: {n}명"},
+  "live.aram.covered": {"en":"Your team has an anti-heal item","de":"Euer Team hat ein Item gegen Heilung","es":"Tu equipo tiene un objeto anticuración","ko":"아군이 치유 감소 아이템을 보유 중입니다"},
+  "live.aram.uncovered": {"en":"Your team has no anti-heal item","de":"Eurem Team fehlt ein Item gegen Heilung","es":"Tu equipo no tiene objetos anticuración","ko":"아군에 치유 감소 아이템이 없습니다"},
+  "live.aram.confirmed": {"en":"Confirmed from items","de":"Durch Items bestätigt","es":"Confirmado por los objetos","ko":"아이템으로 확인됨"},
+  "live.aram.estimate": {"en":"Composition estimate","de":"Schätzung nach Teamzusammenstellung","es":"Estimación según la composición","ko":"조합 기반 추정"},
+  "live.aram.patch": {"en":"Patch {p}","de":"Patch {p}","es":"Parche {p}","ko":"패치 {p}"},
+  "live.aram.unknownPatch": {"en":"Source patch unknown","de":"Quellpatch unbekannt","es":"Versión de origen desconocida","ko":"원본 패치 알 수 없음"},
+  "live.aram.outdated": {"en":"Different game patch","de":"Spielpatch weicht ab","es":"El parche de la partida es distinto","ko":"게임 패치와 다름"},
+  "live.aram.value": {"en":"Team item value","de":"Itemwert der Teams","es":"Valor de los objetos por equipo","ko":"팀별 아이템 가치"},
+  "live.aram.incomplete": {"en":"Incomplete item data","de":"Unvollständige Itemdaten","es":"Datos de objetos incompletos","ko":"아이템 정보 불완전"},
+  "live.aram.conflict": {"en":"Item and game patches differ","de":"Item- und Spielpatch weichen voneinander ab","es":"Los parches de los objetos y de la partida no coinciden","ko":"아이템과 게임의 패치 버전이 다릅니다"},
+  "live.aram.alternatives": {"en":"See alternative items under Build progress.","de":"Alternative Items findest du unter Build-Fortschritt.","es":"Consulta otros objetos en Progreso de la build.","ko":"빌드 진행 상황에서 대체 아이템을 확인하세요."},
   "live.abilityOrder": {
     "en": "Ability max order",
     "de": "Fähigkeiten-Max-Reihenfolge",
@@ -1993,6 +2050,43 @@
     "de": "Zuletzt erkannte Auswahl",
     "es": "Últimas opciones observadas",
     "ko": "마지막으로 관찰된 선택지"
+  },
+  "live.augments.choices": {"en":"Augment choices","de":"Augment-Auswahl","es":"Opciones de aumento","ko":"증강 선택지"},
+  "live.augments.why": {"en":"Why it fits","de":"Warum es passt","es":"Por qué encaja","ko":"적합한 이유"},
+  "live.augments.synergy": {"en":"Build synergy","de":"Build-Synergie","es":"Sinergia de build","ko":"빌드 시너지"},
+  "live.augments.affects": {"en":"Affects your {k}","de":"Betrifft dein {k}","es":"Afecta a tu {k}","ko":"내 {k} 스킬에 영향"},
+  "live.augments.statOwned": {"en":"{stat}: one of your items has it too","de":"{stat}: eines deiner Items hat das auch","es":"{stat}: uno de tus objetos también lo tiene","ko":"{stat}: 보유 아이템에도 있음"},
+  "live.augments.stat.SpellDamage": {"en":"Ability power","de":"Fähigkeitsstärke","es":"Poder de habilidad","ko":"주문력"},
+  "live.augments.stat.Damage": {"en":"Attack damage","de":"Angriffsschaden","es":"Daño de ataque","ko":"공격력"},
+  "live.augments.stat.Health": {"en":"Health","de":"Leben","es":"Vida","ko":"체력"},
+  "live.augments.stat.Armor": {"en":"Armor","de":"Rüstung","es":"Armadura","ko":"방어력"},
+  "live.augments.stat.SpellBlock": {"en":"Magic resist","de":"Magieresistenz","es":"Resistencia mágica","ko":"마법 저항력"},
+  "live.augments.stat.Mana": {"en":"Mana","de":"Mana","es":"Maná","ko":"마나"},
+  "live.augments.stat.OnHit": {"en":"On-hit effects","de":"Treffereffekte","es":"Efectos al golpear","ko":"적중 시 효과"},
+  "live.augments.stat.AbilityHaste": {"en":"Ability haste","de":"Fähigkeitstempo","es":"Celeridad de habilidades","ko":"스킬 가속"},
+  "live.augments.stat.CriticalStrike": {"en":"Critical strike","de":"Kritische Treffer","es":"Golpe crítico","ko":"치명타"},
+  "live.augments.stat.AttackSpeed": {"en":"Attack speed","de":"Angriffstempo","es":"Velocidad de ataque","ko":"공격 속도"},
+  "live.augments.stat.LifeSteal": {"en":"Life steal","de":"Lebensraub","es":"Robo de vida","ko":"생명력 흡수"},
+  "live.augments.risk": {"en":"Risk","de":"Risiko","es":"Riesgo","ko":"위험"},
+  "live.augments.neutral": {"en":"Identity not confirmed; rating withheld","de":"Identität nicht bestätigt; Bewertung ausgeblendet","es":"Identidad no confirmada; valoración oculta","ko":"식별 미확인 · 평가 숨김"},
+  "live.augments.confidence": {"en":"Identity confidence","de":"Erkennungssicherheit","es":"Confianza de identidad","ko":"식별 신뢰도"},
+  "live.augments.held": {
+    "en": "Selection held from the last confirmed view",
+    "de": "Auswahl der letzten bestätigten Ansicht wird gehalten",
+    "es": "Selección conservada de la última vista confirmada",
+    "ko": "마지막으로 확인된 선택을 유지하는 중"
+  },
+  "live.augments.mark": {
+    "en": "Mark as mine",
+    "de": "Als meine Wahl markieren",
+    "es": "Marcar como mi elección",
+    "ko": "내 선택으로 표시"
+  },
+  "live.augments.unmark": {
+    "en": "Remove mark",
+    "de": "Markierung entfernen",
+    "es": "Quitar marca",
+    "ko": "표시 제거"
   },
   "live.augments.picked": {
     "en": "Chosen this game",
@@ -2024,6 +2118,22 @@
     "es": "build guardada: datos de objetos no verificados",
     "ko": "저장된 빌드: 아이템 데이터 미확인"
   },
+  "live.buy.enemyMagicResist": {"en":"{n} enemies with magic resistance items","de":"{n} Gegner mit Magieresistenz-Items","es":"{n} enemigos con objetos de resistencia mágica","ko":"마법 저항력 아이템을 가진 적 {n}명"},
+  "live.buy.healingPotential": {"en":"High estimated enemy healing potential","de":"Das gegnerische Team hat voraussichtlich viel Heilung","es":"El enemigo tiene un alto potencial de curación estimado","ko":"적의 예상 회복 능력이 높습니다"},
+  "live.buy.physicalProfile": {"en":"Enemy damage profile: mostly physical. This item adds armor.","de":"Gegnerprofil: vor allem physischer Schaden. Dieses Item gibt Rüstung.","es":"Perfil enemigo: daño principalmente físico. Este objeto aporta armadura.","ko":"적의 주 피해 유형은 물리 피해입니다. 방어력을 높이는 아이템입니다."},
+  "live.buy.magicProfile": {"en":"Enemy damage profile: mostly magic. This item adds magic resistance.","de":"Gegnerprofil: vor allem magischer Schaden. Dieses Item gibt Magieresistenz.","es":"Perfil enemigo: daño principalmente mágico. Este objeto aporta resistencia mágica.","ko":"적의 주 피해 유형은 마법 피해입니다. 마법 저항력을 높이는 아이템입니다."},
+  "live.buy.noFrontline": {"en":"No clear frontline in your team. This item adds health and resistance.","de":"Dein Team hat keine klare Frontlinie. Dieses Item gibt Leben und Resistenz.","es":"Tu equipo no tiene una primera línea clara. Este objeto aporta vida y resistencia.","ko":"아군의 전방을 맡을 챔피언이 뚜렷하지 않습니다. 체력과 저항력을 높이는 아이템입니다."},
+  "live.buy.goldUnknown": {"en":"Gold unknown","de":"Gold unbekannt","es":"Oro desconocido","ko":"보유 골드 알 수 없음"},
+  "live.buy.inventoryUnknown": {"en":"Inventory unknown. Purchase progress unavailable.","de":"Inventar unbekannt. Kauffortschritt nicht verfügbar.","es":"Inventario desconocido. Progreso de compra no disponible.","ko":"보유 아이템을 알 수 없어 구매 진행 상황을 표시할 수 없습니다."},
+  "live.buy.alternatives": {"en":"Data-based alternatives","de":"Datenbasierte Alternativen","es":"Alternativas basadas en datos","ko":"데이터 기반 대안"},
+  "live.buy.sources": {"en":"Source and freshness","de":"Quelle und Aktualität","es":"Fuente y vigencia","ko":"출처 및 최신 여부"},
+  "live.buy.inventorySource": {"en":"Enemy inventories · latest live update","de":"Gegnerinventare · letztes Live-Update","es":"Inventarios enemigos · última actualización en vivo","ko":"적 보유 아이템 · 최근 실시간 업데이트"},
+  "live.buy.damageSource": {"en":"Observed damage · latest live update","de":"Beobachteter Schaden · letztes Live-Update","es":"Daño observado · última actualización en vivo","ko":"관측된 피해량 · 최근 실시간 업데이트"},
+  "live.buy.estimateSource": {"en":"Champion estimates · patch {patch}","de":"Champion-Schätzwerte · Patch {patch}","es":"Estimaciones de campeones · versión {patch}","ko":"챔피언 추정치 · 패치 {patch}"},
+  "live.buy.traitsSource": {"en":"Estimated from champion classes","de":"Aus Champion-Klassen geschätzt","es":"Estimación según la clase del campeón","ko":"챔피언 분류 기반 추정치"},
+  "live.buy.skip": {"en":"Mark this step as done","de":"Schritt als erledigt markieren","es":"Marcar este paso como completado","ko":"이 단계 완료로 표시"},
+  "live.buy.oneAway": {"en":"Power spike: 1 item away","de":"Power-Spike: noch 1 Item","es":"Pico de poder: falta 1 objeto","ko":"파워 스파이크까지 아이템 1개"},
+  "live.buy.itemsAway": {"en":"Power spike: {n} items away","de":"Power-Spike: noch {n} Items","es":"Pico de poder: faltan {n} objetos","ko":"파워 스파이크까지 아이템 {n}개"},
   "live.buy.enemyArmor": {
     "en": "{n} enemies with armor items",
     "de": "{n} Gegner mit Rüstungs-Items",
@@ -5192,6 +5302,196 @@
     "es": "★ Guardar como build",
     "ko": "★ 빌드로 저장"
   },
+  "live.arena.synergy.backToBasics.reason": {
+    "en": "Verified: increased ability damage, healing, shielding and Ability Haste.",
+    "de": "Belegt: mehr Fähigkeitsschaden, Heilung, Schilde und Fähigkeitstempo.",
+    "es": "Verificado: más daño de habilidades, curación, escudos y aceleración de habilidad.",
+    "ko": "검증됨: 스킬 피해, 회복, 보호막 및 스킬 가속 증가."
+  },
+  "live.arena.synergy.backToBasics.ability": {
+    "en": "Your Ultimate cannot be used.",
+    "de": "Deine ultimative Fähigkeit kann nicht eingesetzt werden.",
+    "es": "Tu definitiva no se puede usar.",
+    "ko": "궁극기를 사용할 수 없습니다."
+  },
+  "live.arena.synergy.backToBasics.risk": {
+    "en": "Conflicts with Can't Touch This: that augment requires casting your Ultimate.",
+    "de": "Konflikt mit Can't Touch This: Dieses Augment setzt das Wirken deiner Ult voraus.",
+    "es": "En conflicto con Can't Touch This: ese aumento requiere lanzar la definitiva.",
+    "ko": "Can't Touch This와 충돌: 해당 증강은 궁극기 시전을 요구합니다."
+  },
+  "live.arena.synergy.cantTouchThis.reason": {
+    "en": "Verified: casting your Ultimate grants temporary invulnerability.",
+    "de": "Belegt: Das Wirken deiner Ult gewährt kurzzeitig Unverwundbarkeit.",
+    "es": "Verificado: lanzar tu definitiva otorga invulnerabilidad temporal.",
+    "ko": "검증됨: 궁극기 시전 시 잠시 무적을 얻습니다."
+  },
+  "live.arena.synergy.cantTouchThis.ability": {
+    "en": "Ultimate casts trigger the effect.",
+    "de": "Das Wirken der ultimativen Fähigkeit löst den Effekt aus.",
+    "es": "El efecto se activa al lanzar la definitiva.",
+    "ko": "궁극기 시전이 효과를 발동합니다."
+  },
+  "live.arena.synergy.cantTouchThis.risk": {
+    "en": "Conflicts with Back To Basics, which prevents Ultimate casts.",
+    "de": "Konflikt mit Back To Basics, das Ult-Würfe verhindert.",
+    "es": "En conflicto con Back To Basics, que impide lanzar la definitiva.",
+    "ko": "궁극기 시전을 막는 Back To Basics와 충돌합니다."
+  },
+  "live.arena.synergy.health.reason": {
+    "en": "Verified: grants Health.",
+    "de": "Belegt: Gewährt Gesundheit.",
+    "es": "Verificado: otorga vida.",
+    "ko": "검증됨: 체력을 얻습니다."
+  },
+  "live.arena.synergy.health.item": {
+    "en": "Health-tagged items reinforce the defensive side of this choice.",
+    "de": "Items mit Gesundheits-Tag verstärken die defensive Seite dieser Wahl.",
+    "es": "Los objetos con etiqueta de vida refuerzan el aspecto defensivo de esta elección.",
+    "ko": "체력 태그 아이템이 이 선택의 방어적 측면을 강화합니다."
+  },
+  "live.arena.synergy.health.risk": {
+    "en": "Verified drawback: damage dealt is reduced.",
+    "de": "Belegter Nachteil: Verursachter Schaden wird reduziert.",
+    "es": "Desventaja verificada: se reduce el daño infligido.",
+    "ko": "검증된 단점: 가하는 피해가 감소합니다."
+  },
+  "live.arena.synergy.dashing.reason": {
+    "en": "Verified: dash, leap, blink or teleport abilities gain Ability Haste.",
+    "de": "Belegt: Dash-, Sprung-, Blink- oder Teleport-Fähigkeiten erhalten Fähigkeitstempo.",
+    "es": "Verificado: las habilidades de salto, desplazamiento, parpadeo o teletransporte obtienen aceleración.",
+    "ko": "검증됨: 돌진, 도약, 점멸 또는 순간이동 스킬이 스킬 가속을 얻습니다."
+  },
+  "live.arena.synergy.dashing.ability": {
+    "en": "The bonus applies to qualifying movement abilities.",
+    "de": "Der Bonus gilt für passende Bewegungsfähigkeiten.",
+    "es": "La bonificación se aplica a las habilidades de movimiento compatibles.",
+    "ko": "적용 가능한 이동 스킬에 보너스가 적용됩니다."
+  },
+  "live.arena.synergy.dashing.interaction": {
+    "en": "Ahri's R is a verified dash and qualifies.",
+    "de": "Ahris R ist ein belegter Dash und profitiert.",
+    "es": "La R de Ahri es un desplazamiento verificado y es compatible.",
+    "ko": "아리의 R은 검증된 돌진이며 적용됩니다."
+  },
+  "live.arena.synergy.eureka.reason": {
+    "en": "Verified: Ability Haste scales from Ability Power.",
+    "de": "Belegt: Fähigkeitstempo skaliert mit Fähigkeitsstärke.",
+    "es": "Verificado: la aceleración de habilidad escala con el poder de habilidad.",
+    "ko": "검증됨: 스킬 가속이 주문력에 따라 증가합니다."
+  },
+  "live.arena.synergy.eureka.item": {
+    "en": "Your legal Ability Power item is a verified Eureka input.",
+    "de": "Dein legales AP-Item ist ein belegter Eureka-Faktor.",
+    "es": "Tu objeto legal de poder de habilidad es un factor verificado de Eureka.",
+    "ko": "보유한 합법적인 주문력 아이템이 검증된 Eureka 요소입니다."
+  },
+  "live.arena.synergy.withHaste.reason": {
+    "en": "Verified: Move Speed scales from Ability Haste.",
+    "de": "Belegt: Bewegungstempo skaliert mit Fähigkeitstempo.",
+    "es": "Verificado: la velocidad de movimiento escala con la aceleración de habilidad.",
+    "ko": "검증됨: 이동 속도가 스킬 가속에 따라 증가합니다."
+  },
+  "live.arena.synergy.withHaste.item": {
+    "en": "Your legal Ability Haste item is a verified With Haste input.",
+    "de": "Dein legales Fähigkeitstempo-Item ist ein belegter With-Haste-Faktor.",
+    "es": "Tu objeto legal de aceleración de habilidad es un factor verificado de With Haste.",
+    "ko": "보유한 합법적인 스킬 가속 아이템이 검증된 With Haste 요소입니다."
+  },
+  "live.arena.synergy.basicAbility.reason": {
+    "en": "Verified: the named basic ability gains Ability Haste.",
+    "de": "Belegt: Die genannte Grundfähigkeit erhält Fähigkeitstempo.",
+    "es": "Verificado: la habilidad básica indicada obtiene aceleración.",
+    "ko": "검증됨: 지정된 기본 스킬이 스킬 가속을 얻습니다."
+  },
+  "live.arena.synergy.basicAbility.label": {
+    "en": "Ability",
+    "de": "Fähigkeit",
+    "es": "Habilidad",
+    "ko": "스킬"
+  },
+  "live.arena.decision.title": {
+    "en": "Arena decision",
+    "de": "Arena-Entscheidung",
+    "es": "Decisión de Arena",
+    "ko": "아레나 결정"
+  },
+  "live.arena.direction": {
+    "en": "Current direction",
+    "de": "Aktuelle Richtung",
+    "es": "Dirección actual",
+    "ko": "현재 방향"
+  },
+  "live.arena.why": {
+    "en": "Why",
+    "de": "Warum",
+    "es": "Por qué",
+    "ko": "이유"
+  },
+  "live.arena.next": {
+    "en": "Recommended next",
+    "de": "Nächster Vorschlag",
+    "es": "Siguiente sugerencia",
+    "ko": "다음 추천"
+  },
+  "live.arena.priority": {
+    "en": "Augment priority",
+    "de": "Augment-Priorität",
+    "es": "Prioridad de aumentos",
+    "ko": "증강 우선순위"
+  },
+  "live.arena.priority.marked": {
+    "en": "Already selected",
+    "de": "Bereits gewählt",
+    "es": "Ya elegido",
+    "ko": "이미 선택됨"
+  },
+  "live.arena.direction.abilityHaste": {
+    "en": "Ability haste and repeated casts",
+    "de": "Fähigkeitstempo und wiederholte Zauber",
+    "es": "Aceleración de habilidad y lanzamientos repetidos",
+    "ko": "스킬 가속 및 반복 시전"
+  },
+  "live.arena.direction.spellDamage": {
+    "en": "Ability damage",
+    "de": "Fähigkeitsschaden",
+    "es": "Daño de habilidades",
+    "ko": "스킬 피해"
+  },
+  "live.arena.direction.damage": {
+    "en": "Damage",
+    "de": "Schaden",
+    "es": "Daño",
+    "ko": "피해"
+  },
+  "live.arena.direction.attackSpeed": {
+    "en": "Attack speed",
+    "de": "Angriffstempo",
+    "es": "Velocidad de ataque",
+    "ko": "공격 속도"
+  },
+  "live.arena.direction.health": {
+    "en": "Health and durability",
+    "de": "Gesundheit und Haltbarkeit",
+    "es": "Vida y resistencia",
+    "ko": "체력 및 내구성"
+  },
+  "live.arena.direction.magicPenetration": {
+    "en": "Magic penetration",
+    "de": "Magiedurchdringung",
+    "es": "Penetración mágica",
+    "ko": "마법 관통력"
+  },
+  "live.arena.next.fits": {"en":"Shares {d} with your build","de":"Teilt {d} mit deinem Build","es":"Comparte {d} con tu build","ko":"내 빌드와 {d} 공유"},
+  "live.arena.next.source": {"en":"Next legal option from the provider's Arena data","de":"Nächste zulässige Option aus den Arena-Daten der Quelle","es":"Siguiente opción válida de los datos de Arena de la fuente","ko":"출처 아레나 데이터의 다음 구매 가능 항목"},
+  "live.arena.next.own": {"en":"From your build","de":"Aus deinem Build","es":"De tu build","ko":"내 빌드에서"},
+  "live.arena.skill": {"en":"Ability priority","de":"Fähigkeiten-Priorität","es":"Prioridad de habilidades","ko":"스킬 우선순위"},
+  "live.arena.skillNext": {"en":"Next point: {k}","de":"Nächster Punkt: {k}","es":"Siguiente punto: {k}","ko":"다음 포인트: {k}"},
+  "live.arena.picks": {"en":"Marked as yours","de":"Von dir markiert","es":"Marcados por ti","ko":"내가 표시한 증강"},
+  "live.arena.picks.unchecked": {"en":"no checked mechanics","de":"keine geprüfte Mechanik","es":"sin mecánica comprobada","ko":"검증된 메커니즘 없음"},
+  "live.arena.priority.fits": {"en":"Fits {d}","de":"Passt zu {d}","es":"Encaja con {d}","ko":"{d}에 적합"},
+  "live.arena.inventoryUnknown": {"en":"Your items are not confirmed; no direction shown","de":"Deine Items sind nicht bestätigt; keine Richtung angezeigt","es":"Tus objetos no están confirmados; no se muestra dirección","ko":"아이템이 확인되지 않아 방향을 표시하지 않음"},
+  "live.arena.directionUnproven": {"en":"No direction yet: two items or marked augments must share a checked trait","de":"Noch keine Richtung: Zwei Items oder markierte Augments müssen ein geprüftes Merkmal teilen","es":"Aún sin dirección: dos objetos o aumentos marcados deben compartir un rasgo comprobado","ko":"아직 방향 없음: 아이템 또는 표시한 증강 두 개가 검증된 특성을 공유해야 함"},
   "rec.arena.augments": {
     "en": "Augments",
     "de": "Augmente",
@@ -6717,7 +7017,6 @@
   "tiers.col.laneWin": {"en":"Lane WR","de":"Lane-WR","es":"WR de línea","ko":"라인 승률"},
   "tiers.col.delta": {"en":"Patch WR change (pp)","de":"WR-Änderung (Prozentpunkte)","es":"Cambio de victorias (pp)","ko":"패치 승률 변화(%p)"},
   "live.standardBuild": {"en":"Standard build","de":"Standard-Build","es":"Configuración estándar","ko":"기본 빌드"},
-  "live.proComparison": {"en":"For comparison only. Pro builds are not filtered by game mode.","de":"Nur zum Vergleich. ProBuilds sind nicht nach Spielmodus gefiltert.","es":"Solo para comparar. Las configuraciones profesionales no se filtran por modo de juego.","ko":"비교용입니다. 프로 빌드는 게임 모드별로 필터링되지 않습니다."},
   "tiers.col.games": {"en":"Matches","de":"Partien","es":"Partidas","ko":"게임"},
   "tiers.col.avgPlacement": {"en":"Avg. placement","de":"Ø Platzierung","es":"Posición media","ko":"평균 순위"},
   "tiers.col.firstPlace": {"en":"1st place","de":"1. Platz","es":"1. puesto","ko":"1위"},

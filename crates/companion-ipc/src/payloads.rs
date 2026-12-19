@@ -194,6 +194,15 @@ pub struct ActiveLiveSnapshot {
     pub role: Option<String>,
     /// Current gold of the active player.
     pub gold: f64,
+    /// Older snapshots have no evidence for the fallback-prone fields. A
+    /// malformed block is no evidence either: it reads as `None` (not
+    /// validated) and the rest of the snapshot stays usable (D-04).
+    #[serde(
+        default,
+        deserialize_with = "validity_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub validity: Option<LiveValidity>,
     /// Display name of the active player's champion, `"?"` if unknown.
     pub champion: String,
     /// Flat list of carried item ids, kept for existing users.
@@ -240,6 +249,16 @@ pub struct ActiveLiveSnapshot {
     /// Summoner spell ids of the active player.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub summoner_spells: Option<Vec<i64>>,
+}
+
+/// Presence of usable source values, independent of the snapshot's age.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveValidity {
+    pub gold: bool,
+    /// All four ability ranks and the active champion level.
+    pub abilities: bool,
+    /// Kills, deaths and assists of the uniquely identified active player.
+    pub scores: bool,
 }
 
 /// One carried item with its count (top-level `inventory`).
@@ -889,6 +908,14 @@ impl ProRunes {
 
 /// A list the backend builds as an array of present values: a `null` list is
 /// tolerated and reads as empty, a `null` entry is dropped.
+fn validity_or_none<'de, D>(deserializer: D) -> Result<Option<LiveValidity>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(raw).ok())
+}
+
 fn list_or_empty<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
     D: serde::Deserializer<'de>,

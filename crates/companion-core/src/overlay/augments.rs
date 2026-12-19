@@ -851,17 +851,75 @@ impl Controller {
         })
     }
 
+    pub fn recognition(&self) -> Option<&Value> {
+        self.current
+            .as_ref()?
+            .get("recognition")
+            .filter(|r| r.is_object())
+    }
+
+    fn card(&self, choice: ChoiceRef) -> Option<&Value> {
+        if !self.open() || choice.epoch != self.epoch {
+            return None;
+        }
+        self.current.as_ref()?.get("choices")?.get(choice.slot)
+    }
+
+    pub fn identity_confidence(&self, choice: ChoiceRef) -> Option<f64> {
+        finite_number(self.card(choice)?.get("identityConfidence"))
+    }
+
+    fn identified(&self, choice: ChoiceRef) -> Option<&Value> {
+        let card = self.card(choice)?;
+        (non_empty(card.get("key"))
+            && finite_number(card.get("identityConfidence"))? >= MIN_IDENTITY_CONFIDENCE)
+            .then_some(card)
+    }
+
+    pub fn effect(&self, choice: ChoiceRef) -> Option<&Value> {
+        let effect = self.identified(choice)?.get("effect")?;
+        let text = effect.get("text")?.as_str()?;
+        if text.trim().is_empty()
+            || text.chars().count() > 600
+            || text.contains(['<', '>', '@'])
+            || text.contains("{{")
+        {
+            return None;
+        }
+        Some(effect)
+    }
+
+    pub fn pick_rate(&self, choice: ChoiceRef, wall_now_s: f64) -> Option<f64> {
+        self.rating(choice, wall_now_s)?;
+        pick_rate_of(self.current.as_ref()?, self.card(choice)?.get("rating")?)
+    }
+
+    pub fn comparison(&self, choice: ChoiceRef, wall_now_s: f64) -> Option<&'static str> {
+        let card = self.card(choice)?;
+        let comparison = card.get("modeComparison")?;
+        let primary = card.get("rating")?;
+        let current = self.current.as_ref()?;
+        if mode_of(current.get("mode")) != Some("mayhem")
+            || text(primary.get("scope")) != Some("champion")
+            || text(comparison.get("scope")) != Some("mode")
+            || patch_of(primary.get("sourcePatch")) != patch_of(comparison.get("sourcePatch"))
+            || self.rating(choice, wall_now_s).is_none()
+            || !source_matches(Some(comparison), current, wall_now_s)
+        {
+            return None;
+        }
+        let label = text(comparison.get("label"))?;
+        TIERS.into_iter().find(|tier| *tier == label)
+    }
+
     /// `rating(choice)`: the tier label of a card of the offer held now, or
     /// `None` (the script's dash) when the card is no longer part of it, the
     /// ratings of the offer are not of one provider and scale, the source is
     /// not a valid Blitz source for it, or the card's identity is not sure.
     pub fn rating(&self, choice: ChoiceRef, wall_now_s: f64) -> Option<&'static str> {
         let current = self.current.as_ref()?;
-        if !self.open() || choice.epoch != self.epoch {
-            return None;
-        }
+        let card = self.identified(choice)?;
         let choices = current.get("choices")?.as_array()?;
-        let card = choices.get(choice.slot)?;
         let rating = card.get("rating");
         let consistent = choices.iter().enumerate().all(|(slot, other)| {
             let other = other.get("rating");
@@ -877,14 +935,7 @@ impl Controller {
                 )
             })
         });
-        if !(consistent
-            && source_matches(rating, current, wall_now_s)
-            && non_empty(card.get("key"))
-            && card
-                .get("identityConfidence")
-                .and_then(Value::as_f64)
-                .is_some_and(|confidence| confidence >= MIN_IDENTITY_CONFIDENCE))
-        {
+        if !consistent || !source_matches(rating, current, wall_now_s) {
             return None;
         }
         let label = text(rating?.get("label"))?;

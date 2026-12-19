@@ -32,6 +32,164 @@ fn db() -> ItemDb {
         .with_versions(Some(PATCH.to_owned()), Some(PATCH.to_owned()))
 }
 
+// Data Dragon 16.24.1, en_US/item.json: the missing MR and penetration
+// rows and their recipe closure (only importer inputs, not descriptions).
+fn mr_db() -> ItemDb {
+    let mut data: Value = serde_json::from_str(SLICE).unwrap();
+    let added: Value = serde_json::from_str(r#"{
+        "1006": {"name":"Rejuvenation Bead","tags":["HealthRegen"],"gold":{"base":300,"purchasable":true,"total":300,"sell":120},"maps":{"11":true,"12":true,"22":false,"30":false,"453":true},"into":["3109","3211","323109","3801"],"image":{"full":"1006.png"}},
+        "1033": {"name":"Null-Magic Mantle","tags":["SpellBlock"],"gold":{"base":400,"purchasable":true,"total":400,"sell":280},"maps":{"11":true,"12":true,"22":false,"30":false,"453":true},"into":["1057","3140","323050","323190","3193","3050","3001","3211","2524","3155","3105","3111","3190","4632"],"image":{"full":"1033.png"}},
+        "3065": {"name":"Spirit Visage","from":["3211","3067"],"tags":["Health","SpellBlock","HealthRegen","CooldownReduction","AbilityHaste"],"gold":{"base":650,"purchasable":true,"total":2700,"sell":1890},"maps":{"11":true,"12":true,"22":false,"30":false,"453":true},"image":{"full":"3065.png"}},
+        "3135": {"name":"Void Staff","from":["4630","1026"],"tags":["MagicPenetration","SpellDamage"],"gold":{"base":1050,"purchasable":true,"total":3000,"sell":2100},"maps":{"11":true,"12":true,"22":false,"30":false,"453":true},"image":{"full":"3135.png"}},
+        "3211": {"name":"Spectre's Cowl","from":["1028","1033","1006"],"tags":["Health","HealthRegen","SpellBlock"],"gold":{"base":150,"purchasable":true,"total":1250,"sell":875},"maps":{"11":true,"12":true,"22":false,"30":false,"453":true},"into":["2504","3065","6664"],"image":{"full":"3211.png"}},
+        "4630": {"name":"Blighting Jewel","from":["1052"],"tags":["MagicPenetration","SpellDamage"],"gold":{"base":700,"purchasable":true,"total":1100,"sell":770},"maps":{"11":true,"12":true,"22":false,"30":false,"453":true},"into":["3135","3137"],"image":{"full":"4630.png"}}
+    }"#).unwrap();
+    for (id, row) in added.as_object().unwrap() {
+        data["data"][id] = row.clone();
+    }
+    ItemDb::from_data_dragon(&data, None, PATCH, "en_US")
+        .unwrap()
+        .with_versions(Some(PATCH.to_owned()), Some(PATCH.to_owned()))
+}
+
+#[test]
+fn magic_resistance_needs_two_enemies_an_ap_target_and_a_verified_remedy() {
+    let db = mr_db();
+    let mut snapshot = live(vec![
+        enemy("E1", "CHAOS", &[3065]),
+        enemy("E2", "CHAOS", &[3065]),
+    ]);
+    let alts = alternatives(&snapshot, &db, &context(), &[4630], &[], 3089);
+    assert_eq!(ids(&alts), [3135]);
+    assert_eq!(alts[0].net_cost, 1900);
+    assert_eq!(alts[0].signal, SituationalSignal::EnemyMagicResist);
+    assert!(alternatives(&snapshot, &db, &context(), &[], &[3137], 3089).is_empty());
+    assert!(alternatives(&snapshot, &db, &context(), &[], &[], 3031).is_empty());
+    let mut items = db.items().clone();
+    items
+        .get_mut(&3135)
+        .unwrap()
+        .tags
+        .retain(|tag| tag != "MagicPenetration");
+    let invalid = ItemDb::from_parts(items, db.name_index().clone());
+    assert!(alternatives(&snapshot, &invalid, &context(), &[], &[], 3089).is_empty());
+    snapshot["players"][1]["items"][0]["id"] = json!(3211);
+    assert!(alternatives(&snapshot, &db, &context(), &[], &[], 3089).is_empty());
+}
+
+#[test]
+fn arena_never_offers_a_situational_purchase_even_with_legal_item_rows() {
+    let db = db();
+    let mut items = db.items().clone();
+    for item in items.values_mut() {
+        item.maps.insert("30".to_owned(), json!(true));
+        item.provenance.variant_known = true;
+        item.provenance.catalog = Some(PATCH.to_owned());
+    }
+    let db = ItemDb::from_parts(items, db.name_index().clone());
+    let arena = ItemContext {
+        mode: ItemMode::Arena,
+        map_id: Some(30),
+        ..context()
+    };
+    for id in [3031, 3072, 3153, 3033] {
+        assert!(db.can_price_item(id, Some(&arena)));
+    }
+    assert!(alternatives(&live(lifesteal_pair()), &db, &arena, &[], &[], 3031).is_empty());
+}
+
+fn profile_card(snapshot: &Value, rec: &Value) -> NextBuyView {
+    let store = PrefStore::with_snapshot(
+        "main",
+        [("targetMode_v1", "manual"), ("flexTarget_v1", "3089")],
+    );
+    let mut view = NextBuyView::default();
+    let rules = if snapshot["mode"] == "ARAM" {
+        ItemContext {
+            mode: ItemMode::Aram,
+            map_id: Some(12),
+            ..context()
+        }
+    } else {
+        context()
+    };
+    let input = GoldInputs {
+        assets: &Assets::default(),
+        db: Some(&mr_db()),
+        lang: Lang::En,
+        live_champion: Some("Ahri"),
+        context: &rules,
+        owned: Some(&[]),
+        gold: Some(2600.1),
+        live: Some(snapshot),
+        rec: Some(rec),
+        team: &companion_core::live_board::team_facts(snapshot),
+    };
+    update_gold_target(&mut view, &store, &input);
+    view
+}
+
+fn roster() -> Value {
+    let mut players: Vec<_> = (0..10)
+        .map(|i| {
+            let mut player = enemy(&i.to_string(), if i < 5 { "ORDER" } else { "CHAOS" }, &[]);
+            player["isMe"] = json!(i == 0);
+            player
+        })
+        .collect();
+    for player in &mut players[5..] {
+        player["damageToChampions"] = json!({"physical":20, "magic":70, "true":10});
+    }
+    live(players)
+}
+
+#[test]
+fn a_complete_enemy_profile_selects_only_matching_live_resistance_items() {
+    let mut snapshot = roster();
+    let mut rec = json!({"late":[3143,3065], "patchStatus":"current", "provenance":{"late":{"provider":"Example"}}});
+    assert!(profile_card(&snapshot, &rec).alternatives.is_empty());
+    snapshot["mode"] = json!("ARAM");
+    snapshot["mapId"] = json!(12);
+    snapshot["queueId"] = json!(450);
+    snapshot["gameMode"] = json!("ARAM");
+    let view = profile_card(&snapshot, &rec);
+    assert_eq!(view.alternatives[0].item_id, 3065);
+    assert!(view.alternatives[0].source.contains("Example"));
+    assert!(view.alternatives[0].detail.contains("100"));
+    rec["provenance"]["late"]["stale"] = json!(true);
+    assert!(profile_card(&snapshot, &rec).alternatives.is_empty());
+    rec["provenance"]["late"]["stale"] = json!(false);
+    snapshot["players"][5]["damageToChampions"]["true"] = Value::Null;
+    assert!(profile_card(&snapshot, &rec).alternatives.is_empty());
+    for player in &mut snapshot["players"].as_array_mut().unwrap()[5..] {
+        player["damageToChampions"] = json!({"physical":70, "magic":20, "true":10});
+    }
+    assert_eq!(profile_card(&snapshot, &rec).alternatives[0].item_id, 3143);
+    snapshot["players"].as_array_mut().unwrap().pop();
+    assert!(profile_card(&snapshot, &rec).alternatives.is_empty());
+}
+
+#[test]
+fn frontline_estimates_require_allied_traits_role_and_version() {
+    let mut snapshot = roster();
+    snapshot["position"] = json!("UTILITY");
+    snapshot["traitsSource"] = json!({"provider":"Data Dragon", "version":PATCH});
+    for player in snapshot["players"].as_array_mut().unwrap() {
+        player["damageToChampions"] = Value::Null;
+        player["traits"] = json!({"frontline":false, "damage":"magic"});
+    }
+    let rec = json!({"late":[3065]});
+    assert_eq!(
+        profile_card(&snapshot, &rec).alternatives[0].reason_key,
+        "live.buy.noFrontline"
+    );
+    snapshot["position"] = json!("ADC");
+    assert!(profile_card(&snapshot, &rec).alternatives.is_empty());
+    snapshot["position"] = json!("TOP");
+    snapshot["players"][1]["traits"] = Value::Null;
+    assert!(profile_card(&snapshot, &rec).alternatives.is_empty());
+}
+
 /// The real slice plus the one synthetic row: a final, full-price
 /// `LifeSteal` item that is consumable, so the `!consumable` gate is
 /// isolated (the real elixir 2140 also fails the gold gate and cannot
@@ -416,15 +574,18 @@ fn the_live_board_card_shows_and_clears_alternatives() {
     let ctx = context();
     let snapshot = live(lifesteal_pair());
     let mut view = NextBuyView::default();
+    let empty_team = Default::default();
     let input = GoldInputs {
         assets: &assets,
         db: Some(&db),
         lang: Lang::En,
         live_champion: Some("Jinx"),
         context: &ctx,
-        owned: &[],
-        gold: 0.0,
+        owned: Some(&[]),
+        gold: Some(0.0),
         live: Some(&snapshot),
+        rec: None,
+        team: &empty_team,
     };
     update_gold_target(&mut view, &store, &input);
     assert_eq!(view.alternatives.len(), 1);
@@ -433,19 +594,27 @@ fn the_live_board_card_shows_and_clears_alternatives() {
     assert_eq!(view.alternatives[0].reason_key, "live.buy.enemyLifesteal");
     assert_eq!(view.alternatives[0].reason_id, "next-alt-reason-0");
     assert_eq!(view.alternatives[0].enemy_count, 2);
-    // A later pass without a snapshot clears the old hint.
+    assert_eq!(view.track.as_ref().unwrap().now, "0");
+    let unknown = GoldInputs {
+        gold: None,
+        ..input
+    };
+    update_gold_target(&mut view, &store, &unknown);
+    assert_eq!(view.gold, "Gold unknown");
+    assert_eq!(view.alternatives[0].detail, "Gold unknown");
+    assert!(view.progress.is_none() && view.track.is_none() && view.components.is_empty());
+    assert!(view.alternatives[0].source.contains(PATCH));
+    let missing = GoldInputs {
+        owned: None,
+        ..unknown
+    };
+    update_gold_target(&mut view, &store, &missing);
+    assert!(view.inventory_unknown && view.row_hidden && view.target_net.is_none());
+    assert!(view.alternatives.is_empty());
     let bare = GoldInputs {
         live: None,
-        ..GoldInputs {
-            assets: &assets,
-            db: Some(&db),
-            lang: Lang::En,
-            live_champion: Some("Jinx"),
-            context: &ctx,
-            owned: &[],
-            gold: 0.0,
-            live: Some(&snapshot),
-        }
+        owned: Some(&[]),
+        ..missing
     };
     update_gold_target(&mut view, &store, &bare);
     assert!(view.alternatives.is_empty());

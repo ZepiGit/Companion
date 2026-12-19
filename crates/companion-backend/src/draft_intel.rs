@@ -43,9 +43,9 @@ use std::collections::HashMap;
 
 /// Trait contributions of one champion. Each `true` adds +1 to the team sum.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Traits {
-    engage: bool,
-    frontline: bool,
+pub(crate) struct Traits {
+    pub(crate) engage: bool,
+    pub(crate) frontline: bool,
     peel: bool,
     scaling: bool,
     burst: bool,
@@ -62,7 +62,7 @@ fn mage_burst(c: &ChampInfo) -> bool {
 }
 
 /// Derives a champion's traits from tags and info. See the module doc for the rules.
-fn derive_traits(c: &ChampInfo) -> Traits {
+pub(crate) fn derive_traits(c: &ChampInfo) -> Traits {
     let tank = has(&c.tags, "Tank");
     Traits {
         frontline: tank || c.info_defense >= 7,
@@ -75,8 +75,9 @@ fn derive_traits(c: &ChampInfo) -> Traits {
 
 /// Primary damage type. Exactly one variant. Hybrid only when both damage paths
 /// are clearly present. Unknown champions never reach this.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Damage {
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Damage {
     Physical,
     Magic,
     Hybrid,
@@ -85,7 +86,7 @@ enum Damage {
 /// Damage type from tags and info. Mage without a physical class gives Magic.
 /// Marksman, Assassin or Fighter without Mage gives Physical. Both give Hybrid.
 /// The info values decide only the grey zone, where the difference is at least 2.
-fn derive_damage(c: &ChampInfo) -> Damage {
+pub(crate) fn derive_damage(c: &ChampInfo) -> Damage {
     let mage = has(&c.tags, "Mage");
     let physical_class =
         has(&c.tags, "Marksman") || has(&c.tags, "Assassin") || has(&c.tags, "Fighter");
@@ -242,6 +243,15 @@ pub(crate) struct DraftIntel {
     enemy: TeamTraits,
     matchups: Vec<Matchup>,
     warnings: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    candidates: Option<Vec<BenchCandidate>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BenchCandidate {
+    champion_id: i64,
+    warnings: Vec<&'static str>,
 }
 
 /// Comp warnings use known allies only. The thresholds prevent false alarms
@@ -278,7 +288,48 @@ fn compute(
         enemy: aggregate_team(enemy_ids, map),
         matchups: build_matchups(my_champion_id, enemy_ids, map),
         warnings,
+        candidates: None,
     }
+}
+
+fn bench_candidates(
+    local: i64,
+    allies: &[i64],
+    candidates: &[i64],
+    map: &HashMap<i64, ChampInfo>,
+) -> Vec<BenchCandidate> {
+    let Ok(mut team) = <[i64; 5]>::try_from(allies) else {
+        return Vec::new();
+    };
+    let Some(slot) = team.iter().position(|&id| id == local) else {
+        return Vec::new();
+    };
+    // Missing class data must not make a swap appear to resolve a warning.
+    let known = |id: &i64| *id > 0 && map.get(id).is_some_and(ChampInfo::has_traits);
+    if team
+        .iter()
+        .enumerate()
+        .any(|(i, id)| !known(id) || team[..i].contains(id))
+    {
+        return Vec::new();
+    }
+    let mut rows = Vec::new();
+    for &champion_id in candidates {
+        if !known(&champion_id)
+            || allies.contains(&champion_id)
+            || rows
+                .iter()
+                .any(|row: &BenchCandidate| row.champion_id == champion_id)
+        {
+            continue;
+        }
+        team[slot] = champion_id;
+        rows.push(BenchCandidate {
+            champion_id,
+            warnings: compose_warnings(&aggregate_team(&team, map)),
+        });
+    }
+    rows
 }
 
 /// Command: team traits and lane matchups from the loaded champion data.
@@ -288,10 +339,14 @@ pub(crate) async fn get_draft_intel(
     my_champion_id: i64,
     ally_ids: Vec<i64>,
     enemy_ids: Vec<i64>,
+    candidate_ids: Option<Vec<i64>>,
 ) -> DraftIntel {
     crate::data_dragon::ensure(backend).await;
     let map = backend.champions.read_recover();
-    compute(my_champion_id, &ally_ids, &enemy_ids, &map)
+    let mut intel = compute(my_champion_id, &ally_ids, &enemy_ids, &map);
+    intel.candidates =
+        candidate_ids.map(|ids| bench_candidates(my_champion_id, &ally_ids, &ids, &map));
+    intel
 }
 
 /// Heuristic matchup score of a candidate against the known opponents: the mean of
@@ -522,6 +577,39 @@ mod tests {
             derive_damage(&champ("Kayle", &["Mage", "Marksman"], 6, 3, 7)),
             Damage::Hybrid
         );
+    }
+
+    #[test]
+    fn bench_replaces_only_the_local_pick_and_keeps_unresolved_warnings() {
+        let mut map = sample_map();
+        for id in 4..=6 {
+            map.insert(id, champ("Fighter", &["Fighter"], 8, 5, 1));
+        }
+        map.insert(7, champ("Mage", &["Mage"], 2, 2, 9));
+        map.insert(8, ChampInfo::default());
+        let team = [2, 3, 4, 5, 6];
+        let rows = bench_candidates(4, &team, &[7, 1, 7, 999, 8, 2, 0], &map);
+        assert_eq!(
+            serde_json::to_value(rows).unwrap(),
+            serde_json::json!([
+                {"championId":7, "warnings":["comp.noFrontline"]},
+                {"championId":1, "warnings":[]}
+            ])
+        );
+        let with_tank = [2, 3, 1, 5, 6];
+        assert_eq!(
+            bench_candidates(1, &with_tank, &[7], &map)[0].warnings,
+            ["comp.noFrontline"]
+        );
+        for invalid in [
+            &[2, 3, 4, 5][..],
+            &[2, 3, 4, 5, 4],
+            &[2, 3, 4, 5, 999],
+            &[2, 3, 4, 5, 8],
+            &[2, 3, 1, 5, 6],
+        ] {
+            assert!(bench_candidates(4, invalid, &[7], &map).is_empty());
+        }
     }
 
     #[test]

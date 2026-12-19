@@ -5,17 +5,14 @@
 mod augments;
 mod items;
 
-use std::rc::Rc;
-
 use companion_core::items::ItemMode;
+use companion_core::live_board::arena::{ArenaDecision, ArenaPriority};
+use companion_core::live_board::TierScope;
 use companion_core::rec_model::recommendation_mode;
-use companion_ipc::payloads::ProMatch;
 use dioxus::prelude::*;
-use serde_json::json;
 
-use crate::builds::probuilds_card::SkillMatrix;
+use crate::builds::icon_fallback;
 use crate::champs::detail::arena::{arena_data, has_picks, ArenaGroups};
-use crate::champs::detail::fetch_probuilds;
 use crate::champs::detail::items::{IconRow, StatPaint};
 use crate::i18n_ctx;
 use crate::image::FallbackImg;
@@ -60,174 +57,212 @@ fn panel_matches(
         })
 }
 
-/// Whether the board's alternate-mode cards own this panel for the active game.
-/// Browse recommendations must keep the variants in the main power card.
-pub(crate) fn panel_matches_active_game(
-    panel: &companion_core::live_board::PanelView,
-    in_game: bool,
-    mode: Option<ItemMode>,
-    champion: Option<i64>,
-) -> bool {
-    let Some(mode) = mode else {
-        return false;
-    };
-    if mode_of(in_game, Some(mode)).is_none() {
-        return false;
+/// One owned item or marked augment that carries a direction. Items show their
+/// icon; augments have no catalog icon here, so a short kind label tells them
+/// apart without relying on colour.
+#[component]
+fn ArenaEvidence(name: String, icon: Option<String>, augment: Option<String>) -> Element {
+    rsx! {
+        li { class: "arena-evidence",
+            if let Some(kind) = augment {
+                span { class: "arena-evidence-kind", "{kind}" }
+            } else {
+                FallbackImg { class: "arena-evidence-icon".to_owned(), title: String::new(), alt: Some(String::new()), primary: icon }
+            }
+            span { class: "arena-evidence-name", "{name}" }
+        }
     }
-    champion.is_some_and(|champion| panel_matches(panel, mode, champion))
-}
-
-#[derive(Default)]
-pub(super) enum ProLoad {
-    #[default]
-    Idle,
-    Loading,
-    Ready(Vec<ProMatch>),
-    Error,
-}
-
-fn pro_match_key(pro: &ProMatch) -> String {
-    pro.match_id
-        .as_ref()
-        .filter(|value| !value.is_null())
-        .map_or_else(
-            || {
-                serde_json::to_string(&(pro.timestamp, &pro.name, &pro.team, &pro.final_build))
-                    .unwrap_or_default()
-            },
-            |value| value.to_string(),
-        )
-}
-
-fn item_name(assets: &companion_core::assets_url::Assets, id: i64) -> String {
-    assets
-        .items
-        .as_ref()
-        .and_then(|items| items.get(&id))
-        .map(|item| item.name.clone())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| format!("Item {id}"))
 }
 
 #[component]
-fn ProSelection(
-    champion_id: i64,
-    champion_name: String,
-    assets: Rc<companion_core::assets_url::Assets>,
-    lang: companion_core::i18n::Lang,
-) -> Element {
+fn ArenaDecisionView(decision: ArenaDecision, lang: companion_core::i18n::Lang) -> Element {
+    let tr = |key: &str| i18n_ctx::tr(lang, key).into_owned();
     let state = use_context::<AppState>();
-    let mut choices = state.live.live_choices;
-    let start = {
-        let backend = state.backend();
-        let request_assets = assets.clone();
-        move |_| {
-            if matches!(choices.peek().pro, ProLoad::Loading) {
-                return;
-            }
-            // The backend keys the feed on the champion ID; the slug only
-            // keeps the command's argument shape.
-            let slug = request_assets
-                .champ_by_id(champion_id)
-                .map(|champ| champ.slug.clone())
-                .unwrap_or_default();
-            let key = choices.peek().context.clone();
-            choices.write().pro = ProLoad::Loading;
-            let backend = backend.clone();
-            // A tab switch unmounts this component, but not the match's request.
-            dioxus::core::spawn_forever(async move {
-                let result = fetch_probuilds(
-                    backend.as_ref(),
-                    json!({ "slug": slug, "championId": champion_id }),
-                )
-                .await;
-                if choices.peek().context != key {
-                    return;
-                }
-                choices.write().pro = match result {
-                    Ok(response) => ProLoad::Ready(response.matches),
-                    Err(_) => ProLoad::Error,
-                };
-            });
-        }
-    };
-
-    let selection = choices.read();
-    let loading = matches!(selection.pro, ProLoad::Loading);
-    let current = match &selection.pro {
-        ProLoad::Ready(matches) => matches.as_slice(),
-        _ => &[],
-    };
-    let selected = selection
-        .pro_match
-        .as_deref()
-        .and_then(|key| current.iter().position(|pro| pro_match_key(pro) == key))
-        .unwrap_or(0);
-    let chosen = current.get(selected);
-    let pro_label = i18n_ctx::tr(lang, "rec.probuilds").into_owned();
-    let build_label = i18n_ctx::tr(lang, "live.activeBuild").into_owned();
+    let assets = state.data.static_data.read_assets();
+    let on_action = super::LiveBoardHandle::act_callback(state.clone());
+    let current_offer_key = state
+        .board
+        .board
+        .read()
+        .mayhem
+        .offer
+        .as_ref()
+        .map(|offer| offer.key.clone());
+    let augment = tr("mayhem.augment");
+    let ArenaDecision {
+        direction,
+        target,
+        skill,
+        mut priorities,
+        picks,
+        reason,
+    } = decision;
+    // Marks are corrected here, including earlier offers. A direction already
+    // names its evidence, so those marks get only a quiet removal control.
+    let evidence: Vec<i64> = direction
+        .iter()
+        .flat_map(|item| item.augments.iter().map(|named| named.id))
+        .collect();
+    // The list reads as a priority: ranked rows first in rank order, unranked
+    // rows after them in offer order (the sort is stable).
+    priorities.sort_by_key(|priority| (priority.rank.is_none(), priority.rank));
+    let side = target.is_some() || skill.is_some();
     rsx! {
-        section { class: "alt-pro", id: "live-alt-pro",
-            h3 { "data-i18n": "rec.probuilds", {i18n_ctx::tr(lang, "rec.probuilds").as_ref()} }
-            p { class: "settings-hint", "data-i18n": "live.proComparison", {i18n_ctx::tr(lang, "live.proComparison").as_ref()} }
-            button {
-                id: "live-alt-pro-load",
-                class: "mini",
-                "type": "button",
-                disabled: loading,
-                onclick: start,
-                if loading {
-                    {i18n_ctx::tr(lang, "rec.probuildsLoading").as_ref()}
-                } else {
-                    {i18n_ctx::tr(lang, "rec.probuilds").as_ref()}
+        section { id: "live-arena-decision", class: "arena-decision", "aria-labelledby": "live-arena-decision-title",
+            h3 { id: "live-arena-decision-title", class: "arena-decision-title", {tr("live.arena.decision.title")} }
+            // The lead answers "where is my build going"; the side column with
+            // the next item and the skill exists only when one of them does, so
+            // a decision without them leaves no empty column behind.
+            div { class: "arena-decision-main",
+                div { class: "arena-decision-lead",
+                    if let Some(reason) = reason {
+                        p { class: "arena-decision-note settings-hint", "data-arena-note": reason, {tr(reason)} }
+                    }
+                    if !direction.is_empty() {
+                        div { class: "arena-decision-block", "data-arena-section": "direction",
+                            h4 { class: "arena-decision-label", {tr("live.arena.direction")} }
+                            ul { class: "arena-direction-list",
+                                for item in direction {
+                                    li { class: "arena-direction", "data-arena-direction": item.trait_kind.key(), "data-arena-reason": item.trait_kind.key(),
+                                        strong { class: "arena-direction-name", {tr(item.trait_kind.label_key())} }
+                                        ul { class: "arena-reasons", "aria-label": tr("live.arena.why"),
+                                            for owned in item.items {
+                                                ArenaEvidence { name: owned.name, icon: icon_fallback(&assets, owned.id), augment: None }
+                                            }
+                                            for pick in item.augments {
+                                                ArenaEvidence { name: pick.name, icon: None, augment: Some(augment.clone()) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !picks.is_empty() {
+                        div { class: "arena-decision-block arena-decision-inline", "data-arena-section": "picks",
+                            h4 { class: "arena-decision-label", {tr("live.arena.picks")} }
+                            ul { class: "arena-picks-marked",
+                                for pick in picks {
+                                    li { "data-arena-pick": "{pick.id}",
+                                        if !evidence.contains(&pick.id) {
+                                            "{pick.name}"
+                                            span { class: "settings-hint",
+                                                " · "
+                                                if pick.traits.is_empty() {
+                                                    {tr("live.arena.picks.unchecked")}
+                                                } else {
+                                                    {names(&pick.traits.iter().map(|t| tr(t.label_key())).collect::<Vec<_>>())}
+                                                }
+                                            }
+                                        }
+                                        if current_offer_key.as_ref() != Some(&pick.key) {
+                                            button {
+                                                class: "mini arena-unmark",
+                                                r#type: "button",
+                                                "aria-label": format!("{}: {}", tr("live.augments.unmark"), pick.name),
+                                                onclick: move |_| on_action.call(super::board::CardAction::UnmarkPick {
+                                                    key: pick.key.clone(),
+                                                }),
+                                                {tr("live.augments.unmark")}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            }
-            if matches!(selection.pro, ProLoad::Error) {
-                p { class: "settings-hint alt-pro-error", "data-i18n": "state.error", {i18n_ctx::tr(lang, "state.error").as_ref()} }
-            }
-            if !current.is_empty() {
-                div { class: "alt-pro-choices", role: "listbox", "aria-label": "{pro_label}",
-                    for (index, pro) in current.iter().enumerate() {
-                        button {
-                            class: if index == selected { "alt-pro-choice selected" } else { "alt-pro-choice" },
-                            "type": "button",
-                            role: "option",
-                            "aria-selected": if index == selected { "true" } else { "false" },
-                            onclick: {
-                                let key = pro_match_key(pro);
-                                move |_| choices.write().pro_match = Some(key.clone())
-                            },
-                            span { class: "alt-pro-who", "{pro.name.clone().unwrap_or_else(|| champion_name.clone())}" }
-                            span { class: "alt-pro-team", "{pro.team.clone().unwrap_or_default()}" }
-                            div { class: "alt-pro-icons",
-                                for id in pro.final_build.iter().take(3).copied() {
-                                    FallbackImg { class: "pb-item".to_owned(), title: item_name(&assets, id), primary: crate::builds::icon_fallback(&assets, id) }
+                if side {
+                    div { class: "arena-decision-side",
+                        if let Some(target) = target {
+                            div { class: "arena-decision-block", "data-arena-section": "next",
+                                h4 { class: "arena-decision-label", {tr("live.arena.next")} }
+                                div { class: "arena-target",
+                                    FallbackImg { class: "arena-target-icon".to_owned(), title: String::new(), alt: Some(String::new()), primary: icon_fallback(&assets, target.id) }
+                                    div { class: "arena-target-text",
+                                        strong { "data-arena-target": "{target.id}", "{target.name}" }
+                                        p { class: "arena-target-why settings-hint",
+                                            if let Some(fits) = target.fits {
+                                                {tr(target.source_key()).replace("{d}", &tr(fits.label_key()))}
+                                            } else {
+                                                {tr(target.source_key())}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some(skill) = skill {
+                            // One line: the priority key, then the next point when
+                            // the observed ranks prove it.
+                            p { class: "arena-skill-line", "data-arena-section": "skill", "data-arena-skill": "{skill.key}",
+                                span { class: "arena-decision-label", {tr("live.arena.skill")} }
+                                span { class: "arena-skill-letter", "{skill.key}" }
+                                if let Some(next) = skill.next {
+                                    span { class: "arena-skill-next", {tr("live.arena.skillNext").replace("{k}", &next.to_string())} }
                                 }
                             }
                         }
                     }
                 }
             }
-            if matches!(&selection.pro, ProLoad::Ready(matches) if matches.is_empty()) {
-                div { class: "rec-empty", "data-i18n": "builds.proEmpty", {i18n_ctx::tr(lang, "builds.proEmpty").as_ref()} }
-            }
-            if let Some(pro) = chosen {
-                div { class: "alt-pro-detail", id: "live-alt-pro-detail",
-                    h4 { "{pro.name.clone().unwrap_or_else(|| champion_name.clone())}" }
-                    if !pro.final_build.is_empty() {
-                        div { class: "alt-pro-build", "aria-label": "{build_label}",
-                            for id in pro.final_build.iter().take(7).copied() {
-                                FallbackImg { class: "pb-item".to_owned(), title: item_name(&assets, id), primary: crate::builds::icon_fallback(&assets, id) }
-                            }
-                        }
-                    }
-                    if !pro.skill_order.is_empty() {
-                        div { class: "alt-pro-skills",
-                            h4 { "data-i18n": "profile.match.skillOrder", {i18n_ctx::tr(lang, "profile.match.skillOrder").as_ref()} }
-                            SkillMatrix { order: pro.skill_order.clone() }
+            if !priorities.is_empty() {
+                div { id: "live-arena-priorities", class: "arena-decision-block", "data-arena-section": "priority",
+                    h4 { class: "arena-decision-label", {tr("live.arena.priority")} }
+                    ol { class: "arena-priority-list",
+                        for priority in priorities {
+                            ArenaPriorityRow { priority, lang }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Labels joined for one line ("Damage, Health").
+fn names(labels: &[String]) -> String {
+    labels.join(", ")
+}
+
+#[component]
+fn ArenaPriorityRow(priority: ArenaPriority, lang: companion_core::i18n::Lang) -> Element {
+    let tr = |key: &str| i18n_ctx::tr(lang, key).into_owned();
+    // Only a marked row or one that fits the direction has a reason; a row
+    // known by its tier alone says nothing the badge does not.
+    let label = priority.reason.map(|reason| match priority.fits {
+        Some(fits) => tr(reason).replace("{d}", &tr(fits.label_key())),
+        None => tr(reason),
+    });
+    let reason_class = if priority.marked {
+        "arena-priority-reason arena-priority-marked"
+    } else {
+        "arena-priority-reason"
+    };
+    // Tiers of different populations are not comparable; the badge names its
+    // population so an unranked row still explains its letter.
+    let scope = priority.scope.map(|scope| {
+        tr(match scope {
+            TierScope::Champion => "overlay.augments.championTierShort",
+            TierScope::Mode => "overlay.augments.modeTierShort",
+        })
+    });
+    rsx! {
+        li { class: "arena-priority",
+            "data-arena-priority": priority.rank.map_or_else(|| "unranked".to_owned(), |rank| rank.to_string()),
+            "data-arena-id": priority.id.map(|id| id.to_string()),
+            "data-marked": priority.marked,
+            span { class: "arena-priority-rank", "aria-hidden": priority.rank.is_none().then_some("true"),
+                {priority.rank.map_or_else(|| "\u{2013}".to_owned(), |rank| rank.to_string())}
+            }
+            if let Some(tier) = priority.tier {
+                span { class: "tier-badge t-{tier}", title: scope.clone(), "{tier}" }
+            } else {
+                span { class: "tier-badge tier-none", title: tr("overlay.augments.badgeUnrated"), "\u{2013}" }
+            }
+            span { class: "arena-priority-name", "{priority.name}" }
+            if let Some(label) = label {
+                span { class: "{reason_class}", "data-arena-marked": priority.marked.then_some("true"), "{label}" }
             }
         }
     }
@@ -297,7 +332,8 @@ pub(crate) fn Alternate() -> Element {
         _ => None,
     };
     // The champion-tier list stays only where the Arena picks carry no augments.
-    let champion_augments = !panel.augments_hidden
+    let champion_augments = panel.alt_owned
+        && !panel.augments_hidden
         && !panel.augments.is_empty()
         && arena
             .as_ref()
@@ -312,6 +348,12 @@ pub(crate) fn Alternate() -> Element {
             h2 { class: "alt-live-heading",
                 span { class: "tag alt-mode", "data-i18n": label, {i18n_ctx::tr(lang, label).as_ref()} }
                 span { class: "alt-champion", "{champion}" }
+            }
+            if mode == "aram" { super::damage::AramNeeds {} }
+            if mode == "arena" {
+                if let Some(decision) = panel.arena_decision.clone() {
+                    ArenaDecisionView { decision, lang }
+                }
             }
             div { class: "alt-live-grid",
                 div { class: "alt-live-build",
@@ -364,11 +406,8 @@ pub(crate) fn Alternate() -> Element {
                         augments::ChampionAugments { rows: panel.augments.clone(), champion: champion.clone(), lang }
                     }
                 }
-                div { class: "alt-live-side",
-                    if mode == "aram" || mode == "mayhem" { crate::live::damage::TeamDamage {} }
-                    if champion_id > 0 {
-                        ProSelection { champion_id, champion_name: champion.clone(), assets: assets.clone(), lang }
-                    }
+                if mode == "aram" || mode == "mayhem" {
+                    div { class: "alt-live-side", super::damage::TeamDamage {} }
                 }
             }
         }
@@ -378,22 +417,6 @@ pub(crate) fn Alternate() -> Element {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn pro_rows_keep_identity_when_provider_reorders_them() {
-        let first: ProMatch =
-            serde_json::from_value(json!({ "matchId": 101, "name": "First" })).unwrap();
-        let second: ProMatch =
-            serde_json::from_value(json!({ "matchId": 202, "name": "Second" })).unwrap();
-        let selected = pro_match_key(&first);
-        let reordered = [second, first];
-        assert_eq!(
-            reordered
-                .iter()
-                .position(|row| pro_match_key(row) == selected),
-            Some(1)
-        );
-    }
 
     #[test]
     fn alternate_requires_a_running_game_and_verified_mode() {

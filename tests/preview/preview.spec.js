@@ -365,6 +365,9 @@ test("every control-panel scenario boots its requested stable state", async ({ p
       await expect(page.locator("#champ")).not.toHaveText("No pick");
     } else if (link.scenario === "end-of-game") {
       await expect(page.locator("#phase")).toHaveText("Ending");
+    } else if (link.scenario === "draft-aram-bench") {
+      await expect(page.locator("#live-draft")).toBeVisible();
+      await expect(page.locator("#draft-choices")).toHaveAttribute("data-mode", "ARAM");
     } else if (link.scenario === "draft-active") {
       await expect(page.locator("#live-draft")).toBeVisible();
       await expect(page.locator("#draft-my-team")).toBeVisible();
@@ -394,10 +397,10 @@ test("every control-panel scenario boots its requested stable state", async ({ p
       await expect(page.locator("#tier-list-container .tier-list-toggle")).toBeVisible();
     } else if (link.scenario === "ingame-jinx") {
       await expect(page.locator("#phase")).toContainText("Summoner's Rift");
-    } else if (link.scenario === "ingame-aram" || link.scenario === "ingame-aram-mayhem") {
+    } else if (link.scenario.startsWith("ingame-aram")) {
       await expect(page.locator("#phase")).toContainText("Howling Abyss");
       // Both queues share the map, but only Mayhem offers augments.
-      if (link.scenario === "ingame-aram") {
+      if (link.scenario !== "ingame-aram-mayhem") {
         await expect(page.locator("#live-aram .alt-champion")).toHaveText("Ahri");
         await expect(page.locator("#live-mayhem")).toBeHidden();
       } else {

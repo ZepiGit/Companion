@@ -27,7 +27,7 @@ pub(crate) fn NextBuyCard(
 ) -> Element {
     rsx! {
         div { class: "live-card-title-row",
-            h2 {
+            h3 {
                 span { "data-i18n": "live.nextBuy", {i18n_ctx::tr(lang, "live.nextBuy").as_ref()} }
                 " "
                 span { id: "live-build-tag", class: "tag", "{view.tag}" }
@@ -36,7 +36,8 @@ pub(crate) fn NextBuyCard(
                 id: "next-skip",
                 class: "mini",
                 "data-i18n": "live.haveIt",
-                title: "Schritt als erledigt markieren",
+                title: i18n_ctx::tr(lang, "live.buy.skip").into_owned(),
+                hidden: view.row_hidden,
                 onclick: move |_| on_action.call(CardAction::Skip),
                 {i18n_ctx::tr(lang, "live.haveIt").as_ref()}
             }
@@ -44,6 +45,9 @@ pub(crate) fn NextBuyCard(
         span { id: "live-champ", hidden: true, "{hosts.champ}" }
         span { id: "live-time", hidden: true, "{hosts.time}" }
         span { id: "live-gold", hidden: true, "{hosts.gold}" }
+        if view.inventory_unknown {
+            p { id: "next-inventory", {i18n_ctx::tr(lang, "live.buy.inventoryUnknown").as_ref()} }
+        }
         div { class: "live-buy-target", id: "next-row", hidden: view.row_hidden,
             TargetIcon { src: view.icon.clone(), alt: view.icon_alt.clone(), sets: view.icon_sets }
             div { class: "live-buy-main",
@@ -51,10 +55,9 @@ pub(crate) fn NextBuyCard(
                     strong { id: "next-name", "{view.name}" }
                     strong { id: "next-total", "{view.total}" }
                 }
-                // The track becomes a progress bar with the first target and
-                // stays one.
                 div {
                     class: "live-gold-track",
+                    hidden: view.track.is_none(),
                     "aria-hidden": if view.track.is_none() { Some("true") } else { None },
                     role: view.track.as_ref().map(|_| "progressbar"),
                     "aria-label": view.track.as_ref().map(|track| track.label.clone()),
@@ -63,13 +66,14 @@ pub(crate) fn NextBuyCard(
                     "aria-valuenow": view.track.as_ref().map(|track| track.now.clone()),
                     span { id: "next-progress", style: view.progress.clone() }
                 }
-                span { id: "next-gold", class: "live-buy-missing", "{view.gold}" }
+                span { id: "next-gold", class: "live-buy-missing", "data-unknown": view.track.is_none(), "{view.gold}" }
             }
         }
         if !view.alternatives.is_empty() {
             div { class: "live-alternatives", id: "next-alternatives",
-                for alt in view.alternatives.clone() {
-                    div { class: "live-component", "aria-describedby": "{alt.reason_id}",
+                h3 { {i18n_ctx::tr(lang, "live.buy.alternatives").as_ref()} }
+                for alt in &view.alternatives {
+                    div { key: "{alt.item_id}", class: "live-component", role: "group", "aria-describedby": "{alt.reason_id}",
                         ViewImg { img: alt.img.clone() }
                         div { class: "component-copy",
                             div { class: "component-head",
@@ -77,6 +81,10 @@ pub(crate) fn NextBuyCard(
                                 span { class: "component-missing", "{alt.detail}" }
                             }
                             span { id: "{alt.reason_id}", class: "component-reason", "{alt.reason}" }
+                            details {
+                                summary { {i18n_ctx::tr(lang, "live.buy.sources").as_ref()} }
+                                p { "{alt.source}" }
+                            }
                         }
                     }
                 }
@@ -116,8 +124,14 @@ pub(crate) fn NextBuyCard(
             span { "data-i18n": "live.then", {i18n_ctx::tr(lang, "live.then").as_ref()} }
             div { id: "next-then", class: "live-then-items",
                 Remount { epoch: view.then_epoch,
+                    // The name stands next to its icon; a bare icon says nothing.
                     for img in view.then.clone() {
-                        ViewImg { img }
+                        span { class: "live-then-item",
+                            ViewImg { img: img.clone() }
+                            if let Some(name) = img.title.as_deref() {
+                                span { class: "live-then-name", "{name}" }
+                            }
+                        }
                     }
                 }
             }

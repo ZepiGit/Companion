@@ -44,7 +44,7 @@ pub use context::{
     browse_context, compatible_recommendation, compatible_recommendation_in, item_context,
     recommendation_matches, recommendation_mode, BrowseContext,
 };
-pub(crate) use head::rank_label;
+pub(crate) use head::{meta_view, rank_label};
 pub use head::{HeadView, MetaView, Provenance};
 pub use import::{
     auto_import, import_feedback, runes_import_log, spells_import_log, ImportOutcome, ImportPlan,

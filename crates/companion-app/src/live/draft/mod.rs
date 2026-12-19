@@ -16,7 +16,6 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
 
-use super::alternate::ProLoad;
 use companion_core::champs_model::{rec_region, rec_tier};
 use companion_core::draft_board::view::BoardView;
 use companion_core::draft_board::{BannerEnv, DraftSession, Effect, Env, Outcome, Request};
@@ -70,8 +69,6 @@ use teams::{PickCard, Team};
 pub(super) struct LiveChoices {
     pub context: Option<String>,
     pub variant_ids: Option<Value>,
-    pub pro_match: Option<String>,
-    pub pro: ProLoad,
 }
 
 /// The command of a request and the typed check of its answer: a shape the

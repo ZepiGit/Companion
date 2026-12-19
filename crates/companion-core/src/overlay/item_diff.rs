@@ -169,40 +169,38 @@ pub struct ItemDiffModel {
 /// malformed entry (missing field, invalid or duplicate slot) makes the whole
 /// inventory unknown instead of guessing a price or slot. Id 0 (empty source
 /// slot) and count 0 add nothing and take no slot.
-fn inventory(
-    raw: Option<&Vec<Value>>,
-    catalog_gold: CatalogGold<'_>,
-) -> (Option<f64>, [Option<Slot>; SLOT_COUNT]) {
-    let unknown = (None, [None; SLOT_COUNT]);
-    let Some(raw) = raw else {
-        return unknown;
-    };
+pub(crate) fn inventory_slots(raw: &[Value]) -> Option<[Option<Slot>; SLOT_COUNT]> {
     let mut slots: [Option<Slot>; SLOT_COUNT] = [None; SLOT_COUNT];
     for entry in raw {
-        let Some(entry) = entry.as_object() else {
-            return unknown;
-        };
+        let entry = entry.as_object()?;
         let (id, count, slot) = (entry.get("id"), entry.get("count"), entry.get("slot"));
         if id.and_then(Value::as_f64) == Some(0.0) {
             continue;
         }
         let integer = |value: Option<&Value>| value.and_then(super::js_integer);
-        let (Some(id), Some(count), Some(slot)) = (integer(id), integer(count), integer(slot))
-        else {
-            return unknown;
-        };
+        let (id, count, slot) = (integer(id)?, integer(count)?, integer(slot)?);
         if id < 0.0 || count < 0.0 || slot < 0.0 || slot >= SLOT_COUNT as f64 {
-            return unknown;
+            return None;
         }
         if count == 0.0 {
             continue;
         }
         let slot = slot as usize;
         if slots[slot].is_some() {
-            return unknown;
+            return None;
         }
         slots[slot] = Some(Slot { id, count, slot });
     }
+    Some(slots)
+}
+
+fn inventory(
+    raw: Option<&[Value]>,
+    catalog_gold: CatalogGold<'_>,
+) -> (Option<f64>, [Option<Slot>; SLOT_COUNT]) {
+    let Some(slots) = raw.and_then(inventory_slots) else {
+        return (None, [None; SLOT_COUNT]);
+    };
     let mut value = 0.0;
     for slot in slots.iter().flatten() {
         let part = unit_value(slot.id, catalog_gold).map(|unit| unit * slot.count);
@@ -214,8 +212,22 @@ fn inventory(
     (value.is_finite().then_some(value), slots)
 }
 
+/// Prices one raw `players[i].items` inventory with the shared item database.
+/// A missing/non-array inventory or an unknown slot price is unknown, never 0.
+pub(crate) fn db_gold(db: &crate::items::ItemDb, id: f64) -> Option<f64> {
+    let id = (id.is_finite() && id.fract() == 0.0 && (0.0..9.0e15).contains(&id))
+        .then_some(id as i64)?;
+    Some(db.item(id)?.gold as f64)
+}
+
+pub fn inventory_value(raw: &Value, db: &crate::items::ItemDb) -> Option<f64> {
+    let items = raw.as_array()?;
+    let (value, _) = inventory(Some(items), &|id| db_gold(db, id));
+    value
+}
+
 fn player_model(player: &ItemDiffPlayer, catalog_gold: CatalogGold<'_>) -> PlayerModel {
-    let (value, slots) = inventory(player.items.as_ref(), catalog_gold);
+    let (value, slots) = inventory(player.items.as_deref(), catalog_gold);
     // A count that is not a finite number reads as 0, like the JS `count()`.
     let count = |n: Option<f64>| n.filter(|n| n.is_finite()).unwrap_or(0.0);
     PlayerModel {

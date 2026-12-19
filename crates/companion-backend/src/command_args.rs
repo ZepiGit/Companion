@@ -261,6 +261,7 @@ args!(DraftIntelArgs {
     my_champion_id: i64 = "myChampionId",
     ally_ids: Vec<i64> = "allyIds",
     enemy_ids: Vec<i64> = "enemyIds",
+    candidate_ids: Option<Vec<i64>> = "candidateIds",
 });
 args!(PickSuggestionsArgs {
     enemy_ids: Vec<i64> = "enemyIds",

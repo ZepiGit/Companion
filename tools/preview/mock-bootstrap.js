@@ -643,7 +643,11 @@
           : null;
       // Match timeline only for the same game. Otherwise the detail panel drops its skill column
       // on purpose, so the fallback path is visible in the preview.
+      // The earlier games of the ingame-jinx build window answer with their own timelines.
       case "get_match_timeline":
+        if (scenarioName === "ingame-jinx" && fixtureCatalog.buildWindow.timelines[args?.gameId]) {
+          return structuredClone(fixtureCatalog.buildWindow.timelines[args.gameId]);
+        }
         return fixtureCatalog.matchTimeline?.gameId === args?.gameId
           ? fixtureCatalog.matchTimeline
           : null;
@@ -662,7 +666,9 @@
       // The saved-profile scenario carries the own account, so its stored
       // rows (each stamped with the own puuid, as the backend stamps them)
       // feed the patch tab's most-played block. Other scenarios stay empty.
+      // ingame-jinx: the stored earlier games the performance card's build window reads.
       case "get_match_history":
+        if (scenarioName === "ingame-jinx") return structuredClone(fixtureCatalog.buildWindow.rows);
         return scenarioName === "saved-profile"
           ? fixtureCatalog.ownProfile.matches.map((match, index) => ({
               ...structuredClone(match), puuid: fixtureCatalog.ownProfile.puuid,
@@ -838,7 +844,7 @@
       // unfavored, and all others are even.
       case "get_draft_intel": return {
         heuristic: true,
-        ally: { engage: 1, frontline: 1, peel: 0, scaling: 2, burst: 1, physical: 3, magic: 0, hybrid: 0, known: 3, unknown: 0 },
+        ally: { engage: 1, frontline: 1, peel: 0, scaling: 2, burst: 1, physical: 3, magic: 0, hybrid: 0, known: scenarioName === "draft-aram-bench" ? 5 : 3, unknown: 0 },
         enemy: { engage: 1, frontline: 1, peel: 1, scaling: 1, burst: 1, physical: 2, magic: 1, hybrid: 0, known: 3, unknown: 0 },
         matchups: (Array.isArray(args?.enemyIds) ? args.enemyIds : []).map((championId) => {
           const id = Number(championId);
@@ -847,6 +853,11 @@
           return { championId: id, name: null, verdict: early + late > 0 ? "FAVORED" : early + late < 0 ? "UNFAVORED" : "EVEN", early, late };
         }),
         warnings: ["comp.noAp"],
+        // `candidates` sits beside `warnings`, the way draft_intel.rs serializes it.
+        ...(scenarioName === "draft-aram-bench" ? { candidates: [
+          { championId: 15, warnings: ["comp.noAd"] },
+          { championId: 55, warnings: [] },
+        ] } : {}),
       };
       // Same shape as normalize_tier_list (recommendations.rs). The UI reads tierListData.champions.
       // { tiers: [] } always rendered the no-data card.
