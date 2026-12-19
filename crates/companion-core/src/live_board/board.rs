@@ -797,18 +797,20 @@ impl LiveBoard {
             let Some(target) = resolve_target(db, store, &build, owned, &rules) else {
                 return out;
             };
+            // One read and one write for the whole prefix. Writing the list
+            // once per entry kept every intermediate list in the pending
+            // writes, which grows with the square of the build's length.
+            let mut skips = super::dashboard::read_json(store, keys::SKIPS_V1, &mut out.mutations)
+                .and_then(|value| value.as_array().cloned())
+                .unwrap_or_default();
             for id in &build {
-                let mut skips =
-                    super::dashboard::read_json(store, keys::SKIPS_V1, &mut out.mutations)
-                        .and_then(|value| value.as_array().cloned())
-                        .unwrap_or_default();
                 skips.push(json!(id));
-                out.mutations
-                    .extend(store.set_item(keys::SKIPS_V1, &Value::Array(skips).to_string()));
                 if *id == target {
                     break;
                 }
             }
+            out.mutations
+                .extend(store.set_item(keys::SKIPS_V1, &Value::Array(skips).to_string()));
             out.log(format!("Ziel erledigt: {}", item_name(db, target)));
         }
         self.update_gold(store, session, env);
