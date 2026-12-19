@@ -415,6 +415,23 @@ async fn wait_for_storage(
 }
 
 impl InProcBackend {
+    /// Runs one storage command on the blocking pool. A write waits on the
+    /// storage mutex and on SQLite's 5 s busy timeout under a foreign file
+    /// lock, and that wait must not hold the thread that polls this
+    /// dispatcher, which is the UI thread for window commands. The app's write
+    /// queue sends the next write only after this one answered, so writes keep
+    /// the order they were issued in.
+    async fn on_storage<T, F>(&self, job: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(BackendView<'_>) -> Result<T, String> + Send + 'static,
+    {
+        let handle = self.handle.clone();
+        tokio::task::spawn_blocking(move || job(handle.backend()))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
     async fn run(&self, call: Call) -> Result<Value, String> {
         let handle = &self.handle;
         let backend = handle.backend();
@@ -640,23 +657,31 @@ impl InProcBackend {
                 // The optional guard: absent for old writers (unguarded),
                 // An absent or null inner value expects no entry yet.
                 let expected = a.expected.map(|guard| guard.value);
-                backend.storage.set_and_publish_expected(
-                    backend.events,
-                    &a.key,
-                    &a.value,
-                    &a.source_id,
-                    expected,
-                )?;
+                self.on_storage(move |backend| {
+                    backend.storage.set_and_publish_expected(
+                        backend.events,
+                        &a.key,
+                        &a.value,
+                        &a.source_id,
+                        expected,
+                    )
+                })
+                .await?;
                 unit()
             }
             Call::StorageRemove(a) => {
-                backend
-                    .storage
-                    .remove_and_publish(backend.events, &a.key, &a.source_id)?;
+                self.on_storage(move |backend| {
+                    backend
+                        .storage
+                        .remove_and_publish(backend.events, &a.key, &a.source_id)
+                })
+                .await?;
                 unit()
             }
             Call::ExportSettings => {
-                let keys = backend.storage.with_connection(redacted_snapshot)?;
+                let keys = self
+                    .on_storage(|backend| backend.storage.with_connection(redacted_snapshot))
+                    .await?;
                 let payload = json!({
                     "version": EXPORT_VERSION,
                     "exportedAt": std::time::SystemTime::now()
@@ -676,9 +701,13 @@ impl InProcBackend {
                 } else {
                     return Err(format!("Import: unbekannter Modus '{}'", a.mode));
                 };
-                let imported = backend
-                    .storage
-                    .import_entries(backend.events, &entries, replace)?;
+                let imported = self
+                    .on_storage(move |backend| {
+                        backend
+                            .storage
+                            .import_entries(backend.events, &entries, replace)
+                    })
+                    .await?;
                 Ok(json!({ "imported": imported, "mode": a.mode }))
             }
             // Static catalogs
