@@ -428,7 +428,15 @@ mod instance {
         use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
         use windows::Win32::System::Threading::CreateMutexW;
         let wide = wide_nul_terminated(&names().0);
+        // SAFETY: `wide` is an owned, NUL-terminated UTF-16 buffer that lives
+        // until the end of this function, so the name pointer is valid for
+        // the call; no security attributes are passed. The returned handle is
+        // deliberately never closed: the named mutex must exist for as long
+        // as this process is the primary instance.
         let created = unsafe { CreateMutexW(None, false, PCWSTR(wide.as_ptr())) };
+        // SAFETY: GetLastError takes no arguments and only reads this
+        // thread's last-error value, which CreateMutexW just set (it sets
+        // ERROR_ALREADY_EXISTS on success when the mutex existed).
         created.is_ok() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
     }
 
@@ -470,6 +478,9 @@ mod instance {
             CreateFileW, WriteFile, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_NONE, OPEN_EXISTING,
         };
         let wide = wide_nul_terminated(&names().1);
+        // SAFETY: `wide` is an owned, NUL-terminated UTF-16 pipe name alive
+        // across the call; security attributes and the template handle are
+        // None. The returned handle is owned here and closed below.
         let handle = unsafe {
             CreateFileW(
                 PCWSTR(wide.as_ptr()),
@@ -484,7 +495,14 @@ mod instance {
         .map_err(|error| win32_io_error(error.code().0))?;
         let bytes = SHOW_MESSAGE.as_bytes();
         let mut written = 0_u32;
+        // SAFETY: `handle` is the pipe CreateFileW just opened (the error
+        // case returned above). It was opened without FILE_FLAG_OVERLAPPED
+        // and no OVERLAPPED is passed, so the write is synchronous and the
+        // API is done with `bytes` (a 'static str) and `written` (a live
+        // local) when it returns; the slice carries its own length.
         let wrote = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), None) };
+        // SAFETY: `handle` is owned by this function, closed exactly once
+        // here and not used afterwards.
         let _ = unsafe { CloseHandle(handle) };
         wrote.map_err(|error| win32_io_error(error.code().0))?;
         Ok(())
@@ -499,6 +517,10 @@ mod instance {
             PIPE_TYPE_BYTE, PIPE_WAIT,
         };
         let wide = wide_nul_terminated(&names().1);
+        // SAFETY: `wide` is an owned, NUL-terminated UTF-16 pipe name alive
+        // across the call; no security attributes are passed. The returned
+        // handle is checked for INVALID_HANDLE_VALUE below and then owned
+        // (and closed) by this function.
         let handle = unsafe {
             CreateNamedPipeW(
                 PCWSTR(wide.as_ptr()),
@@ -516,16 +538,30 @@ mod instance {
         if handle.is_invalid() {
             return None;
         }
+        // SAFETY: `handle` is the valid pipe created above. The pipe was
+        // created without FILE_FLAG_OVERLAPPED and no OVERLAPPED is passed,
+        // so the call blocks until a client connects and keeps no pointer.
         let connected = unsafe { ConnectNamedPipe(handle, None) };
         // A client that connected between create and connect is success.
+        // SAFETY: GetLastError takes no arguments and reads this thread's
+        // last-error value, which the failed ConnectNamedPipe just set.
         let already = connected.is_err() && unsafe { GetLastError() } == ERROR_PIPE_CONNECTED;
         if connected.is_err() && !already {
+            // SAFETY: `handle` is owned here, closed once on this early
+            // return and not used afterwards.
             let _ = unsafe { CloseHandle(handle) };
             return None;
         }
         let mut buf = [0_u8; 16];
         let mut read = 0_u32;
+        // SAFETY: `handle` is the connected pipe from above. The read is
+        // synchronous (no overlapped mode, no OVERLAPPED), so the API writes
+        // at most `buf.len()` bytes into the live stack array `buf` (the
+        // slice passes its own length) and the count into the live local
+        // `read`, and keeps neither pointer after it returns.
         let got = unsafe { ReadFile(handle, Some(&mut buf), Some(&mut read), None) };
+        // SAFETY: `handle` is owned here, closed exactly once and not used
+        // afterwards.
         let _ = unsafe { CloseHandle(handle) };
         got.ok()?;
         Some(buf[..read as usize].to_vec())
@@ -555,6 +591,10 @@ mod autostart {
             }
         };
         let mut key = HKEY::default();
+        // SAFETY: HKEY_CURRENT_USER is a predefined key that needs no open.
+        // The subkey name is an HSTRING temporary that lives until the end of
+        // this statement, i.e. across the call, and `key` is a live local the
+        // API writes the opened handle into.
         let opened = unsafe {
             RegOpenKeyExW(
                 HKEY_CURRENT_USER,
@@ -569,6 +609,9 @@ mod autostart {
         }
         let name = HSTRING::from(RUN_KEY_NAME);
         let result = match change {
+            // SAFETY: `key` was opened above with KEY_SET_VALUE (the error
+            // case returned) and is closed only after this call; `name` is an
+            // owned HSTRING alive across it.
             AutostartChange::Remove => unsafe { RegDeleteValueW(key, &name) },
             AutostartChange::Set => {
                 let exe = executable
@@ -590,6 +633,8 @@ mod autostart {
                 unsafe { RegSetValueExW(key, &name, None, REG_SZ, Some(&data)) }
             }
         };
+        // SAFETY: `key` is the handle RegOpenKeyExW opened above; it is
+        // closed exactly once here and not used afterwards.
         let _ = unsafe { RegCloseKey(key) };
         // Removing a name that is not there is the wanted state.
         let gone = matches!(change, AutostartChange::Remove) && result == ERROR_FILE_NOT_FOUND;
@@ -627,6 +672,10 @@ mod overlay {
     impl Drop for KillOnCloseJob {
         fn drop(&mut self) {
             let handle = windows::Win32::Foundation::HANDLE(self.0 as *mut std::ffi::c_void);
+            // SAFETY: the only constructor (`bind_child`) stores the handle a
+            // successful CreateJobObjectW returned. The type is neither Clone
+            // nor Copy and nothing else closes the value, so this Drop closes
+            // a live handle exactly once.
             let _ = unsafe { windows::Win32::Foundation::CloseHandle(handle) };
         }
     }
@@ -842,6 +891,8 @@ mod overlay {
         // The guard owns the job from here on: every early return below
         // drops it and closes the handle, exactly as the manual closes did.
         let job = KillOnCloseJob(
+            // SAFETY: an anonymous job with default security: both arguments
+            // are None, so no pointer is passed.
             unsafe { CreateJobObjectW(None, None) }
                 .map_err(|error| std::io::Error::other(error.to_string()))?
                 .0 as usize,
@@ -849,6 +900,11 @@ mod overlay {
         let job_handle = windows::Win32::Foundation::HANDLE(job.0 as *mut std::ffi::c_void);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: `job_handle` is the live job owned by `job`. The info
+        // pointer is to the local `limits`, which lives across the call, is
+        // the JOBOBJECT_EXTENDED_LIMIT_INFORMATION the info class names, and
+        // the length is its exact size (a small constant, so the u32
+        // conversion never takes the fallback). The API only reads it.
         let set = unsafe {
             SetInformationJobObject(
                 job_handle,
@@ -860,9 +916,15 @@ mod overlay {
         if let Err(error) = set {
             return Err(std::io::Error::other(error.to_string()));
         }
+        // SAFETY: plain values only (access mask, no inheritance, pid); the
+        // returned handle is owned here and closed below.
         let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }
             .map_err(|error| std::io::Error::other(error.to_string()))?;
+        // SAFETY: `job_handle` is the live job owned by `job` and `process`
+        // the handle OpenProcess just returned (the error case returned).
         let assigned = unsafe { AssignProcessToJobObject(job_handle, process) };
+        // SAFETY: `process` is owned here, closed exactly once and not used
+        // afterwards; the job keeps its own reference to the process.
         let _ = unsafe { CloseHandle(process) };
         if let Err(error) = assigned {
             return Err(std::io::Error::other(error.to_string()));

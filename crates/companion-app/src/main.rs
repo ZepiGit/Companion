@@ -15,6 +15,9 @@
 // Report modes (`overlay --selftest` and friends) re-attach the parent's
 // console themselves, which keeps the CI evidence intact.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// Every unsafe block of this crate is Win32 FFI in the Windows desktop shell;
+// the web build and the Linux host build have no business with `unsafe`.
+#![cfg_attr(not(windows), forbid(unsafe_code))]
 
 #[cfg(target_arch = "wasm32")]
 use companion_app::App;
@@ -73,6 +76,10 @@ fn main() {
                 .chain(std::iter::once(0))
                 .collect();
             // A release GUI process has no console to display a boot error.
+            // SAFETY: `text` is an owned UTF-16 buffer terminated by the 0
+            // chained above and alive across the call; the caption is a
+            // 'static NUL-terminated `w!` literal; no owner window is passed.
+            // The call is modal and keeps no pointer after it returns.
             unsafe {
                 use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
                 MessageBoxW(

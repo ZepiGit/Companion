@@ -5,6 +5,10 @@
 //! shell's decisions (routing, banner line, autoscale) live as view models in
 //! `companion-core::shell` and the storage mirror is `companion_core::prefs`.
 
+// Every unsafe block of this crate is Win32 FFI in the Windows desktop shell;
+// the web build and the Linux host build have no business with `unsafe`.
+#![cfg_attr(not(windows), forbid(unsafe_code))]
+
 pub mod app;
 pub mod backend_web;
 pub mod builds;

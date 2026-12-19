@@ -12,6 +12,17 @@ license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
 description = "LoL Companion: the Dioxus app as a web build against the preview mock and as the Windows desktop product (lol-companion.exe)"
 
+# Own workspace root, so the repo root's lint settings do not reach this
+# crate. The Win32 shell code (single-instance mutex, show pipe, autostart
+# key, job object) is unsafe FFI: every block states the invariant it relies
+# on, and an unsafe fn documents what its caller must hold.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+
 [[bin]]
 # The product binary. dx names the bundle and the installer after this target
 # (executable_name -> "LolCompanion"); the legacy Tauri shell shipped the same
