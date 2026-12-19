@@ -79,15 +79,28 @@ fn fail(context: &str, error: impl std::fmt::Display) -> String {
 }
 
 /// WinRT apartment for the current thread, uninitialized on drop.
-pub struct WinRt;
+///
+/// Every `RoUninitialize` must balance an `RoInitialize` on the same thread,
+/// or it tears down an apartment that someone else on that thread still uses
+/// (the UI thread's, for one). The type enforces both halves: the private
+/// field makes [`WinRt::init`] the only way to obtain a guard, and the raw
+/// pointer marker makes it `!Send` and `!Sync`, so it is dropped on the thread
+/// that initialized it. Capture objects created under the guard must still be
+/// dropped before it (callers declare it first or as their last field).
+pub struct WinRt(std::marker::PhantomData<*const ()>);
 impl WinRt {
     pub fn init() -> CaptureResult<Self> {
+        // SAFETY: RoInitialize takes no pointers; a successful call is matched
+        // by exactly one RoUninitialize, in this guard's drop on this thread.
         unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|e| fail("WinRT", e))?;
-        Ok(Self)
+        Ok(Self(std::marker::PhantomData))
     }
 }
 impl Drop for WinRt {
     fn drop(&mut self) {
+        // SAFETY: a `WinRt` exists only after a successful `RoInitialize` in
+        // `init`, and being `!Send` it is dropped on that same thread, so this
+        // call balances exactly that initialization.
         unsafe { RoUninitialize() };
     }
 }
