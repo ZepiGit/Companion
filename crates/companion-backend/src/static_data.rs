@@ -958,8 +958,12 @@ where
     let db = ItemDb::from_data_dragon(&data, Some(&evidence), version, locale)
         .map_err(|error| anyhow::anyhow!(error))
         .with_context(|| format!("item.json {version} {locale}"))?;
-    // The newest two patches stay cached; older folders are re-fetchable.
-    prune_static_cache(cache_dir, KEPT_PATCHES);
+    // The newest two patches stay cached; older folders are re-fetchable. The
+    // scan and the recursive deletes run on the blocking pool, as the image
+    // cache's prune does; awaited, so the folder is trimmed when the load
+    // returns, as before. A failed task only skips this prune.
+    let prune_dir = cache_dir.to_owned();
+    let _ = tokio::task::spawn_blocking(move || prune_static_cache(&prune_dir, KEPT_PATCHES)).await;
     // `from_data_dragon` leaves the version fields empty; the loader is what
     // knows which patch was requested and which one actually loaded.
     Ok(LoadedItems {
@@ -1501,7 +1505,7 @@ fn cache_root(cache_dir: &Path) -> PathBuf {
 /// Keeps the `keep` newest patch folders under `cache/static`. Older patches
 /// are re-fetchable; without this the versioned cache grows with every patch
 /// and `production never clears` becomes unbounded disk use. Best effort: a
-/// failed scan or remove only costs a re-download later.
+/// failed scan or remove only costs a re-download later. Blocking.
 fn prune_static_cache(cache_dir: &Path, keep: usize) {
     let root = cache_root(cache_dir);
     let Ok(entries) = std::fs::read_dir(&root) else {
