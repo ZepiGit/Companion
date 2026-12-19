@@ -989,10 +989,7 @@ impl PatchCache {
     /// Loads a cached release iff the envelope parses and every
     /// identifying field matches the request. Anything else is a miss.
     pub fn load(&self, family: PatchFamily, locale: PatchLocale) -> Option<(PatchRelease, u64)> {
-        let bytes = std::fs::read(self.path_for(family, locale)).ok()?;
-        if bytes.len() > MAX_RESPONSE_BYTES {
-            return None;
-        }
+        let bytes = read_capped(&self.path_for(family, locale))?;
         let envelope: CacheEnvelope = serde_json::from_slice(&bytes).ok()?;
         envelope
             .release
@@ -1026,6 +1023,34 @@ impl PatchCache {
         Ok(())
     }
 
+    /// [`load`](Self::load) on the blocking pool. The async lookup runs on the
+    /// UI thread for the window, and its budget timeout can only fire at an
+    /// await, so the file read must not run inline. A failed task is a miss.
+    async fn load_blocking(
+        &self,
+        family: PatchFamily,
+        locale: PatchLocale,
+    ) -> Option<(PatchRelease, u64)> {
+        let cache = self.clone();
+        tokio::task::spawn_blocking(move || cache.load(family, locale))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    /// [`store`](Self::store) (write and prune) on the blocking pool, for the
+    /// same reason as [`load_blocking`](Self::load_blocking).
+    async fn store_blocking(
+        &self,
+        release: &PatchRelease,
+        now_unix: u64,
+    ) -> Result<(), PatchError> {
+        let (cache, release) = (self.clone(), release.clone());
+        tokio::task::spawn_blocking(move || cache.store(&release, now_unix))
+            .await
+            .map_err(|error| PatchError::Cache(error.to_string()))?
+    }
+
     /// Deletes cache files of all but the `CACHE_KEEP_FAMILIES` newest
     /// families. Unreadable files are removed too (they can never load).
     fn prune(&self) {
@@ -1033,7 +1058,9 @@ impl PatchCache {
             return;
         };
         let mut by_family: HashMap<String, (u64, Vec<PathBuf>)> = HashMap::new();
-        for entry in entries.flatten() {
+        // The folder holds a few files per family; a bound keeps a flooded
+        // folder from turning one store into an unbounded scan.
+        for entry in entries.flatten().take(MAX_PRUNE_ENTRIES) {
             let path = entry.path();
             if path.extension().is_none_or(|ext| ext != "json") {
                 continue;
@@ -1048,8 +1075,7 @@ impl PatchCache {
                 let _ = std::fs::remove_file(&path);
                 continue;
             };
-            let fetched = std::fs::read(&path)
-                .ok()
+            let fetched = read_capped(&path)
                 .and_then(|bytes| serde_json::from_slice::<CacheEnvelope>(&bytes).ok())
                 .map(|env| env.fetched_at_unix)
                 .unwrap_or(0);
@@ -1068,6 +1094,25 @@ impl PatchCache {
             }
         }
     }
+}
+
+/// Directory entries one prune inspects at most.
+const MAX_PRUNE_ENTRIES: usize = 256;
+
+/// A cache file's bytes, or `None` when it is missing, unreadable or larger
+/// than `MAX_RESPONSE_BYTES` (which `store` never writes). The size is checked
+/// before the read, so an oversized file is not read into memory. Blocking.
+fn read_capped(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() > MAX_RESPONSE_BYTES as u64 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_RESPONSE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() <= MAX_RESPONSE_BYTES).then_some(bytes)
 }
 
 fn store_atomic(path: &Path, bytes: &[u8]) -> Result<(), PatchError> {
@@ -1249,7 +1294,7 @@ async fn fetch_locale<S: PatchSource>(
     let article_html = String::from_utf8(article_bytes)
         .map_err(|_| PatchError::Fetch("Artikel ist kein UTF-8".into()))?;
     let release = parse_article(&article_html, locale, family, &path)?;
-    if let Err(error) = cache.store(&release, now_unix) {
+    if let Err(error) = cache.store_blocking(&release, now_unix).await {
         tracing::warn!("patch notes cache write failed: {error}");
     }
     Ok(release)
@@ -1282,7 +1327,7 @@ async fn get_inner<S: PatchSource>(
     if candidate_display_number(family).is_none() {
         return unavailable(family, locale, PatchUnavailable::UnsupportedSeason);
     }
-    if let Some((release, fetched_at)) = cache.load(family, locale) {
+    if let Some((release, fetched_at)) = cache.load_blocking(family, locale).await {
         if is_fresh(fetched_at, now_unix) {
             return PatchNotesOutcome {
                 release: Some(release),
@@ -1296,7 +1341,7 @@ async fn get_inner<S: PatchSource>(
     }
     let lock = inflight_lock(family, locale).await;
     let _guard = lock.lock().await;
-    if let Some((release, fetched_at)) = cache.load(family, locale) {
+    if let Some((release, fetched_at)) = cache.load_blocking(family, locale).await {
         if is_fresh(fetched_at, now_unix) {
             return PatchNotesOutcome {
                 release: Some(release),
@@ -1332,7 +1377,7 @@ async fn get_inner<S: PatchSource>(
                     };
                 }
             }
-            if let Some((release, _)) = cache.load(family, locale) {
+            if let Some((release, _)) = cache.load_blocking(family, locale).await {
                 PatchNotesOutcome {
                     release: Some(release),
                     status: CacheStatus::Stale,
@@ -1363,7 +1408,7 @@ pub async fn get_patch_notes<S: PatchSource>(
     match tokio::time::timeout(budget, get_inner(source, cache, family, locale, now_unix)).await {
         Ok(outcome) => outcome,
         Err(_) => {
-            if let Some((release, fetched_at)) = cache.load(family, locale) {
+            if let Some((release, fetched_at)) = cache.load_blocking(family, locale).await {
                 let status = if is_fresh(fetched_at, now_unix) {
                     CacheStatus::Cached
                 } else {
@@ -1398,6 +1443,23 @@ pub fn now_unix() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A cache file larger than anything `store` writes is a miss, decided by
+    /// its size before it is read.
+    #[test]
+    fn an_oversized_cache_file_is_a_miss() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = PatchCache::new(dir.path());
+        let family = PatchFamily::parse_family("16.24").unwrap();
+        let path = cache.path_for(family, PatchLocale::DeDe);
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(MAX_RESPONSE_BYTES as u64 + 1).unwrap();
+        drop(file);
+        assert_eq!(read_capped(&path), None);
+        assert!(cache.load(family, PatchLocale::DeDe).is_none());
+        std::fs::write(&path, b"{}").unwrap();
+        assert_eq!(read_capped(&path), Some(b"{}".to_vec()));
+    }
 
     #[test]
     fn date_shape_is_strict() {
