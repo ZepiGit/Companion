@@ -297,35 +297,69 @@ pub fn effective_build(build: &[i64], skips: &[i64]) -> Vec<i64> {
     result
 }
 
+/// How many recipe edges one walk of [`credit_tree`] or [`component_discount`]
+/// follows. The JS walks trust the table to be a shallow tree. Here the `from`
+/// lists are Data Dragon's as delivered: nothing rules out an item that lists
+/// itself, two items that list each other, or a chain as long as the table,
+/// and recursing over one of those until the stack overflows aborts the
+/// process. A live recipe tree has about a dozen edges, so the budget never
+/// ends a walk over real data. One count bounds depth and work alike.
+const MAX_RECIPE_STEPS: usize = 256;
+
 /// ui/shared.js:1235 `creditTree`. Credits the recipe tree of a finished item
 /// into `counts`, not the item itself: crafting consumed its components, so
-/// their steps count as done. An unknown id credits nothing.
+/// their steps count as done. An unknown id credits nothing. The walk ends
+/// after [`MAX_RECIPE_STEPS`] edges.
 pub fn credit_tree(db: &ItemDb, id: i64, counts: &mut BTreeMap<i64, i64>) {
+    let mut steps = MAX_RECIPE_STEPS;
+    credit_tree_within(db, id, counts, &mut steps);
+}
+
+fn credit_tree_within(db: &ItemDb, id: i64, counts: &mut BTreeMap<i64, i64>, steps: &mut usize) {
     let Some(item) = db.item(id) else {
         return;
     };
     for component in &item.from {
+        if *steps == 0 {
+            return;
+        }
+        *steps -= 1;
         *counts.entry(*component).or_default() += 1;
-        credit_tree(db, *component, counts);
+        credit_tree_within(db, *component, counts, steps);
     }
 }
 
 /// ui/shared.js:1220 `componentDiscount`. The gold value of components already
 /// owned somewhere in the recipe tree. Each owned copy counts once, and the
-/// count is consumed, so the same copy cannot discount a second recipe.
+/// count is consumed, so the same copy cannot discount a second recipe. The
+/// walk ends after [`MAX_RECIPE_STEPS`] edges.
 pub fn component_discount(db: &ItemDb, item_id: i64, owned: &mut BTreeMap<i64, i64>) -> i64 {
+    let mut steps = MAX_RECIPE_STEPS;
+    component_discount_within(db, item_id, owned, &mut steps)
+}
+
+fn component_discount_within(
+    db: &ItemDb,
+    item_id: i64,
+    owned: &mut BTreeMap<i64, i64>,
+    steps: &mut usize,
+) -> i64 {
     let Some(item) = db.item(item_id) else {
         return 0;
     };
     let mut sum = 0;
     for component_id in &item.from {
+        if *steps == 0 {
+            break;
+        }
+        *steps -= 1;
         if take_one(owned, *component_id) {
             sum += db
                 .item(*component_id)
                 .map(|component| component.gold)
                 .unwrap_or(0);
         } else {
-            sum += component_discount(db, *component_id, owned);
+            sum += component_discount_within(db, *component_id, owned, steps);
         }
     }
     sum

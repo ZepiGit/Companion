@@ -341,6 +341,37 @@ fn owned_counts_counts_physical_duplicates() {
     assert!(companion_core::build::owned_counts(&[]).is_empty());
 }
 
+#[test]
+fn a_recipe_cycle_or_an_endless_chain_ends_the_walk() {
+    // Data Dragon's `from` lists are taken as delivered: an item may list
+    // itself, two items may list each other, and a chain may be as long as the
+    // table. Each walk has to return instead of recursing until the stack
+    // overflows, which would abort the process.
+    let mut items = serde_json::Map::new();
+    items.insert(
+        "1".into(),
+        json!({ "name": "self", "gold": 100, "from": [1] }),
+    );
+    items.insert("2".into(), json!({ "name": "a", "gold": 100, "from": [3] }));
+    items.insert("3".into(), json!({ "name": "b", "gold": 40, "from": [2] }));
+    for id in 1_001..=101_000_i64 {
+        items.insert(
+            id.to_string(),
+            json!({ "name": "link", "gold": 1, "from": [id - 1] }),
+        );
+    }
+    let db = database(&json!({ "items": items }));
+    for id in [1, 2, 101_000] {
+        let mut counts = BTreeMap::new();
+        credit_tree(&db, id, &mut counts);
+        assert!(!counts.is_empty(), "{id}");
+        assert_eq!(component_discount(&db, id, &mut BTreeMap::new()), 0, "{id}");
+    }
+    // A cycle does not cost the discount of a component that is owned.
+    let mut owned = companion_core::build::owned_counts(&[3]);
+    assert_eq!(component_discount(&db, 2, &mut owned), 40);
+}
+
 /// Ticket 78, gap 3: the build hotkeys stay a companion feature. The old case
 /// pinned the handler's early return for a missing item table
 /// (`!wasInGame || !LolData.items`) next to the read-only key poller; the
