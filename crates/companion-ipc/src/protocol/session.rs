@@ -811,7 +811,7 @@ where
                         let text = line_text(&line)?;
                         match decode(text) {
                             Ok(Message::Request { id, cmd, args }) => {
-                                dispatch(id, cmd, args, &handler, &response_tx).await;
+                                dispatch(id, cmd, &args, &handler, &response_tx);
                             }
                             // The overlay process said goodbye; a clean end.
                             Ok(Message::Bye { .. }) => return Ok(()),
@@ -859,18 +859,25 @@ where
 /// Hands one request to its own task so a slow handler cannot stall the
 /// event pump or a later request; the answer reaches the client through the
 /// response channel, in whatever order the handlers finish.
-async fn dispatch<H, Fut>(
+///
+/// This is a plain `fn` on purpose. It runs on the serve loop's own task,
+/// which is the only receiver of `response_tx`, so an awaited send here could
+/// wait for a queue slot that only this same task would ever free. Every
+/// answer, the error answers included, is therefore sent from a spawned task.
+fn dispatch<H, Fut>(
     id: u64,
     cmd: String,
-    args: Box<RawValue>,
+    args: &RawValue,
     handler: &Arc<H>,
     response_tx: &mpsc::Sender<Message>,
 ) where
     H: Fn(String, Value) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Value, String>> + Send + 'static,
 {
-    // RawValue text is always valid JSON, so this cannot fail in practice;
-    // if it ever did, the request gets an error answer instead of a panic.
+    // `RawValue` only checks that the text is well-formed JSON; it builds no
+    // value, so neither the recursion limit nor the number range is applied.
+    // A peer can therefore send `args` that fail here (`1e999`, or arrays
+    // nested deeper than 128 levels), and such a request gets an error answer.
     let args = match serde_json::from_str::<Value>(args.get()) {
         Ok(args) => args,
         Err(error) => {
@@ -879,7 +886,11 @@ async fn dispatch<H, Fut>(
                 ok: None,
                 err: Some(format!("invalid arguments: {error}")),
             };
-            let _ = response_tx.send(reply).await;
+            let task_tx = response_tx.clone();
+            tokio::spawn(async move {
+                // If the session ended meanwhile, nobody wants the answer.
+                let _ = task_tx.send(reply).await;
+            });
             return;
         }
     };

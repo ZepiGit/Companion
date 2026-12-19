@@ -1401,3 +1401,75 @@ fn decode_reads_a_message_the_same_whatever_its_spelling() {
         );
     }
 }
+
+/// `args` that are well-formed JSON but do not parse as a `Value` (a number
+/// out of range) take the host's "invalid arguments" path. Those answers used
+/// to be sent from the serve loop itself into the bounded response queue that
+/// only the same loop drains, so a burst of them could fill the queue and
+/// stall the session for good. Every one of a long pipelined burst must be
+/// answered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_burst_of_unparsable_args_is_answered_without_stalling_the_session() {
+    const REQUESTS: u64 = 2000;
+    assert!(
+        serde_json::from_str::<Value>("1e999").is_err(),
+        "the test relies on 1e999 failing the Value parse"
+    );
+    let (mut client_io, server_io) = tokio::io::duplex(4 * 1024 * 1024);
+    tokio::spawn(async move {
+        let session = ServerSession::new(server_io)
+            .await
+            .expect("the server handshake succeeds");
+        session
+            .serve(
+                |_cmd: String, _args: Value| async { Ok::<_, String>(Value::Null) },
+                FixedEvents::new([]),
+            )
+            .await
+    });
+    let mut burst = encode(&Message::Hello {
+        protocol: PROTOCOL,
+        role: Role::Overlay,
+        pid: std::process::id(),
+        hwnds: Vec::new(),
+    });
+    for id in 1..=REQUESTS {
+        burst.push_str(&format!(
+            "{{\"t\":\"request\",\"id\":{id},\"cmd\":\"echo\",\"args\":1e999}}\n"
+        ));
+    }
+    // One write, read back only afterwards: the server sees the whole burst
+    // pipelined and has to answer it on its own.
+    client_io
+        .write_all(burst.as_bytes())
+        .await
+        .expect("the burst fits the duplex buffer");
+    let mut buffer = Vec::new();
+    let answered = tokio::time::timeout(Duration::from_secs(20), async {
+        let hello = read_line_from(&mut client_io, &mut buffer).await;
+        assert!(
+            matches!(decode(&hello), Ok(Message::Hello { .. })),
+            "the first line is the server's Hello, got {hello}"
+        );
+        let mut ids = Vec::new();
+        while (ids.len() as u64) < REQUESTS {
+            let line = read_line_from(&mut client_io, &mut buffer).await;
+            match decode(&line) {
+                Ok(Message::Response {
+                    id, ok: None, err, ..
+                }) => {
+                    let err = err.expect("an invalid request gets an error answer");
+                    assert!(err.starts_with("invalid arguments"), "got {err}");
+                    ids.push(id);
+                }
+                other => panic!("expected an error response, got {other:?}"),
+            }
+        }
+        ids
+    })
+    .await
+    .expect("every request is answered; the serve loop must not stall");
+    let mut ids = answered;
+    ids.sort_unstable();
+    assert_eq!(ids, (1..=REQUESTS).collect::<Vec<_>>());
+}
