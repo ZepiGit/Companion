@@ -2,6 +2,12 @@
 name = "companion-app"
 version = "0.2.0"
 edition = "2021"
+# The pinned toolchain (repo-root rust-toolchain.toml, 1.99.1). This crate is
+# its own workspace root, so a root [workspace.package] value would not reach
+# it; a `cargo +<toolchain>` override bypasses the toolchain file, and this
+# line still names the compiler the shipped exe is reviewed with. Move it with
+# the toolchain file.
+rust-version = "1.99"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
 description = "LoL Companion: the Dioxus app as a web build against the preview mock and as the Windows desktop product (lol-companion.exe)"
