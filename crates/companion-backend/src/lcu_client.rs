@@ -346,7 +346,13 @@ pub(crate) async fn lcu_lifecycle(app: Handle, champs: ChampMap) {
         if game_running {
             state.live_changed.notify_one();
         }
-        let candidates = find_lockfiles();
+        // The probes stat up to 37 paths and read each hit; a mapped network
+        // drive or a slow RIOT_LOL_DIR can hold that for seconds, so it runs
+        // on the blocking pool and this worker stays free for the other tasks.
+        // A panic in the probe counts as "no client found" for this pass.
+        let candidates = tokio::task::spawn_blocking(find_lockfiles)
+            .await
+            .unwrap_or_default();
         if candidates.is_empty() {
             emit_status(&app, "lcu", "client_offline");
             let delay = lcu_idle_backoff(idle_streak);
@@ -1065,9 +1071,23 @@ struct LcuCandidate {
     lcu: Lcu,
 }
 
+/// Upper bound on a lockfile read. A real lockfile is under 100 bytes; the
+/// cap keeps a large file at a candidate path from being read whole before
+/// it is rejected.
+const MAX_LOCKFILE_BYTES: u64 = 4 * 1024;
+
 /// Lockfile format: `LeagueClient:PID:Port:Password:Protocol`
 fn parse_lockfile(path: &PathBuf) -> Option<LcuCandidate> {
-    let content = std::fs::read_to_string(path).ok()?;
+    use std::io::Read;
+    let mut content = String::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_LOCKFILE_BYTES + 1)
+        .read_to_string(&mut content)
+        .ok()?;
+    if content.len() as u64 > MAX_LOCKFILE_BYTES {
+        return None;
+    }
     let parts: Vec<&str> = content.trim().split(':').collect();
     let pid = parts.get(1)?.parse::<u32>().ok()?;
     let port = parts.get(2)?.parse::<u16>().ok()?;
@@ -1081,6 +1101,7 @@ fn parse_lockfile(path: &PathBuf) -> Option<LcuCandidate> {
     })
 }
 
+/// Blocking: stats and reads files. Async callers run it on the blocking pool.
 fn find_lockfiles() -> Vec<LcuCandidate> {
     lockfile_candidates()
         .into_iter()
@@ -1529,6 +1550,13 @@ mod tests {
         assert_eq!(parse("LeagueClient:1234:50000::https"), None);
         assert_eq!(parse("LeagueClient:1234:50000:secret:http"), None);
         assert_eq!(parse("LeagueClient:x:50000:secret:https"), None);
+        // An oversized file is rejected without being read whole, even when
+        // its first line would parse.
+        let padded = format!(
+            "LeagueClient:1234:50000:secret:https{}",
+            " ".repeat(MAX_LOCKFILE_BYTES as usize)
+        );
+        assert_eq!(parse(&padded), None);
     }
 
     #[tokio::test]
