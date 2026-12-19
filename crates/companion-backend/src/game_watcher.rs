@@ -1443,10 +1443,11 @@ async fn emote_meta() -> Option<Arc<Value>> {
 /// is allowed in the app CSP (img-src), and the file tree is lowercase.
 fn cdragon_asset_url(path: &str) -> Option<String> {
     const PREFIX: &str = "/lol-game-data/assets/";
-    let rest = if path.len() >= PREFIX.len() && path[..PREFIX.len()].eq_ignore_ascii_case(PREFIX) {
-        &path[PREFIX.len()..]
-    } else {
-        return None;
+    // `get`, not an index: the path is CDragon's string, and a multi-byte
+    // character across the prefix length would make the slice panic.
+    let rest = match path.get(..PREFIX.len()) {
+        Some(head) if head.eq_ignore_ascii_case(PREFIX) => &path[PREFIX.len()..],
+        _ => return None,
     };
     if rest.is_empty() {
         return None;
@@ -2414,6 +2415,8 @@ mod tests {
         // Foreign paths are NOT mapped. Free-form hotlinking is not allowed.
         assert!(cdragon_asset_url("https://evil.example/x.png").is_none());
         assert!(cdragon_asset_url("").is_none());
+        // A multi-byte character across the prefix length is no match, not a panic.
+        assert!(cdragon_asset_url("/lol-game-data/assetsé/x.png").is_none());
     }
 
     fn asset_url(url: &str) -> reqwest::Url {
