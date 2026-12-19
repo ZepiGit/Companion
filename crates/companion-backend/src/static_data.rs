@@ -1055,7 +1055,15 @@ where
         .zip(on_disk)
     {
         if let Some(part) = part.as_ref().filter(|_| !stored) {
-            let _ = write_cached_async(path, part.clone()).await;
+            // Best effort: the part is in memory either way, and a failed copy
+            // only means the next start fetches it again.
+            let failed = match write_cached_async(path, part.clone()).await {
+                Ok((_, written)) => written.err(),
+                Err(error) => Some(error),
+            };
+            if let Some(error) = failed {
+                tracing::warn!(?path, %error, "evidence copy not stored");
+            }
         }
     }
     if let Some(until) = window_end {
@@ -1101,8 +1109,9 @@ where
     (plugin, catalog, until)
 }
 
-/// One attempt at an optional document: kept on disk, reduced to what the
-/// item table reads, when it is usable; `None` when it failed or is not usable.
+/// One attempt at an optional document: kept on disk (best effort, a failed
+/// write is logged), reduced to what the item table reads, when it is usable;
+/// `None` when it failed or is not usable.
 async fn fetch_usable<F: Fetch>(
     fetch: &F,
     url: &str,
@@ -1117,7 +1126,12 @@ async fn fetch_usable<F: Fetch>(
     if !usable(&value) {
         return None;
     }
-    let (value, _written) = write_cached_async(path, value).await.ok()?;
+    let (value, written) = write_cached_async(path, value).await.ok()?;
+    // The document is usable either way; a failed write only means it lives in
+    // memory for this process and the next start fetches it again.
+    if let Err(error) = written {
+        tracing::warn!(?path, %error, "optional static document not stored");
+    }
     Some(value)
 }
 
@@ -1194,7 +1208,11 @@ async fn read_reduced(path: &Path, project: fn(Value) -> Value) -> Option<Value>
         let bytes = std::fs::read(&path).ok()?;
         let value = project(serde_json::from_slice(&bytes).ok()?);
         if serde_json::to_vec(&value).is_ok_and(|reduced| reduced.len() < bytes.len()) {
-            let _ = write_cached(&path, &value);
+            // The reduced value is the answer either way; a failed rewrite only
+            // leaves the full copy for the next start to reduce again.
+            if let Err(error) = write_cached(&path, &value) {
+                tracing::warn!(?path, %error, "reduced copy not rewritten");
+            }
         }
         Some(value)
     })
