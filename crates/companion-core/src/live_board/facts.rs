@@ -88,7 +88,12 @@ pub fn role_opponent(live: &Value) -> Option<&Value> {
                 && player["position"].as_str().and_then(canonical_role) == Some(role)
         })
         .collect::<Vec<_>>();
-    (enemy.len() == 1).then_some(enemy[0])
+    // A slice pattern, not `then_some(enemy[0])`: the argument of `then_some`
+    // is evaluated first, so a lane without an opponent indexed an empty Vec.
+    match enemy.as_slice() {
+        [opponent] => Some(*opponent),
+        _ => None,
+    }
 }
 
 /// The local player's current gold, subject to the additive validity contract.

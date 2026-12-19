@@ -90,6 +90,24 @@ fn item_delta_uses_role_pair_on_rift_and_rejects_ambiguous_pairs() {
 }
 
 #[test]
+fn a_lane_without_an_opponent_is_unknown_not_a_panic() {
+    let live = json!({
+        "inGame": true,
+        "mode": "RIFT",
+        "gameMode": "CLASSIC",
+        "queueId": 420,
+        "mapId": 11,
+        "team": "ORDER",
+        "players": [
+            player("ORDER", "me", true, Some("TOP"), json!([])),
+            player("CHAOS", "enemy", false, Some("ADC"), json!([])),
+        ]
+    });
+    assert!(role_opponent(&live).is_none());
+    assert!(item_delta(&live, &db()).is_none());
+}
+
+#[test]
 fn gold_validity_and_inventory_presence_never_turn_unknown_into_zero() {
     let mut live = aram();
     live["gold"] = json!(2399.5);
