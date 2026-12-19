@@ -254,6 +254,30 @@ fn the_autostart_value_is_the_executable_path_as_one_string() {
     );
 }
 
+/// NTFS names may hold an unpaired surrogate. The Run key must get exactly
+/// those UTF-16 units, not U+FFFD, or Windows starts another path at logon.
+#[cfg(windows)]
+#[test]
+fn the_autostart_value_keeps_a_path_that_is_not_unicode() {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    let units: Vec<u16> = r"C:\Lo Dir\"
+        .encode_utf16()
+        .chain([0xD800])
+        .chain(r"\lol-companion-next.exe".encode_utf16())
+        .collect();
+    let path = OsString::from_wide(&units);
+    let mut expected = vec![u16::from(b'"')];
+    expected.extend_from_slice(&units);
+    expected.push(u16::from(b'"'));
+    assert_eq!(
+        registry_value(Path::new(&path))
+            .encode_wide()
+            .collect::<Vec<u16>>(),
+        expected
+    );
+}
+
 #[test]
 fn the_show_request_is_the_fixed_pipe_message() {
     assert!(is_show_request(SHOW_MESSAGE.as_bytes()));

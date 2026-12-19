@@ -5,6 +5,7 @@
 //! the switch. The value is the executable path as one string, which is what
 //! the Run key stores.
 
+use std::ffi::OsString;
 use std::path::Path;
 
 /// The value name under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -23,12 +24,25 @@ pub enum AutostartChange {
 /// switch-on change; switch-off removes the name instead. The path is quoted
 /// when it contains a space, which `cmd` and the Run key both need so the
 /// path stays one argument.
-pub fn registry_value(executable: &Path) -> String {
-    let path = executable.display().to_string();
-    if path.contains(' ') {
-        format!("\"{path}\"")
+///
+/// The value stays an `OsString` end to end: Windows runs this exact string
+/// at logon, and a path that is not valid Unicode (NTFS allows an unpaired
+/// surrogate in a name) would come out of a lossy `str` conversion with
+/// U+FFFD in its place, naming another file than the running executable. The
+/// caller encodes it with `encode_wide`, which keeps every UTF-16 unit.
+pub fn registry_value(executable: &Path) -> OsString {
+    let path = executable.as_os_str();
+    // The encoded bytes are a superset of UTF-8 on every platform (WTF-8 on
+    // Windows), so an ASCII space is found exactly and never inside another
+    // character's encoding.
+    if path.as_encoded_bytes().contains(&b' ') {
+        let mut quoted = OsString::with_capacity(path.len() + 2);
+        quoted.push("\"");
+        quoted.push(path);
+        quoted.push("\"");
+        quoted
     } else {
-        path
+        path.to_owned()
     }
 }
 

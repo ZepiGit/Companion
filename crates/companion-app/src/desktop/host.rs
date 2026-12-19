@@ -533,7 +533,8 @@ mod instance {
 }
 
 mod autostart {
-    use super::{registry_value, wide_nul_terminated, AutostartChange, RUN_KEY_NAME};
+    use super::{registry_value, AutostartChange, RUN_KEY_NAME};
+    use std::os::windows::ffi::OsStrExt;
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -573,20 +574,20 @@ mod autostart {
                 let exe = executable
                     .as_deref()
                     .expect("Set has read the executable path");
-                let value = registry_value(exe);
-                let wide = wide_nul_terminated(&value);
-                unsafe {
-                    RegSetValueExW(
-                        key,
-                        &name,
-                        None,
-                        REG_SZ,
-                        Some(std::slice::from_raw_parts(
-                            wide.as_ptr().cast::<u8>(),
-                            wide.len() * 2,
-                        )),
-                    )
-                }
+                // REG_SZ data is the UTF-16 string including its NUL, as
+                // bytes in memory order. Encoding the OsString keeps a path
+                // that is not valid Unicode exactly as the file system has it.
+                let data: Vec<u8> = registry_value(exe)
+                    .encode_wide()
+                    .chain(std::iter::once(0))
+                    .flat_map(u16::to_ne_bytes)
+                    .collect();
+                // SAFETY: `key` was opened above with KEY_SET_VALUE and is
+                // closed only after this call; `name` is an owned HSTRING and
+                // `data` an owned buffer, both alive for the whole call. The
+                // slice passes its own pointer and length, so the API reads
+                // exactly `data.len()` initialised bytes.
+                unsafe { RegSetValueExW(key, &name, None, REG_SZ, Some(&data)) }
             }
         };
         let _ = unsafe { RegCloseKey(key) };
