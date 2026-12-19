@@ -98,7 +98,12 @@ async fn latest_release(version: &str) -> anyhow::Result<Value> {
         let mut out = json!({
             "current": current,
             "latest": latest,
-            "url": v["html_url"].as_str().unwrap_or(""),
+            // The same gate as the click: a page outside this repository
+            // never enters the answer.
+            "url": v["html_url"]
+                .as_str()
+                .filter(|url| valid_release_url(url))
+                .unwrap_or(""),
         });
         // Direct installer link. The UI can offer a ready Windows artifact
         // instead of only the release page. This check only queries the
@@ -139,10 +144,26 @@ fn first_windows_asset(release: &Value) -> Option<String> {
 /// quoting does not neutralize `&`, `^`, `|`, `<`, `>` or `"`. `%` is also
 /// rejected: cmd expands `%VAR%` before tokenizing, so a `%` matching a defined
 /// variable name would reopen the metacharacter path.
+///
+/// The prefix alone does not keep a URL inside this repository: the browser
+/// resolves `.` and `..` segments before it sends the request, so
+/// `…/Companion/../../other/repo/…` would open another repository. Those
+/// segments and empty ones are refused, as `patch_notes::official_path` does;
+/// one trailing slash and a fragment stay allowed.
 fn valid_release_url(url: &str) -> bool {
-    url.strip_prefix("https://github.com/")
+    let Some(rest) = url
+        .strip_prefix("https://github.com/")
         .and_then(|rest| rest.strip_prefix(REPO))
-        .is_some_and(|rest| rest.starts_with('/'))
+        .filter(|rest| rest.starts_with('/'))
+    else {
+        return false;
+    };
+    let path = rest.split_once('#').map_or(rest, |(path, _)| path);
+    let path = path.strip_suffix('/').unwrap_or(path);
+    // The leading slash makes the first split segment empty by construction.
+    path.split('/')
+        .skip(1)
+        .all(|segment| !matches!(segment, "" | "." | ".."))
         && url
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || "/.:-_#".contains(c))
@@ -237,6 +258,25 @@ mod tests {
         assert!(!valid_release_url(
             "https://github.com/ZepiGit/LoLCompanion"
         ));
+        // Dot segments: the browser resolves them before the request, so the
+        // URL would leave this repository although its prefix matches.
+        for outside in [
+            "https://github.com/ZepiGit/Companion/../../Other/Repo/releases/download/v9/setup.exe",
+            "https://github.com/ZepiGit/Companion/./../x",
+            "https://github.com/ZepiGit/Companion/releases/..",
+            "https://github.com/ZepiGit/Companion/../",
+            "https://github.com/ZepiGit/Companion/..#/releases",
+            "https://github.com/ZepiGit/Companion//releases",
+        ] {
+            assert!(!valid_release_url(outside), "{outside}");
+        }
+        // Dots inside a name and a fragment are no path segments of their own.
+        assert!(valid_release_url(
+            "https://github.com/ZepiGit/Companion/releases/download/v1/a..b.exe"
+        ));
+        assert!(valid_release_url(
+            "https://github.com/ZepiGit/Companion/releases/tag/v0.2.0#assets"
+        ));
     }
 
     #[test]
@@ -280,6 +320,12 @@ mod tests {
             { "name": "evil.exe", "browser_download_url": "https://evil.example/evil.exe" },
         ] });
         assert!(first_windows_asset(&foreign).is_none());
+        // Another repository reached through dot segments is foreign too.
+        let traversal = json!({ "assets": [
+            { "name": "setup.exe",
+              "browser_download_url": "https://github.com/ZepiGit/Companion/../../Other/Repo/releases/download/v9/setup.exe" },
+        ] });
+        assert!(first_windows_asset(&traversal).is_none());
 
         // No assets or no installer file gives None, so the field is omitted.
         assert!(first_windows_asset(&json!({})).is_none());
