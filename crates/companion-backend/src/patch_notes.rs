@@ -371,7 +371,7 @@ fn parse_html(html: &str) -> Result<scraper::Html, PatchError> {
 /// Rejects a container nested deeper than [`MAX_DEPTH`] below itself before
 /// any recursive walk runs. Iterative on purpose: `walk_children` checks depth
 /// only for block elements, while inline text (`collect_text`) and headings
-/// recurse without a limit of their own, so the bound must cover every node.
+/// carry no depth limit of their own, so the bound must cover every node.
 /// Depth is measured from the container, not the document, so a page's own
 /// wrapper scaffolding above the article does not count against it.
 fn check_depth(container: scraper::ElementRef<'_>) -> Result<(), PatchError> {
@@ -399,9 +399,18 @@ fn visible(el: scraper::ElementRef<'_>) -> bool {
 }
 
 /// The same subtree policy applies to text, inline images and heading links.
+/// Iterative on purpose: the index anchors and the article `<h1>` are read
+/// outside the container that [`check_depth`] bounds, so the nesting here is
+/// whatever the page sends (up to [`MAX_NODES`] levels). A walk that recursed
+/// once per level would overflow the stack, which aborts the process.
 fn collect_text(el: scraper::ElementRef<'_>, out: &mut String) -> bool {
     let mut has_text = false;
-    for child in el.children() {
+    let mut stack = vec![el.children()];
+    while let Some(children) = stack.last_mut() {
+        let Some(child) = children.next() else {
+            stack.pop();
+            continue;
+        };
         match child.value() {
             scraper::Node::Text(text) => {
                 has_text |= !text.text.trim().is_empty();
@@ -413,9 +422,7 @@ fn collect_text(el: scraper::ElementRef<'_>, out: &mut String) -> bool {
                 }
             }
             scraper::Node::Element(element) if !is_skipped(element.name()) => {
-                if let Some(child) = scraper::ElementRef::wrap(child) {
-                    has_text |= collect_text(child, out);
-                }
+                stack.push(child.children());
             }
             _ => {}
         }

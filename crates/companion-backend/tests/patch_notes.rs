@@ -371,6 +371,35 @@ fn excessive_depth_is_rejected_even_inside_inline_text() {
 }
 
 #[test]
+fn deep_nesting_outside_the_container_is_read_without_recursion() {
+    // The index anchors and the article `<h1>` are read outside the container
+    // depth check. Their text must come out whatever the nesting depth, with
+    // no stack use per level (a stack overflow would abort the process).
+    let nested = |count: usize, text: &str| {
+        format!(
+            "{}{text}{}",
+            "<span>".repeat(count),
+            "</span>".repeat(count)
+        )
+    };
+    let index = format!(
+        "<a href=\"{MINI_PATH}\">{}</a>",
+        nested(10_000, "League of Legends – Patchnotizen 26.24")
+    );
+    assert_eq!(
+        find_article_path(&index, PatchLocale::DeDe, family(16, 24)).unwrap(),
+        MINI_PATH
+    );
+    let article = format!(
+        "<html><body><h1>{}</h1>\
+         <div id=\"patch-notes-container\"><p>Inhalt</p></div></body></html>",
+        nested(100_000, "League of Legends – Patchnotizen 26.24")
+    );
+    let release = parse_article(&article, PatchLocale::DeDe, family(16, 24), MINI_PATH).unwrap();
+    assert_eq!(release.title, "League of Legends – Patchnotizen 26.24");
+}
+
+#[test]
 fn all_list_items_table_cells_and_change_titles_share_the_budget() {
     let big = "x".repeat(32 * 1024 + 1);
     let many = format!("<li>{}</li>", "x".repeat(32 * 1024)).repeat(33);
