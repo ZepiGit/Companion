@@ -24,6 +24,7 @@ const MIN_CLIENT_HEIGHT: u32 = 480;
 const ITEM_CATALOG_MAX_BYTES: usize = 4_000_000;
 const PNG_MAX_BYTES: usize = 2_000_000;
 const HUD_LISTING_MAX_BYTES: usize = 1_000_000;
+const VERSIONS_MAX_BYTES: usize = 1_000_000;
 const ASSET_RETRY_DELAY: Duration = Duration::from_secs(15);
 const REF_TOO_LARGE: &str = "Öffentliche Referenzdatei ist zu groß";
 
@@ -1158,16 +1159,20 @@ async fn download_assets(
         reqwest::redirect::Policy::none(),
     )
     .map_err(|error| error.to_string())?;
-    let versions: Vec<String> = http
+    let response = http
         .get("https://ddragon.leagueoflegends.com/api/versions.json")
         .send()
         .await
         .map_err(|error| error.to_string())?
         .error_for_status()
-        .map_err(|error| error.to_string())?
-        .json()
-        .await
         .map_err(|error| error.to_string())?;
+    let bytes = match crate::http::read_bounded(response, VERSIONS_MAX_BYTES).await {
+        Ok(bytes) => bytes,
+        Err(crate::http::BodyError::TooLarge) => return Err(REF_TOO_LARGE.into()),
+        Err(crate::http::BodyError::Transport(error)) => return Err(error.to_string()),
+    };
+    let versions: Vec<String> =
+        serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
     if cancellation.is_cancelled() {
         return Err("Jungle-Assets abgebrochen".into());
     }

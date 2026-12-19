@@ -53,7 +53,7 @@ use std::collections::HashMap;
 
 use crate::data_dragon::ChampInfo;
 use crate::game_context::role as moba_role;
-use crate::recommendations::{http, provider_request, tier_rank};
+use crate::recommendations::{http, provider_body, provider_request, tier_rank};
 
 const GQL_ENDPOINT: &str = "https://extwidget.mobalytics.gg/lol-gql";
 
@@ -181,7 +181,7 @@ fn ids_of(v: &Value) -> Vec<i64> {
 
 /// The common transport owns bounded retry and Retry-After cooldown.
 async fn post_gql(payload: &str) -> anyhow::Result<Value> {
-    provider_request(
+    let response = provider_request(
         GQL_ENDPOINT,
         http()
             .post(GQL_ENDPOINT)
@@ -189,10 +189,9 @@ async fn post_gql(payload: &str) -> anyhow::Result<Value> {
             .header("Accept", "application/json")
             .json(&json!({"query":payload})),
     )
-    .await?
-    .json()
-    .await
-    .context("Mobalytics: schema: JSON response")
+    .await?;
+    let body = provider_body(response).await?;
+    serde_json::from_slice(&body).context("Mobalytics: schema: JSON response")
 }
 
 /// Checks the GQL envelope. A non-empty `errors[]` is a hard error. The widget

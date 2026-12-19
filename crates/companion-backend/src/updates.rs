@@ -75,15 +75,22 @@ async fn latest_release(version: &str) -> anyhow::Result<Value> {
     let current = installed_release(version);
     // Reuse the shared client for its connection pool, but override the
     // User-Agent header, which the GitHub API requires.
-    let v: Value = crate::recommendations::http()
+    let response = crate::recommendations::http()
         .get(releases_url())
         .header(reqwest::header::USER_AGENT, user_agent(version))
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .send()
         .await?
-        .error_for_status()?
-        .json()
-        .await?;
+        .error_for_status()?;
+    // Far more than one release with its notes and asset list needs.
+    const MAX_BODY: usize = 1024 * 1024;
+    let body = crate::http::read_bounded(response, MAX_BODY)
+        .await
+        .map_err(|error| match error {
+            crate::http::BodyError::TooLarge => anyhow::anyhow!("release document too large"),
+            crate::http::BodyError::Transport(error) => error.into(),
+        })?;
+    let v: Value = serde_json::from_slice(&body)?;
 
     let tag = v["tag_name"].as_str().unwrap_or("");
     let latest = tag.trim_start_matches(['v', 'V']);

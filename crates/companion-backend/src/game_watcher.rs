@@ -1343,6 +1343,11 @@ type MetaCache = Mutex<Option<(Instant, Arc<Value>)>>;
 /// name or rarity until a restart.
 const CDRAGON_META_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// The most one CDragon metadata document may hold once decoded; the parsed
+/// value stays in a static for [`CDRAGON_META_TTL`]. Sized generously against
+/// `skins.json`, the one large document here (see [`skin_meta`]).
+const CDRAGON_META_MAX_BYTES: usize = 32 * 1024 * 1024;
+
 /// Base of the CommunityDragon "latest" tree used by every metadata document
 /// and asset path in this module.
 const CDRAGON_DEFAULT_BASE: &str =
@@ -1369,16 +1374,17 @@ async fn cdragon_meta(
     expected: fn(&Value) -> bool,
 ) -> Option<Arc<Value>> {
     let fetch = async move {
-        crate::recommendations::http()
+        let response = crate::recommendations::http()
             .get(url.as_str())
             .send()
             .await
             .ok()?
             .error_for_status()
-            .ok()?
-            .json::<Value>()
+            .ok()?;
+        let bytes = crate::http::read_bounded(response, CDRAGON_META_MAX_BYTES)
             .await
-            .ok()
+            .ok()?;
+        serde_json::from_slice::<Value>(&bytes).ok()
     };
     cached_meta(cache, Instant::now(), expected, fetch).await
 }

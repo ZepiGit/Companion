@@ -45,10 +45,13 @@ pub(crate) async fn poll_live_client(app: Handle) {
         let started = tokio::time::Instant::now();
         let request = LiveRequest::capture(&app);
         let reply = match local_client().get(LIVE_CLIENT_URL).send().await {
-            Ok(resp) if resp.status().is_success() => resp
-                .json::<Value>()
-                .await
-                .map_err(|_| LiveFailure::Malformed),
+            Ok(resp) if resp.status().is_success() => {
+                crate::http::read_bounded(resp, LIVE_CLIENT_MAX_BYTES)
+                    .await
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .ok_or(LiveFailure::Malformed)
+            }
             _ => Err(LiveFailure::Unavailable),
         };
         if let Some(delay) = poll.apply(&app, &request, reply) {
@@ -628,6 +631,11 @@ impl LivePoll {
 }
 
 const LIVE_CLIENT_URL: &str = "https://127.0.0.1:2999/liveclientdata/allgamedata";
+
+/// The most one `allgamedata` reply may hold; the game's own document is far
+/// smaller. The port is not authenticated, so whatever listens there must not
+/// be able to make each poll allocate without end.
+const LIVE_CLIENT_MAX_BYTES: usize = 4 * 1024 * 1024;
 
 /// Inhibitor prefixes per OP.GG 3.1.4 (LoL bundle 5006–5020). The time source stays the
 /// Riot EventTime. The prefix contract is case-sensitive: `Inhib_T{Order|Chaos}_L{0,1,2}_P1_`

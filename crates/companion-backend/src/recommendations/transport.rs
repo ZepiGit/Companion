@@ -227,12 +227,31 @@ pub(super) fn failure_reason(error: &anyhow::Error) -> &'static str {
     }
 }
 
-pub(super) async fn get_json(url: &str) -> anyhow::Result<Value> {
-    Ok(get_with_retry(url).await?.json().await?)
+/// The most a provider reply may hold once decoded, as large as the lolalytics
+/// page limit. The client decodes gzip and brotli, so without a limit a small
+/// compressed reply can grow until the allocation fails and takes the process
+/// down. The stats documents and pages read here are far smaller.
+const MAX_PROVIDER_BODY: usize = 8 * 1024 * 1024;
+
+/// Reads the body of a provider reply up to [`MAX_PROVIDER_BODY`].
+pub(crate) async fn provider_body(response: reqwest::Response) -> anyhow::Result<Vec<u8>> {
+    crate::http::read_bounded(response, MAX_PROVIDER_BODY)
+        .await
+        .map_err(|error| match error {
+            crate::http::BodyError::TooLarge => anyhow::anyhow!("provider response too large"),
+            crate::http::BodyError::Transport(error) => error.into(),
+        })
 }
 
+pub(super) async fn get_json(url: &str) -> anyhow::Result<Value> {
+    let body = provider_body(get_with_retry(url).await?).await?;
+    Ok(serde_json::from_slice(&body)?)
+}
+
+/// Lossy like `Response::text`: a stray byte must not cost the whole page.
 pub(super) async fn get_text(url: &str) -> anyhow::Result<String> {
-    Ok(get_with_retry(url).await?.text().await?)
+    let body = provider_body(get_with_retry(url).await?).await?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 #[cfg(test)]

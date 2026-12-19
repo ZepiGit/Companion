@@ -26,6 +26,13 @@ const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
 /// neither overflows nor turns into "retry now".
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 
+/// The most one response may hold once decoded. The largest document fetched
+/// here is CommunityDragon's `items.cdtb.bin.json`, about 16 MB decoded as of
+/// patch 16.24; the limit leaves room for it to grow. The client decodes gzip
+/// and brotli, so without a limit a small compressed reply can grow until the
+/// allocation fails and takes the process down.
+const MAX_BODY_BYTES: usize = 64 * 1024 * 1024;
+
 /// Backoff before attempt 1 and attempt 2, in ms. Attempt 0 waits only for a
 /// remembered `Retry-After`. `ui/shared.js:176`: `[0, 350, 900][attempt]`.
 const ATTEMPT_BACKOFF_MS: [u64; 3] = [0, 350, 900];
@@ -118,13 +125,18 @@ impl Fetch for ReqwestFetch {
                 retry_after,
             });
         }
-        response
-            .bytes()
+        crate::http::read_bounded(response, MAX_BODY_BYTES)
             .await
-            .map(|bytes| bytes.to_vec())
-            .map_err(|error| FetchError::Transport {
-                message: error.to_string(),
-                retryable: true,
+            .map_err(|error| match error {
+                // The body itself is rejected, so asking again cannot help.
+                crate::http::BodyError::TooLarge => FetchError::Transport {
+                    message: format!("response for {url} exceeds {MAX_BODY_BYTES} bytes"),
+                    retryable: false,
+                },
+                crate::http::BodyError::Transport(error) => FetchError::Transport {
+                    message: error.to_string(),
+                    retryable: true,
+                },
             })
     }
 }

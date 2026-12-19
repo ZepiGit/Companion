@@ -32,6 +32,10 @@ pub struct ArchiveEntry {
 
 const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// The most one profile page may hold once decoded, as large as the lolalytics
+/// page limit. `flight_stream` builds a second string of the page's size.
+const MAX_PAGE_BYTES: usize = 8 * 1024 * 1024;
+
 /// Maps the app region (LCU `region-locale` / settings) to the op.gg path prefix.
 /// An unknown region makes no request, so no server is guessed.
 fn opgg_region(region: &str) -> Option<&'static str> {
@@ -280,8 +284,8 @@ pub async fn fetch(region: &str, game_name: &str, tag_line: &str) -> Vec<Archive
         .await
         .and_then(|r| r.error_for_status())
     {
-        Ok(response) => match response.text().await {
-            Ok(text) => text,
+        Ok(response) => match crate::http::read_bounded(response, MAX_PAGE_BYTES).await {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(_) => return Vec::new(),
         },
         Err(_) => return Vec::new(),

@@ -91,10 +91,20 @@ pub(crate) async fn fetch_mayhem_augments(
     if !status.is_success() {
         return Err(format!("blitz.gg Mayhem: HTTP {status}"));
     }
-    let html = response
-        .text()
+    // The same page limit as the other blitz.gg page readers (`mayhem.rs`,
+    // `augment_provider.rs`).
+    const MAX_BODY: usize = 4_000_000;
+    let bytes = crate::http::read_bounded(response, MAX_BODY)
         .await
-        .map_err(|error| format!("blitz.gg Mayhem: HTML nicht lesbar: {error}"))?;
+        .map_err(|error| match error {
+            crate::http::BodyError::TooLarge => {
+                "blitz.gg Mayhem: Seite überschreitet Größenlimit".to_owned()
+            }
+            crate::http::BodyError::Transport(error) => {
+                format!("blitz.gg Mayhem: HTML nicht lesbar: {error}")
+            }
+        })?;
+    let html = String::from_utf8_lossy(&bytes);
     let augments = parse_mayhem_champion_cards(&html);
     if augments.is_empty() {
         return Err(format!(

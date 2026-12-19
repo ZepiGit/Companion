@@ -115,6 +115,7 @@ pub use synergies::fetch_synergies;
 pub(crate) use synergies::matchups_cached;
 pub(crate) use tier_list::fetch_tier_list;
 pub(crate) use transport::http;
+pub(crate) use transport::provider_body;
 pub(crate) use transport::provider_request;
 pub use trends::fetch_champion_trends;
 

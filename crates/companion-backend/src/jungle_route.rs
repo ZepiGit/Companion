@@ -34,6 +34,10 @@ use std::time::{Duration, Instant};
 
 /// Public Blitz dataset. One GET returns every champion.
 const JUNGLE_PATHS_URL: &str = "https://utils.iesdev.com/static/json/lol/junglePaths";
+/// The most the document may hold once decoded; the parsed root is kept for
+/// the life of the process. The same limit as the other static JSON read from
+/// this host (`augment_catalog.rs`).
+const JUNGLE_PATHS_MAX_BYTES: usize = 4_000_000;
 /// In-process cache lifetime: 30 minutes. The Blitz reference uses 30 seconds.
 const CACHE_TTL_MS: u64 = 1_800_000;
 
@@ -261,8 +265,11 @@ async fn fetch_root(client: &reqwest::Client) -> Option<Value> {
         .ok()?
         .error_for_status()
         .ok()?;
+    let bytes = crate::http::read_bounded(response, JUNGLE_PATHS_MAX_BYTES)
+        .await
+        .ok()?;
     // `fetch_route_with` keeps only an object root.
-    response.json().await.ok()
+    serde_json::from_slice(&bytes).ok()
 }
 
 #[cfg(test)]

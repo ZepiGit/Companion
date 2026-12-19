@@ -52,7 +52,8 @@ async fn probuildstats(champion_id: i64) -> anyhow::Result<Value> {
         "query": MATCH_QUERY,
         "variables": { "championId": champion_id },
     }));
-    let response: Value = provider_request(ENDPOINT, request).await?.json().await?;
+    let body = provider_body(provider_request(ENDPOINT, request).await?).await?;
+    let response: Value = serde_json::from_slice(&body)?;
     parse_probuilds(&response, champion_id)
 }
 

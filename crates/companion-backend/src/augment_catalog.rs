@@ -344,17 +344,16 @@ pub async fn entries() -> Option<Catalog> {
     );
     // Download and parse run without holding the CACHE lock, so a cached read
     // never waits for the request.
-    let body: Value = CLIENT
+    let response = CLIENT
         .as_ref()?
         .get(url)
         .send()
         .await
         .ok()?
         .error_for_status()
-        .ok()?
-        .json()
-        .await
         .ok()?;
+    let bytes = crate::http::read_bounded(response, 4_000_000).await.ok()?;
+    let body: Value = serde_json::from_slice(&bytes).ok()?;
     let parsed = parse(&body);
     if parsed.is_empty() {
         return None;
