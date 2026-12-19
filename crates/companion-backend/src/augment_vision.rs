@@ -57,6 +57,19 @@ pub fn packed_bgra(bytes: &[u8], width: usize, height: usize, stride: usize) -> 
     Some(out)
 }
 
+/// Bytes that `height` BGRA rows of `width` pixels span at `stride` bytes per
+/// row: every row but the last up to the next row start, and the last one only
+/// up to its last pixel. A mapped GPU buffer guarantees `stride` between rows,
+/// not padding after the last one, so this is the most a reader may assume.
+/// `None` for an empty image, a stride shorter than one row, or overflow.
+pub fn bgra_span_len(width: usize, height: usize, stride: usize) -> Option<usize> {
+    let row = width.checked_mul(4)?;
+    if row == 0 || height == 0 || stride < row {
+        return None;
+    }
+    (height - 1).checked_mul(stride)?.checked_add(row)
+}
+
 /// Same as `packed_bgra`, but writes into a buffer owned by the caller. The
 /// capture tick runs at 4 Hz, so reusing the buffer avoids an allocation per tick.
 pub fn packed_bgra_into(
@@ -67,10 +80,7 @@ pub fn packed_bgra_into(
     stride: usize,
 ) -> Option<()> {
     let row = width.checked_mul(4)?;
-    if row == 0 || height == 0 || stride < row {
-        return None;
-    }
-    let needed = (height - 1).checked_mul(stride)?.checked_add(row)?;
+    let needed = bgra_span_len(width, height, stride)?;
     if bytes.len() < needed {
         return None;
     }
@@ -485,6 +495,26 @@ mod tests {
         );
         assert!(packed_bgra(&[1, 2, 3], 1, 1, 4).is_none());
         assert!(packed_bgra(&[0; 16], 2, 2, 4).is_none());
+    }
+
+    /// The mapped capture buffer is sliced to this length, so it must not
+    /// count the last row's padding, which the GPU mapping does not promise.
+    #[test]
+    fn bgra_span_stops_at_the_last_pixel_of_the_last_row() {
+        // Two rows of one pixel at an 8-byte pitch: 8 + 4, not 2 * 8.
+        assert_eq!(bgra_span_len(1, 2, 8), Some(12));
+        assert_eq!(bgra_span_len(3, 1, 64), Some(12));
+        assert_eq!(bgra_span_len(2, 3, 8), Some(24));
+        // Exactly the span is enough for the packer.
+        assert_eq!(
+            packed_bgra(&[1, 2, 3, 4, 99, 99, 99, 99, 5, 6, 7, 8], 1, 2, 8),
+            Some(vec![1, 2, 3, 4, 5, 6, 7, 8])
+        );
+        assert_eq!(bgra_span_len(0, 2, 8), None);
+        assert_eq!(bgra_span_len(1, 0, 8), None);
+        assert_eq!(bgra_span_len(2, 2, 4), None, "pitch shorter than a row");
+        assert_eq!(bgra_span_len(usize::MAX, 1, usize::MAX), None);
+        assert_eq!(bgra_span_len(1, usize::MAX, usize::MAX), None);
     }
 
     /// The shared three-card frame: 800x450 BGRA with three closed bright

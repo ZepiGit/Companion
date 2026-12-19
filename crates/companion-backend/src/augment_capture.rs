@@ -7,7 +7,7 @@
 //! and relic trackers, and the scoreboard probe.
 #![cfg(windows)]
 
-use crate::augment_vision::{packed_bgra_into, Rect};
+use crate::augment_vision::{bgra_span_len, packed_bgra_into, Rect};
 use std::time::{Duration, Instant};
 use windows::{
     core::{w, Interface, HSTRING, PWSTR},
@@ -474,23 +474,37 @@ impl Capture {
                 .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                 .map_err(|e| fail("GPU-Puffer", e))?;
         }
-        let packed = if mapped.pData.is_null() {
-            None
-        } else {
-            (mapped.RowPitch as usize)
-                .checked_mul(region.height as usize)
-                .and_then(|size| {
-                    let data =
-                        unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), size) };
-                    packed_bgra_into(
-                        out,
-                        data,
-                        region.width as usize,
-                        region.height as usize,
-                        mapped.RowPitch as usize,
-                    )
-                })
+        // Only the span the rows actually cover is claimed: `Map` guarantees
+        // `RowPitch` bytes from one row start to the next, not padding after
+        // the last row, so `RowPitch * height` could reach past the mapping.
+        let span = bgra_span_len(
+            region.width as usize,
+            region.height as usize,
+            mapped.RowPitch as usize,
+        );
+        let packed = match span {
+            Some(len) if !mapped.pData.is_null() => {
+                // SAFETY: `staging` is a `region.width x region.height` BGRA
+                // (4 bytes per pixel) texture mapped for read just above, and it
+                // stays mapped until the `Unmap` below, after the last use of
+                // `data`. `Map` succeeded and returned a non-null `pData` with
+                // `RowPitch` bytes between row starts, so `len` (every row up to
+                // the last pixel of the last one) lies inside the mapping. The
+                // bytes are only read, and nothing else writes the staging
+                // texture while this thread holds the mapping.
+                let data = unsafe { std::slice::from_raw_parts(mapped.pData.cast::<u8>(), len) };
+                packed_bgra_into(
+                    out,
+                    data,
+                    region.width as usize,
+                    region.height as usize,
+                    mapped.RowPitch as usize,
+                )
+            }
+            _ => None,
         };
+        // SAFETY: `staging` was mapped by the successful `Map` above and is
+        // unmapped exactly once here; `data` is not used past this point.
         unsafe {
             self.context.Unmap(staging, 0);
         }
