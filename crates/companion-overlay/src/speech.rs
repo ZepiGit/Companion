@@ -1118,9 +1118,13 @@ mod win {
     /// `SpGetDescription`: the description in the user's UI language, else
     /// the token's default value.
     fn description(token: &ISpObjectToken) -> Option<String> {
-        // SAFETY: plain registry reads through the token.
+        // SAFETY: a parameterless query of the user's UI language.
         let ui = unsafe { GetUserDefaultUILanguage() };
         let localized = HSTRING::from(sapi::description_value(ui));
+        // SAFETY: plain registry reads through `token`, a live interface the
+        // caller borrows; `localized` outlives the call and the null name asks
+        // for the default value. Each returned string goes to `take`, which
+        // frees it once.
         unsafe {
             token
                 .GetStringValue(&localized)
@@ -1157,6 +1161,7 @@ mod win {
     /// LOCALE_ALLOW_NEUTRAL_NAMES)`); `None` when the conversion fails.
     fn user_ui_language() -> Option<String> {
         lcid_to_locale(
+            // SAFETY: a parameterless query of the user's UI language.
             u32::from(unsafe { GetUserDefaultUILanguage() }),
             LOCALE_ALLOW_NEUTRAL_NAMES,
         )

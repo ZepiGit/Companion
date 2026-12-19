@@ -15,3 +15,19 @@ exclude = ["crates/companion-app"]
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/ZepiGit/Companion"
+# The pinned toolchain in rust-toolchain.toml (1.99.1) is the minimum the
+# members are built and gated with.
+rust-version = "1.99"
+
+# Every unsafe operation carries its own `unsafe` block and every block a
+# `// SAFETY:` comment naming the invariant it relies on; an `unsafe fn` says
+# under `# Safety` what its caller must guarantee. A silently dropped
+# `#[must_use]` value (an ignored Result) is an error in every build, not only
+# under `clippy -D warnings`.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"

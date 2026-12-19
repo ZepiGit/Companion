@@ -265,6 +265,10 @@ fn attach_parent_console() {
         AttachConsole, GetStdHandle, SetStdHandle, ATTACH_PARENT_PROCESS, STD_ERROR_HANDLE,
         STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
+    // SAFETY: every call takes plain values or `w!` literals (static
+    // NUL-terminated wide strings); no security attributes or template are
+    // passed to CreateFileW. The handles it opens are given to the process's
+    // standard slots for the rest of its life, so none is closed here.
     unsafe {
         let _ = AttachConsole(ATTACH_PARENT_PROCESS);
         for (id, name) in [
@@ -805,6 +809,8 @@ pub(crate) fn reassert_root_visibility(title: &str, desired: bool) -> Option<boo
     if crate::window::is_visible(hwnd) == desired {
         return Some(desired);
     }
+    // SAFETY: the handle is passed by value; a window that has gone since
+    // the lookup only makes the call fail.
     unsafe {
         let _ = ShowWindow(hwnd, if desired { SW_SHOWNOACTIVATE } else { SW_HIDE });
     }

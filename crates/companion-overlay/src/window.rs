@@ -180,14 +180,18 @@ mod native {
         let mut applied = APPLIED.lock().unwrap_or_else(|error| error.into_inner());
         let key = hwnd.0 as usize;
         // A recreated viewport must get its first full apply, not its old HWND's state.
+        // SAFETY: a state query on a handle value by value; a handle that no
+        // longer names a window only yields FALSE.
         applied.retain(|handle, _| unsafe {
             IsWindow(Some(HWND(*handle as *mut std::ffi::c_void))).as_bool()
         });
+        // SAFETY: as above, a by-value state query.
         if !(unsafe { IsWindow(Some(hwnd)).as_bool() }) {
             return;
         }
         let current = ex_style(hwnd);
         let actual =
+            // SAFETY: a by-value state query on the window handle.
             window_rect(hwnd).map(|rect| (rect, unsafe { IsWindowVisible(hwnd).as_bool() }));
         // The cache cannot vouch for the layered attributes: a recreated viewport
         // may reuse the old HWND value, and other code can reset the attributes.
@@ -196,6 +200,8 @@ mod native {
         let layered_ok = current & WS_EX_LAYERED.0 == 0 || {
             let mut alpha = 0u8;
             let mut flags = LAYERED_WINDOW_ATTRIBUTES_FLAGS(0);
+            // SAFETY: `alpha` and `flags` are live locals the call writes once;
+            // the colour key is not requested.
             unsafe { GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags)) }
                 .is_ok()
                 && flags.contains(LWA_ALPHA)
@@ -204,6 +210,10 @@ mod native {
         let plan = super::apply_plan(applied.get(&key), command, current, actual, layered_ok);
         let rect = &command.rect;
         let mut succeeded = true;
+        // SAFETY: every call takes `hwnd` and plain values by value (style
+        // bits, flags, the HWND_TOPMOST sentinel); none takes a pointer. A
+        // window destroyed meanwhile only makes the calls fail, which the
+        // `succeeded` flag records for a retry.
         unsafe {
             if plan.geometry_and_visibility {
                 succeeded &= SetWindowPos(
@@ -267,12 +277,14 @@ mod native {
 
     /// The window's current extended style bits.
     pub fn ex_style(hwnd: HWND) -> u32 {
+        // SAFETY: a by-value query; a stale handle reads as 0.
         unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32 }
     }
 
     /// The window's rect in physical pixels, as [`apply`] reads it.
     pub fn window_rect(hwnd: HWND) -> Option<companion_ipc::protocol::message::WindowRect> {
         let mut rect = RECT::default();
+        // SAFETY: `rect` is a live RECT local the call writes once.
         unsafe { GetWindowRect(hwnd, &mut rect) }.ok().map(|()| {
             companion_ipc::protocol::message::WindowRect {
                 x: rect.left,
@@ -287,6 +299,8 @@ mod native {
     /// user switched animations off. A failed query reads as "animations on".
     pub fn client_area_animation_off() -> bool {
         let mut enabled: i32 = 1;
+        // SAFETY: SPI_GETCLIENTAREAANIMATION writes one BOOL (an i32) through
+        // `pvParam`, which points at `enabled`, a live i32 local.
         let queried = unsafe {
             SystemParametersInfoW(
                 SPI_GETCLIENTAREAANIMATION,
@@ -300,6 +314,7 @@ mod native {
 
     /// Whether the window is currently visible, the check the selftest pins.
     pub fn is_visible(hwnd: HWND) -> bool {
+        // SAFETY: a by-value state query; a stale handle yields FALSE.
         unsafe { IsWindowVisible(hwnd).as_bool() }
     }
 
@@ -309,6 +324,8 @@ mod native {
     /// yet.
     pub fn hwnd_by_title(title: &str) -> Option<HWND> {
         let wide = HSTRING::from(title);
+        // SAFETY: `wide` is a NUL-terminated HSTRING that outlives the call;
+        // the null class name matches any class.
         unsafe { FindWindowW(PCWSTR::null(), PCWSTR(wide.as_ptr())) }
             .ok()
             .filter(|hwnd| !hwnd.0.is_null())

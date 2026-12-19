@@ -302,6 +302,7 @@ mod imp {
                 overlay_hwnd: None,
                 helper_hwnd: None,
                 previous_foreground: {
+                    // SAFETY: a parameterless query of the foreground window.
                     let hwnd = unsafe { GetForegroundWindow() };
                     (!hwnd.0.is_null()).then_some(hwnd)
                 },
@@ -366,6 +367,8 @@ mod imp {
             // changes, so the checked window state — not who wrote it last —
             // is what the check pins down.
             let manual = (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) as isize;
+            // SAFETY: the handle and the style bits are passed by value; no
+            // pointer is involved, and a stale handle only makes the call fail.
             unsafe { SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style as isize | manual) };
             let style = ex_style(hwnd);
             checks.toolwindow = style & WS_EX_TOOLWINDOW.0 != 0;
@@ -382,16 +385,14 @@ mod imp {
             // `set_outer_position`), so a cover built from that rect is
             // guaranteed to sit under the sampled pixel.
             let overlay_rect = window::window_rect(hwnd);
-            if let (Some(rect), Ok(hinstance)) = (overlay_rect, unsafe { helper_hinstance(hwnd) }) {
-                self.helper_hwnd = unsafe {
-                    create_helper_window(
-                        hinstance,
-                        rect.x - HELPER_MARGIN,
-                        rect.y - HELPER_MARGIN,
-                        rect.width + 2 * HELPER_MARGIN as u32,
-                        rect.height + 2 * HELPER_MARGIN as u32,
-                    )
-                }
+            if let (Some(rect), Ok(hinstance)) = (overlay_rect, helper_hinstance(hwnd)) {
+                self.helper_hwnd = create_helper_window(
+                    hinstance,
+                    rect.x - HELPER_MARGIN,
+                    rect.y - HELPER_MARGIN,
+                    rect.width + 2 * HELPER_MARGIN as u32,
+                    rect.height + 2 * HELPER_MARGIN as u32,
+                )
                 .ok();
             }
             drop(checks);
@@ -436,7 +437,7 @@ mod imp {
             if let Some(hwnd) = self.overlay_hwnd {
                 // 3e: read the composed desktop; layered windows are part of
                 // the image because of CAPTUREBLT.
-                let captured = unsafe { capture_pixel_checks(hwnd) };
+                let captured = capture_pixel_checks(hwnd);
                 {
                     let mut checks = self.lock_checks();
                     checks.center_green = captured.center_green;
@@ -495,11 +496,16 @@ mod imp {
             // Restore before destroying the helper, while this process may
             // still own the foreground and can hand it back, including on skips.
             if let Some(previous) = self.previous_foreground.take() {
+                // SAFETY: the handle is passed by value; a window that has gone
+                // meanwhile only makes the call fail.
                 unsafe {
                     let _ = SetForegroundWindow(previous);
                 }
             }
             if let Some(helper) = self.helper_hwnd {
+                // SAFETY: `helper` is the window this thread created in
+                // `create_helper_window` (DestroyWindow must run on the creating
+                // thread, which this UI thread is); it is forgotten right after.
                 unsafe {
                     let _ = DestroyWindow(helper);
                 }
@@ -520,16 +526,19 @@ mod imp {
                 return;
             };
             self.apply_window_message(false, rect, false);
+            // SAFETY: the handle is passed by value; no pointers.
             unsafe {
                 let _ = SetForegroundWindow(helper);
             }
             // Windows can refuse foreground activation for a background process.
             // That invalidates the probe rather than proving focus was stolen.
+            // SAFETY: a parameterless query of the foreground window.
             if unsafe { GetForegroundWindow() } != helper {
                 checks.focus_skip_reason = Some("helper_not_foreground");
                 return;
             }
             self.apply_window_message(true, rect, false);
+            // SAFETY: a parameterless query of the foreground window.
             checks.focus_kept_on_show = Some(unsafe { GetForegroundWindow() } == helper);
         }
 
@@ -578,6 +587,8 @@ mod imp {
                 checks.window_shown = window::is_visible(hwnd);
                 checks.window_hardened = Self::hardened_click_through(hwnd);
                 let (mut alpha, mut flags) = (0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+                // SAFETY: `alpha` and `flags` are live locals the call writes
+                // once; the colour key is not requested.
                 let read = unsafe {
                     GetLayeredWindowAttributes(hwnd, None, Some(&mut alpha), Some(&mut flags))
                 };
@@ -614,6 +625,7 @@ mod imp {
             };
             // The hidden state the host's last message left, then the rogue
             // show: exactly the race the reconciliation exists for.
+            // SAFETY: the handle and show commands are passed by value.
             unsafe {
                 let _ = ShowWindow(hwnd, SW_HIDE);
                 let _ = ShowWindow(hwnd, SW_SHOW);
@@ -713,6 +725,7 @@ mod imp {
                 checks.loadscreen_click_through = Self::hardened_click_through(hwnd);
                 // SW_SHOWNOACTIVATE: showing the window must not make it the
                 // foreground window.
+                // SAFETY: a parameterless query of the foreground window.
                 checks.loadscreen_inactive = unsafe { GetForegroundWindow() } != hwnd;
             }
             window::apply(
@@ -742,6 +755,7 @@ mod imp {
                 let mut checks = self.lock_checks();
                 checks.loadscreen_reshown = window::is_visible(hwnd)
                     && Self::loadscreen_at(hwnd, LOADSCREEN_SHOWN)
+                    // SAFETY: a parameterless query of the foreground window.
                     && unsafe { GetForegroundWindow() } != hwnd;
                 checks.loadscreen_click_through_reshown = Self::hardened_click_through(hwnd);
             }
@@ -961,8 +975,10 @@ mod imp {
 
     /// The overlay's own module handle, read from its HWND. Saves the
     /// LibraryLoader feature that `GetModuleHandleW` would need.
-    unsafe fn helper_hinstance(overlay: HWND) -> windows::core::Result<HINSTANCE> {
-        let handle = GetWindowLongPtrW(overlay, GWLP_HINSTANCE);
+    fn helper_hinstance(overlay: HWND) -> windows::core::Result<HINSTANCE> {
+        // SAFETY: a by-value query on the handle; a stale handle reads as 0,
+        // which is turned into an error below.
+        let handle = unsafe { GetWindowLongPtrW(overlay, GWLP_HINSTANCE) };
         if handle == 0 {
             return Err(windows::core::Error::from_win32());
         }
@@ -972,12 +988,19 @@ mod imp {
     /// WNDPROC shim for the helper window: `DefWindowProcW` in windows 0.61 is
     /// a Rust wrapper (`unsafe fn`), not an `extern "system"` fn, so it cannot
     /// be passed to `WNDCLASSW` directly.
+    ///
+    /// # Safety
+    ///
+    /// Only USER32 calls this, as the window procedure of the helper class,
+    /// with the arguments of one message for one of its windows.
     unsafe extern "system" fn helper_wndproc(
         hwnd: HWND,
         msg: u32,
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        // SAFETY: the message is passed on unchanged as USER32 delivered it,
+        // so its parameters are whatever `DefWindowProcW` expects for `msg`.
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
@@ -986,7 +1009,7 @@ mod imp {
     /// one probe can still read it outside the overlay. Assumes 100% display
     /// scale like the Windows CI: egui sizes are logical points, Win32 sizes
     /// physical pixels.
-    unsafe fn create_helper_window(
+    fn create_helper_window(
         hinstance: HINSTANCE,
         x: i32,
         y: i32,
@@ -994,7 +1017,9 @@ mod imp {
         height: u32,
     ) -> windows::core::Result<HWND> {
         let class = w!("companion_selftest_helper");
-        let brush = CreateSolidBrush(COLORREF(0x00FF_00FF)); // magenta, 0x00BBGGRR
+        // SAFETY: takes a colour value only. The brush is owned by the class
+        // for the rest of the process (the selftest exits after its run).
+        let brush = unsafe { CreateSolidBrush(COLORREF(0x00FF_00FF)) }; // magenta, 0x00BBGGRR
         let wndclass = WNDCLASSW {
             style: WNDCLASS_STYLES(0),
             lpfnWndProc: Some(helper_wndproc),
@@ -1007,27 +1032,35 @@ mod imp {
             lpszMenuName: PCWSTR::null(),
             lpszClassName: class,
         };
-        if RegisterClassW(&wndclass) == 0 {
+        // SAFETY: `wndclass` is fully initialised; its class name is a static
+        // `w!` literal and its window procedure a valid `extern "system"` fn,
+        // both of which live for the whole process as a registered class needs.
+        if unsafe { RegisterClassW(&wndclass) } == 0 {
             return Err(windows::core::Error::from_win32());
         }
-        let hwnd = CreateWindowExW(
-            WINDOW_EX_STYLE(0),
-            class,
-            w!("Companion Selftest Helper"),
-            WS_POPUP,
-            x,
-            y,
-            width as i32,
-            height as i32,
-            None,
-            None,
-            Some(hinstance),
-            None,
-        )?;
+        // SAFETY: the class and title are static `w!` literals; there is no
+        // parent, menu or creation parameter, so no pointer outlives the call.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                class,
+                w!("Companion Selftest Helper"),
+                WS_POPUP,
+                x,
+                y,
+                width as i32,
+                height as i32,
+                None,
+                None,
+                Some(hinstance),
+                None,
+            )
+        }?;
         // No UpdateWindow: windows 0.61 does not export it as a free
         // user32 function, and the frame-driven check phases below wait
         // many rendered frames anyway, so queued WM_PAINT is fine.
-        let _ = ShowWindow(hwnd, SW_SHOW);
+        // SAFETY: shows the window just created on this thread, by value.
+        let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
         Ok(hwnd)
     }
 
@@ -1067,7 +1100,7 @@ mod imp {
     /// probe two pixels: the center must be the green rectangle, a pixel near
     /// the top edge must be the magenta helper (nothing painted there, so the
     /// overlay is transparent at that spot).
-    unsafe fn capture_pixel_checks(hwnd: HWND) -> Capture {
+    fn capture_pixel_checks(hwnd: HWND) -> Capture {
         let Some(rect) = window::window_rect(hwnd) else {
             return Capture::FAILED;
         };
@@ -1076,22 +1109,6 @@ mod imp {
             return Capture::FAILED;
         }
 
-        let hdc_screen = GetDC(None);
-        let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
-        let bitmap = CreateCompatibleBitmap(hdc_screen, width, height);
-        let previous = SelectObject(hdc_mem, bitmap.into());
-        let blit = BitBlt(
-            hdc_mem,
-            0,
-            0,
-            width,
-            height,
-            Some(hdc_screen),
-            rect.x,
-            rect.y,
-            SRCCOPY | CAPTUREBLT,
-        );
-
         let mut info = BITMAPINFO::default();
         info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
         info.bmiHeader.biWidth = width;
@@ -1099,16 +1116,47 @@ mod imp {
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB.0;
+        // A 32 bpp row is `width * 4` bytes and already DWORD-aligned, so the
+        // DIB has no row padding: `height` rows fill exactly this buffer.
         let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
-        let copied = GetDIBits(
-            hdc_mem,
-            bitmap,
-            0,
-            height as u32,
-            Some(pixels.as_mut_ptr().cast()),
-            &mut info,
-            DIB_RGB_COLORS,
-        );
+        // SAFETY: the screen DC, the memory DC and the bitmap are created,
+        // used and released in this block on this thread, and the previous
+        // bitmap is selected back before the DC is deleted. GetDIBits writes
+        // `height` scanlines of the 32 bpp, BI_RGB, `width`-wide DIB that `info`
+        // describes into `pixels`, which holds exactly `width * height * 4`
+        // bytes (see above). With BI_RGB at 32 bpp it writes no colour table or
+        // masks into `info.bmiColors`, so the one-entry BITMAPINFO suffices.
+        let (blit, copied) = unsafe {
+            let hdc_screen = GetDC(None);
+            let hdc_mem = CreateCompatibleDC(Some(hdc_screen));
+            let bitmap = CreateCompatibleBitmap(hdc_screen, width, height);
+            let previous = SelectObject(hdc_mem, bitmap.into());
+            let blit = BitBlt(
+                hdc_mem,
+                0,
+                0,
+                width,
+                height,
+                Some(hdc_screen),
+                rect.x,
+                rect.y,
+                SRCCOPY | CAPTUREBLT,
+            );
+            let copied = GetDIBits(
+                hdc_mem,
+                bitmap,
+                0,
+                height as u32,
+                Some(pixels.as_mut_ptr().cast()),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
+            SelectObject(hdc_mem, previous);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(hdc_mem);
+            ReleaseDC(None, hdc_screen);
+            (blit, copied)
+        };
 
         // 32bpp DIB rows are BGRX bytes.
         let pixel = |x: i32, y: i32| {
@@ -1119,11 +1167,6 @@ mod imp {
         let center_green = r < 64 && g > 192 && b < 64;
         let (r, g, b) = pixel(width / 2, 2);
         let edge_magenta = r > 192 && g < 64 && b > 192;
-
-        SelectObject(hdc_mem, previous);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(hdc_mem);
-        ReleaseDC(None, hdc_screen);
 
         // Half the margin left of the overlay, vertically centred: only the
         // helper can be there, so this pixel works whether or not the overlay
@@ -1142,10 +1185,15 @@ mod imp {
 
     /// One pixel of the composed desktop, `(r, g, b)`. `GetPixel` answers
     /// `CLR_INVALID` on failure, which reads as black.
-    unsafe fn desktop_pixel(x: i32, y: i32) -> [u8; 3] {
-        let hdc = GetDC(None);
-        let value = GetPixel(hdc, x, y).0;
-        ReleaseDC(None, hdc);
+    fn desktop_pixel(x: i32, y: i32) -> [u8; 3] {
+        // SAFETY: the screen DC is obtained, read and released in this block
+        // on this thread; the calls take plain values only.
+        let value = unsafe {
+            let hdc = GetDC(None);
+            let value = GetPixel(hdc, x, y).0;
+            ReleaseDC(None, hdc);
+            value
+        };
         [
             (value & 0xFF) as u8,
             ((value >> 8) & 0xFF) as u8,

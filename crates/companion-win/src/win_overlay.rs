@@ -153,12 +153,25 @@ struct LoadingWindows {
     uncertain: bool,
 }
 
+/// `EnumWindows` callback of [`probe_loading_target`]: records every game
+/// window, and marks the result uncertain when a window cannot be read.
+///
+/// # Safety
+///
+/// `lparam` must hold the address of a live `LoadingWindows` that nothing else
+/// accesses while the call runs. `probe_loading_target` guarantees it: it
+/// passes `&mut windows` of its own frame, `EnumWindows` calls back
+/// synchronously before it returns, and the probe does not touch `windows`
+/// until then.
 unsafe extern "system" fn collect_loading_windows(
     hwnd: HWND,
     lparam: LPARAM,
 ) -> windows::core::BOOL {
-    let out = &mut *(lparam.0 as *mut LoadingWindows);
-    if !IsWindow(Some(hwnd)).as_bool() {
+    // SAFETY: per this function's contract, `lparam` is the address of a live,
+    // otherwise unaliased `LoadingWindows` for the duration of the call.
+    let out = unsafe { &mut *(lparam.0 as *mut LoadingWindows) };
+    // SAFETY: a by-value state query on the enumerated handle.
+    if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
         out.uncertain = true;
         return windows::core::BOOL(1);
     }
@@ -169,7 +182,8 @@ unsafe extern "system" fn collect_loading_windows(
     }
     if is_league_game_window_class(&class) {
         let mut pid = 0;
-        if GetWindowThreadProcessId(hwnd, Some(&mut pid)) == 0 || pid == 0 {
+        // SAFETY: `pid` is a live local the call writes once.
+        if unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) } == 0 || pid == 0 {
             out.uncertain = true;
         } else {
             out.candidates.push(LoadingTarget {
@@ -183,6 +197,9 @@ unsafe extern "system" fn collect_loading_windows(
 
 pub fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetProbe {
     let mut windows = LoadingWindows::default();
+    // SAFETY: `collect_loading_windows`' contract holds: the LPARAM is the
+    // address of `windows`, a live local that is not touched until the
+    // synchronous enumeration has returned.
     let enumerated = unsafe {
         EnumWindows(
             Some(collect_loading_windows),
@@ -193,6 +210,7 @@ pub fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetPro
     if !enumerated {
         return LoadingTargetProbe::Unknown;
     }
+    // SAFETY: a parameterless query of the foreground window.
     let foreground = unsafe { GetForegroundWindow() }.0 as isize;
     let target =
         match select_loading_target(previous, &windows.candidates, foreground, windows.uncertain) {
@@ -202,8 +220,12 @@ pub fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetPro
     let hwnd = HWND(target.hwnd as *mut _);
     // Enumeration does not keep the window alive, so validate again before reading its geometry.
     let mut pid = 0;
-    if !unsafe { IsWindow(Some(hwnd)).as_bool() }
+    // SAFETY: a by-value state query; a window gone since the enumeration
+    // yields FALSE.
+    let exists = unsafe { IsWindow(Some(hwnd)).as_bool() };
+    if !exists
         || !is_league_game_window_class(&window_class_name(hwnd))
+        // SAFETY: `pid` is a live local the call writes once.
         || unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) } == 0
         || pid != target.pid
     {
@@ -212,6 +234,7 @@ pub fn probe_loading_target(previous: Option<LoadingTarget>) -> LoadingTargetPro
     LoadingTargetProbe::Present {
         target,
         bounds: client_bounds(hwnd),
+        // SAFETY: a parameterless query of the foreground window.
         foreground: unsafe { GetForegroundWindow() }.0 as isize == target.hwnd,
     }
 }
@@ -287,12 +310,16 @@ fn harden_overlay_window(windows: &dyn OverlayWindows, target: WindowTarget) {
         return;
     };
     let mut pid = 0;
+    // SAFETY: `pid` is a live local the call writes once.
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
     if !may_host_harden_window(pid, std::process::id()) {
         return;
     }
+    // SAFETY: the handle and style bits are passed by value; no pointers. The
+    // window belongs to this process (checked above), and a window destroyed
+    // meanwhile only makes the calls fail.
     unsafe {
         let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let want = cur | (WS_EX_TOOLWINDOW.0 as isize);
@@ -320,6 +347,8 @@ fn reassert_hardening(app: &Handle) {
 
 fn window_class_name(hwnd: HWND) -> String {
     let mut buf = [0u16; 256];
+    // SAFETY: the windows crate passes `buf`'s pointer with its length, so the
+    // call writes at most 256 u16 and returns the count it copied.
     let len = unsafe { GetClassNameW(hwnd, &mut buf) };
     if len <= 0 {
         return String::new();
@@ -329,11 +358,15 @@ fn window_class_name(hwnd: HWND) -> String {
 
 fn window_rect(hwnd: HWND) -> Option<RectPx> {
     let mut r = RECT::default();
+    // SAFETY: `r` is a live RECT local the call writes once.
     unsafe { GetWindowRect(hwnd, &mut r).ok()? };
     Some(r.into())
 }
 
 fn monitor_rect_for(hwnd: HWND) -> Option<RectPx> {
+    // SAFETY: with MONITOR_DEFAULTTONEAREST the monitor handle is always
+    // valid; `info` is a live MONITORINFO whose `cbSize` names exactly that
+    // struct, so the call writes no further than its end.
     unsafe {
         let hmon: HMONITOR = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
         let mut info = MONITORINFO {
@@ -347,8 +380,18 @@ fn monitor_rect_for(hwnd: HWND) -> Option<RectPx> {
     }
 }
 
+/// `EnumWindows` callback of [`z_order_snapshot`]: appends every top-level
+/// window handle in enumeration (z) order.
+///
+/// # Safety
+///
+/// `lparam` must hold the address of a live `Vec<isize>` that nothing else
+/// accesses while the call runs; `z_order_snapshot` passes its own local and
+/// the enumeration calls back synchronously.
 unsafe extern "system" fn collect_z_order(hwnd: HWND, lparam: LPARAM) -> windows::core::BOOL {
-    let out = &mut *(lparam.0 as *mut Vec<isize>);
+    // SAFETY: per this function's contract, `lparam` is the address of a live,
+    // otherwise unaliased `Vec<isize>` for the duration of the call.
+    let out = unsafe { &mut *(lparam.0 as *mut Vec<isize>) };
     out.push(hwnd.0 as isize);
     windows::core::BOOL(1)
 }
@@ -356,6 +399,9 @@ unsafe extern "system" fn collect_z_order(hwnd: HWND, lparam: LPARAM) -> windows
 /// All top-level windows in z-order, topmost first. Window manager query only.
 fn z_order_snapshot() -> Vec<isize> {
     let mut out: Vec<isize> = Vec::new();
+    // SAFETY: `collect_z_order`'s contract holds: the LPARAM is the address of
+    // `out`, a live local that is not touched until the synchronous
+    // enumeration has returned.
     unsafe {
         let _ = EnumWindows(
             Some(collect_z_order),
@@ -422,6 +468,7 @@ fn on_league_foreground(app: &Handle, game_hwnd: HWND) {
 fn on_league_background(app: &Handle) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        // SAFETY: a parameterless query of the foreground window.
         let foreground = unsafe { GetForegroundWindow() };
         let (pid, owner) = foreground_window_owner(Some(&handle), foreground);
         log_foreground(window_class_name(foreground), pid, owner);
@@ -520,6 +567,7 @@ fn check_exclusive_fullscreen(app: &Handle, overlay_win: &dyn OverlayWindows, ga
         return;
     }
     // System-wide notification state. It is not tied to this HWND.
+    // SAFETY: a parameterless query of the shell's notification state.
     let quns_d3d = unsafe { SHQueryUserNotificationState() }
         .map(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
         .unwrap_or(false);
@@ -563,6 +611,8 @@ fn find_league_game_window() -> Option<HWND> {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
+    // SAFETY: `class` is a NUL-terminated wide string that outlives the call;
+    // the null title matches any title.
     let hwnd = unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR::null()) }.ok()?;
     (!hwnd.0.is_null()).then_some(hwnd)
 }
@@ -571,6 +621,7 @@ fn find_league_game_window() -> Option<HWND> {
 pub fn league_game_pid() -> Option<u32> {
     let hwnd = find_league_game_window()?;
     let mut pid = 0;
+    // SAFETY: `pid` is a live local the call writes once.
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     (pid != 0).then_some(pid)
 }
@@ -582,10 +633,12 @@ pub fn league_game_client_bounds() -> Option<RectPx> {
 }
 
 fn client_bounds(hwnd: HWND) -> Option<RectPx> {
+    // SAFETY: a by-value state query on the handle.
     if unsafe { IsIconic(hwnd).as_bool() } {
         return None;
     }
     let mut rect = RECT::default();
+    // SAFETY: `rect` is a live RECT local the call writes once.
     unsafe {
         GetClientRect(hwnd, &mut rect).ok()?;
     }
@@ -593,6 +646,7 @@ fn client_bounds(hwnd: HWND) -> Option<RectPx> {
         return None;
     }
     let mut origin = POINT { x: 0, y: 0 };
+    // SAFETY: `origin` is a live POINT local the call converts in place.
     if !unsafe { ClientToScreen(hwnd, &mut origin).as_bool() } {
         return None;
     }
@@ -606,14 +660,17 @@ fn client_bounds(hwnd: HWND) -> Option<RectPx> {
 
 fn foreground_window_owner(app: Option<&Handle>, hwnd: HWND) -> (u32, ForegroundOwner) {
     let mut pid = 0;
+    // SAFETY: `pid` is a live local the call writes once.
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
     let overlay_pid = app.and_then(|app| app.backend().native_windows.child_pid());
     let game = find_league_game_window();
+    // SAFETY: a by-value state query on the handle.
     let game_available = game.is_some_and(|game| !unsafe { IsIconic(game).as_bool() });
     let game_pid = game.and_then(|game| {
         let mut pid = 0;
+        // SAFETY: `pid` is a live local the call writes once.
         unsafe {
             GetWindowThreadProcessId(game, Some(&mut pid));
         }
@@ -633,6 +690,7 @@ fn foreground_window_owner(app: Option<&Handle>, hwnd: HWND) -> (u32, Foreground
 
 pub fn league_game_is_foreground() -> bool {
     matches!(
+        // SAFETY: a parameterless query of the foreground window.
         foreground_window_owner(APP_HANDLE.get(), unsafe { GetForegroundWindow() }).1,
         ForegroundOwner::Game | ForegroundOwner::Overlay
     )
@@ -662,6 +720,7 @@ pub fn reassert_and_check(app: &Handle) -> bool {
         return false;
     };
     if matches!(
+        // SAFETY: a parameterless query of the foreground window.
         foreground_window_owner(Some(app), unsafe { GetForegroundWindow() }).1,
         ForegroundOwner::Game | ForegroundOwner::Overlay
     ) {
@@ -746,6 +805,8 @@ impl ForegroundHook {
         if let Some(thread_id) = self.thread_id.take() {
             // The queue exists (created before the install was reported), so a quit
             // posted at any time is kept until the pump reads it.
+            // SAFETY: plain values only. `thread_id` names the hook thread,
+            // which is still alive: it is joined only below.
             unsafe {
                 let _ = PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0));
             }
@@ -773,6 +834,11 @@ fn hook_thread(
     ready: std::sync::mpsc::Sender<Option<u32>>,
 ) -> bool {
     let mut msg = MSG::default();
+    // SAFETY: `msg` is a live local every message call reads or writes on this
+    // thread. `event_proc` is an `extern "system"` fn with the WINEVENTPROC
+    // signature and lives for the whole program. The hook is installed,
+    // pumped and removed on this one thread, as `WINEVENT_OUTOFCONTEXT` and
+    // `UnhookWinEvent` require.
     unsafe {
         // Creates the message queue before `ready`, so a `WM_QUIT` posted right
         // after the install report is not lost.
@@ -955,6 +1021,12 @@ mod tests {
     static HOOK_EVENTS: AtomicUsize = AtomicUsize::new(0);
     static HOOK_EVENTS_OTHER_THREAD: AtomicUsize = AtomicUsize::new(0);
 
+    /// Test WINEVENTPROC: counts the events it receives.
+    ///
+    /// # Safety
+    ///
+    /// Only USER32 calls this, through a test hook; the body only bumps a
+    /// static counter and reads none of its arguments.
     unsafe extern "system" fn count_events(
         _hook: HWINEVENTHOOK,
         _event: u32,
@@ -967,6 +1039,12 @@ mod tests {
         HOOK_EVENTS.fetch_add(1, Ordering::SeqCst);
     }
 
+    /// Second test WINEVENTPROC with its own counter.
+    ///
+    /// # Safety
+    ///
+    /// As for [`count_events`]: called only by USER32, and the body reads none
+    /// of its arguments.
     unsafe extern "system" fn count_events_other_thread(
         _hook: HWINEVENTHOOK,
         _event: u32,
@@ -981,6 +1059,9 @@ mod tests {
 
     /// Create and show a window so USER32 emits a real object-show event.
     fn notify_foreground() {
+        // SAFETY: the class and title are static `w!` literals and no parent,
+        // menu or creation data is passed; the window is shown and destroyed
+        // on the thread that created it.
         unsafe {
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(WS_EX_NOACTIVATE.0),

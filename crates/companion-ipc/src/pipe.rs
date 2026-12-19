@@ -600,6 +600,8 @@ impl AsyncWrite for PipeClient {
 struct ProcessToken(HANDLE);
 impl Drop for ProcessToken {
     fn drop(&mut self) {
+        // SAFETY: `self.0` is the token handle `OpenProcessToken` returned in
+        // `current_user_sid`; this guard is its only owner and closes it once.
         let _ = unsafe { CloseHandle(self.0) };
     }
 }
@@ -607,6 +609,9 @@ impl Drop for ProcessToken {
 struct LocalAllocation(HLOCAL);
 impl Drop for LocalAllocation {
     fn drop(&mut self) {
+        // SAFETY: `self.0` is memory a Win32 call allocated with `LocalAlloc`
+        // on our behalf (the SID string, the security descriptor); this guard
+        // is its only owner, frees it once, and nothing reads it afterwards.
         let _ = unsafe { LocalFree(Some(self.0)) };
     }
 }
@@ -615,15 +620,24 @@ impl Drop for LocalAllocation {
 /// token.
 pub fn current_user_sid() -> Result<String, &'static str> {
     let mut handle = HANDLE::default();
+    // SAFETY: `GetCurrentProcess` returns the pseudo handle, valid for the
+    // whole process lifetime; `handle` is a live local the call writes once.
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) }
         .map_err(|_| "identity_unavailable")?;
     let token = ProcessToken(handle);
     let mut length = 0;
+    // SAFETY: `token.0` is an open token with TOKEN_QUERY; no buffer is passed
+    // (size 0), so the call only writes the required size into `length`.
     let _ = unsafe { GetTokenInformation(token.0, TokenUser, None, 0, &mut length) };
     if length < std::mem::size_of::<TOKEN_USER>() as u32 || length > 65536 {
         return Err("identity_unavailable");
     }
+    // `usize` elements, not bytes: TOKEN_USER holds a pointer, so its buffer
+    // must be pointer-aligned for the reinterpretation below.
     let mut buffer = vec![0_usize; (length as usize).div_ceil(std::mem::size_of::<usize>())];
+    // SAFETY: `buffer` owns at least `length` bytes (`length` rounded up to
+    // whole `usize`s) and the call is told exactly `length`, so it writes
+    // inside the allocation.
     unsafe {
         GetTokenInformation(
             token.0,
@@ -634,11 +648,22 @@ pub fn current_user_sid() -> Result<String, &'static str> {
         )
     }
     .map_err(|_| "identity_unavailable")?;
+    // SAFETY: the second query succeeded, so `buffer` holds a TOKEN_USER
+    // written by Windows at its start. The buffer is `usize`-aligned, which
+    // is TOKEN_USER's (pointer) alignment, and `length >= size_of::<TOKEN_USER>()`
+    // was checked above, so the read stays inside it. The reference borrows
+    // `buffer`, which outlives every use of `user` below.
     let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
     let mut text = PWSTR::null();
+    // SAFETY: `user.User.Sid` points into `buffer` (Windows places the SID
+    // after the struct in the same buffer), which is alive for this call;
+    // `text` is a live local the call writes once.
     unsafe { ConvertSidToStringSidW(user.User.Sid, &mut text) }
         .map_err(|_| "identity_unavailable")?;
     let _allocation = LocalAllocation(HLOCAL(text.0.cast()));
+    // SAFETY: on success `text` is a NUL-terminated wide string that
+    // `ConvertSidToStringSidW` allocated; `_allocation` frees it only when
+    // this function returns, after the copy into a `String`.
     unsafe { text.to_string() }.map_err(|_| "identity_unavailable")
 }
 
@@ -680,6 +705,9 @@ pub fn create_with_user_acl(
 ) -> io::Result<NamedPipeServer> {
     let sddl = security_sddl(sid).map_err(io::Error::other)?;
     let mut descriptor = PSECURITY_DESCRIPTOR::default();
+    // SAFETY: the SDDL string is a temporary `HSTRING` alive for the whole
+    // call; `descriptor` is a live local the call writes once; the size
+    // output is not requested.
     unsafe {
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
             &HSTRING::from(sddl),
@@ -695,6 +723,10 @@ pub fn create_with_user_acl(
         lpSecurityDescriptor: descriptor.0,
         bInheritHandle: false.into(),
     };
+    // SAFETY: `attributes` is a fully initialised SECURITY_ATTRIBUTES with
+    // the right `nLength`; it and the descriptor it points to (owned by
+    // `_allocation`) stay alive until this call returns, and CreateNamedPipe
+    // copies the descriptor into the new object rather than keeping it.
     unsafe {
         options.create_with_security_attributes_raw(
             name,
@@ -708,6 +740,8 @@ pub fn create_with_user_acl(
 /// receives the instance still sees every byte the client sent.
 fn peer_attached(pipe: &NamedPipeServer) -> bool {
     let mut available = 0_u32;
+    // SAFETY: the handle belongs to `pipe`, which the borrow keeps open for
+    // the call; no data buffer is passed, and `available` is a live local.
     unsafe {
         PeekNamedPipe(
             HANDLE(pipe.as_raw_handle().cast()),
@@ -737,6 +771,8 @@ fn server_pid(pipe: &NamedPipeClient) -> Option<u32> {
 /// `AsRawHandle` yields `*mut c_void`; the windows crate wraps it in `HANDLE`.
 fn pipe_pid(handle: std::os::windows::io::RawHandle, server: bool) -> Option<u32> {
     let mut pid = 0;
+    // SAFETY: `handle` is the raw handle of a pipe end the caller borrows for
+    // this call, so it is open; `pid` is a live local the call writes once.
     let result = unsafe {
         if server {
             GetNamedPipeServerProcessId(HANDLE(handle.cast()), &mut pid)

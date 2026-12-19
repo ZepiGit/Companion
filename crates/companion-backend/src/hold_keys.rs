@@ -81,6 +81,8 @@ fn key_edges(names: &[String], prev: &[bool], now: &[bool]) -> Vec<(String, bool
 /// reports that in the high bit (0x8000). This is a plain input-state read: no
 /// hook, no injection.
 fn key_is_down(vk: u16) -> bool {
+    // SAFETY: takes a key code by value and no pointers; it only reads the
+    // global key state.
     (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0
 }
 

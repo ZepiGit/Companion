@@ -316,18 +316,25 @@ mod native_window {
 
     pub(super) fn matches(handle: isize, pid: u32, title: &str) -> bool {
         let hwnd = HWND(handle as *mut _);
+        // SAFETY: a state query on the handle by value; a stale or foreign
+        // handle only yields FALSE.
         if !unsafe { IsWindow(Some(hwnd)).as_bool() } {
             return false;
         }
         let mut owner = 0;
+        // SAFETY: `owner` is a live local the call writes once.
         if unsafe { GetWindowThreadProcessId(hwnd, Some(&mut owner)) } == 0 || owner != pid {
             return false;
         }
+        // SAFETY: a query on the handle by value; no pointers.
         let length = unsafe { GetWindowTextLengthW(hwnd) };
         if length <= 0 {
             return false;
         }
         let mut text = vec![0; length as usize + 1];
+        // SAFETY: the windows crate passes `text`'s pointer and length as the
+        // buffer and its capacity, so the call writes at most `text.len()` u16
+        // (NUL included) and returns how many it copied, never more.
         let copied = unsafe { GetWindowTextW(hwnd, &mut text) };
         copied > 0
             && text[..copied as usize]
@@ -342,8 +349,21 @@ mod native_window {
         found: Option<isize>,
     }
 
+    /// `EnumWindows` callback of [`find`]: stops at the first top-level window
+    /// of `pid` whose title is `title`.
+    ///
+    /// # Safety
+    ///
+    /// `data` must hold the address of a live `Search` that nothing else
+    /// accesses while the call runs, and the `title` it borrows must outlive
+    /// the call. `find` guarantees both: it passes `&mut search` of its own
+    /// frame, `EnumWindows` calls back synchronously before returning, and
+    /// `find` does not touch `search` until then. The `isize` round trip erases
+    /// the `Search` lifetime, so the compiler checks none of this.
     unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> windows::core::BOOL {
-        let search = &mut *(data.0 as *mut Search<'_>);
+        // SAFETY: per this function's contract, `data` is the address of a
+        // live, otherwise unaliased `Search` whose `title` outlives the call.
+        let search = unsafe { &mut *(data.0 as *mut Search<'_>) };
         if search.found.is_none() && matches(hwnd.0 as isize, search.pid, search.title) {
             search.found = Some(hwnd.0 as isize);
             return windows::core::BOOL(0);
@@ -358,16 +378,23 @@ mod native_window {
             found: None,
         };
         // FALSE also means the callback found its target and stopped early.
+        // SAFETY: `collect`'s contract holds: the LPARAM is the address of
+        // `search`, a live local (borrowing the caller's `title`) that is not
+        // touched until the synchronous enumeration has returned.
         let _ = unsafe { EnumWindows(Some(collect), LPARAM(&mut search as *mut _ as isize)) };
         search.found
     }
 
     pub(super) fn primary_monitor() -> Option<(i32, i32, u32, u32)> {
+        // SAFETY: plain values only; with MONITOR_DEFAULTTOPRIMARY the result
+        // is always a valid monitor handle.
         let monitor = unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) };
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
+        // SAFETY: `info` is a live MONITORINFO whose `cbSize` names exactly
+        // that struct, so the call writes no further than its end.
         if !unsafe { GetMonitorInfoW(monitor, &mut info).as_bool() } {
             return None;
         }

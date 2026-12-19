@@ -108,6 +108,8 @@ impl Drop for WinRt {
 /// Sets per-monitor DPI awareness for this thread, so window and capture
 /// coordinates are physical pixels regardless of display scaling.
 pub fn per_monitor_dpi_thread() {
+    // SAFETY: takes a predefined awareness-context constant and no pointers;
+    // it changes only this thread's DPI awareness.
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
@@ -122,9 +124,13 @@ pub struct GameWindow {
 /// Finds the running game window. The class, title and process path must match.
 pub fn find_game() -> CaptureResult<GameWindow> {
     let hwnd =
+        // SAFETY: both arguments are `w!` literals, static NUL-terminated
+        // wide strings.
         unsafe { FindWindowW(w!("RiotWindowClass"), w!("League of Legends (TM) Client")) }
             .map_err(|_| "Kein League-Spielfenster mit erwarteter Klasse und Titel".to_string())?;
     let mut pid = 0;
+    // SAFETY: `pid` is a live local the call writes once; a window that has
+    // gone meanwhile only makes the call fail and leave `pid` at 0.
     unsafe {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
     }
@@ -132,10 +138,15 @@ pub fn find_game() -> CaptureResult<GameWindow> {
         return Err("Kein verifizierbarer Spielprozess".into());
     }
     // Only file-path metadata is read; PROCESS_VM_READ is deliberately not requested.
+    // SAFETY: plain values only; the returned handle is closed below.
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
         .map_err(|e| fail("Spielprozess-Pfad nicht lesbar", e))?;
     let mut buffer = [0u16; 32768];
     let mut len = buffer.len() as u32;
+    // SAFETY: `PWSTR` points at `buffer`, a live local array of exactly `len`
+    // u16, the capacity the call is given; it writes at most that many and
+    // stores the written count (without the NUL) back into `len`. `handle` is
+    // the open process handle from above.
     let result = unsafe {
         QueryFullProcessImageNameW(
             handle,
@@ -144,10 +155,14 @@ pub fn find_game() -> CaptureResult<GameWindow> {
             &mut len,
         )
     };
+    // SAFETY: `handle` came from the successful `OpenProcess` above and is
+    // closed exactly once, here.
     unsafe {
         let _ = CloseHandle(handle);
     }
     result.map_err(|e| fail("Spielprozess-Pfad", e))?;
+    // On success `len <= buffer.len()`: the call never reports more than the
+    // capacity it was given.
     let path = String::from_utf16_lossy(&buffer[..len as usize]);
     if !path
         .replace('/', "\\")
@@ -160,6 +175,7 @@ pub fn find_game() -> CaptureResult<GameWindow> {
 }
 
 pub fn is_foreground(window: GameWindow) -> bool {
+    // SAFETY: a parameterless query; the comparison only reads handle values.
     unsafe { GetForegroundWindow() == window.hwnd }
 }
 
@@ -174,12 +190,18 @@ pub struct WindowGeometry {
 
 pub fn geometry(window: GameWindow) -> CaptureResult<WindowGeometry> {
     let hwnd = window.hwnd;
-    if !unsafe { IsWindow(Some(hwnd)).as_bool() } || unsafe { IsIconic(hwnd).as_bool() } {
+    // SAFETY: a state query on the handle by value; a stale handle yields FALSE.
+    let exists = unsafe { IsWindow(Some(hwnd)).as_bool() };
+    // SAFETY: as above; only evaluated for a window that exists.
+    if !exists || unsafe { IsIconic(hwnd).as_bool() } {
         return Err("Spielfenster fehlt oder ist minimiert".into());
     }
     let mut client = RECT::default();
     let mut frame = RECT::default();
     let mut origin = POINT::default();
+    // SAFETY: `client`, `origin` and `frame` are live locals. The DWM call is
+    // given a pointer to `frame` together with `size_of::<RECT>()`, the size of
+    // the RECT that DWMWA_EXTENDED_FRAME_BOUNDS writes, so it stays inside it.
     unsafe {
         GetClientRect(hwnd, &mut client).map_err(|e| fail("Clientbereich", e))?;
         if !ClientToScreen(hwnd, &mut origin).as_bool() {
@@ -207,6 +229,7 @@ pub fn geometry(window: GameWindow) -> CaptureResult<WindowGeometry> {
             width: size(client.left, client.right)?,
             height: size(client.top, client.bottom)?,
         },
+        // SAFETY: a query on the window handle by value; no pointers.
         dpi: unsafe { GetDpiForWindow(hwnd) },
     })
 }
@@ -229,6 +252,8 @@ impl CaptureDevice {
         if self
             .inner
             .as_ref()
+            // SAFETY: `device` is a live ID3D11Device this struct holds a
+            // reference to; the query takes no pointers.
             .is_some_and(|(device, _, _)| unsafe { device.GetDeviceRemovedReason() }.is_err())
         {
             self.inner = None;
@@ -236,6 +261,9 @@ impl CaptureDevice {
         if self.inner.is_none() {
             let mut device = None;
             let mut context = None;
+            // SAFETY: no adapter, software module or feature-level array is
+            // passed; `device` and `context` are live `Option` locals the call
+            // fills with owned interface references.
             unsafe {
                 D3D11CreateDevice(
                     None,
@@ -253,6 +281,8 @@ impl CaptureDevice {
             let device = device.ok_or("D3D11-Gerät fehlt")?;
             let context = context.ok_or("D3D11-Kontext fehlt")?;
             let dxgi: IDXGIDevice = device.cast().map_err(|e| fail("DXGI", e))?;
+            // SAFETY: `dxgi` is a live IDXGIDevice of the device just created;
+            // the call adds its own reference to it.
             let winrt: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi) }
                 .and_then(|device| device.cast())
                 .map_err(|e| fail("WinRT-Gerät", e))?;
@@ -310,6 +340,9 @@ impl Capture {
             let interop =
                 windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
                     .map_err(|e| fail("Capture-Interop", e))?;
+            // SAFETY: `interop` is a live activation-factory interface; the
+            // window handle is passed by value and the item is returned as an
+            // owned reference (a stale handle only makes the call fail).
             let item: GraphicsCaptureItem = unsafe { interop.CreateForWindow(window.hwnd) }
                 .map_err(|e| fail("Capture-Ziel", e))?;
             let size = item.Size().map_err(|e| fail("Capture-Größe", e))?;
@@ -361,7 +394,9 @@ impl Capture {
                 // `Some(..)` keeps the diagnostic text of the earlier optional form.
                 Some(geometry.client),
                 Some(geometry.dpi),
+                // SAFETY: a query on the window handle by value; no pointers.
                 unsafe { GetDpiForWindow(window.hwnd) },
+                // SAFETY: a parameterless query of this thread's state.
                 unsafe { GetThreadDpiAwarenessContext() },
                 is_foreground(window)
             )
@@ -399,6 +434,9 @@ impl Capture {
                 .and_then(|surface| surface.cast())
                 .map_err(|e| fail("Frame-Oberfläche", e))?;
             let texture: ID3D11Texture2D =
+                // SAFETY: `access` is a live interface of the frame's surface,
+                // and `frame` stays open until `copy_region` has used the
+                // texture; the call returns an owned reference.
                 unsafe { access.GetInterface() }.map_err(|e| fail("Frame-Textur", e))?;
             self.copy_region(&texture, region, out)
         })();
@@ -421,6 +459,8 @@ impl Capture {
         out: &mut Vec<u8>,
     ) -> CaptureResult<()> {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
+        // SAFETY: `texture` is a live interface the caller borrows; `desc` is a
+        // live local of the struct type the call fills.
         unsafe {
             texture.GetDesc(&mut desc);
         }
@@ -428,8 +468,12 @@ impl Capture {
             || region.y < 0
             || region.width == 0
             || region.height == 0
-            || region.x as u32 + region.width > desc.Width
-            || region.y as u32 + region.height > desc.Height
+            || (region.x as u32)
+                .checked_add(region.width)
+                .is_none_or(|right| right > desc.Width)
+            || (region.y as u32)
+                .checked_add(region.height)
+                .is_none_or(|bottom| bottom > desc.Height)
         {
             return Err("Ausschnitt liegt außerhalb der Aufnahme".into());
         }
@@ -449,6 +493,9 @@ impl Capture {
         );
         if recreate {
             let mut staging = None;
+            // SAFETY: `desc` is a fully initialised staging-texture description,
+            // no initial data is passed, and `staging` is a live `Option` local
+            // the call fills with an owned reference.
             unsafe {
                 self.device
                     .CreateTexture2D(&desc, None, Some(&mut staging))
@@ -467,6 +514,10 @@ impl Capture {
             back: 1,
         };
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+        // SAFETY: `staging` and `texture` are live textures of the same device
+        // as `self.context`. `source` lies inside `texture` (checked above,
+        // without overflow) and has the size of `staging`, the copy's
+        // destination at (0, 0). `mapped` is a live local the call fills.
         unsafe {
             self.context
                 .CopySubresourceRegion(staging, 0, 0, 0, 0, texture, 0, Some(&source));

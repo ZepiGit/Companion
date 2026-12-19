@@ -432,12 +432,18 @@ pub(crate) mod directwrite {
         let Ok(face) = face.cast::<IDWriteFontFace5>() else {
             return super::Coords::new();
         };
-        if !face.HasVariations().as_bool() {
+        // SAFETY: `face` is a live IDWriteFontFace5 reference obtained from the
+        // caller's live face just above; the query takes no pointers.
+        if !unsafe { face.HasVariations() }.as_bool() {
             return super::Coords::new();
         }
-        let mut values =
-            vec![DWRITE_FONT_AXIS_VALUE::default(); face.GetFontAxisValueCount() as usize];
-        if face.GetFontAxisValues(&mut values).is_err() {
+        // SAFETY: as above, a query on the live face.
+        let count = unsafe { face.GetFontAxisValueCount() } as usize;
+        let mut values = vec![DWRITE_FONT_AXIS_VALUE::default(); count];
+        // SAFETY: the windows crate passes `values`' pointer with its length,
+        // which is the face's own axis count, so DirectWrite writes exactly
+        // that many entries and no more.
+        if unsafe { face.GetFontAxisValues(&mut values) }.is_err() {
             return super::Coords::new();
         }
         coords_from_axis_values(values.iter().map(|axis| (axis.axisTag.0, axis.value)))
