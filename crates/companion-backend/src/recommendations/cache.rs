@@ -69,9 +69,7 @@ impl ColdLoad {
         }
         let mut pending = self.path.lock_recover();
         if let Some(path) = pending.take() {
-            let loaded = std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|s| serde_json::from_str::<Entries>(&s).ok());
+            let loaded = read_capped(&path).and_then(|s| serde_json::from_str::<Entries>(&s).ok());
             if let Some(loaded) = loaded {
                 let now = now_secs();
                 let mut map = map.lock_recover();
@@ -86,6 +84,27 @@ impl ColdLoad {
         // fast path must not see "loaded" before the entries are in the map.
         self.armed.store(false, Ordering::Release);
     }
+}
+
+/// Largest persisted cache file that is read back. A day of provider
+/// responses stays far below it; a larger file is skipped like an unreadable
+/// one (the cache starts empty and the next write replaces it), so a file
+/// that grew or was replaced out of bounds is not read and parsed whole.
+const MAX_PERSISTED_BYTES: u64 = 64 * 1024 * 1024;
+
+/// The persisted file as text, `None` when it is missing, unreadable or larger
+/// than [`MAX_PERSISTED_BYTES`]. The size is checked before the read. Blocking.
+fn read_capped(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() > MAX_PERSISTED_BYTES {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(MAX_PERSISTED_BYTES + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    (text.len() as u64 <= MAX_PERSISTED_BYTES).then_some(text)
 }
 
 impl Default for RecCache {
@@ -149,6 +168,21 @@ impl RecCache {
     /// entry that sits on disk.
     fn ensure_loaded(&self) {
         self.cold.merge_into(&self.map);
+    }
+
+    /// [`ensure_loaded`](Self::ensure_loaded) on the blocking pool. The async
+    /// command entry points call it before the synchronous accessors: the first
+    /// access reads and parses the whole file, and on the UI thread (window
+    /// commands) or a runtime worker that must not run inline. Afterwards the
+    /// accessors' own `ensure_loaded` takes the fast path. If the task does not
+    /// run (runtime shutdown), the synchronous path still loads the file, so a
+    /// cold cache never answers "missing" for an entry on disk.
+    pub(crate) async fn ensure_loaded_async(&self) {
+        if !self.cold.armed.load(Ordering::Acquire) {
+            return;
+        }
+        let (cold, map) = (Arc::clone(&self.cold), Arc::clone(&self.map));
+        let _ = tokio::task::spawn_blocking(move || cold.merge_into(&map)).await;
     }
 
     fn persist(&self) {
@@ -436,6 +470,34 @@ mod tests {
         assert!(final_map.contains_key("key1"));
         assert!(final_map.contains_key("key2"));
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// The async entry points load the persisted file on the blocking pool; the
+    /// synchronous accessors then find it merged. A file above the size cap is
+    /// skipped like an unreadable one.
+    #[tokio::test]
+    async fn ensure_loaded_async_merges_the_file_and_skips_an_oversized_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rec_cache.json");
+        let entries: Entries = HashMap::from([("k".to_string(), (now_secs(), json!({ "a": 1 })))]);
+        std::fs::write(&path, serde_json::to_string(&entries).unwrap()).unwrap();
+        let cache = RecCache::default();
+        cache.init_persistence(path.clone());
+        cache.ensure_loaded_async().await;
+        assert!(!cache.cold.armed.load(Ordering::Acquire));
+        assert_eq!(
+            cache.map.lock_recover().get("k").map(|(_, v)| v.clone()),
+            Some(json!({ "a": 1 }))
+        );
+
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(MAX_PERSISTED_BYTES + 1).unwrap();
+        drop(file);
+        assert_eq!(read_capped(&path), None);
+        let cache = RecCache::default();
+        cache.init_persistence(path);
+        cache.ensure_loaded_async().await;
+        assert!(cache.map.lock_recover().is_empty());
     }
 
     /// A failed write stays pending, so an unchanged resolved put or the next read

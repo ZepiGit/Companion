@@ -25,6 +25,8 @@ pub(crate) async fn fetch_probuilds(
     champion_id: i64,
 ) -> Result<Value, String> {
     let cache = backend.rec_cache;
+    // Reads the persisted cache file off this thread on the first use.
+    cache.ensure_loaded_async().await;
     let key = format!("pb:{champion_id}");
     // Single-flight: parallel calls for the same champion wait here. The cache check
     // below is the second check, after the wait.

@@ -230,6 +230,8 @@ pub(crate) async fn get_pick_suggestions(
                 .collect()
         };
         let cache = backend.rec_cache;
+        // Reads the persisted cache file off this thread on the first use.
+        cache.ensure_loaded_async().await;
         // Enrich independent candidates with at most four requests in flight. The
         // index keeps each result matched to its candidate when responses arrive out
         // of order. Failed fetches stay as neutral meta values.

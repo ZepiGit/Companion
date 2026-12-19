@@ -185,6 +185,8 @@ pub(crate) async fn fetch_tier_list(
     region: Option<String>,
 ) -> Result<Value, String> {
     let cache = backend.rec_cache;
+    // Reads the persisted cache file off this thread on the first use.
+    cache.ensure_loaded_async().await;
     let queue = tier_queue(&queue).map_err(|error| error.to_string())?;
     let role = if queue == "SR" {
         tier_role(role.as_deref()).map_err(|error| error.to_string())?

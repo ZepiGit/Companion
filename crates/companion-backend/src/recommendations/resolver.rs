@@ -582,6 +582,8 @@ pub async fn fetch_recommendations(
     mode_variant: Option<String>,
 ) -> Result<Value, String> {
     let cache = backend.rec_cache;
+    // Reads the persisted cache file off this thread on the first use.
+    cache.ensure_loaded_async().await;
     let tier = trends_tier(tier.as_deref());
     let reg = normalize_region(&region);
     let position = position.to_ascii_uppercase();

@@ -60,6 +60,8 @@ pub(crate) async fn fetch_mayhem_augments(
     champion_id: i64,
 ) -> Result<Value, String> {
     let cache = backend.rec_cache;
+    // Reads the persisted cache file off this thread on the first use.
+    cache.ensure_loaded_async().await;
     let slug_lower = slug.trim().to_lowercase();
     if slug_lower.is_empty()
         || !slug_lower

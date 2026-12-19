@@ -222,6 +222,8 @@ pub async fn fetch_champion_trends(
     champion_id: Option<i64>,
 ) -> Result<Value, String> {
     let cache = backend.rec_cache;
+    // Reads the persisted cache file off this thread on the first use.
+    cache.ensure_loaded_async().await;
     let champion_id = match champion_id {
         Some(id) if id > 0 => id,
         Some(_) => return Err("context-mismatch: invalid champion ID".into()),
