@@ -10,7 +10,7 @@
 //! this one and the native overlay bridge's snapshot pipe.
 
 use std::io;
-use std::os::windows::io::AsRawHandle;
+use std::os::windows::io::{AsHandle, AsRawHandle};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
@@ -27,7 +27,7 @@ use windows::Win32::Security::{
     TOKEN_USER,
 };
 use windows::Win32::System::Pipes::{
-    GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, PeekNamedPipe,
+    DisconnectNamedPipe, GetNamedPipeClientProcessId, GetNamedPipeServerProcessId, PeekNamedPipe,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -319,27 +319,40 @@ impl PipeServer {
     /// handle, and empties what the transport read ahead for the client that
     /// is being turned away. `DisconnectNamedPipe` answers
     /// `ERROR_PIPE_NOT_CONNECTED` when nothing is attached — that is the state
-    /// wanted here, not a failure. A reset that fails at all leaves the
-    /// instance in `self`, so the caller decides whether to replace it.
+    /// wanted here, not a failure. A disconnect that fails leaves the instance
+    /// in `self`, so the caller decides whether to replace it.
+    ///
+    /// The instance stays in `self` across both awaits: the blocking
+    /// disconnect works on a duplicate of its handle and the drain borrows it.
+    /// `accept` may be dropped at either await (the host cancels it when the
+    /// overlay process ends), and the listening instance must survive that,
+    /// as `accept` promises.
     async fn reset_instance(&mut self) -> io::Result<()> {
-        let pipe = self.take_instance();
-        let (mut pipe, disconnected) = match disconnect(pipe).await {
-            Ok(parts) => parts,
-            Err(error) => return Err(error),
+        let disconnected = match disconnect(self.held_instance()).await {
+            Ok(result) => result,
+            Err(error) => {
+                // The disconnect is still blocked on its duplicate handle, so
+                // the instance stays attached to the rejected client until it
+                // returns. Close our handle too: the caller creates the
+                // replacement, and with one instance that can only succeed
+                // once every handle to this one is closed.
+                drop(self.take_instance());
+                return Err(error);
+            }
         };
         match disconnected {
             Ok(()) => {}
             Err(error) if error.raw_os_error() == Some(ERROR_PIPE_NOT_CONNECTED) => {}
             Err(error) => {
-                self.instance = Some(pipe);
                 return Err(io::Error::new(
                     error.kind(),
                     format!("disconnecting a client on {} failed: {error}", log_name()),
                 ));
             }
         }
-        drain(&mut pipe).await;
-        self.instance = Some(pipe);
+        if let Some(pipe) = self.instance.as_mut() {
+            drain(pipe).await;
+        }
         Ok(())
     }
 
@@ -384,18 +397,22 @@ impl PipeServer {
     }
 }
 
-/// Disconnects `pipe` from the client just turned away and hands the instance
-/// back for the next one together with the call's own result, so the caller
-/// keeps the handle even when the disconnect failed. `DisconnectNamedPipe` is
-/// a synchronous Win32 call that waits for the client to take what the server
-/// wrote, so it runs on a blocking thread: on the runtime thread it would
-/// stall every task and timer of the process, this wait's own deadline
-/// included. Only the wait itself is an error here (the blocking task died or
-/// ran past its budget), and then the instance is gone.
-async fn disconnect(pipe: NamedPipeServer) -> io::Result<(NamedPipeServer, io::Result<()>)> {
+/// Disconnects `pipe` from the client just turned away and returns the call's
+/// own result. `DisconnectNamedPipe` is a synchronous Win32 call that waits
+/// for the client to take what the server wrote, so it runs on a blocking
+/// thread: on the runtime thread it would stall every task and timer of the
+/// process, this wait's own deadline included. The blocking thread gets a
+/// duplicate of the handle, not the instance, so the instance never leaves
+/// its owner: if the caller is cancelled, only the duplicate is closed, once
+/// the call returns. Only the wait itself is an error here (the handle could
+/// not be duplicated, the blocking task died or ran past its budget).
+async fn disconnect(pipe: &NamedPipeServer) -> io::Result<io::Result<()>> {
+    let handle = pipe.as_handle().try_clone_to_owned()?;
     let task = tokio::task::spawn_blocking(move || {
-        let result = pipe.disconnect();
-        (pipe, result)
+        // SAFETY: `handle` is an owned duplicate of the server end of the
+        // pipe instance, open until this closure returns and drops it;
+        // DisconnectNamedPipe acts on the instance through any server handle.
+        unsafe { DisconnectNamedPipe(HANDLE(handle.as_raw_handle())) }.map_err(win32_io_error)
     });
     let waited = tokio::time::timeout(DISCONNECT_BUDGET, task)
         .await
@@ -407,14 +424,30 @@ async fn disconnect(pipe: NamedPipeServer) -> io::Result<(NamedPipeServer, io::R
                 ),
             )
         })?;
-    // The instance travels back with the disconnect's own result: a failed
-    // `DisconnectNamedPipe` must not close the handle under a client that is
-    // still attached to it.
     waited.map_err(|error| {
         io::Error::other(format!(
             "the task that disconnects a rejected client failed: {error}"
         ))
     })
+}
+
+/// The Win32 code an HRESULT carries, if it is one made by
+/// `HRESULT_FROM_WIN32`: severity bit set, `FACILITY_WIN32` (7), the code in
+/// the low 16 bits.
+fn win32_error_code(hresult: i32) -> Option<i32> {
+    let bits = hresult as u32;
+    (bits & 0xFFFF_0000 == 0x8007_0000).then_some((bits & 0xFFFF) as i32)
+}
+
+/// The `io::Error` for a failed Win32 call, with the Win32 code as its raw OS
+/// error. `windows::core::Error` carries an HRESULT, and its own conversion
+/// keeps that HRESULT as the raw code, so a `raw_os_error()` comparison with a
+/// Win32 constant such as `ERROR_PIPE_NOT_CONNECTED` would never match.
+fn win32_io_error(error: windows::core::Error) -> io::Error {
+    match win32_error_code(error.code().0) {
+        Some(code) => io::Error::from_raw_os_error(code),
+        None => io::Error::other(error),
+    }
 }
 
 /// Empties what the transport buffered for the client just turned away, so the
@@ -713,4 +746,25 @@ fn pipe_pid(handle: std::os::windows::io::RawHandle, server: bool) -> Option<u32
     };
     result.ok()?;
     (pid > 0).then_some(pid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The reset path compares the disconnect's error with the Win32 code
+    /// `ERROR_PIPE_NOT_CONNECTED`, so the HRESULT the windows crate reports
+    /// must come back as that bare code.
+    #[test]
+    fn a_win32_hresult_yields_its_win32_code() {
+        let not_connected = windows::core::HRESULT::from_win32(ERROR_PIPE_NOT_CONNECTED as u32);
+        assert_eq!(
+            win32_error_code(not_connected.0),
+            Some(ERROR_PIPE_NOT_CONNECTED)
+        );
+        let error = win32_io_error(windows::core::Error::from_hresult(not_connected));
+        assert_eq!(error.raw_os_error(), Some(ERROR_PIPE_NOT_CONNECTED));
+        // A non-Win32 HRESULT (E_FAIL) has no Win32 code to report.
+        assert_eq!(win32_error_code(0x8000_4005_u32 as i32), None);
+    }
 }
