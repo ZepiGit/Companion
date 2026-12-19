@@ -95,6 +95,12 @@ fn riot_key(storage: &Storage) -> Option<String> {
         .filter(|key| !key.trim().is_empty())
 }
 
+/// The most a Riot Web API reply may hold once decoded. Match documents are a
+/// few hundred KB and a long game's v5 timeline a few MB; the shared client
+/// decodes gzip and brotli, so without a limit a small compressed reply could
+/// grow until the allocation fails and takes the process down.
+const MAX_RIOT_BODY: usize = 8 * 1024 * 1024;
+
 /// GET against the Riot web API with X-Riot-Token. A 404 returns `Ok(None)`, the
 /// same as lcu_get: a missing resource is not an error. 403, 429, and other
 /// failures return a plain-text error for the UI.
@@ -108,10 +114,14 @@ async fn riot_get(url: &str, key: &str) -> Result<Option<Value>, String> {
         .map_err(|e| format!("Riot API: {e}"))?;
     match response.status().as_u16() {
         200..=299 => {
-            let value = response
-                .json::<Value>()
+            let body = crate::http::read_bounded(response, MAX_RIOT_BODY)
                 .await
-                .map_err(|e| format!("Riot API: {e}"))?;
+                .map_err(|error| match error {
+                    crate::http::BodyError::TooLarge => "Riot API: Antwort zu groß".to_string(),
+                    crate::http::BodyError::Transport(e) => format!("Riot API: {e}"),
+                })?;
+            let value =
+                serde_json::from_slice::<Value>(&body).map_err(|e| format!("Riot API: {e}"))?;
             Ok(Some(value))
         }
         404 => Ok(None),
