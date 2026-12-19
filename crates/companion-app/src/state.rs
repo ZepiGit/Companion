@@ -660,9 +660,18 @@ impl AppState {
         use companion_core::patch::StartDecision;
         match evaluation.decision {
             StartDecision::Initialise => {
-                let _ = self
+                // No badge on a first start, but a lost waterline makes the
+                // next start a first start again, which would swallow the
+                // badge of a patch that lands in between: say so in the log.
+                let result = self
                     .store_set_tracked(PrefKeys::PATCH_SEEN_V1, &family.as_str())
                     .await;
+                if result.is_err() {
+                    log_error(&format!(
+                        "persisting patchSeen_v1={} failed; the next start is a first start again",
+                        family.as_str()
+                    ));
+                }
             }
             StartDecision::NewPatch => {
                 if !*self.patch_visited.peek() {
