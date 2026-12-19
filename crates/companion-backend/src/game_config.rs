@@ -376,7 +376,7 @@ pub async fn set_borderless_windowed() -> Result<bool, GameConfigError> {
 /// use temp files. The decision reads the file rather than the cache: a mode changed
 /// in-game during the cache TTL must not produce a false no-op.
 fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
-    let content = fs::read_to_string(config_path)?;
+    let content = read_plain_file(config_path)?;
     if window_mode_in(&content)? == Some(2) {
         return Ok(false);
     }
@@ -388,6 +388,45 @@ fn set_borderless_at(config_path: &Path) -> Result<bool, GameConfigError> {
         .map_err(GameConfigError::WriteError)?;
     invalidate_cache();
     Ok(true)
+}
+
+/// Reads game.cfg for the switch and refuses a link in its place.
+///
+/// The probed install folders can be writable by other accounts on the
+/// machine. A link named game.cfg there would make the switch read the file it
+/// points to with this user's rights and write that content back into the
+/// folder, as the backup and as the new config, where the other account can
+/// read it. On Windows the link itself is opened and the check runs on that
+/// handle, so the file that was checked is the file that is read.
+fn read_plain_file(path: &Path) -> std::io::Result<String> {
+    use std::io::Read as _;
+
+    let not_plain = || {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "game.cfg is not a regular file",
+        )
+    };
+    if fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(not_plain());
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // Opens a reparse point itself instead of what it points to, so a
+        // link put in place after the check above is seen by the one below.
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let mut file = options.open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(not_plain());
+    }
+    let mut content = String::new();
+    file.read_to_string(&mut content)?;
+    Ok(content)
 }
 
 /// Puts back the window mode the last borderless switch replaced.
@@ -757,6 +796,33 @@ Width=2560
             assert_eq!(fs::read_to_string(&backup).unwrap(), original);
             assert!(!set_borderless_at(&path).unwrap());
         }
+    }
+
+    /// A link named game.cfg is refused before anything is read through it:
+    /// its target is neither copied into a backup nor rewritten. Creating a
+    /// link needs a privilege on Windows; without it there is nothing to test.
+    #[cfg(windows)]
+    #[test]
+    fn test_set_borderless_refuses_a_link_named_game_cfg() {
+        let _cache_guard = lock_cache();
+        let temp = TempDir::new().unwrap();
+        let target = temp.path().join("elsewhere.txt");
+        let original = "[General]\r\nWindowMode=1\r\n";
+        fs::write(&target, original).unwrap();
+        let path = temp.path().join("game.cfg");
+        if std::os::windows::fs::symlink_file(&target, &path).is_err() {
+            return;
+        }
+        assert!(matches!(
+            set_borderless_at(&path),
+            Err(GameConfigError::ReadError(_))
+        ));
+        assert_eq!(fs::read_to_string(&target).unwrap(), original);
+        assert!(!backup_path(&path).exists());
+        assert!(fs::symlink_metadata(&path)
+            .unwrap()
+            .file_type()
+            .is_symlink());
     }
 
     #[test]
