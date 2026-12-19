@@ -761,15 +761,13 @@ async fn current_puuid(lcu: &impl LcuReader) -> Option<String> {
 
 /// Number of stored games for an account. A read failure is an `Err` the caller
 /// propagates; zero is the deep-first-sync case.
-pub(crate) fn count_for(state: &Storage, puuid: &str) -> Result<i64, String> {
-    state.with_connection(|conn| {
-        conn.query_row(
-            "SELECT COUNT(*) FROM matches WHERE puuid = ?1",
-            params![puuid],
-            |r| r.get::<_, i64>(0),
-        )
-        .map_err(|e| e.to_string())
-    })
+pub(crate) fn count_for(conn: &Connection, puuid: &str) -> Result<i64, String> {
+    conn.query_row(
+        "SELECT COUNT(*) FROM matches WHERE puuid = ?1",
+        params![puuid],
+        |r| r.get::<_, i64>(0),
+    )
+    .map_err(|e| e.to_string())
 }
 
 /// The most recently synced account. The app has exactly one logged-in player at a
@@ -795,22 +793,20 @@ fn latest_puuid(conn: &Connection) -> Result<Option<String>, String> {
 /// Only the newest `MAX_PAGES` pages of stored games count, the window a sync pages
 /// through. An older row is out of the sync's reach for good (only the detail backfill
 /// can still complete it), and counting it would make every sync walk all pages again.
-fn needs_damage_backfill(state: &Storage, puuid: &str) -> Result<bool, String> {
-    state.with_connection(|conn| {
-        conn.query_row(
-            "SELECT EXISTS(
-                     SELECT 1 FROM (
-                         SELECT total_damage_to_champions FROM matches
-                          WHERE puuid = ?1
-                          ORDER BY game_creation DESC
-                          LIMIT ?2
-                     ) WHERE total_damage_to_champions IS NULL
-                 )",
-            params![puuid, MAX_PAGES * PAGE],
-            |r| r.get::<_, bool>(0),
-        )
-        .map_err(|e| e.to_string())
-    })
+fn needs_damage_backfill(conn: &Connection, puuid: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(
+                 SELECT 1 FROM (
+                     SELECT total_damage_to_champions FROM matches
+                      WHERE puuid = ?1
+                      ORDER BY game_creation DESC
+                      LIMIT ?2
+                 ) WHERE total_damage_to_champions IS NULL
+             )",
+        params![puuid, MAX_PAGES * PAGE],
+        |r| r.get::<_, bool>(0),
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn write_page_transaction_with<F>(
@@ -883,19 +879,29 @@ fn detail_backfill_candidates(
 /// client is disconnected or the DB is not ready. Never panics, because a failed sync
 /// must not take the app down. The DB lock is never held across an await. This is the
 /// same rule as the LCU locks in game_watcher.
+///
+/// Every database step runs on the blocking pool (`with_connection_blocking`): the
+/// caller is a runtime worker or, for the window's command, the UI thread, and a
+/// transaction can wait up to SQLite's busy timeout on a foreign file lock.
 pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value, String> {
     let Some(puuid) = current_puuid(lcu).await else {
         return Err("disconnected".into());
     };
     // Storage initialization runs in a blocking task at startup. If it has not
-    // finished, abort cleanly instead of waiting. The next trigger (connect,
-    // EndOfGame, sync button) retries.
-    state.with_connection(|_| Ok(()))?;
-
+    // finished, the first database step below fails cleanly instead of waiting.
+    // The next trigger (connect, EndOfGame, sync button) retries.
+    //
     // Is anything stored for this account yet? This decides between a deep first
     // sync and a short catch-up. A deep sync runs for an empty DB, and once after
     // migration v4 so that existing games get their champion damage filled in.
-    let deep = count_for(state, &puuid)? == 0 || needs_damage_backfill(state, &puuid)?;
+    let deep = {
+        let puuid = puuid.clone();
+        state
+            .with_connection_blocking(move |conn| {
+                Ok(count_for(conn, &puuid)? == 0 || needs_damage_backfill(conn, &puuid)?)
+            })
+            .await?
+    };
 
     let mut synced = 0i64;
     for page in 0..MAX_PAGES {
@@ -905,17 +911,26 @@ pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value,
             "/lol-match-history/v1/products/lol/{}/matches?begIndex={beg}&endIndex={end}",
             crate::url::url_encode(&puuid)
         );
-        let mh = lcu
+        let mut mh = lcu
             .fetch(&path)
             .await
             .ok_or_else(|| "LCU-Match-History-Abfrage fehlgeschlagen".to_string())?;
-        let games: &[Value] = match mh["games"]["games"].as_array() {
-            Some(g) if !g.is_empty() => g,
-            Some(_) => break, // An empty page marks the end of history.
-            None => return Err("LCU lieferte kein gueltiges Match-History-Format".into()),
+        // Taken out of the response: the page moves to the blocking pool.
+        let mut games = match mh.pointer_mut("/games/games").map(Value::take) {
+            Some(Value::Array(g)) if !g.is_empty() => g,
+            Some(Value::Array(_)) => break, // An empty page marks the end of history.
+            _ => return Err("LCU lieferte kein gueltiges Match-History-Format".into()),
         };
+        // The request asked for `PAGE` games; anything beyond that is not part of
+        // this page, and it would only lengthen the transaction.
+        games.truncate(PAGE as usize);
 
-        let fresh = state.with_connection(|conn| write_page_transaction(conn, &puuid, games))?;
+        let fresh = {
+            let puuid = puuid.clone();
+            state
+                .with_connection_blocking(move |conn| write_page_transaction(conn, &puuid, &games))
+                .await?
+        };
         synced += fresh;
 
         // Catch-up sync: once a page brings nothing new, everything older is already
@@ -932,7 +947,12 @@ pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value,
     // account does not flood the client. The backfill converges across connect,
     // EndOfGame, and the sync button.
     let mut detail_backfilled = 0i64;
-    let candidates = state.with_connection(|conn| detail_backfill_candidates(conn, &puuid, 25))?;
+    let candidates = {
+        let puuid = puuid.clone();
+        state
+            .with_connection_blocking(move |conn| detail_backfill_candidates(conn, &puuid, 25))
+            .await?
+    };
 
     for game_id in candidates {
         if detail_recently_failed(game_id) {
@@ -963,8 +983,9 @@ pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value,
         // The upsert adds the missing teammates. The account's own row stays
         // (the tests cover this dedupe behavior). A failure must not fail the whole
         // sync, so the loop continues.
+        let puuid = puuid.clone();
         if state
-            .with_connection(|conn| {
+            .with_connection_blocking(move |conn| {
                 write_page_transaction(conn, &puuid, &[detail])?;
                 // NULL after a successful detail fetch means the source did not know the
                 // icon. Sentinel 0 prevents an endless sync loop. A positive value seen
@@ -978,6 +999,7 @@ pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value,
                 .map_err(|e| e.to_string())?;
                 Ok(())
             })
+            .await
             .is_ok()
         {
             detail_backfilled += 1;
@@ -987,9 +1009,10 @@ pub(crate) async fn sync(state: &Storage, lcu: &impl LcuReader) -> Result<Value,
         }
     }
 
-    Ok(
-        json!({ "synced": synced, "total": count_for(state, &puuid)?, "detailBackfilled": detail_backfilled }),
-    )
+    let total = state
+        .with_connection_blocking(move |conn| count_for(conn, &puuid))
+        .await?;
+    Ok(json!({ "synced": synced, "total": total, "detailBackfilled": detail_backfilled }))
 }
 
 /// Command: reads filtered history from the DB, newest first. `queue_id = None`

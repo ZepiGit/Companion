@@ -477,12 +477,19 @@ pub async fn riot_backfill(
     // Fetch the details and write them through upsert_game, one transaction per match.
     // A partial sync stays consistent when it is aborted. A durable completion proof lets
     // later manual backfills skip only validated details; skipped IDs do not consume a
-    // request or a throttle delay.
+    // request or a throttle delay. The database steps run on the blocking pool: the
+    // window's command is polled on the UI thread, and each step can wait up to
+    // SQLite's busy timeout on a foreign file lock.
     let mut synced = 0i64;
     for (index, match_id) in match_ids.iter().enumerate() {
-        let complete = storage.with_connection(|conn| {
-            v5_completion_exists(conn, match_id, &account_puuid).map_err(|error| error.to_string())
-        });
+        let complete = {
+            let (match_id, puuid) = (match_id.clone(), account_puuid.clone());
+            storage
+                .with_connection_blocking(move |conn| {
+                    v5_completion_exists(conn, &match_id, &puuid).map_err(|error| error.to_string())
+                })
+                .await
+        };
         match complete {
             Ok(true) => continue,
             Ok(false) => {}
@@ -500,12 +507,15 @@ pub async fn riot_backfill(
             Ok(Some(detail)) => {
                 // Every answered detail is stored as before; only a complete one earns
                 // the proof that lets a later run skip it.
-                let proven_id = complete_v5_detail(&detail, match_id, &account_puuid)
-                    .then_some(match_id.as_str());
+                let proven_id =
+                    complete_v5_detail(&detail, match_id, &account_puuid).then(|| match_id.clone());
                 let lcu_shaped = parse_match_v5_row(&detail);
-                let outcome = storage.with_connection(|conn| {
-                    store_backfill_match(conn, &account_puuid, &lcu_shaped, proven_id)
-                });
+                let puuid = account_puuid.clone();
+                let outcome = storage
+                    .with_connection_blocking(move |conn| {
+                        store_backfill_match(conn, &puuid, &lcu_shaped, proven_id.as_deref())
+                    })
+                    .await;
                 match outcome {
                     Ok(crate::match_history::UpsertOutcome::Inserted) => synced += 1,
                     Ok(_) => {}
@@ -538,7 +548,10 @@ pub async fn riot_backfill(
         tokio::time::sleep(Duration::from_millis(60)).await;
     }
 
-    let total = crate::match_history::count_for(storage, &account_puuid).unwrap_or(0);
+    let total = storage
+        .with_connection_blocking(move |conn| crate::match_history::count_for(conn, &account_puuid))
+        .await
+        .unwrap_or(0);
 
     let mut answer = json!({ "synced": synced, "total": total, "stoppedAt": match_ids.len() });
     if let Some(error) = list_error {

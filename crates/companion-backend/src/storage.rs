@@ -15,7 +15,12 @@ use companion_ipc::commands::STORAGE_CONFLICT_PREFIX;
 use companion_ipc::{AppStorageChangedPayload, EventName};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
-use std::{borrow::Cow, collections::BTreeMap, path::Path, sync::Mutex};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 const MAX_KEY_BYTES: usize = 128;
 const MAX_VALUE_BYTES: usize = 5 * 1024 * 1024;
@@ -251,7 +256,9 @@ const MIGRATIONS: &[&str] = &[
 
 #[derive(Default)]
 pub struct Storage {
-    connection: Mutex<Option<Connection>>,
+    /// Shared so `with_connection_blocking` can hand the connection to the
+    /// blocking pool, which needs an owned (`'static`) handle.
+    connection: Arc<Mutex<Option<Connection>>>,
     /// Permanent init error (permissions, disk, or a schema that is too new). `None`
     /// while the blocking task is still running or has succeeded.
     init_error: Mutex<Option<String>>,
@@ -305,6 +312,32 @@ impl Storage {
             .as_ref()
             .ok_or("Storage ist noch nicht initialisiert")?;
         f(connection)
+    }
+
+    /// [`with_connection`](Self::with_connection) on tokio's blocking pool, for
+    /// async callers. A transaction waits on the storage mutex and on SQLite's
+    /// `busy_timeout` (up to 5 s under a foreign file lock), and that wait must
+    /// not hold the thread that polls the caller: a runtime worker, or the UI
+    /// thread for a window command. Same result and same "not initialized"
+    /// error as `with_connection`; a panic in `f` is resumed on the caller.
+    pub(crate) async fn with_connection_blocking<T, F>(&self, f: F) -> Result<T, String>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Connection) -> Result<T, String> + Send + 'static,
+    {
+        let connection = Arc::clone(&self.connection);
+        let task = tokio::task::spawn_blocking(move || {
+            let guard = connection.lock_recover();
+            let connection = guard
+                .as_ref()
+                .ok_or("Storage ist noch nicht initialisiert")?;
+            f(connection)
+        });
+        match task.await {
+            Ok(result) => result,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     /// The raw text of one `app_state` value: `Ok(None)` when the key is
@@ -970,6 +1003,28 @@ mod tests {
         // storage_initialize waits for this flag; a poisoned lock must not hide
         // the open connection from it.
         assert!(storage.is_initialized());
+    }
+
+    #[tokio::test]
+    async fn with_connection_blocking_matches_with_connection() {
+        let storage = Storage::default();
+        assert_eq!(
+            storage.with_connection_blocking(|_| Ok(())).await,
+            Err("Storage ist noch nicht initialisiert".to_string())
+        );
+        storage.initialize_in_memory().expect("init");
+        let answer = storage
+            .with_connection_blocking(|conn| {
+                conn.query_row("SELECT 41 + 1", [], |row| row.get::<_, i64>(0))
+                    .map_err(|error| error.to_string())
+            })
+            .await;
+        assert_eq!(answer, Ok(42));
+        // A panic in the closure reaches the caller, as it does inline.
+        let caller = tokio::spawn(async move {
+            let _: Result<(), String> = storage.with_connection_blocking(|_| panic!("boom")).await;
+        });
+        assert!(caller.await.unwrap_err().is_panic());
     }
 
     #[test]
